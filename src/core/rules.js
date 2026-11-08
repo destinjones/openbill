@@ -972,17 +972,86 @@ export const PART_D_BLANK_FLAG_NOTE =
  * @property {object} [mfp]   on a negotiated-price Reference: mfpStatus() of the row
  */
 
-/**
- * Said when a row has no Part D join and the doc gives no reason code for it (part_d_unmatched).
- * Part D often does have a row with the drug's name that was refused (mixed units, several routes
- * or release forms, OTC), so this must not claim that no row exists.
- */
-export const PART_D_UNMATCHED_REASON =
-  'OpenBill did not match this NDC to a usable Medicare Part D spending row. Either Part D has none for it, or the rows that share its name could not safely be tied to it (for example, they mix units, routes or release forms, or the drug is sold over the counter, which Part D does not cover).';
+// ---- FX-11: why a row has no Part D figure, in its own words ---------------------------------
 
-function partDProblem(row) {
+// The builder's code for a row with no Part D figure (row.part_d_unmatched.code; PART_D_UNMATCHED
+// in tools/build_drugs.py) → the reason.* slot that says it (W11, J14). no_brand_name and
+// no_generic_name are not here: they say reason.partd.other_form when the builder names a Part D row
+// of that name in another form or release, else reason.partd.no_row (W11: only then).
+// facts: pd-05 (the file leaves out OTC drugs and drugs with under 11 claims), pd-18 (a * name
+// averages several routes), pd-16 (a dosage unit), pd-04 and pd-15 (one average per name and year)
+const PARTD_REASON = Object.freeze({
+  otc_no_exact_name: 'reason.partd.otc',
+  otc_no_fda_record: 'reason.partd.otc',
+  otc_monograph: 'reason.partd.otc_rx_row',
+  otc_generic_name: 'reason.partd.otc_rx_row',
+  generic_name_disagrees: 'reason.partd.generic_disagrees',
+  mixed_units: 'reason.partd.mixed_units',
+  ambiguous_salt: 'reason.partd.salt',
+  multi_route_minority: 'reason.partd.route_minority',
+  multi_route_tie: 'reason.partd.route_tie',
+  multi_route_no_identity: 'reason.partd.route_unknown',
+  ambiguous_name: 'reason.partd.ambiguous',
+  ambiguous_generic: 'reason.partd.ambiguous',
+  release_form_conflict: 'reason.partd.release_form',
+  // No slot of its own: the row it names exists and was refused (reason.partd.same_name).
+  presentation_price_gap: 'reason.partd.same_name',
+  not_in_data_year: 'reason.partd.not_in_year',
+  ambiguous_presentation: 'reason.partd.presentation',
+  no_value: 'reason.partd.no_value',
+});
+
+/** The builder's no-figure codes the core has a line for (PARTD_REASON plus the two name codes). */
+export const PART_D_REASON_CODES = Object.freeze([...Object.keys(PARTD_REASON), 'no_brand_name', 'no_generic_name'].sort());
+
+const line = (key, text) => Object.freeze({ key, text });
+
+// One reason slot filled, as { key, text }, or null when a word it needs is missing. A long Part D
+// name can push reason.partd.mixed_units past its cap; the units then stay in the panel and the
+// line drops its "(EA, GM, ML)", then says "mix units" (the meaning kept).
+function reasonLine(key, vars) {
+  let text;
+  try {
+    text = say(key, vars);
+  } catch {
+    return null;
+  }
+  const max = SLOTS[key].max;
+  if (max && text.length > max && vars.units) text = text.replace(` (${vars.units})`, '');
+  if (max && text.length > max) text = text.replace(' are priced in different units', ' mix units');
+  return line(key, text);
+}
+
+// A row's own Part D reason line from the builder's code, or null (no code, or a word missing).
+function partDUnmatchedLine(row, v) {
+  const u = row && row.part_d_unmatched;
+  if (!u || !u.code) return null;
+  const name = u.name || '';
+  if (u.code === 'no_brand_name' || u.code === 'no_generic_name') {
+    return name ? reasonLine('reason.partd.other_form', { ...v, partd_name: name }) : reasonLine('reason.partd.no_row', v);
+  }
+  const key = PARTD_REASON[u.code];
+  if (!key) return null;
+  const units = u.units && typeof u.units === 'object' ? Object.keys(u.units).sort().join(', ') : '';
+  return reasonLine(key, { ...v, partd_name: name, units, start: u.start || '' });
+}
+
+// The words a row's reason line needs: the card's unit word (else the row's own), the Part D data
+// year and the Part B quarter, when known.
+function reasonVars(row, words) {
+  const w = words || {};
+  const unitWord = w.unit_word || unitWords(row.unit, row.unit === 'EA' ? eaForm([row]).one : null).word;
+  return { unit_word: unitWord, ...(w.pd_year ? { pd_year: w.pd_year } : {}), ...(w.quarter ? { quarter: w.quarter } : {}) };
+}
+
+// Why a row's Part D figure is not used, or null when it is usable. A row with no Part D join says
+// its own reason (the builder's code, in the spec's words); reason.fallback only when it has none.
+function partDProblem(row, words) {
   const pd = row && row.part_d;
-  if (!pd) return PART_D_UNMATCHED_REASON;
+  if (!pd) {
+    const own = partDUnmatchedLine(row, reasonVars(row, words));
+    return own ? own.text : say('reason.fallback');
+  }
   if (pd.outlier === true) {
     return 'The Part D file flags this drug’s average spending per dosage unit as an outlier, so OpenBill does not use it as a Medicare figure.';
   }
@@ -1141,14 +1210,15 @@ function mfpReference(row, st) {
  * Part B figures for the panel); `alternate` is the Part B figure when Part D is the reference.
  * summarizeProduct() takes the negotiated price only when every NDC of the product has one.
  * @param {object} row
- * @param {{ date?: string }} [opts] date: YYYY-MM-DD the negotiated price is judged on; default the
- *   row's NADAC file date
+ * @param {{ date?: string, sources?: object }} [opts] date: YYYY-MM-DD the negotiated price is judged
+ *   on; default the row's NADAC file date. sources: data/drugs.json → sources, for the data year and
+ *   quarter a no-figure row's reason line names
  * @returns {Reference|Missing}
  */
 export function referencePrice(row, opts = {}) {
   assertLinked(row);
   const date = (opts && opts.date) || (row && row.nadac && (row.nadac.as_of_date || row.nadac.effective_date));
-  return referenceFrom(medicareCandidates(row, date));
+  return referenceFrom(medicareCandidates(row, date, productYears([{ row }], opts && opts.sources)));
 }
 
 // referencePrice() of a row's medicareCandidates().
@@ -1169,10 +1239,11 @@ function referenceFrom(c) {
 }
 
 // Each Medicare figure of a row on its own: { mfp, part_d, part_b }, each a frozen Reference or Missing.
-function medicareCandidates(row, date) {
+// `words`: the unit word and years a no-figure row's own reason line needs (reasonVars()).
+function medicareCandidates(row, date, words) {
   const st = isIsoDate(date) ? mfpStatus(row, date) : null;
   const mfp = st && st.status === 'live' ? Object.freeze(mfpReference(row, st)) : missing('No Medicare negotiated price is in force for this NDC.', { mfp: st });
-  const d = partDProblem(row);
+  const d = partDProblem(row, words);
   const partD = d === null ? Object.freeze(partDReference(row)) : missing(d);
   const b = partBFigure(row);
   const partB = b.missing ? b : Object.freeze(partBReference(row, b));
@@ -2276,6 +2347,9 @@ export function packageCount(description) {
  * @property {'package'|'rule30'|'placeholder'} start  how it was reached (QTY_STARTS in words.js):
  *                                      an FDA package reading, the stated 30 start, or a 1 that
  *                                      nothing backs (FX-01)
+ * @property {boolean} is_package       true only when the start is an FDA package reading (start
+ *                                      'package': FX-02's count or one agreed ML/GM amount); the
+ *                                      30 start and a placeholder are not packages (FX-01 (1))
  * @property {boolean} placeholder      start === 'placeholder': no multiple, no F4 figure, and the
  *                                      card says placeholder_line
  * @property {string|null} placeholder_key  'qty.placeholder' (ML, GM) or 'qty.placeholder.count'
@@ -2287,7 +2361,11 @@ export function packageCount(description) {
  *                                      or the placeholder line
  * @property {string} reason            the long reason, for Sources and method
  * @property {readonly number[]} chips  quick-pick quantities; with an FDA count the count leads
- *                                      (qty.chip.fda), then 30, 60, 90
+ *                                      (qty.chip.fda), then 30, 60, 90; an ML or GM product that
+ *                                      starts at one FDA package amount offers that amount (FX-01 (4))
+ * @property {{ qty: number, text: string, aria: string }|null} fda_chip  the chip FDA's package
+ *                                      reading gives, first in chips: qty.chip.fda ("8 (FDA package)",
+ *                                      "15 mL (FDA package)") and qty.chip.fda.aria; null unless is_package
  * @property {object|null} form         eaForm() for a product priced per EA, else null
  * @property {{ word: string, plural: string }} unit_words unitWords() of the product
  */
@@ -2305,8 +2383,10 @@ export function packageCount(description) {
  *   not a daily tablet can be months of supply.
  * - Priced per ML or GM: the amount in one NDC, from packageStart() of the FDA package
  *   description, when every NDC of the product with an identity gives the same amount in that
- *   unit and it is a usable quantity (start 'package'); otherwise 1, a placeholder. No chips.
+ *   unit and it is a usable quantity (start 'package', with that amount as its one chip, FX-01
+ *   (4)); otherwise 1, a placeholder, no chips.
  * - NDCs priced per different units (unit null) or any other unit: 1, a placeholder. No chips.
+ * is_package is true only for start 'package' (FX-01 (1)); fda_chip is then its chip's words.
  * @param {{ rows: object[] }|object[]} product a product from groupProducts() (search.js), or its rows
  * @returns {DefaultQuantity}
  */
@@ -2326,10 +2406,22 @@ export function defaultQuantity(product) {
     else if (start === 'rule30') note = { key: 'qty.reason.rule30', text: say('qty.reason.rule30') };
     else if (amount) note = { key: 'qty.reason.fda_amount', text: say('qty.reason.fda_amount', { amount }) };
     else note = { key: 'qty.reason.fda_count', text: say('qty.reason.fda_count', { count: formatCount(qty), form_plural: qty === 1 ? form.one : form.many }) };
+    // FX-01 (1), (4): only an FDA package reading is a package, and it is offered as the first chip,
+    // with FDA named as its source. A count is bare ("8 (FDA package)"); an amount carries its unit
+    // as a symbol ("15 mL", "226.8 g"), so the chip stays under its cap; the aria-label spells it.
+    const isPackage = start === 'package';
+    const fdaChip = isPackage
+      ? Object.freeze({
+          qty,
+          text: say('qty.chip.fda', { amount: amount ? `${formatCount(qty)} ${unit === 'ML' ? 'mL' : 'g'}` : formatCount(qty) }),
+          aria: say('qty.chip.fda.aria', { amount: formatCount(qty), unit_plural: amount ? amountUnit(qty) : qty === 1 ? form.one : form.many }),
+        })
+      : null;
     return Object.freeze({
       qty,
       unit,
       start,
+      is_package: isPackage,
       placeholder,
       placeholder_key: placeholderKey,
       placeholder_line: placeholderLine,
@@ -2337,10 +2429,12 @@ export function defaultQuantity(product) {
       note: Object.freeze(note),
       reason,
       chips,
+      fda_chip: fdaChip,
       form,
       unit_words: words,
     });
   };
+  const amountUnit = (n) => (unit === 'ML' ? 'mL' : n === 1 ? 'gram' : 'grams');
   if (units.length !== 1) {
     return result(1, `This product’s NDCs are priced per different units (${units.join(', ')}), so there is no one quantity to start from; the card starts at 1.`, { start: 'placeholder' });
   }
@@ -2386,8 +2480,8 @@ export function defaultQuantity(product) {
   const qty = amounts[0];
   const problem = quantityProblem(qty);
   if (problem) return fallback(`The FDA package description gives ${formatCount(qty)} ${word} per package, which is not a usable quantity (${problem.replace(/\.$/, '')}).`);
-  const amountText = `${formatCount(qty)} ${unit === 'ML' ? 'mL' : qty === 1 ? 'gram' : 'grams'}`;
-  const pkg = (reason) => result(qty, reason, { start: 'package', packageQty: qty, amount: amountText });
+  const amountText = `${formatCount(qty)} ${amountUnit(qty)}`;
+  const pkg = (reason) => result(qty, reason, { start: 'package', chips: Object.freeze([qty]), packageQty: qty, amount: amountText });
   const coverage =
     listed.length === rows.length
       ? rows.length === 1
@@ -2505,7 +2599,6 @@ function referencePack(list, kind, pack) {
   return Object.freeze({ qty: pack.qty, min, max, same: min.value === max.value });
 }
 
-const line = (key, text) => Object.freeze({ key, text });
 const MFP_DP = 6;
 const priceText = (kind, v) => (kind === 'mfp' ? formatUnitPrice(v, MFP_DP) : formatUnitPrice(v));
 const rangeText = (kind, range) => (range.same ? priceText(kind, range.min.value) : `${priceText(kind, range.min.value)} to ${priceText(kind, range.max.value)}`);
@@ -2709,6 +2802,8 @@ function compareSummary(kind, perNdc, pack, ctx) {
       if (flagged.test === 'flip') nameLines.push(line('compare.name_wide.flip', say('compare.name_wide.flip')));
       else if (flagged.test === 'apart') nameLines.push(line('compare.name_wide.apart', say('compare.name_wide.apart', { name_lo: formatUnitPrice(flagged.lo), name_hi: formatUnitPrice(flagged.hi), unit_word: ctx.unitWord })));
       else nameLines.push(line('compare.name_wide.maker', say('compare.name_wide.maker', { pd_year: v.pd_year })));
+      // The spec's order: the test's line, then compare.no_multiple, then the years (owner call 11).
+      nameLines.push(line('compare.no_multiple', say('compare.no_multiple')));
       nameLines.push(line('compare.partd.years', say('compare.partd.years', { pd_year: v.pd_year, nadac_year: String(v.nadac_asof).slice(0, 4) })));
       const nwClaims = using.map((x) => x.row.part_d.claims).find((r) => r && Number.isFinite(r.value));
       if (nwClaims && nwClaims.value < FEW_CLAIMS) nameLines.push(line('compare.partd.few_claims', say('compare.partd.few_claims', { pd_year: v.pd_year, claims: formatCount(nwClaims.value) })));
@@ -2773,83 +2868,48 @@ function spreadKey(kind, r) {
   return d ? 'compare.partd.plain.less' : 'compare.partb.less';
 }
 
-// FX-11: the one reason line under "We don't know yet" when a card has no Medicare figure. Part D
-// is the figure a pharmacy drug would have, so its reason leads, except for a pen under a
-// pump-insulin code, whose only Medicare link is that code (reason.partb.pen_insulin).
-const PARTD_REASON = Object.freeze({
-  otc_no_exact_name: 'reason.partd.otc',
-  otc_no_fda_record: 'reason.partd.otc',
-  otc_monograph: 'reason.partd.otc_rx_row',
-  otc_generic_name: 'reason.partd.otc_rx_row',
-  generic_name_disagrees: 'reason.partd.generic_disagrees',
-  mixed_units: 'reason.partd.mixed_units',
-  ambiguous_salt: 'reason.partd.salt',
-  multi_route_minority: 'reason.partd.route_minority',
-  multi_route_tie: 'reason.partd.route_tie',
-  multi_route_no_identity: 'reason.partd.route_unknown',
-  ambiguous_name: 'reason.partd.ambiguous',
-  ambiguous_generic: 'reason.partd.ambiguous',
-  release_form_conflict: 'reason.partd.release_form',
-  presentation_price_gap: 'reason.partd.same_name',
-  not_in_data_year: 'reason.partd.not_in_year',
-  ambiguous_presentation: 'reason.partd.presentation',
-});
-
 const UNIT_LIST_WORDS = Object.freeze({ EA: 'each', ML: 'mL', GM: 'gram' });
 
+// One row's Part D reason line: CMS's outlier flag, no per-unit figure or another unit on a joined
+// row, else the builder's own code (partDUnmatchedLine); null when none fills. facts: od-05 (the
+// per-unit column), pd-16 (a dosage unit); the outlier flag's definition has no fact yet (the
+// wording spec's missing data, item 3), so its line says only that CMS flags it.
+function partDLine(row, v) {
+  const pd = row.part_d;
+  if (!pd) return partDUnmatchedLine(row, v);
+  if (pd.outlier === true) return reasonLine('reason.partd.outlier', v);
+  if (!usable(pd.avg_per_unit, 'usd')) return reasonLine('reason.partd.no_value', v);
+  const per = pd.avg_per_unit.per;
+  if (per !== row.unit) return reasonLine('reason.partd.unit', { ...v, pd_unit_name: per ? UNIT_LIST_WORDS[per] || per : 'an unstated unit' });
+  return null;
+}
+
+// FX-11: the one reason line under "We don't know yet" when a card has no Medicare figure. Part D
+// is the figure a pharmacy drug would have, so its reason leads, except for a pen under a
+// pump-insulin code, whose only Medicare link is that code (reason.partb.pen_insulin). With NDCs
+// of different reasons, the card says the one most of them share (the first by NDC on a tie); the
+// others are in each NDC's own details. reason.fallback only when no line fills (FX-11 counts them).
 function medicareReason(perNdc, ctx) {
   const pen = perNdc.find((x) => x.c.part_b.reason_key === 'reason.partb.pen_insulin');
   if (pen) return line('reason.partb.pen_insulin', say('reason.partb.pen_insulin'));
   const v = { unit_word: ctx.unitWord, ...(ctx.years.pd_year ? { pd_year: ctx.years.pd_year } : {}), ...(ctx.years.quarter ? { quarter: ctx.years.quarter } : {}) };
-  const tryKey = (key, extra) => {
-    let text;
-    try {
-      text = say(key, { ...v, ...extra });
-    } catch {
-      return null;
-    }
-    // A long Part D name can push reason.partd.mixed_units past its cap; the units then stay in
-    // the panel and the line drops its "(EA, GM, ML)", then says "mix units" (the meaning kept).
-    if (SLOTS[key].max && text.length > SLOTS[key].max && extra.units) text = text.replace(` (${extra.units})`, '');
-    if (SLOTS[key].max && text.length > SLOTS[key].max) text = text.replace(' are priced in different units', ' mix units');
-    return line(key, text);
-  };
-  for (const x of perNdc) {
-    const row = x.row;
-    const pd = row.part_d;
-    if (pd) {
-      if (pd.outlier === true) return tryKey('reason.partd.outlier', {}) || line('reason.fallback', say('reason.fallback'));
-      const per = pd.avg_per_unit && pd.avg_per_unit.per;
-      if (!usable(pd.avg_per_unit, 'usd')) return tryKey('reason.partd.no_value', {}) || line('reason.fallback', say('reason.fallback'));
-      if (per !== row.unit) return tryKey('reason.partd.unit', { pd_unit_name: per ? UNIT_LIST_WORDS[per] || per : 'an unstated unit' }) || line('reason.fallback', say('reason.fallback'));
-    }
-    const u = row.part_d_unmatched;
-    if (u && u.code) {
-      const name = u.name || '';
-      if (u.code === 'no_brand_name' || u.code === 'no_generic_name') {
-        const r = name ? tryKey('reason.partd.other_form', { partd_name: name }) : tryKey('reason.partd.no_row', {});
-        if (r) return r;
-        continue;
-      }
-      const key = PARTD_REASON[u.code];
-      if (key) {
-        const units = u.units && typeof u.units === 'object' ? Object.keys(u.units).sort().join(', ') : '';
-        const r = tryKey(key, { partd_name: name, units, start: u.start || '' });
-        if (r) return r;
-      }
-    }
+  const own = perNdc.map((x) => partDLine(x.row, v)).filter(Boolean);
+  if (own.length) {
+    const tally = new Map();
+    for (const l of own) tally.set(l.text, { l, n: ((tally.get(l.text) || {}).n || 0) + 1 });
+    return [...tally.values()].reduce((best, t) => (t.n > best.n ? t : best)).l;
   }
   for (const x of perNdc) {
     const pbU = x.row.part_b_unmatched;
     if (pbU === 'ambiguous_crosswalk') return line('reason.partb.ambiguous', say('reason.partb.ambiguous'));
     if (x.row.part_b && x.row.part_b.package_unit !== x.row.unit) {
       // The sentence says "per"; a dosage written "PER 1000 UNITS" would say it twice.
-      const r = tryKey('reason.partb.unit', { billing_unit: String(x.row.part_b.hcpcs_dosage || 'billing unit').replace(/^per\s+/i, '') });
+      const r = reasonLine('reason.partb.unit', { ...v, billing_unit: String(x.row.part_b.hcpcs_dosage || 'billing unit').replace(/^per\s+/i, '') });
       if (r) return r;
     }
   }
   if (perNdc.every((x) => x.row.part_b_unmatched === 'not_in_crosswalk')) {
-    const r = tryKey('reason.partb.not_in_crosswalk', {});
+    const r = reasonLine('reason.partb.not_in_crosswalk', v);
     if (r) return r;
   }
   return line('reason.fallback', say('reason.fallback'));
@@ -2859,6 +2919,8 @@ function medicareReason(perNdc, ctx) {
  * @typedef {object} QuantitySummary
  * @property {number|null} qty        the quantity the card is worked out for (null when none)
  * @property {'reader'|'package'|'rule30'|'placeholder'|null} start  how it was reached (QTY_STARTS)
+ * @property {boolean} is_package     start === 'package': the amount is an FDA package reading the
+ *                                    reader has not changed (qty.kicker.package; FX-01 (1))
  * @property {object|null} vars       qtyWords(): { qty, unit_word, unit_plural, qty_phrase }
  * @property {boolean} placeholder    a 1 nothing backs (FX-01): no multiple and no F4 figure
  * @property {string|null} placeholder_key   qty.placeholder or qty.placeholder.count
@@ -2900,7 +2962,10 @@ function medicareReason(perNdc, ctx) {
  * - spread: Missing, or { kind, tense, range, state, extreme, headline, sentence, suppressed,
  *   name_outliers, inputs } over the NDCs with a comparison (never against a negotiated price);
  *   suppressed is 'name_wide' or 'time_gap' (FX-05, FX-04) when the card shows no multiple, and
- *   then sentence and headline are the card's, never the plain sentence
+ *   then sentence and headline are the card's, never the plain sentence. On a placeholder
+ *   quantity or a pack total under a cent (compare.form 'placeholder' or 'tiny'; FX-01, owner
+ *   call 14) it is Missing: { missing: true, reason: the card's line, suppressed: the form }, and
+ *   so are per_ndc[].spread and per_ndc[].alternate_spread: no multiple is shown anywhere
  * - medicare_reason: null, or { key, text }: the one reason.* line when there is no Medicare
  *   figure (FX-11)
  * - coinsurance: Range of Part B coinsurance records or null
@@ -2942,7 +3007,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
   const generics = sorted.map((r) => r.generic_nadac).filter(Boolean);
 
   // The quantity and how it was reached (FX-01, FX-02).
-  let quantity = Object.freeze({ qty: null, start: null, vars: null, placeholder: false, placeholder_key: null, placeholder_line: null, kicker: null, note: null });
+  let quantity = Object.freeze({ qty: null, start: null, is_package: false, vars: null, placeholder: false, placeholder_key: null, placeholder_line: null, kicker: null, note: null });
   let pack;
   if (qty === undefined || qty === null || qty === '') {
     pack = missing('No quantity entered.');
@@ -2958,6 +3023,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
       quantity = Object.freeze({
         qty: q,
         start,
+        is_package: start === 'package',
         vars,
         placeholder,
         placeholder_key: placeholder ? dq.placeholder_key : null,
@@ -2986,7 +3052,8 @@ export function summarizeProduct(rows, qty, opts = {}) {
     }
   }
 
-  const perNdc0 = sorted.map((row) => ({ ndc: row.ndc, row, c: medicareCandidates(row, date) }));
+  const years = productYears(sorted.map((row) => ({ row })), o.sources);
+  const perNdc0 = sorted.map((row) => ({ ndc: row.ndc, row, c: medicareCandidates(row, date, { unit_word: unitWord, ...years }) }));
   const n = perNdc0.length;
   const k = perNdc0.filter((x) => !x.c.mfp.missing).length;
   const kind = k === n ? 'mfp' : perNdc0.some((x) => !x.c.part_d.missing) ? 'part_d' : perNdc0.some((x) => !x.c.part_b.missing) ? 'part_b' : null;
@@ -3007,7 +3074,6 @@ export function summarizeProduct(rows, qty, opts = {}) {
       coinsurance: partBCoinsurance(x.row),
     });
   });
-  const years = productYears(perNdc, o.sources);
   const ctx = { quantity, unitWord, years, date, nadac, context, timeGap: kind === 'part_d' ? timeGap(sorted, o.sources) : null };
 
   let reference;
@@ -3091,7 +3157,15 @@ export function summarizeProduct(rows, qty, opts = {}) {
   // FX-05 and FX-04 replace the plain sentence everywhere, so `spread` never carries it for those
   // cards: its sentence and headline are the card's, and `suppressed` names the form.
   const compare = compareSummary(kind, perNdc, pack, ctx);
-  if (!spreadSummary.missing) {
+  // FX-01 (3), (6) and owner call 14: on a placeholder quantity, or a total under a cent, no
+  // multiple at all, not even the per-unit one, so `spread` and each NDC's own spreads are Missing
+  // with the card's line (counts.with_spread still counts the NDCs that have one).
+  const withheld = compare.form === 'placeholder' || compare.form === 'tiny';
+  const hold = (s) => (s && !s.missing ? missing(compare.lines[0].text, { suppressed: compare.form }) : s);
+  const perNdcOut = withheld ? perNdc.map((x) => Object.freeze({ ...x, spread: hold(x.spread), alternate_spread: hold(x.alternate_spread) })) : perNdc;
+  if (!spreadSummary.missing && withheld) {
+    spreadSummary = hold(spreadSummary);
+  } else if (!spreadSummary.missing) {
     const suppressed = compare.form === 'name_wide' || compare.form === 'time_gap' ? compare.form : null;
     spreadSummary = Object.freeze({ ...spreadSummary, suppressed, ...(suppressed ? { sentence: compare.lines[0].text, headline: compare.headline } : {}) });
   }
@@ -3124,7 +3198,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
     medicare_reason: kind === null ? medicareReason(perNdc, ctx) : null,
     coinsurance: coins.length ? rangeOf(coins) : null,
     freshness_inputs: Object.freeze([...fresh.values()]),
-    per_ndc: Object.freeze(perNdc),
+    per_ndc: Object.freeze(perNdcOut),
     counts: Object.freeze({
       rows: sorted.length,
       with_identity: sorted.filter((r) => r.identity).length,
