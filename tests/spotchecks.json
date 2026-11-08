@@ -372,5 +372,115 @@
     "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378600291&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"METFORMIN ER 500 MG OSMOTIC TB\", nadac_per_unit \"0.16440\", pricing_unit \"EA\", as_of_date \"2026-10-14\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Gnrc_Name]=Metformin%20HCl\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> Mftr_Name \"Overall\" rows with Gnrc_Name \"Metformin HCl\": Brnd_Name \"Glumetza\" (73.009768065), \"Metformin ER Gastric\" (12.37069734, Outlier_Flag_2024 \"1\"), \"Metformin ER Osmotic\" (2.2030481282, Outlier_Flag_2024 \"0\"), \"Metformin HCl\" (0.056431518), \"Metformin HCl ER\" (0.0599876952) in Avg_Spnd_Per_Dsg_Unt_Wghtd_2024",
     "verified_on": "2026-10-17",
     "note": "An osmotic metformin ER tablet (NADAC OSMOTIC TB) belongs to CMS's 'Metformin ER Osmotic' row, not to 'Metformin HCl ER'."
+  },
+  {
+    "id": "mfp-eliquis-5mg-00003-0894-2026-unit",
+    "where": "row",
+    "ndc": "00003089421",
+    "path": "mfp.prices.0.unit_price.value",
+    "value": 4.145072,
+    "source_file": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip",
+    "verified_via": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip (sha256 49fbb15dbf066c4e41d0593e7525dac7dd2633a2d342b6c5c01bdbcceeff3601, 44,196 bytes), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage Price', 'As of Date', 'Type of Update', 'Remarks']. CSV record 8: ['2026', 'ELIQUIS; ELIQUIS SPRINKLE', 'APIXABAN', '00003-0894', '00003-0894-21', '', '', '01/01/2026', '12/31/2026', '$231.00', '$4.145072', '', '08/15/2024', 'End Date', 'Added for IPAY 2026 announcement. End dated to reflect inflation adjustment']",
+    "verified_on": "2026-11-08",
+    "note": "ELIQUIS 5 MG TABLET. Medicare's negotiated price per unit for NDC-9 00003-0894, 2026-01-01 to 2026-12-31 (column NDC-9 MFP per Unit Price)."
+  },
+  {
+    "id": "mfp-eliquis-5mg-00003-0894-2027-unit",
+    "where": "row",
+    "ndc": "00003089421",
+    "path": "mfp.prices.1.unit_price.value",
+    "value": 4.257193,
+    "source_file": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip",
+    "verified_via": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip (sha256 49fbb15dbf066c4e41d0593e7525dac7dd2633a2d342b6c5c01bdbcceeff3601, 44,196 bytes), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage Price', 'As of Date', 'Type of Update', 'Remarks']. CSV record 9: ['2026', 'ELIQUIS; ELIQUIS SPRINKLE', 'APIXABAN', '00003-0894', '00003-0894-21', '', '', '01/01/2027', '', '$237.25', '$4.257193', '', '11/25/2025', 'Inflation', 'Inflation adjustment for IPAY 2026 NDC']",
+    "verified_on": "2026-11-08",
+    "note": "ELIQUIS 5 MG TABLET. The inflation-adjusted negotiated price per unit from 2027-01-01, with no end date in the file; it is listed now and applies only from that date."
+  },
+  {
+    "id": "mfp-eliquis-5mg-00003-0894-2027-30day",
+    "where": "row",
+    "ndc": "00003089421",
+    "path": "mfp.prices.1.price_30day.value",
+    "value": 237.25,
+    "source_file": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip",
+    "verified_via": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip (sha256 49fbb15dbf066c4e41d0593e7525dac7dd2633a2d342b6c5c01bdbcceeff3601, 44,196 bytes), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage Price', 'As of Date', 'Type of Update', 'Remarks']. CSV record 9: ['2026', 'ELIQUIS; ELIQUIS SPRINKLE', 'APIXABAN', '00003-0894', '00003-0894-21', '', '', '01/01/2027', '', '$237.25', '$4.257193', '', '11/25/2025', 'Inflation', 'Inflation adjustment for IPAY 2026 NDC']",
+    "verified_on": "2026-11-08",
+    "note": "ELIQUIS 5 MG TABLET. Negotiated price for a 30-day equivalent supply from 2027-01-01 (column Single MFP per 30 DES); 2026 is $231.00 (CSV record 8)."
+  },
+  {
+    "id": "mfp-entresto-sprinkle-00078-1231-recalc-unit",
+    "where": "row",
+    "ndc": "00078123120",
+    "path": "mfp.prices.1.unit_price.value",
+    "value": 5.521349,
+    "source_file": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip",
+    "verified_via": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip (sha256 49fbb15dbf066c4e41d0593e7525dac7dd2633a2d342b6c5c01bdbcceeff3601, 44,196 bytes), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage Price', 'As of Date', 'Type of Update', 'Remarks']. CSV record 96: ['2026', 'ENTRESTO; ENTRESTO SPRINKLE', 'VALSARTAN / SACUBITRILAT', '00078-1231', '00078-1231-20', '', '', '01/01/2026', '05/31/2026', '$295.00', '$1.229167', '', '05/25/2026', 'End Date', 'Imputed price end dated to 05/31/2026']; CSV record 97: ['2026', 'ENTRESTO; ENTRESTO SPRINKLE', 'VALSARTAN / SACUBITRILAT', '00078-1231', '00078-1231-20', '', '', '06/01/2026', '12/31/2026', '$295.00', '$5.521349', '', '05/25/2026', 'Recalc', 'Price recalculated based on sufficient NDC data']; CSV record 98: ['2026', 'ENTRESTO; ENTRESTO SPRINKLE', 'VALSARTAN / SACUBITRILAT', '00078-1231', '00078-1231-20', '', '', '01/01/2027', '12/31/2026', '$302.98', '$1.262414', '', '11/25/2025', 'Deselect', 'NDC deselected from negotiation program with end date of 12/31/2026']",
+    "verified_on": "2026-11-08",
+    "note": "ENTRESTO SPRINKLE 6-6 MG PELLET. CMS recalculated the per-unit price from 2026-06-01 (Recalc); the imputed $1.229167 ran to 2026-05-31 and is prices.0. Record 98 (Deselect) ends before it starts, so it never applies and is left out: Entresto leaves the program after 2026-12-31."
+  },
+  {
+    "id": "mfp-imbruvica-57962-0007-2026-unit",
+    "where": "mfp_without_nadac",
+    "key": "579620007",
+    "path": "prices.0.unit_price.value",
+    "value": 59.130971,
+    "source_file": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip",
+    "verified_via": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip (sha256 49fbb15dbf066c4e41d0593e7525dac7dd2633a2d342b6c5c01bdbcceeff3601, 44,196 bytes), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage Price', 'As of Date', 'Type of Update', 'Remarks']. CSV record 139: ['2026', 'IMBRUVICA', 'IBRUTINIB', '57962-0007', '57962-0007-12', '', '', '01/01/2026', '12/31/2026', '$9,319.00', '$59.130971', '', '08/15/2024', 'End Date', 'Added for IPAY 2026 announcement. End dated to reflect inflation adjustment']",
+    "verified_on": "2026-11-08",
+    "note": "IMBRUVICA (ibrutinib), NDC-9 57962-0007, 2026. No NADAC row has an NDC-9 of this selected drug, so its prices are listed in mfp_without_nadac, not on a row."
+  },
+  {
+    "id": "fee-ohio-lowest-tier",
+    "where": "medicaid_dispensing_fees",
+    "key": "Ohio",
+    "path": "fee_low.value",
+    "value": 8.3,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 21 read with pdftotext -raw -enc UTF-8 -f 21 -l 21 (poppler), not OpenBill's transcription. Ohio, column Professional Dispensing Fee: \"Professional dispensing fee is tiered: Less than 49,999 prescriptions per year = $15.47 Between than 50,000 and 74,999 prescriptions per year = $11.40; Between than 75,000 and 99,999 prescriptions per year = $9.51; 100,000 or more prescriptions per year = $8.30\" (line breaks joined)",
+    "verified_on": "2026-11-08",
+    "note": "Ohio's lowest standard retail tier (100,000 or more prescriptions a year)."
+  },
+  {
+    "id": "fee-ohio-highest-tier",
+    "where": "medicaid_dispensing_fees",
+    "key": "Ohio",
+    "path": "fee_high.value",
+    "value": 15.47,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 21 read with pdftotext -raw -enc UTF-8 -f 21 -l 21 (poppler), not OpenBill's transcription. Ohio, column Professional Dispensing Fee: \"Professional dispensing fee is tiered: Less than 49,999 prescriptions per year = $15.47 Between than 50,000 and 74,999 prescriptions per year = $11.40; Between than 75,000 and 99,999 prescriptions per year = $9.51; 100,000 or more prescriptions per year = $8.30\" (line breaks joined)",
+    "verified_on": "2026-11-08",
+    "note": "Ohio's highest standard retail tier (fewer than 49,999 prescriptions a year)."
+  },
+  {
+    "id": "fee-alaska-off-road-highest",
+    "where": "medicaid_dispensing_fees",
+    "key": "Alaska",
+    "path": "fee_high.value",
+    "value": 22.17,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 1 read with pdftotext -raw -enc UTF-8 -f 1 -l 1 (poppler), not OpenBill's transcription. Alaska, column Professional Dispensing Fee: \"On the Road, Non-Tribal Pharmacy- $11.80\", \"Off the Road, Non-Tribal Pharmacy - $22.17\", \"Tribal Health Pharmacy- $26.81\" (bullets, line breaks joined)",
+    "verified_on": "2026-11-08",
+    "note": "Alaska's off-road, non-tribal fee, the higher of its two standard retail fees ($11.80 on the road). The tribal-pharmacy rate ($26.81) is not a standard retail tier and is kept in fee_text only."
+  },
+  {
+    "id": "fee-kansas-single",
+    "where": "medicaid_dispensing_fees",
+    "key": "Kansas",
+    "path": "fee_low.value",
+    "value": 10.5,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 8 read with pdftotext -raw -enc UTF-8 -f 8 -l 8 (poppler), not OpenBill's transcription. Kansas, column Professional Dispensing Fee: \"Professional dispensing fee is $10.50\" (line break joined)",
+    "verified_on": "2026-11-08",
+    "note": "Kansas has one standard retail fee, so fee_low and fee_high are both $10.50."
+  },
+  {
+    "id": "fee-texas-formula",
+    "where": "medicaid_dispensing_fees",
+    "key": "Texas",
+    "path": "formula",
+    "value": "((Acquisition Cost + Fixed Component) divided by (1 – the percentage used to calculate the Variable Component)) - Acquisition Cost) + Delivery Incentive + Preferred Generic Incentive",
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 26 read with pdftotext -raw -enc UTF-8 -f 26 -l 26 (poppler), not OpenBill's transcription. Texas, column Professional Dispensing Fee: \"Professional Dispensing fee is: ((Acquisition Cost + Fixed Component) divided by (1 – the percentage used to calculate the Variable Component)) - Acquisition Cost) + Delivery Incentive + Preferred Generic Incentive\" (line breaks joined), and no dollar figure",
+    "verified_on": "2026-11-08",
+    "note": "Texas gives its fee only as a formula, with no values for its parts, so the table writes no figure for Texas. The parentheses are as printed."
   }
 ]
