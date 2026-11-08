@@ -1,0 +1,17 @@
+# OpenBill pipeline fixture in the shape of tools/sources/medicaid_dispensing_fees.csv. Not CMS's figures for every state.
+# The PDF it names is the harness's FEES_PDF (62 bytes); its sha256 and size are below.
+# source_file: medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf
+# download_url: https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf
+# landing_url: https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources
+# title: Medicaid Covered Outpatient Prescription Drug Reimbursement Information by State, Quarter Ending September 2026
+# quarter_ending: September 2026
+# effective_date: 2026-09-30
+# posted_date: 2026-10-22
+# sha256: b103212ad340cf1c3c3bd3e138bd2662cb05fe28946ecb49c7184cb116322e39
+# bytes: 62
+# pages: 1
+# retrieved_date: 2026-11-08
+jurisdiction,type,fee_low,fee_high,tiered,fee_text,nadac_named,nadac_basis,formula,page,note
+Kansas,state,10.50,10.50,no,Professional dispensing fee is $10.50,yes,"Ingredient cost is the lower of: NADAC, | WAC",,8,
+Ohio,state,8.30,15.47,yes,"Less than 49,999 prescriptions per year = $15.47 | 100,000 or more prescriptions per year = $8.30",yes,Ingredient cost is lower of: NADAC,,21,"Tiered by yearly volume, lowest at 100,000 or more."
+Texas,state,,,no,,yes,Retail = NADAC,((Acquisition Cost + Fixed Component) divided by (1 – the percentage used to calculate the Variable Component)) - Acquisition Cost) + Delivery Incentive + Preferred Generic Incentive,26,A formula only.

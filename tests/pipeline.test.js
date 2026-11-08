@@ -121,7 +121,9 @@ pipelineTest('build_drugs: explanation codes 2 and 4 are carried forward, and on
 
 pipelineTest('build_drugs: records carry full provenance; figures come from the right file, column and join', () => {
   assert.deepEqual(o.build_ok_exit.code, 0, o.build_ok_exit.err);
-  assert.equal(o.built.schema, 'openbill.drugs/3');
+  // Schema /4 (decision 57): /3 plus row.mfp, mfp_without_nadac and medicaid_dispensing_fees.
+  assert.equal(o.built.schema, 'openbill.drugs/4');
+  assert.deepEqual(o.built.keys, ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'rows']);
   assert.equal(o.built.rows, 7);
   assert.equal(o.built.weeks, 2);
   assert.equal(o.built.eliquis_state, 'filed');
@@ -252,7 +254,7 @@ pipelineTest('--require-online: a fallback to the cache says NOT REFRESHED, and 
   assert.equal(o.offline_and_required_refused, 2, 'argparse refuses both');
   assert.equal(o.no_cache_no_network, 2);
   // Every fetcher, not only NADAC's: the fallback passes plainly and fails when required.
-  for (const name of ['asp_required', 'partd_required', 'fda_required']) {
+  for (const name of ['asp_required', 'partd_required', 'fda_required', 'mfp_required', 'fees_required']) {
     assert.equal(o[name].online, 0, `${name} online`);
     assert.equal(o[name].plain, 0, `${name} plain`);
     assert.equal(o[name].code, 5, `${name} required`);
@@ -276,6 +278,195 @@ pipelineTest('fetch_all: the summary names what was not refreshed; only --requir
   assert.match(o.fetch_all_failed.out, /FAILED \(exit 4\)/);
   assert.equal(o.fetch_all_offline.code, 0);
   assert.deepEqual(o.fetch_all_offline.flags, ['--offline']);
+  // Six fetchers, in the refresh order: the four of /3, then negotiated prices and the state fee table.
+  assert.deepEqual(
+    [...o.fetch_all_plain.out.matchAll(/^=== (\S+)$/gm)].map((m) => m[1]),
+    ['fetch_nadac.py', 'fetch_fda_ndc.py', 'fetch_partd.py', 'fetch_asp.py', 'fetch_mfp.py', 'fetch_medicaid_fees.py', 'summary'],
+  );
+  assert.match(o.fetch_all_plain.out, /fetch_medicaid_fees\.py\s+ok/);
+});
+
+// ---------------------------------------------------------------- Medicare negotiated prices (F3)
+
+pipelineTest('fetch_mfp: the one data file the page links, dated by its name; the link, the zip and its CSV member must agree', () => {
+  const f = o.mfp_flow;
+  assert.equal(f.code, 0, f.err);
+  assert.equal(f.file, 'cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip');
+  assert.equal(f.member, 'CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv', 'the CSV, not the Excel copy beside it');
+  assert.equal(f.as_of, '2026-11-02');
+  assert.equal(f.posted, '2026-11-02', 'the date printed after the link');
+  assert.equal(f.period, null);
+  assert.match(f.out, /rows {12}11 {2}\(6 NDC-9s, 9 NDC-11s; by IPAY \{'2026': 8, '2027': 2, '2028': 1\}\)/);
+  assert.match(f.out, /2 end before they start \(void\); 1 carry no price/);
+  assert.equal(o.mfp_offline.code, 0, o.mfp_offline.err);
+  assert.match(o.mfp_offline.out, /offline; using cached copy/);
+  // The page also links explanation zips; exactly one data file, and the same link twice is one.
+  assert.match(o.mfp_link_none, /links 0 negotiated price data files/);
+  assert.match(o.mfp_link_two, /links 2 negotiated price data files/);
+  assert.equal(o.mfp_link_twice, '2026-11-02');
+  assert.match(o.mfp_link_date_differs, /the link text says 2026-11-03, the file name says 2026-11-02/);
+});
+
+pipelineTest('fetch_mfp: a new file of another shape is refused and the last good one kept; every row is checked', () => {
+  for (const name of ['mfp_bad_header', 'mfp_member_date']) {
+    assert.equal(o[name].code, 4, name);
+    assert.equal(o[name].old_file_kept, true, name);
+    assert.match(o[name].err, /The new file was not kept/, name);
+  }
+  assert.match(o.mfp_bad_header.err, /unexpected header .*'Unit Price'/);
+  assert.equal(o.mfp_bad_header.manifest_unchanged, true);
+  assert.match(o.mfp_member_date.err, /is dated 2026-10-26, the zip 2026-11-02/);
+  assert.equal(o.mfp_rows_ok, null, 'the fixture file passes');
+  const b = o.mfp_rows_bad;
+  assert.match(b.price_no_dollar, /line 2: NDC-9 MFP per Unit Price '4\.145072'/);
+  assert.match(b.one_price_blank, /one of the two prices is blank and the other is not/);
+  assert.match(b.ndc11_of_other_ndc9, /NDC-11 '00003-0893-21' for NDC-9 '00003-0894'/);
+  assert.match(b.date, /MFP Effective Date '2026-01-01'/);
+  assert.match(b.no_date, /MFP Effective Date ''/);
+  assert.match(b.not_a_day, /MFP End Date '02\/30\/2026'/);
+  assert.match(b.ipay, /IPAY '26'/);
+  assert.match(b.no_rows, /a header but no rows/);
+});
+
+pipelineTest('build_drugs: every row of an NDC-9 that does not end before it starts, on each NADAC row of that NDC-9; the rest listed with why', () => {
+  const m = o.built_mfp;
+  assert.deepEqual(m.eliquis, { ndc9: '00003-0894', selected_drug: 'ELIQUIS; ELIQUIS SPRINKLE', ingredient: 'APIXABAN', ipay: 2026, ndc11_listed: true });
+  // 2026, then the inflation-adjusted 2027 price with no end; the withdrawn Deselect row is not written.
+  assert.deepEqual(m.eliquis_prices, [['2026-01-01', '2026-12-31', 4.145072, 231], ['2027-01-01', null, 4.257193, 237.25]]);
+  const r = m.eliquis_record;
+  assert.deepEqual(
+    { value: r.value, kind: r.kind, state: r.state, file: r.source_file, effective: r.effective_date, asOf: r.as_of_date, per: r.per, name: r.source_name },
+    { value: 4.257193, kind: 'usd', state: 'filed', file: 'cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip', effective: '2027-01-01', asOf: '2026-11-02', per: 'unit', name: 'CMS Medicare negotiated price file' },
+  );
+  assert.match(r.reason, /The file does not name the unit\./);
+  assert.equal(m.eliquis_30day_per, '30-day equivalent supply');
+  // A mid-year recalculation is two entries. The join is by NDC-9: this row's own NDC-11 is not in the
+  // file (it lists 00002-8215-10 and -17), and it still carries the NDC-9's prices, saying so.
+  assert.deepEqual(m.humulin_prices, [['2026-01-01', '2026-05-31', 1.229167, 35], ['2026-06-01', '2026-12-31', 5.521349, 35]]);
+  assert.equal(m.humulin_listed, false);
+  assert.deepEqual(m.rows_with_mfp, ['00002821501', '00003089421']);
+  assert.deepEqual(m.without, {
+    '000030893': ['ELIQUIS; ELIQUIS SPRINKLE', 'the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug', ['00003089321'], [['2026-01-01', '2026-12-31', 4.145072, 231]]],
+    '001730869': ['ANORO ELLIPTA', 'the NADAC file has no row with any NDC-9 of this selected drug', ['00173086906'], [['2028-01-01', null, null, null]]],
+    '579620007': ['IMBRUVICA', 'the NADAC file has no row with any NDC-9 of this selected drug', ['57962000712'], [['2026-01-01', '2026-12-31', 59.130971, 9319]]],
+  });
+  assert.deepEqual(m.counts, {
+    mfp_file_rows: 11, mfp_file_void_rows: 2, mfp_ndc9: 5, mfp_ndc9_void_only: 1, mfp_rows: 2, mfp_distinct_names: 2, mfp_ndc9_joined: 2,
+    mfp_rows_ndc11_listed: 1, mfp_without_nadac: 3, mfp_without_nadac_by_reason: { drug_not_in_nadac: 2, other_ndc9_in_nadac: 1 },
+  });
+  assert.equal(m.source.member, 'CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv');
+  assert.equal(m.source.period, null);
+  // Two prices for one day, one of a row's two prices blank, or one NDC-9 under two drugs: refused, never picked.
+  for (const [name, re] of [['build_mfp_overlap', /MFP NDC-9 00003-0894: rows from 2026-01-01 and 2026-07-01 overlap/], ['build_mfp_one_blank', /one negotiated price is blank and the other is not/], ['build_mfp_two_names', /listed under two selected drugs or IPAYs/]]) {
+    assert.equal(o[name].code, 1, name);
+    assert.match(o[name].err, re, name);
+    assert.equal(o[name].wrote, false, name);
+  }
+});
+
+// ---------------------------------------------------------------- state Medicaid dispensing fees (F4)
+
+pipelineTest('fetch_medicaid_fees: the one PDF the page links, for the quarter the transcription names, with its sha256 and size', () => {
+  const f = o.fees_flow;
+  assert.equal(f.code, 0, f.err);
+  assert.equal(f.file, 'medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf');
+  assert.equal(f.quarter, 'September 2026');
+  assert.equal(f.as_of, '2026-10-22', "CMS's posting date, from the transcription's header");
+  assert.equal(f.sha256, 'b103212ad340cf1c3c3bd3e138bd2662cb05fe28946ecb49c7184cb116322e39');
+  assert.equal(f.imported, null);
+  assert.match(f.out, /transcription {3}3 entries, 2 with a dollar figure/);
+  // A plain Accept header and nothing else; OpenBill's own User-Agent is set under it, always.
+  assert.deepEqual(f.page_headers, [{ Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' }]);
+  assert.deepEqual(f.pdf_headers, [{ Accept: 'application/pdf,*/*;q=0.8' }]);
+  assert.match(o.user_agent, /^OpenBill\//);
+  assert.deepEqual(o.http_headers, [
+    { Accept: 'application/pdf,*/*;q=0.8', 'User-agent': o.user_agent },
+    { 'User-agent': o.user_agent, Accept: '*/*' },
+  ], 'a caller cannot replace the User-Agent');
+  assert.equal(o.fees_offline.code, 0, o.fees_offline.err);
+  assert.match(o.fees_no_link, /links 0 reimbursement tables/, 'the old HTML page of the same name is not the PDF');
+  assert.match(o.fees_two_links, /links 2 reimbursement tables/);
+});
+
+pipelineTest('fetch_medicaid_fees: another PDF or another quarter fails loudly and keeps nothing new; a refusal says what to do', () => {
+  for (const name of ['fees_changed', 'fees_mismatch_first']) {
+    assert.equal(o[name].code, 4, name);
+    assert.match(o[name].err, /CMS has changed the table: re-read it, update the transcription and its header/, name);
+    assert.match(o[name].err, /The new file was not kept/, name);
+    assert.doesNotMatch(o[name].err, /--import/, `${name}: the refusal hint is for a refusal only`);
+  }
+  assert.equal(o.fees_changed.old_file_kept, true);
+  assert.equal(o.fees_changed.manifest_unchanged, true);
+  assert.equal(o.fees_mismatch_first.kept, false);
+  assert.equal(o.fees_mismatch_first.manifest, false);
+  assert.equal(o.fees_new_quarter.code, 4);
+  assert.match(o.fees_new_quarter.err, /CMS now links medicaid-prescription-reimbursement-quarter-ending-dec-2026\.pdf \(quarter ending December 2026\).*Transcribe the new table/);
+  assert.equal(o.fees_new_quarter.manifest, false);
+  // HTTP 403 on the page or the PDF: a failure, asked once, with the way round it that changes nothing about the request.
+  for (const name of ['fees_refused', 'fees_pdf_refused']) {
+    assert.equal(o[name].code, 4, name);
+    assert.match(o[name].err, /HTTP 403 Forbidden/, name);
+    assert.match(o[name].err, /does not change it to get past a refusal/, name);
+    assert.match(o[name].err, /python tools\/fetch_medicaid_fees\.py --import <that file>/, name);
+  }
+  assert.equal(o.fees_pdf_refused.asked_pdf, 1, 'a refused download is not retried');
+  assert.equal(o.fees_pdf_refused.manifest, false);
+});
+
+pipelineTest('fetch_medicaid_fees --import: a PDF downloaded by hand is cached only if it is the transcribed file', () => {
+  const i = o.fees_import;
+  assert.equal(i.code, 0, i.err);
+  assert.equal(i.imported, true);
+  assert.equal(i.cached, true);
+  assert.equal(i.file, 'medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf');
+  assert.equal(i.as_of, '2026-10-22');
+  assert.equal(i.retrieved, '2026-11-08');
+  assert.equal(i.offline, 0, 'and an offline run then verifies it');
+  assert.equal(o.fees_import_again_keeps_date, '2026-11-08', 'the same bytes again keep their first retrieval date');
+  assert.equal(o.fees_import_bad.code, 4);
+  assert.match(o.fees_import_bad.err, /this PDF has sha256 [0-9a-f]{64} \(23 bytes\); medicaid_fees\.csv was transcribed from sha256 b103212a[0-9a-f]{56} \(62 bytes\)\. CMS has changed the table/,
+    'the import names the mismatch before it copies anything');
+  assert.match(o.fees_import_bad.err, /Nothing was imported/);
+  assert.doesNotMatch(o.fees_import_bad.err, /Traceback/);
+  assert.equal(o.fees_import_bad.kept, false);
+  assert.equal(o.fees_import_bad.manifest, false);
+  assert.equal(o.fees_import_not_pdf.code, 4, 'a saved refusal page is not a PDF');
+  assert.match(o.fees_import_not_pdf.err, /saved-page\.pdf is not a PDF\. Nothing was imported/);
+  assert.equal(o.fees_import_not_pdf.kept, false);
+  assert.equal(o.fees_import_not_pdf.manifest, false);
+  assert.equal(o.fees_import_with_offline, 2, 'argparse refuses --import with --offline');
+});
+
+pipelineTest('build_drugs: medicaid_dispensing_fees is the transcription, as filed records per prescription; a new PDF needs a new transcription', () => {
+  const f = o.built_fees;
+  assert.deepEqual(f.keys, ['Kansas', 'Ohio', 'Texas']);
+  assert.deepEqual(f.ohio, [true, 8.3, 15.47, '21']);
+  assert.deepEqual(f.kansas, [false, 10.5, 10.5, null]);
+  // A formula only: no figure is made up for it.
+  assert.equal(f.texas.fee_low, null);
+  assert.equal(f.texas.fee_high, null);
+  assert.equal(f.texas.tiered, false);
+  assert.match(f.texas.formula, /^\(\(Acquisition Cost \+ Fixed Component\) divided by \(1 \u2013 the percentage/);
+  const r = f.record;
+  assert.deepEqual(
+    { value: r.value, kind: r.kind, state: r.state, file: r.source_file, effective: r.effective_date, asOf: r.as_of_date, per: r.per, name: r.source_name },
+    { value: 8.3, kind: 'usd', state: 'filed', file: 'medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf', effective: '2026-09-30', asOf: '2026-10-22', per: 'prescription', name: 'CMS state Medicaid reimbursement table' },
+  );
+  assert.match(r.reason, /transcribed by hand/);
+  assert.deepEqual(f.counts, { medicaid_dispensing_fees: 3, medicaid_dispensing_fees_with_figure: 2 });
+  assert.equal(f.source.quarter_ending, 'September 2026');
+  assert.equal(f.source.effective_date, '2026-09-30');
+  assert.equal(f.source.transcription, 'tools/sources/medicaid_dispensing_fees.csv');
+  assert.equal(o.build_fees_stale.code, 1);
+  assert.match(o.build_fees_stale.err, /Transcribe the new table first/);
+  assert.equal(o.build_fees_stale.wrote, false);
+  // A transcription row that contradicts itself stops the build: the figures are never guessed at.
+  for (const [name, re] of [['tier_flag', /Kansas: the tiered flag disagrees with the two fees/], ['one_fee', /Kansas: one fee is blank and the other is not/], ['nothing', /Texas: no fee and no formula/], ['not_cents', /Kansas: a fee is not dollars and cents/], ['posted', /says CMS posted the table on 2026-10-23, the manifest says 2026-10-22/]]) {
+    const b = o.build_fees_bad[name];
+    assert.equal(b.code, 1, name);
+    assert.match(b.err, re, name);
+    assert.equal(b.wrote, false, name);
+  }
 });
 
 pipelineTest('fetch_asp: both zips, the member, the posted date and the period; the file must agree with the link', () => {
@@ -418,6 +609,13 @@ pipelineTest('reverify_spotchecks: agreement rewrites the value, file, method an
   // A dry run says it agreed, not that it rewrote.
   assert.match(o.reverify_dry_run.out, /^Agreed with the API: 4$/m);
   assert.match(o.reverify_ok.out, /^Agreed with the API and rewritten: 4$/m);
+  // Negotiated prices and state fees have no API: listed for a person, nothing asked, nothing written.
+  const v4 = o.reverify_v4_sources;
+  assert.equal(v4.code, 0, v4.err);
+  assert.equal(v4.written, false);
+  assert.deepEqual(v4.asked, []);
+  assert.match(v4.out, /No API, for a person \(docs\/HAND-CHECK\.md\): 3\n {2}mfp-old\n {2}mfp-without-old\n {2}fee-old/);
+  assert.deepEqual(o.reverify_v4_source_of, { 'mfp-old': 'mfp', 'mfp-without-old': 'mfp', 'fee-old': 'medicaid_fees' });
 });
 
 pipelineTest('reverify_spotchecks: a disagreement or an unreadable API writes nothing and fails', () => {

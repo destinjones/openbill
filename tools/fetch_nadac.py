@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fetch the current NADAC file into tools/cache/.
 
-NADAC (National Average Drug Acquisition Cost) is CMS's weekly survey of what retail
-pharmacies pay for drugs. data.medicaid.gov publishes one dataset per calendar year; its CSV
+NADAC (National Average Drug Acquisition Cost) is CMS's weekly survey of retail pharmacies'
+acquisition costs for drugs. data.medicaid.gov publishes one dataset per calendar year; its CSV
 is cumulative, every weekly file of the year stacked, told apart by the "As of Date" column.
 
 What this does:

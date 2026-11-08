@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build data/drugs.json (schema openbill.drugs/3) from tools/cache/. Never touches the network.
+"""Build data/drugs.json (schema openbill.drugs/4) from tools/cache/. Never touches the network.
 
 Inputs (each verified against its sha256 in tools/cache/manifest.json before anything is read):
   nadac          NADAC weekly file: one row per NDC in the newest weekly file.
@@ -18,6 +18,15 @@ Inputs (each verified against its sha256 in tools/cache/manifest.json before any
                  (row.part_b), and the labelers billing under each code.
   asp_limits     Part B payment limit file: part_b_codes (HCPCS -> payment limit, coinsurance),
                  one entry per code some row points to.
+  mfp            Medicare negotiated price file (the "maximum fair price"): row.mfp, by NDC-9 (the
+                 first 9 digits of the row's NDC-11), with every price row of that NDC-9 that does
+                 not end before it starts (in force, from 2027-01-01, or an IPAY 2028 row with no
+                 price yet); which one applies on a date is for src/core. mfp_without_nadac lists
+                 the NDC-9s no NADAC row has, with the reason.
+  medicaid_fees  CMS's state Medicaid reimbursement table (PDF), cached only to check that
+                 tools/sources/medicaid_dispensing_fees.csv, a hand transcription, is of that file:
+                 medicaid_dispensing_fees, one entry per state, DC and territory, as transcribed.
+                 No median or other figure is computed from it here.
 
 Part D publishes one figure per drug name and Part B one limit per HCPCS code, so those figures
 are written once, in tables keyed the way CMS keys them; facts that are per NDC stay on the row.
@@ -57,18 +66,20 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "tools" / "cache"
 MANIFEST = CACHE / "manifest.json"
 OUT = ROOT / "data" / "drugs.json"
-SCHEMA = "openbill.drugs/3"
+SCHEMA = "openbill.drugs/4"
 
 # Mirrors PRICE_STATES in src/core/provenance.js, which is canonical.
 FILED = "filed"
 
-SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk")
+SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk", "mfp", "medicaid_fees")
 SOURCE_NAMES = {
     "nadac": "CMS NADAC",
     "fda_ndc": "FDA NDC Directory",
     "partd": "Medicare Part D",
     "asp_limits": "Medicare Part B",
     "asp_crosswalk": "Medicare Part B crosswalk",
+    "mfp": "CMS Medicare negotiated price file",
+    "medicaid_fees": "CMS state Medicaid reimbursement table",
 }
 STALE_AFTER_DAYS = 14  # NADAC is weekly; two missed weeks means something is wrong upstream.
 # A share of NADAC rows rejected above this stops the build, before data/drugs.json is touched: a
@@ -1520,6 +1531,217 @@ class PartB:
         return b, code_entry, ""
 
 
+# ============================================================ Medicare negotiated prices (MFP)
+
+# CMS's negotiation-program file: one row per NDC-11 and price row (fetch_mfp.py checks the shape).
+MFP_COLUMNS = [
+    "IPAY", "Selected Drug Name", "Active Ingredient Name or Active Moiety Name", "NDC-9", "NDC-11",
+    "XREF NDC-11", "HCPCS Code", "MFP Effective Date", "MFP End Date", "Single MFP per 30 DES",
+    "NDC-9 MFP per Unit Price", "HCPCS Code Dosage Price", "As of Date", "Type of Update", "Remarks",
+]
+MFP_ENCODING = "utf-8-sig"
+MFP_NDC9_RE = re.compile(r"^\d{5}-\d{4}$")
+MFP_PER_UNIT = "unit"
+MFP_PER_30DAY = "30-day equivalent supply"
+MFP_NO_NADAC = {
+    "other_ndc9_in_nadac": "the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug",
+    "drug_not_in_nadac": "the NADAC file has no row with any NDC-9 of this selected drug",
+}
+
+
+def mfp_price(s: str, where: str) -> Decimal | None:
+    """'$4.145072' or '$8,979.645026' -> Decimal; a blank cell -> None; anything else stops the build."""
+    s = (s or "").strip()
+    if not s:
+        return None
+    d = positive(s[1:] if s.startswith("$") else "x")
+    if d is None:
+        sys.exit(f"MFP {where}: price {s!r} is not a dollar amount; refusing to guess.")
+    return d
+
+
+def read_mfp(src: dict) -> tuple[dict[str, dict], dict]:
+    """The negotiation-program file, one entry per NDC-9 with every row that does not end before it starts.
+
+    Rows of one NDC-9 that differ only in the NDC-11, the cross-referenced NDC-11, the HCPCS code,
+    the row's as-of date, type of update or remarks carry the same price and dates and become one
+    price entry. Which entry is in force on a date is decided in src/core, not here.
+    Returns ({NDC-9 digits: entry}, file counts).
+    """
+    with zipfile.ZipFile(src["path"]) as z:
+        csvs = [n for n in z.namelist() if n.lower().endswith(".csv")]
+        if len(csvs) != 1:
+            sys.exit(f"{src['file']}: expected one CSV member, found {csvs}. Re-run fetch_mfp.py.")
+        text = z.read(csvs[0]).decode(MFP_ENCODING)
+    reader = csv.reader(io.StringIO(text, newline=""))
+    header = [c.strip() for c in next(reader, [])]
+    if header != MFP_COLUMNS:
+        sys.exit(f"{csvs[0]}: unexpected header {header}. Re-run fetch_mfp.py.")
+    rows = [dict(zip(MFP_COLUMNS, (c.strip() for c in r))) for r in reader if any(c.strip() for c in r)]
+    by9: dict[str, dict] = {}
+    void = 0
+    void9: set[str] = set()
+    for i, r in enumerate(rows, start=2):
+        where = f"{csvs[0]} line {i}"
+        n9 = r["NDC-9"]
+        if not MFP_NDC9_RE.match(n9) or not r["NDC-11"].startswith(n9 + "-"):
+            sys.exit(f"{where}: NDC-9 {n9!r} / NDC-11 {r['NDC-11']!r} not in the file's shape. Re-run fetch_mfp.py.")
+        start = iso(r["MFP Effective Date"])
+        end = iso(r["MFP End Date"]) if r["MFP End Date"] else None
+        if end is not None and end < start:
+            # CMS's way of withdrawing a row (Deselect, End Date): it never applies.
+            void += 1
+            void9.add(n9)
+            continue
+        unit = mfp_price(r["NDC-9 MFP per Unit Price"], where)
+        day30 = mfp_price(r["Single MFP per 30 DES"], where)
+        if (unit is None) != (day30 is None):
+            sys.exit(f"{where}: one negotiated price is blank and the other is not; refusing to pick one.")
+        key = n9.replace("-", "")
+        e = by9.setdefault(key, {"ndc9": n9, "selected_drug": r["Selected Drug Name"],
+                                 "ingredient": r["Active Ingredient Name or Active Moiety Name"] or None,
+                                 "ipay": int(r["IPAY"]), "ndc11": set(), "prices": {}})
+        if (e["selected_drug"], e["ingredient"] or "", e["ipay"]) != (r["Selected Drug Name"], r["Active Ingredient Name or Active Moiety Name"], int(r["IPAY"])):
+            sys.exit(f"{where}: NDC-9 {n9} is listed under two selected drugs or IPAYs; refusing to pick one.")
+        e["ndc11"].add(r["NDC-11"].replace("-", ""))
+        e["prices"][(start, end, unit, day30)] = True
+    # One NDC-9 must never have two different prices for the same day.
+    for key, e in by9.items():
+        spans = sorted(e["prices"], key=lambda p: (p[0], p[1] or "9999-12-31"))
+        for a, b in zip(spans, spans[1:]):
+            if a[1] is None or b[0] <= a[1]:
+                sys.exit(f"MFP NDC-9 {e['ndc9']}: rows from {a[0]} and {b[0]} overlap with different prices or dates; refusing to pick one.")
+        e["prices"] = spans
+    counts = {"file_rows": len(rows), "void_rows": void, "ndc9": len(by9),
+              "ndc9_void_only": len({n.replace("-", "") for n in void9} - set(by9))}
+    return by9, counts
+
+
+def mfp_block(e: dict, src: dict, ndc: str | None) -> dict:
+    """An NDC-9's negotiated prices as written in data/drugs.json (on a row, or in mfp_without_nadac)."""
+    prices = []
+    for start, end, unit, day30 in e["prices"]:
+        p = {"effective_date": start, "end_date": end}
+        span = f"from {start} to {end}" if end else f"from {start}, with no end date in the file"
+        if unit is not None:
+            p["unit_price"] = record(
+                num(unit), "usd",
+                f"Medicare negotiated price (maximum fair price) per unit for NDC-9 {e['ndc9']} ({e['selected_drug']}), "
+                f"{span}: column 'NDC-9 MFP per Unit Price' of CMS's negotiated price file. The file does not name the unit. "
+                f"Selected for initial price applicability year {e['ipay']}.",
+                src, start, MFP_PER_UNIT, source_key="mfp")
+            p["price_30day"] = record(
+                num(day30), "usd",
+                f"Medicare negotiated price (maximum fair price) for a 30-day equivalent supply of {e['selected_drug']}, "
+                f"NDC-9 {e['ndc9']}, {span}: column 'Single MFP per 30 DES'. It is not the price of a package.",
+                src, start, MFP_PER_30DAY, source_key="mfp")
+        prices.append(p)
+    b = {"ndc9": e["ndc9"], "selected_drug": e["selected_drug"], "ingredient": e["ingredient"], "ipay": e["ipay"]}
+    if ndc is not None:
+        b["ndc11_listed"] = ndc in e["ndc11"]
+    b["prices"] = prices
+    return b
+
+
+# ============================================================ Medicaid dispensing fees (hand transcription)
+
+FEES_CSV_NAME = "tools/sources/medicaid_dispensing_fees.csv"  # as sources.medicaid_fees.transcription names it
+FEES_CSV = ROOT / FEES_CSV_NAME
+FEE_FIELDS = ["jurisdiction", "type", "fee_low", "fee_high", "tiered", "fee_text", "nadac_named", "nadac_basis", "formula", "page", "note"]
+FEE_TYPES = {"state", "DC", "territory"}
+FEE_RE = re.compile(r"^\d+\.\d\d$")
+FEE_PAGE_RE = re.compile(r"^\d+(?:-\d+)?$")
+FEE_HEADER_RE = re.compile(r"^#\s*([a-z][a-z0-9_]*):\s*(.*?)\s*$")
+FEE_PER = "prescription"
+
+
+def read_fees(src: dict, path: Path | None = None) -> tuple[dict[str, str], list[dict]]:
+    """(header, rows) of tools/sources/medicaid_dispensing_fees.csv, checked against the cached PDF.
+
+    The figures are a person's transcription of the PDF; the build refuses to run when the cached
+    PDF is not the file the header names (another quarter, or the same name with other bytes).
+    """
+    path = path or FEES_CSV
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    header: dict[str, str] = {}
+    for line in lines:
+        if not line.startswith("#"):
+            break
+        m = FEE_HEADER_RE.match(line.rstrip("\n"))
+        if m:
+            header[m.group(1)] = m.group(2)
+    for k in ("source_file", "quarter_ending", "effective_date", "posted_date", "sha256", "bytes"):
+        if not header.get(k):
+            sys.exit(f"{path.name}: the header has no {k}.")
+    if (header["source_file"], header["sha256"], header["bytes"]) != (src["file"], src["sha256"], str(src["bytes"])):
+        sys.exit(f"{path.name} was transcribed from {header['source_file']} (sha256 {header['sha256'][:12]}...), "
+                 f"the cache holds {src['file']} (sha256 {src['sha256'][:12]}...). Transcribe the new table first.")
+    if header["posted_date"] != src.get("as_of_date"):
+        sys.exit(f"{path.name} says CMS posted the table on {header['posted_date']}, the manifest says {src.get('as_of_date')}.")
+    dt.date.fromisoformat(header["effective_date"])
+    body = "".join(line for line in lines if not line.startswith("#"))
+    reader = csv.DictReader(io.StringIO(body, newline=""))
+    if reader.fieldnames != FEE_FIELDS:
+        sys.exit(f"{path.name}: columns {reader.fieldnames}, expected {FEE_FIELDS}.")
+    rows = list(reader)
+    seen = set()
+    for r in rows:
+        j = r["jurisdiction"]
+        bad = []
+        if not j or j in seen:
+            bad.append("a blank or repeated jurisdiction")
+        seen.add(j)
+        if r["type"] not in FEE_TYPES:
+            bad.append(f"type {r['type']!r}")
+        if r["tiered"] not in ("yes", "no") or r["nadac_named"] not in ("yes", "no", "partial"):
+            bad.append("tiered or nadac_named is not one of its words")
+        if not FEE_PAGE_RE.match(r["page"]):
+            bad.append(f"page {r['page']!r}")
+        if bool(r["fee_low"]) != bool(r["fee_high"]):
+            bad.append("one fee is blank and the other is not")
+        elif r["fee_low"]:
+            if not (FEE_RE.match(r["fee_low"]) and FEE_RE.match(r["fee_high"])):
+                bad.append("a fee is not dollars and cents")
+            elif Decimal(r["fee_low"]) > Decimal(r["fee_high"]) or Decimal(r["fee_low"]) <= 0:
+                bad.append("fee_low is above fee_high, or not above zero")
+            elif (r["fee_low"] != r["fee_high"]) != (r["tiered"] == "yes"):
+                bad.append("the tiered flag disagrees with the two fees")
+            if not r["fee_text"]:
+                bad.append("a fee with no fee_text")
+        elif not r["formula"]:
+            bad.append("no fee and no formula")
+        if bad:
+            sys.exit(f"{path.name}, {j or '?'}: " + "; ".join(bad) + ".")
+    return header, rows
+
+
+def fee_entries(header: dict, rows: list[dict], src: dict) -> dict[str, dict]:
+    """medicaid_dispensing_fees: one entry per jurisdiction, keyed by its name, as transcribed."""
+    out = {}
+    q = header["quarter_ending"]
+    eff = header["effective_date"]
+    for r in rows:
+        j = r["jurisdiction"]
+        e = {"jurisdiction": j, "type": r["type"], "tiered": r["tiered"] == "yes"}
+        if r["fee_low"]:
+            for k, which in (("fee_low", "lowest"), ("fee_high", "highest")):
+                what = (f"the {which} standard retail tier" if r["tiered"] == "yes" else "the standard retail fee")
+                e[k] = record(
+                    num(Decimal(r[k])), "usd",
+                    f"{j}'s Medicaid professional dispensing fee for a fee-for-service fill, {what}, per CMS's table of state "
+                    f"Medicaid reimbursement for the quarter ending {q} (PDF page {r['page']}), transcribed by hand. "
+                    "It is the fee the state plan sets for Medicaid fee-for-service fills; it is not a cash price.",
+                    src, eff, FEE_PER, source_key="medicaid_fees")
+        e["fee_text"] = r["fee_text"] or None
+        e["formula"] = r["formula"] or None
+        e["nadac_named"] = r["nadac_named"]
+        e["nadac_basis"] = r["nadac_basis"] or None
+        e["page"] = r["page"]
+        e["note"] = r["note"] or None
+        out[j] = e
+    return out
+
+
 # ============================================================ build
 
 def write_json(doc_head: dict, tables: dict[str, dict], rows: list[dict]) -> None:
@@ -1751,12 +1973,36 @@ def build() -> int:
         if key_owner.setdefault(part_d_key(e), id(e)) != id(e):
             sys.exit(f"Two Part D Overall rows share the key {part_d_key(e)!r}.")
 
+    # Medicare negotiated prices (F3): a NADAC row whose NDC-11 starts with an NDC-9 of CMS's file
+    # gets every price entry of that NDC-9; an NDC-9 no NADAC row starts with is listed, with why.
+    mfp_by9, mfp_file = read_mfp(S["mfp"])
+    for ndc, row in rows.items():
+        e = mfp_by9.get(ndc[:9])
+        if e is not None:
+            row["mfp"] = mfp_block(e, S["mfp"], ndc)
+    nadac9 = {ndc[:9] for ndc in rows}
+    drugs_in_nadac = {e["selected_drug"] for k, e in mfp_by9.items() if k in nadac9}
+    mfp_without: dict[str, dict] = {}
+    mfp_without_why = Counter()
+    for k, e in mfp_by9.items():
+        if k in nadac9:
+            continue
+        why = "other_ndc9_in_nadac" if e["selected_drug"] in drugs_in_nadac else "drug_not_in_nadac"
+        mfp_without_why[why] += 1
+        b = mfp_block(e, S["mfp"], None)
+        mfp_without[k] = {"ndc9": b["ndc9"], "selected_drug": b["selected_drug"], "ingredient": b["ingredient"], "ipay": b["ipay"],
+                          "ndc11s": sorted(e["ndc11"]), "reason": MFP_NO_NADAC[why], "prices": b["prices"]}
+
+    # Medicaid dispensing fees (F4): the hand transcription, checked against the cached PDF.
+    fee_header, fee_rows = read_fees(S["medicaid_fees"])
+    fees = fee_entries(fee_header, fee_rows, S["medicaid_fees"])
+
     out_rows = sorted(rows.values(), key=lambda x: (x["name"], x["ndc"]))
     paths = Counter(r.pop("_pd_path") for r in out_rows if "_pd_path" in r)
     by_code_matched = sum(1 for r in out_rows if r.pop("_pd_by_code", False))
     # Fixed key order on every row, matching the contract.
     order = ["ndc", "name", "unit", "otc", "rate_class", "explanation_codes", "carried_forward", "identity",
-             "nadac", "generic_nadac", "part_d", "part_b"]
+             "nadac", "generic_nadac", "part_d", "part_b", "mfp"]
     out_rows = [{k: r[k] for k in order if k in r} for r in out_rows]
 
     def records_of(r):
@@ -1766,6 +2012,10 @@ def build() -> int:
         if r["part_b"]:
             for k in ("bill_units_per_package", "package_size", "package_qty"):
                 yield r["part_b"][k]
+        for p in r.get("mfp", {}).get("prices", ()):
+            for k in ("unit_price", "price_30day"):
+                if k in p:
+                    yield p[k]
 
     def table_records():
         for n in pd_names.values():
@@ -1775,6 +2025,15 @@ def build() -> int:
         for c in pb_codes.values():
             yield c["payment_limit"]
             yield c["coinsurance_pct"]
+        for e in mfp_without.values():
+            for p in e["prices"]:
+                for k in ("unit_price", "price_30day"):
+                    if k in p:
+                        yield p[k]
+        for e in fees.values():
+            for k in ("fee_low", "fee_high"):
+                if k in e:
+                    yield e[k]
 
     # Every record in the file, once: row records plus the shared table records.
     by_state = Counter(rec["state"] for r in out_rows for rec in records_of(r))
@@ -1784,6 +2043,7 @@ def build() -> int:
     classes = sorted({r["rate_class"] for r in out_rows})
     pd_rows = [r for r in out_rows if r["part_d"]]
     pb_rows = [r for r in out_rows if r["part_b"]]
+    mfp_rows = [r for r in out_rows if "mfp" in r]
     counts = {
         "rows": n,
         "rows_by_state": dict(sorted(row_state.items())),
@@ -1825,6 +2085,22 @@ def build() -> int:
         "with_generic_nadac": sum("generic_nadac" in r for r in out_rows),
         "rejected": len(rejected),
         "duplicate_ndcs": duplicates,
+        # Medicare negotiated prices: the file's rows, the rows that end before they start, its NDC-9s
+        # (and the NDC-9s whose every row is void), the NADAC rows and descriptions that carry an mfp
+        # block, the NDC-9s they reach, those whose own NDC-11 is listed, and the NDC-9s no NADAC row has.
+        "mfp_file_rows": mfp_file["file_rows"],
+        "mfp_file_void_rows": mfp_file["void_rows"],
+        "mfp_ndc9": mfp_file["ndc9"],
+        "mfp_ndc9_void_only": mfp_file["ndc9_void_only"],
+        "mfp_rows": len(mfp_rows),
+        "mfp_distinct_names": len({r["name"] for r in mfp_rows}),
+        "mfp_ndc9_joined": len({r["ndc"][:9] for r in mfp_rows}),
+        "mfp_rows_ndc11_listed": sum(1 for r in mfp_rows if r["mfp"]["ndc11_listed"]),
+        "mfp_without_nadac": len(mfp_without),
+        "mfp_without_nadac_by_reason": dict(sorted(mfp_without_why.items())),
+        # The state fee table: entries, and entries with a dollar figure.
+        "medicaid_dispensing_fees": len(fees),
+        "medicaid_dispensing_fees_with_figure": sum(1 for e in fees.values() if "fee_low" in e),
     }
 
     sources = {
@@ -1835,13 +2111,18 @@ def build() -> int:
                               methodology_url=S["partd"].get("methodology_url")),
         "asp_limits": source_entry("asp_limits", S["asp_limits"], member=S["asp_limits"].get("member")),
         "asp_crosswalk": source_entry("asp_crosswalk", S["asp_crosswalk"], member=S["asp_crosswalk"].get("member")),
+        "mfp": source_entry("mfp", S["mfp"], member=S["mfp"].get("member")),
+        "medicaid_fees": source_entry("medicaid_fees", S["medicaid_fees"], quarter_ending=fee_header["quarter_ending"],
+                                      effective_date=fee_header["effective_date"],
+                                      transcription=FEES_CSV_NAME),
     }
     referenced_d = {r["part_d"]["key"] for r in pd_rows}
     referenced_b = {r["part_b"]["hcpcs"] for r in pb_rows}
     if referenced_d != set(pd_names) or referenced_b != set(pb_codes):
         sys.exit("A table entry is not referenced by any row, or a row points at a missing entry.")
     write_json({"schema": SCHEMA, "sources": sources, "counts": counts},
-               {"part_d_names": pd_names, "part_b_codes": pb_codes}, out_rows)
+               {"part_d_names": pd_names, "part_b_codes": pb_codes, "mfp_without_nadac": mfp_without,
+                "medicaid_dispensing_fees": fees}, out_rows)
     samples = write_samples(out_rows, pd_reasons, pb_rows, fda_raw, pd_names, pb_codes)
 
     age = (dt.date.fromisoformat(nadac_src["retrieved_date"]) - dt.date.fromisoformat(as_of)).days
@@ -1869,6 +2150,9 @@ data/drugs.json  ({OUT.stat().st_size / 1e6:,.1f} MB, schema {SCHEMA})
                   * route from that record: {c['part_d_route_from_product_code']['rows']:,} rows, {c['part_d_route_from_product_code']['joined']:,} joined; not joined {c['part_d_route_from_product_code']['not_joined']}
   Part B          {c['part_b_matched']:,} rows joined through the crosswalk ({pct(c['part_b_matched'], n)}); package unit reconciled to the NADAC unit on {c['part_b_unit_reconciled']:,} {c['part_b_unit_reconciled_by']}
   tables          part_d_names {c['part_d_names']:,}; part_b_codes {c['part_b_codes']:,} ({c['part_b_single_labeler_codes']:,} with a single labeler on the crosswalk)
+  negotiated      {c['mfp_rows']:,} rows ({c['mfp_distinct_names']:,} descriptions) carry the prices of {c['mfp_ndc9_joined']:,} of the file's {c['mfp_ndc9']:,} NDC-9s ({c['mfp_rows_ndc11_listed']:,} rows' own NDC-11 is listed);
+                  {c['mfp_without_nadac']:,} NDC-9s have no NADAC row {c['mfp_without_nadac_by_reason']}; file rows {c['mfp_file_rows']:,}, {c['mfp_file_void_rows']} end before they start ({c['mfp_ndc9_void_only']} NDC-9s only those)
+  state fees      {c['medicaid_dispensing_fees']} entries, {c['medicaid_dispensing_fees_with_figure']} with a dollar figure (quarter ending {fee_header['quarter_ending']}, posted {fee_header['posted_date']}; {FEES_CSV.name})
 """.rstrip())
     for why, k in c["part_d_unmatched"].items():
         print(f"    Part D unmatched  {k:>6,}  {why}")

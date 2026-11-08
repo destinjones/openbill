@@ -31,6 +31,8 @@ import check_refresh  # noqa: E402
 import fetch_all  # noqa: E402
 import fetch_asp  # noqa: E402
 import fetch_fda_ndc  # noqa: E402
+import fetch_medicaid_fees  # noqa: E402
+import fetch_mfp  # noqa: E402
 import fetch_nadac  # noqa: E402
 import fetch_partd  # noqa: E402
 import reverify_spotchecks  # noqa: E402
@@ -38,6 +40,10 @@ from cachelib import FetchError  # noqa: E402
 
 WORK = Path(tempfile.mkdtemp(prefix="openbill-pipeline-"))
 out = {}
+# The state-fee transcription the fetcher and the builder read: the fixture, never tools/sources/.
+FEES_CSV = FIX / "medicaid_fees.csv"
+fetch_medicaid_fees.TRANSCRIPTION = FEES_CSV
+build_drugs.FEES_CSV = FEES_CSV
 
 
 # ---------------------------------------------------------------- a temporary cache and network
@@ -70,9 +76,11 @@ class Resp:
 
 
 routes = {}
+sent = []  # (url, method, the headers a fetcher added) for every request
 
 
 def fake_http(url, method="GET", headers=None, timeout=60):
+    sent.append((url, method, dict(headers or {})))
     for prefix, answer in routes.items():
         if url == prefix or url.startswith(prefix + "?"):
             if isinstance(answer, BaseException):
@@ -82,6 +90,7 @@ def fake_http(url, method="GET", headers=None, timeout=60):
     raise FetchError(f"HTTP 404 Not Found from {url}")
 
 
+REAL_HTTP = cachelib.http
 cachelib.http = fake_http
 
 
@@ -368,16 +377,16 @@ def fake_call(codes):
     return call
 
 
-fetch_all.subprocess.call = fake_call([0, 5, 0, 5])
+fetch_all.subprocess.call = fake_call([0, 5, 0, 5, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_plain"] = {"code": r["code"], "out": r["out"], "err": r["err"], "flags": seen_flags[0]}
-fetch_all.subprocess.call = fake_call([0, 5, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 0, 0])
 out["fetch_all_required"] = run(fetch_all.main, ["--require-online"])["code"]
-fetch_all.subprocess.call = fake_call([0, 4, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 4, 0, 0, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_failed"] = {"code": r["code"], "out": r["out"]}
 seen_flags.clear()
-fetch_all.subprocess.call = fake_call([0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 0, 0, 0, 0, 0])
 out["fetch_all_offline"] = {"code": run(fetch_all.main, ["--offline"])["code"], "flags": seen_flags[0]}
 fetch_all.subprocess.call = real_call
 
@@ -636,19 +645,203 @@ routes[fetch_fda_ndc.LANDING] = f'<a href="{FDA_URL}">NDC database file</a>'.enc
 routes[FDA_URL] = (FDA_ZIP, {"ETag": '"f"', "Last-Modified": "Fri, 16 Oct 2026 08:15:39 GMT"})
 out["fda_required"] = required_fallback(fetch_fda_ndc.main, [fetch_fda_ndc.LANDING])
 
+# ---------------------------------------------------------------- Medicare negotiated prices (fetch_mfp)
+
+MFP_STAMP = "20261102"
+MFP_NAME = f"cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-{MFP_STAMP}.zip"
+MFP_MEMBER = f"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_{MFP_STAMP}.csv"
+MFP_URL = "https://www.cms.gov/files/zip/" + MFP_NAME
+# CMS's zip holds the CSV and an Excel copy; only the CSV is read.
+MFP_ZIP = zip_bytes({MFP_MEMBER: crlf("mfp.csv"), MFP_MEMBER[:-4] + ".xlsx": b"PK not read"})
+MFP_LINK = (f'<li><a href="/files/zip/{MFP_NAME}">Selected Drug List and Negotiated Prices, also known as Maximum Fair '
+            'Prices in Statute (ZIP)</a> (November 2, 2026)</li>')
+MFP_EXPLAIN = '<li><a href="/files/zip/mfp-explanation-eliquis.zip">Explanation of the Negotiated Price: Eliquis (ZIP)</a></li>'
+MFP_HEADERS = {"ETag": '"m"', "Last-Modified": "Mon, 02 Nov 2026 18:11:48 GMT"}
+
+
+def mfp_link(stamp, date):
+    name = f"cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-{stamp}.zip"
+    return f'<li><a href="/files/zip/{name}">Selected Drug List and Negotiated Prices (ZIP)</a> ({date})</li>'
+
+
+d = new_cache("mfp_flow")
+routes[fetch_mfp.PAGE] = (MFP_EXPLAIN + MFP_LINK).encode()
+routes[MFP_URL] = (MFP_ZIP, MFP_HEADERS)
+r = run(fetch_mfp.main, [])
+m = cachelib.load_manifest().get("mfp", {})
+out["mfp_flow"] = {"code": r["code"], "err": r["err"], "out": r["out"], "file": m.get("file"), "member": m.get("member"),
+                   "as_of": m.get("as_of_date"), "posted": m.get("posted_date"), "url": m.get("download_url"), "period": m.get("period")}
+mfp_before = (d / MFP_NAME).read_bytes()
+manifest_before = cachelib.MANIFEST.read_text(encoding="utf-8")
+routes[MFP_URL] = (zip_bytes({MFP_MEMBER: crlf("mfp.csv").replace(b"NDC-9 MFP per Unit Price", b"Unit Price")}), {"ETag": '"bad"'})
+r = run(fetch_mfp.main, [])
+out["mfp_bad_header"] = {"code": r["code"], "err": r["err"], "old_file_kept": (d / MFP_NAME).read_bytes() == mfp_before,
+                         "manifest_unchanged": cachelib.MANIFEST.read_text(encoding="utf-8") == manifest_before}
+routes[MFP_URL] = (zip_bytes({MFP_MEMBER.replace(MFP_STAMP, "20261026"): crlf("mfp.csv")}), {"ETag": '"member"'})
+r = run(fetch_mfp.main, [])
+out["mfp_member_date"] = {"code": r["code"], "err": r["err"], "old_file_kept": (d / MFP_NAME).read_bytes() == mfp_before}
+r = run(fetch_mfp.main, ["--offline"])
+out["mfp_offline"] = {"code": r["code"], "err": r["err"], "out": r["out"]}
+
+MFP_ROWS = [dict(zip(fetch_mfp.COLUMNS, row)) for row in list(csv.reader(io.StringIO(text("mfp.csv"))))[1:]]
+ok_row = MFP_ROWS[1]
+out["mfp_rows_ok"] = refused(fetch_mfp.check_rows, "m.csv", MFP_ROWS)
+out["mfp_rows_bad"] = {
+    "price_no_dollar": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "NDC-9 MFP per Unit Price": "4.145072"}]),
+    "one_price_blank": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "Single MFP per 30 DES": ""}]),
+    "ndc11_of_other_ndc9": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "NDC-11": "00003-0893-21"}]),
+    "date": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "MFP Effective Date": "2026-01-01"}]),
+    "no_date": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "MFP Effective Date": ""}]),
+    "not_a_day": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "MFP End Date": "02/30/2026"}]),
+    "ipay": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "IPAY": "26"}]),
+    "no_rows": refused(fetch_mfp.check_rows, "m.csv", []),
+}
+for label, page in (("none", MFP_EXPLAIN), ("two", MFP_LINK + mfp_link("20261026", "October 26, 2026")),
+                    ("date_differs", mfp_link(MFP_STAMP, "November 3, 2026"))):
+    new_cache(f"mfp_link_{label}")
+    routes[fetch_mfp.PAGE] = page.encode()
+    out[f"mfp_link_{label}"] = refused(lambda: fetch_mfp.meta_for(fetch_mfp.find_file()))
+new_cache("mfp_link_ok")
+routes[fetch_mfp.PAGE] = (MFP_EXPLAIN + MFP_LINK + MFP_LINK).encode()
+out["mfp_link_twice"] = fetch_mfp.meta_for(fetch_mfp.find_file())["as_of_date"]
+
+new_cache("mfp_required")
+routes[fetch_mfp.PAGE] = (MFP_EXPLAIN + MFP_LINK).encode()
+routes[MFP_URL] = (MFP_ZIP, MFP_HEADERS)
+out["mfp_required"] = required_fallback(fetch_mfp.main, [fetch_mfp.PAGE])
+
+# ---------------------------------------------------------------- state Medicaid fees (fetch_medicaid_fees)
+
+FEES_PDF = b"%PDF-1.4\n% OpenBill pipeline fixture: not the CMS table\n%%EOF\n"
+FEES_NAME = "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf"
+FEES_URL = "https://www.medicaid.gov/" + FEES_NAME
+FEES_LINK = (f'<li><a href="/{FEES_NAME}" class="file">Medicaid Prescription Reimbursement Information by State - Quarter '
+             'Ending September 2026</a> (PDF, 0.1 KB)</li>')
+# The page still links an old HTML page of the same name; it is not a PDF, so it is not this file.
+FEES_OLD_PAGE = ('<li><a href="/medicaid/prescription-drugs/state-prescription-drug-resources/drug-reimbursement-information/index.html">'
+                 'Medicaid Prescription Reimbursement Information by State - Quarter Ending September 2022</a></li>')
+FEES_HEADERS = {"Last-Modified": "Thu, 22 Oct 2026 13:41:35 GMT"}
+FEES_PAGE_BYTES = (FEES_OLD_PAGE + FEES_LINK).encode()
+
+
+def fees_sent(url):
+    return [h for u, _, h in sent if u == url]
+
+
+d = new_cache("fees_flow")
+routes[fetch_medicaid_fees.PAGE] = FEES_PAGE_BYTES
+routes[FEES_URL] = (FEES_PDF, FEES_HEADERS)
+sent.clear()
+r = run(fetch_medicaid_fees.main, [])
+m = cachelib.load_manifest().get("medicaid_fees", {})
+out["fees_flow"] = {"code": r["code"], "err": r["err"], "out": r["out"], "file": m.get("file"), "as_of": m.get("as_of_date"),
+                    "quarter": m.get("quarter_ending"), "title": m.get("title"), "sha256": m.get("sha256"), "imported": m.get("imported"),
+                    "page_headers": fees_sent(fetch_medicaid_fees.PAGE), "pdf_headers": fees_sent(FEES_URL)}
+fees_before = (d / FEES_NAME).read_bytes()
+manifest_before = cachelib.MANIFEST.read_text(encoding="utf-8")
+routes[FEES_URL] = (FEES_PDF + b"% the next quarter's numbers\n", {"Last-Modified": "Thu, 21 Jan 2027 10:00:00 GMT"})
+r = run(fetch_medicaid_fees.main, [])
+out["fees_changed"] = {"code": r["code"], "err": r["err"], "old_file_kept": (d / FEES_NAME).read_bytes() == fees_before,
+                       "manifest_unchanged": cachelib.MANIFEST.read_text(encoding="utf-8") == manifest_before}
+r = run(fetch_medicaid_fees.main, ["--offline"])
+out["fees_offline"] = {"code": r["code"], "err": r["err"], "out": r["out"]}
+
+d = new_cache("fees_mismatch_first")
+routes[fetch_medicaid_fees.PAGE] = FEES_PAGE_BYTES
+routes[FEES_URL] = (FEES_PDF.replace(b"fixture", b"FIXTURE"), FEES_HEADERS)
+r = run(fetch_medicaid_fees.main, [])
+out["fees_mismatch_first"] = {"code": r["code"], "err": r["err"], "kept": (d / FEES_NAME).exists() or (d / (FEES_NAME + ".part")).exists(),
+                              "manifest": "medicaid_fees" in cachelib.load_manifest()}
+
+new_cache("fees_new_quarter")
+routes[fetch_medicaid_fees.PAGE] = (FEES_OLD_PAGE + '<a href="/medicaid-prescription-reimbursement-quarter-ending-dec-2026.pdf">'
+                                    'Medicaid Prescription Reimbursement Information by State - Quarter Ending December 2026</a>').encode()
+r = run(fetch_medicaid_fees.main, [])
+out["fees_new_quarter"] = {"code": r["code"], "err": r["err"], "manifest": "medicaid_fees" in cachelib.load_manifest()}
+new_cache("fees_no_link")
+routes[fetch_medicaid_fees.PAGE] = FEES_OLD_PAGE.encode()
+out["fees_no_link"] = refused(fetch_medicaid_fees.find_pdf)
+new_cache("fees_two_links")
+routes[fetch_medicaid_fees.PAGE] = (FEES_LINK + FEES_LINK.replace(FEES_NAME, "copy-" + FEES_NAME)).encode()
+out["fees_two_links"] = refused(fetch_medicaid_fees.find_pdf)
+
+new_cache("fees_refused")
+routes[fetch_medicaid_fees.PAGE] = FetchError(f"HTTP 403 Forbidden from {fetch_medicaid_fees.PAGE}")
+r = run(fetch_medicaid_fees.main, [])
+out["fees_refused"] = {"code": r["code"], "err": r["err"]}
+new_cache("fees_pdf_refused")
+routes[fetch_medicaid_fees.PAGE] = FEES_PAGE_BYTES
+routes[FEES_URL] = FetchError(f"HTTP 403 Forbidden from {FEES_URL}")
+sent.clear()
+r = run(fetch_medicaid_fees.main, [])
+out["fees_pdf_refused"] = {"code": r["code"], "err": r["err"], "asked_pdf": len(fees_sent(FEES_URL)), "manifest": "medicaid_fees" in cachelib.load_manifest()}
+
+d = new_cache("fees_import")
+hand = WORK / "downloaded-by-hand.pdf"
+hand.write_bytes(FEES_PDF)
+set_today("2026-11-08")
+r = run(fetch_medicaid_fees.main, ["--import", str(hand)])
+m = cachelib.load_manifest().get("medicaid_fees", {})
+out["fees_import"] = {"code": r["code"], "err": r["err"], "out": r["out"], "imported": m.get("imported"), "file": m.get("file"),
+                      "cached": (d / FEES_NAME).read_bytes() == FEES_PDF if (d / FEES_NAME).exists() else False,
+                      "retrieved": m.get("retrieved_date"), "as_of": m.get("as_of_date"), "offline": run(fetch_medicaid_fees.main, ["--offline"])["code"]}
+set_today("2026-11-09")
+r = run(fetch_medicaid_fees.main, ["--import", str(hand)])
+out["fees_import_again_keeps_date"] = cachelib.load_manifest()["medicaid_fees"]["retrieved_date"]
+other = WORK / "another.pdf"
+other.write_bytes(b"%PDF-1.4\nnot the table\n")
+d = new_cache("fees_import_bad")
+r = run(fetch_medicaid_fees.main, ["--import", str(other)])
+out["fees_import_bad"] = {"code": r["code"], "err": r["err"], "kept": (d / FEES_NAME).exists(), "manifest": "medicaid_fees" in cachelib.load_manifest()}
+page = WORK / "saved-page.pdf"
+page.write_bytes(b"<!doctype html><title>Access Denied</title>\n")
+r = run(fetch_medicaid_fees.main, ["--import", str(page)])
+out["fees_import_not_pdf"] = {"code": r["code"], "err": r["err"], "kept": (d / FEES_NAME).exists(), "manifest": "medicaid_fees" in cachelib.load_manifest()}
+r = run(fetch_medicaid_fees.main, ["--import", str(hand), "--offline"])
+out["fees_import_with_offline"] = r["code"]
+set_today("2026-10-16")
+
+new_cache("fees_required")
+routes[fetch_medicaid_fees.PAGE] = FEES_PAGE_BYTES
+routes[FEES_URL] = (FEES_PDF, FEES_HEADERS)
+out["fees_required"] = required_fallback(fetch_medicaid_fees.main, [fetch_medicaid_fees.PAGE])
+
+
+# The real request: OpenBill's own User-Agent always, whatever a caller passes.
+class Recorder:
+    def __init__(self):
+        self.headers = []
+
+    def open(self, req, timeout=60):
+        self.headers.append(dict(req.header_items()))
+        raise urllib.error.URLError(OSError("not sent"))
+
+
+rec, real_opener = Recorder(), cachelib._OPENER
+cachelib._OPENER = rec
+for h in ({"Accept": cachelib.DOWNLOAD_ACCEPT.get("medicaid_fees")}, {"User-Agent": "Mozilla/5.0", "Accept": "*/*"}):
+    with contextlib.suppress(urllib.error.URLError):
+        REAL_HTTP(FEES_URL, headers=h)
+cachelib._OPENER = real_opener
+out["http_headers"] = rec.headers
+out["user_agent"] = cachelib.USER_AGENT
+
 # ---------------------------------------------------------------- build_drugs
 
 NADAC_FILE = "nadac-national-average-drug-acquisition-cost-20261014.csv"
 
 
-def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31"):
+def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31", mfp_csv=None, fees_pdf=None):
     d = new_cache(name)
+    mfp_zip = MFP_ZIP if mfp_csv is None else zip_bytes({MFP_MEMBER: mfp_csv.replace("\n", "\r\n").encode("utf-8")})
     files = {
         "nadac": (NADAC_FILE, (nadac_csv or text("nadac.csv")).encode(), {"as_of_date": as_of, "period": None, "landing_url": "https://data.medicaid.gov/dataset/fbb83258"}),
         "fda_ndc": ("ndctext.zip", FDA_ZIP, {"as_of_date": "2026-10-16", "period": None, "landing_url": fetch_fda_ndc.LANDING}),
         "partd": ("DSD_PTD_RY26_P04_V10_DY24_BGM.csv", text("partd.csv").encode(), {"as_of_date": "2026-06-25", "period": "2024-01-01/2024-12-31", "data_year": 2024, "landing_url": LANDING["accessURL"]}),
         "asp_limits": ("october-2026-limits.zip", LIMITS_ZIP, {"as_of_date": "2026-09-17", "period": "2026-10-01/2026-12-31", "member": LIMITS_MEMBER, "landing_url": fetch_asp.PAGE}),
         "asp_crosswalk": ("october-2026-crosswalk.zip", XWALK_ZIP, {"as_of_date": "2026-09-17", "period": xwalk_period, "member": XWALK_MEMBER, "landing_url": fetch_asp.PAGE}),
+        "mfp": (MFP_NAME, mfp_zip, {"as_of_date": "2026-11-02", "period": None, "member": MFP_MEMBER, "landing_url": fetch_mfp.PAGE}),
+        "medicaid_fees": (FEES_NAME, fees_pdf or FEES_PDF, {"as_of_date": "2026-10-22", "period": None, "quarter_ending": "September 2026", "landing_url": fetch_medicaid_fees.PAGE}),
     }
     for key, (fname, data, meta) in files.items():
         (d / fname).write_bytes(data)
@@ -708,6 +901,31 @@ out["built"] = {
     "j2405": doc["part_b_codes"]["J2405"]["payment_limit"]["value"],
     "rejected": doc["counts"]["rejected"],
     "carried": doc["counts"]["carried_forward"],
+    "keys": list(doc),
+}
+price = lambda p: [p["effective_date"], p["end_date"], p.get("unit_price", {}).get("value"), p.get("price_30day", {}).get("value")]  # noqa: E731
+el = by["00003089421"]["mfp"]
+out["built_mfp"] = {
+    "eliquis": {k: el[k] for k in ("ndc9", "selected_drug", "ingredient", "ipay", "ndc11_listed")},
+    "eliquis_prices": [price(p) for p in el["prices"]],
+    "eliquis_record": el["prices"][1]["unit_price"],
+    "eliquis_30day_per": el["prices"][0]["price_30day"]["per"],
+    "humulin_prices": [price(p) for p in by["00002821501"].get("mfp", {}).get("prices", [])],
+    "humulin_listed": by["00002821501"].get("mfp", {}).get("ndc11_listed"),
+    "rows_with_mfp": sorted(x["ndc"] for x in doc["rows"] if "mfp" in x),
+    "without": {k: [e["selected_drug"], e["reason"], e["ndc11s"], [price(p) for p in e["prices"]]] for k, e in doc["mfp_without_nadac"].items()},
+    "counts": {k: v for k, v in doc["counts"].items() if k.startswith("mfp_")},
+    "source": doc["sources"]["mfp"],
+}
+fees = doc["medicaid_dispensing_fees"]
+out["built_fees"] = {
+    "keys": list(fees),
+    "ohio": [fees["Ohio"]["tiered"], fees["Ohio"]["fee_low"]["value"], fees["Ohio"]["fee_high"]["value"], fees["Ohio"]["page"]],
+    "kansas": [fees["Kansas"]["tiered"], fees["Kansas"]["fee_low"]["value"], fees["Kansas"]["fee_high"]["value"], fees["Kansas"]["note"]],
+    "texas": {k: fees["Texas"].get(k) for k in ("fee_low", "fee_high", "formula", "fee_text", "tiered")},
+    "record": fees["Ohio"]["fee_low"],
+    "counts": {k: v for k, v in doc["counts"].items() if k.startswith("medicaid_")},
+    "source": doc["sources"]["medicaid_fees"],
 }
 first = build_drugs.OUT.read_bytes()
 run(build_drugs.build)
@@ -726,6 +944,36 @@ d = seed_build("build_hash")
 (d / "ndctext.zip").write_bytes(b"x" * len(FDA_ZIP))
 r = run(build_drugs.build)
 out["build_hash_mismatch"] = {"code": r["code"], "err": r["err"], "wrote": build_drugs.OUT.exists()}
+
+# A new quarter's PDF in the cache, with the old transcription: the build will not pair them.
+d = seed_build("build_fees_stale", fees_pdf=FEES_PDF.replace(b"fixture", b"next quarter"))
+r = run(build_drugs.build)
+out["build_fees_stale"] = {"code": r["code"], "err": r["err"], "wrote": build_drugs.OUT.exists()}
+# A transcription row that contradicts itself, each in a copy of the fixture.
+fees_text = text("medicaid_fees.csv")
+TEXAS_FORMULA = "((Acquisition Cost + Fixed Component) divided by (1 – the percentage used to calculate the Variable Component)) - Acquisition Cost) + Delivery Incentive + Preferred Generic Incentive"
+out["build_fees_bad"] = {}
+for label, old, new in (("tier_flag", "Kansas,state,10.50,10.50,no,", "Kansas,state,10.50,10.50,yes,"),
+                        ("one_fee", "Kansas,state,10.50,10.50,", "Kansas,state,10.50,,"),
+                        ("nothing", f"Retail = NADAC,{TEXAS_FORMULA},26,", "Retail = NADAC,,26,"),
+                        ("not_cents", "Kansas,state,10.50,10.50,", "Kansas,state,10.5,10.5,"),
+                        ("posted", "# posted_date: 2026-10-22", "# posted_date: 2026-10-23")):
+    assert fees_text.count(old) == 1, label
+    bad = WORK / f"fees_{label}.csv"
+    bad.write_text(fees_text.replace(old, new), encoding="utf-8")
+    build_drugs.FEES_CSV = bad
+    d = seed_build(f"build_fees_{label}")
+    r = run(build_drugs.build)
+    out["build_fees_bad"][label] = {"code": r["code"], "err": r["err"], "wrote": build_drugs.OUT.exists()}
+build_drugs.FEES_CSV = FEES_CSV
+mfp_lines = text("mfp.csv").splitlines(keepends=True)
+# Two prices of one NDC-9 on the same day, and one of a row's two prices blank: refused, never picked.
+for label, extra in (("overlap", "2026,ELIQUIS; ELIQUIS SPRINKLE,APIXABAN,00003-0894,00003-0894-41,,,07/01/2026,12/31/2026,$240.00,$4.300000,,11/25/2025,Recalc,x\n"),
+                     ("one_blank", "2026,ELIQUIS; ELIQUIS SPRINKLE,APIXABAN,00003-0894,00003-0894-41,,,01/01/2026,12/31/2026,,$4.145072,,11/25/2025,Recalc,x\n"),
+                     ("two_names", "2026,APIXABAN FIXTURE,APIXABAN,00003-0894,00003-0894-41,,,01/01/2026,12/31/2026,$231.00,$4.145072,,11/25/2025,New NDC,x\n")):
+    d = seed_build(f"build_mfp_{label}", mfp_csv="".join(mfp_lines) + extra)
+    r = run(build_drugs.build)
+    out[f"build_mfp_{label}"] = {"code": r["code"], "err": r["err"], "wrote": build_drugs.OUT.exists()}
 
 # ---------------------------------------------------------------- check_refresh
 
@@ -825,6 +1073,8 @@ RDOC = {
         "partd": {"source_file": "PARTD.csv", "period": "2024-01-01/2024-12-31", "data_year": 2024},
         "asp_limits": {"source_file": "limits.zip"},
         "asp_crosswalk": {"source_file": "xwalk.zip"},
+        "mfp": {"source_file": "mfp.zip"},
+        "medicaid_fees": {"source_file": "fees.pdf"},
     },
     "part_d_names": {"Eliquis|Apixaban": {"avg_per_unit": {"value": 9.6370356894, "source_file": "PARTD.csv"}, "claims": {"value": 23500000, "source_file": "PARTD.csv"}}},
     "part_b_codes": {"J2405": {"payment_limit": {"value": 0.084, "source_file": "limits.zip"}}},
@@ -919,6 +1169,13 @@ others = [{**PARTD_ROW, "Gnrc_Name": f"Other {i}"} for i in range(3)]
 out["reverify_partd_two_pages"] = reverify_run(partd_pages=[others, [PARTD_ROW]], checks=[CHECKS[4]])
 reverify_spotchecks.PARTD_PAGE = 5000
 out["reverify_current_part_b"] = reverify_run(checks=[{**CHECKS[7], "id": "limit-current", "source_file": "limits.zip"}])
+V4_CHECKS = [
+    {"id": "mfp-old", "where": "row", "ndc": "00003089421", "path": "mfp.prices.0.unit_price.value", "value": 4.145072, "source_file": "old-mfp.zip", "verified_via": "old", "verified_on": "2026-10-17", "note": "old"},
+    {"id": "mfp-without-old", "where": "mfp_without_nadac", "key": "579620007", "path": "prices.0.unit_price.value", "value": 59.130971, "source_file": "old-mfp.zip", "verified_via": "old", "verified_on": "2026-10-17", "note": "old"},
+    {"id": "fee-old", "where": "medicaid_dispensing_fees", "key": "Ohio", "path": "fee_low.value", "value": 8.3, "source_file": "old-fees.pdf", "verified_via": "old", "verified_on": "2026-10-17", "note": "old"},
+]
+out["reverify_v4_sources"] = reverify_run(checks=V4_CHECKS, extra=["--all"])
+out["reverify_v4_source_of"] = {e["id"]: reverify_spotchecks.source_of(e) for e in V4_CHECKS}
 
 shutil.rmtree(WORK, ignore_errors=True)
 print(json.dumps(out))

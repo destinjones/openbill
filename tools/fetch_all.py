@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Run every fetcher in turn: NADAC, FDA NDC Directory, Part D, Part B (ASP).
+"""Run every fetcher in turn: NADAC, FDA NDC Directory, Part D, Part B (ASP), Medicare negotiated
+prices (MFP) and the state Medicaid reimbursement table.
 
 Each runs in its own isolated Python process (-I) with --offline / --force passed through,
 prints its own report, and is run even if an earlier one failed. Exit status is non-zero if
@@ -21,7 +22,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FETCHERS = ["fetch_nadac.py", "fetch_fda_ndc.py", "fetch_partd.py", "fetch_asp.py"]
+FETCHERS = ["fetch_nadac.py", "fetch_fda_ndc.py", "fetch_partd.py", "fetch_asp.py", "fetch_mfp.py", "fetch_medicaid_fees.py"]
 EXIT_NOT_REFRESHED = 5  # cachelib.EXIT_NOT_REFRESHED; this script imports nothing from tools/
 
 
@@ -50,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
             word = "NOT REFRESHED (the network failed; cached copy verified)"
         else:
             word = f"FAILED (exit {code})"
-        print(f"  {name:<18} {word}")
+        print(f"  {name:<24} {word}")
     failed = [n for n, c in results if c not in (0, EXIT_NOT_REFRESHED)]
     stale = [n for n, c in results if c == EXIT_NOT_REFRESHED]
     if stale:
