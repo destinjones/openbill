@@ -5,28 +5,42 @@ Every number in `data/drugs.json` comes from one of the files below, read by
 `tools/cache/manifest.json`. Fetch them with `python tools/fetch_all.py` (skips anything unchanged
 on the server; `--offline` never touches the network; `--force` downloads again).
 
-The source ids (`nadac`, `fda_ndc`, `partd`, `asp_limits`, `asp_crosswalk`) are the keys of
-`sources` in `data/drugs.json` and of the manifest. Dates below are those of the files in the
-current build, retrieved 2026-10-17 (`nadac`, `fda_ndc`) and 2026-10-18 (`partd`, `asp_limits`,
-`asp_crosswalk`). `retrieved_date` is the UTC date of the download.
+The source ids (`nadac`, `fda_ndc`, `partd`, `asp_limits`, `asp_crosswalk`, `mfp`,
+`medicaid_fees`) are the keys of `sources` in `data/drugs.json` and of the manifest. Dates below
+are those of the files in the current build (NADAC as of 2026-11-04), retrieved 2026-11-08
+(`nadac`, `fda_ndc`, `mfp`, `medicaid_fees`) and 2026-10-18 (`partd`, `asp_limits`,
+`asp_crosswalk`). `retrieved_date` is the UTC date of the download. One source is not read by a
+script at all: the state dispensing fees are transcribed by hand into
+`tools/sources/medicaid_dispensing_fees.csv`, and the PDF is cached only to prove the
+transcription is of that file.
 
 | id | what it is | publisher | current file | as of / period | rows used |
 |---|---|---|---|---|---|
-| `nadac` | NADAC weekly reference prices | CMS, via data.medicaid.gov | `nadac-national-average-drug-acquisition-cost-20261014.csv` (107.3 MB) | as of 2026-10-14 (newest of 41 weekly files) | 30,031 current NDCs |
-| `fda_ndc` | FDA NDC Directory | FDA, CDER | `ndctext.zip` (10.9 MB; `product.txt`, `package.txt`) | Last-Modified 2026-10-16 | 116,607 products, 219,166 packages |
+| `nadac` | NADAC weekly reference prices | CMS, via data.medicaid.gov | `nadac-national-average-drug-acquisition-cost-11-04-2026.csv` (116.5 MB) | as of 2026-11-04 (newest of 44 weekly files) | 30,102 current NDCs |
+| `fda_ndc` | FDA NDC Directory | FDA, CDER | `ndctext.zip` (10.8 MB; `product.txt`, `package.txt`) | Last-Modified 2026-11-06 | 116,594 products, 219,121 packages |
 | `partd` | Medicare Part D Spending by Drug | CMS, Office of Enterprise Data and Analytics | `DSD_PTD_RY26_P04_V10_DY24_BGM.csv` (5.3 MB) | data year 2024 (2024-01-01/2024-12-31); catalog modified 2026-06-25 | 3,625 "Overall" rows |
 | `asp_limits` | Medicare Part B payment limit file | CMS | `october-2026-medicare-part-b-payment-limit-files-final.zip` | quarter 2026-10-01/2026-12-31; posted 2026-09-17 | 918 HCPCS codes |
 | `asp_crosswalk` | ASP NDC-HCPCS crosswalk | CMS | `october-2026-ndc-hcpcs-crosswalk-final.zip` | quarter 2026-10-01/2026-12-31; posted 2026-09-17 | 7,403 NDC lines |
+| `mfp` | Medicare negotiated prices ("maximum fair prices") | CMS, Medicare Drug Price Negotiation Program | `cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip` (44.2 KB) | file of 2026-11-02; prices from 2026-01-01, 2027-01-01 and (unpriced) 2028-01-01 | 556 rows, 210 NDC-9s, 39 selected drugs |
+| `medicaid_fees` | State Medicaid dispensing fees (hand transcription) | CMS, medicaid.gov | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` (536.0 KB, 32 pages) | quarter ending September 2026; posted 2026-10-22 | 53 entries (50 states, DC, Guam, Puerto Rico) |
 
-Join results in the current build: identity 27,083 of 30,031 rows (90.2%); Part D 19,277 rows
-(64.2%) pointing at 1,458 Part D names; Part B 1,427 rows (4.8%) pointing at 138 HCPCS codes,
-1,338 of those rows with the package unit reconciled to the NADAC unit. `counts` in
-`data/drugs.json` breaks every null down by reason.
+Join results in the current build: identity 27,105 of 30,102 rows (90.0%); Part D 19,199 rows
+(63.8%) pointing at 1,456 Part D names; Part B 1,421 rows (4.7%) pointing at 138 HCPCS codes,
+1,332 of those rows with the package unit reconciled to the NADAC unit; negotiated prices on 189
+rows (123 descriptions), the prices of 120 of the file's 210 NDC-9s, with the other 90 listed in
+`mfp_without_nadac`. `counts` in `data/drugs.json` breaks every null down by reason.
 
-## How `data/drugs.json` stores the figures (schema `openbill.drugs/3`)
+Counts inside the `nadac`, `fda_ndc`, `partd`, `asp_limits` and `asp_crosswalk` sections below
+that say "today" or name a build date were measured on the build they name (most on that of
+2026-10-14 to 2026-10-18), and the rules they illustrate are unchanged; the current build's own
+counts are always the ones in `counts`.
+
+## How `data/drugs.json` stores the figures (schema `openbill.drugs/4`)
 
 The contract is [ARCHITECTURE.md](ARCHITECTURE.md) (section "`data/drugs.json` â€” schema
-`openbill.drugs/3`"). In short:
+`openbill.drugs/3`"). Schema `openbill.drugs/4` is `/3` plus the negotiated prices and the state
+dispensing fees (the last three points below); until the contract describes them, those points
+and `tests/data.test.js` are their definition. In short:
 
 - **Per NDC, on the row:** the NADAC record (and the corresponding generic NADAC where the NADAC
   row lists one), the FDA identity (with `pharm_classes`, FDA's pharmacologic classes for the
@@ -56,17 +70,49 @@ The contract is [ARCHITECTURE.md](ARCHITECTURE.md) (section "`data/drugs.json` â
   others; optional fields (`as_of_date`, `per`, `period`) are left out rather than written as
   null. `package_size` is kind `quantity`, with `per` set to the package unit only when that unit
   is reconciled to the NADAC unit (below); the 89 unreconciled sizes have no `per`, because the
-  crosswalk does not state the unit. Every record in the file is `filed` (38,503 records: each
-  shared table record counted once).
-- **Size.** 38.0 MB (37,962,645 bytes) for the 2026-10-14 build with `identity.pharm_classes`
-  (35.2 MB, 35,157,249 bytes, without it), down from 60.2 MB when every
-  row repeated its Part D and Part B figures.
+  crosswalk does not state the unit. Every record in the file is `filed` (39,204 records in the
+  2026-11-04 build: each shared table record counted once; 38,562 of them are the `/3` records,
+  and 642 are new in `/4`).
+- **Per NDC-9, on the row: `mfp` (new in `/4`).** A row whose NDC-9 (the first 9 digits of its
+  NDC-11) is in CMS's negotiated price file carries `mfp = { ndc9, selected_drug, ingredient,
+  ipay, ndc11_listed, prices }`: `ndc9` as CMS writes it (`00003-0894`), the selected drug and
+  ingredient as CMS spells them, `ipay` (the initial price applicability year: 2026, 2027 or
+  2028), `ndc11_listed` (whether CMS lists the row's own NDC-11, not only its NDC-9), and every
+  price entry of that NDC-9 that does not end before it starts, ordered by start date. Each entry
+  is `{ effective_date, end_date, unit_price?, price_30day? }`; `end_date` is `null` when the file
+  gives none, and an IPAY 2028 entry has neither price, because CMS has not set them yet. The two
+  prices are records of kind `usd`, `per` `unit` and `per` `30-day equivalent supply`, with
+  `effective_date` the entry's start and `as_of_date` the file's date (2026-11-02). These are the
+  only records in the file whose `effective_date` may be later than the source's as-of date: the
+  2027 prices are listed now. Which entry applies on a given day is for `src/core`, not the
+  builder. Details in [`mfp`](#mfp--medicare-negotiated-prices) below.
+- **Per NDC-9 no NADAC row has, in `mfp_without_nadac` (new in `/4`).** Keyed by the 9 digits
+  (`579620007`), holding `ndc9`, `selected_drug`, `ingredient`, `ipay`, `ndc11s` (the NDC-11s CMS
+  lists under it), `reason` (one of two texts: the NADAC file has no row with this NDC-9 but has
+  rows with another NDC-9 of the same drug, or has no row of this drug at all) and `prices` as on
+  a row. 90 entries today.
+- **Per jurisdiction, in `medicaid_dispensing_fees` (new in `/4`).** Keyed by the jurisdiction as
+  CMS names it (`Ohio`, `District of Columbia`, `Guam`), holding `jurisdiction`, `type` (`state`,
+  `DC` or `territory`), `tiered`, `fee_low` and `fee_high` (records of kind `usd`, `per`
+  `prescription`, effective 2026-09-30, the end of the quarter the table describes, with
+  `as_of_date` 2026-10-22, the day CMS posted it; both left out where the table gives no figure),
+  `fee_text`, `formula`, `nadac_named`, `nadac_basis`, `page` and `note`, as transcribed. Not
+  joined to rows: the table is per state plan, not per drug. Details in
+  [`medicaid_fees`](#medicaid_fees--state-medicaid-dispensing-fees-hand-transcription) below.
+- **Sources (new fields in `/4`).** `sources.mfp.member` names the CSV member read from the zip;
+  `sources.medicaid_fees` adds `quarter_ending`, `effective_date` and `transcription` (the path of
+  the CSV the figures come from). The top-level keys are, in order, `schema`, `sources`, `counts`,
+  `part_d_names`, `part_b_codes`, `mfp_without_nadac`, `medicaid_dispensing_fees`, `rows`.
+- **Size.** 38.7 MB (38,653,626 bytes) for the 2026-11-04 build in `/4`; the same data in `/3`,
+  without the negotiated prices and fees, was 38.1 MB (38,075,195 bytes). The 2026-10-14 build was
+  38.0 MB (37,962,645 bytes) with `identity.pharm_classes` (35.2 MB, 35,157,249 bytes, without
+  it), down from 60.2 MB when every row repeated its Part D and Part B figures.
 
 ---
 
 ## `nadac` â€” National Average Drug Acquisition Cost
 
-- **What it is.** CMS's weekly survey-based estimate of what retail community pharmacies pay to
+- **What it is.** CMS's weekly survey-based estimate of retail community pharmacies' cost to
   acquire a drug, per pricing unit (EA, ML or GM), for each NDC. The yearly dataset stacks every
   weekly file of the year; the `As of Date` column tells the weeks apart. OpenBill uses only the
   newest week.
@@ -75,7 +121,10 @@ The contract is [ARCHITECTURE.md](ARCHITECTURE.md) (section "`data/drugs.json` â
   (dataset "NADAC (National Average Drug Acquisition Cost) 2026").
 - **Download URL pattern.** Resolved each run through the DKAN API
   (`https://data.medicaid.gov/api/1/search?fulltext=NADAC...`, newest-year title, its single CSV
-  distribution). Today: `https://download.medicaid.gov/data/nadac-national-average-drug-acquisition-cost-YYYYMMDD.csv`.
+  distribution). The file name is not fixed: the 2026-10-14 file was
+  `nadac-national-average-drug-acquisition-cost-20261014.csv`, and the current one is
+  `https://download.medicaid.gov/data/nadac-national-average-drug-acquisition-cost-11-04-2026.csv`.
+  The fetcher takes whatever URL the API gives and never builds one.
 - **Cadence.** Weekly. The builder warns when the newest week is more than 14 days older than
   the retrieval date.
 - **Licence and terms.** The dataset's own metadata (Overview tab, "License" field, read
@@ -97,8 +146,8 @@ The contract is [ARCHITECTURE.md](ARCHITECTURE.md) (section "`data/drugs.json` â
   inquiry; 4 carried forward from the previous file; 5 calculated based on package size; 6 the
   CMS S/I/N drug category was not applied when grouping.
 - **Known caveats.** Explanation codes 2 and 4 mean the price was carried forward from the
-  previous file (955 rows today; `carried_forward: true`). NADAC is an acquisition cost, not what a
-  patient pays.
+  previous file (851 rows in the 2026-11-04 build, 955 in that of 2026-10-14;
+  `carried_forward: true`). NADAC is an acquisition cost, not what a patient pays.
 
 ## `fda_ndc` â€” FDA NDC Directory
 
@@ -148,7 +197,8 @@ The contract is [ARCHITECTURE.md](ARCHITECTURE.md) (section "`data/drugs.json` â
 - **How it is joined.** Exact NDC-11. FDA writes package NDCs hyphenated 4-4-2, 5-3-2 or 5-4-1;
   the short segment is left-padded with a zero to get 5-4-2, then hyphens are dropped. 4 package
   codes appear twice in `package.txt`; an NDC whose rows give different identities would be left
-  null (none today). 27,083 of 30,031 NADAC rows (90.2%) match.
+  null (none today). 27,105 of 30,102 NADAC rows (90.0%) match in the 2026-11-04 build (27,083 of
+  30,031, 90.2%, in that of 2026-10-14).
 - **Known caveats.** Labeler-reported data, not verified by FDA. Discontinued products leave the
   directory, so some NDCs pharmacies still stock have no identity (`identity: null`).
 - **Considered and not used: `ndc_excluded.zip`** (https://www.accessdata.fda.gov/cder/ndc_excluded.zip,
@@ -489,6 +539,182 @@ The contract is [ARCHITECTURE.md](ARCHITECTURE.md) (section "`data/drugs.json` â
   across every labeler's product billed under it, not the joined NDC's own. Billable units are
   whole numbers, so a per-unit figure can be slightly off for odd package sizes (albuterol
   1.25 mg/3 mL: 37.5 mg billed as 38 units).
+
+## `mfp` â€” Medicare negotiated prices
+
+- **What it is.** CMS's selected drug list and negotiated price file for the Medicare Drug Price
+  Negotiation Program: for each drug selected for negotiation, every NDC-11 CMS lists under it,
+  grouped by NDC-9 (labeler + product), with the dates each price applies, the negotiated price
+  (in the statute, the "maximum fair price") for a 30-day equivalent supply, and the price per
+  unit. One CSV row per NDC-11 and price period.
+- **Publisher.** Centers for Medicare & Medicaid Services.
+- **Landing page.** https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices
+  (link text "Selected Drug List and Negotiated Prices, also known as Maximum Fair Prices in
+  Statute (ZIP) (November 2, 2026)").
+- **Download URL pattern.** Found on the landing page each run, never built:
+  `https://www.cms.gov/files/zip/cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-YYYYMMDD.zip`.
+  Exactly one link on the page must name a zip of that pattern (the page also links
+  `mfp-explanation-*.zip` files, which are not this file), and the date in the link text, the
+  date in the zip's name and the date in its CSV member's name must agree: that date is the
+  file's as-of date. Today
+  `https://www.cms.gov/files/zip/cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip`
+  (44,196 bytes).
+- **Cadence.** No fixed schedule: CMS posts a new zip, under a new dated name, when the list or a
+  price changes (new selected drugs each year, inflation adjustments for the coming year,
+  deselections, new NDCs). The rows of the 2026-11-02 file carry nine `As of Date`s, from 08/15/2024
+  to 09/21/2026.
+- **Licence and terms.** Neither the page, the CSV nor the Excel copy in the zip states a licence
+  or terms for the file (read 2026-11-08). It is a work of a US federal agency
+  (https://www.usa.gov/government-copyright: not subject to copyright in the US, no implied
+  endorsement, no agency logos without permission), which is what `sources.mfp.license` cites.
+- **File format.** The zip holds the CSV
+  (`CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv`,
+  93,198 bytes) and an Excel copy of it (41,729 bytes), which is not read. The CSV is UTF-8 (no
+  byte-order mark in this file) and is read in memory, never extracted. `fetch_mfp.py` refuses a
+  zip with other than one CSV member, a header other than the 15 columns below, no rows, or a row
+  whose NDC-9, NDC-11, dates, IPAY or prices are not in the file's shape (`00003-0894`,
+  `00003-0894-21`, `MM/DD/YYYY`, `$4.145072`); the old cached zip stays in place.
+- **Columns.** `IPAY`, `Selected Drug Name`, `Active Ingredient Name or Active Moiety Name`,
+  `NDC-9`, `NDC-11`, `XREF NDC-11`, `HCPCS Code`, `MFP Effective Date`, `MFP End Date`, `Single MFP
+  per 30 DES`, `NDC-9 MFP per Unit Price`, `HCPCS Code Dosage Price`, `As of Date`, `Type of
+  Update`, `Remarks`. Used: the first five, the two dates and the two prices. Not written:
+  `XREF NDC-11` and `HCPCS Code Dosage Price` (blank on every row), `HCPCS Code` (19 rows: Cimzia J0717, Cosentyx J3247, Entyvio J3380, Orencia J0129 and
+  Xolair J2357), `As of Date`, `Type of Update` and `Remarks` (they explain a row; the dates and
+  prices are what apply).
+- **What is in the 2026-11-02 file.** 556 rows; 39 selected drugs (10 with IPAY 2026, 15 with
+  2027, 14 with 2028); 216 NDC-9s, 210 of them with at least one row that applies. Types of
+  update: New IPAY 229, End Date 109, Deselect 99, Inflation 85, New NDC 20, HCPCS Code Removed 12,
+  Recalc 2.
+  - **Rows that never apply.** 70 rows end before they start: 59 Deselect rows running from
+    2027-01-01 to 2026-12-31 (NDCs deselected from the program with an end date of 2026-12-31,
+    whose 2027 rows are withdrawn this way, prices still printed) and 11 End Date rows from 2026-01-01 to 2025-12-31
+    (NDCs removed from the list or whose package size changed). The builder drops them before
+    reading their prices; 6 NDC-9s have only such rows and are not written
+    (`counts.mfp_file_void_rows`, `counts.mfp_ndc9_void_only`).
+  - **IPAY 2028.** 95 rows, 59 NDC-9s of 14 drugs, from 2028-01-01 with both prices blank: CMS
+    has not set them. They are written as a price entry with no price records, never as 0. The
+    builder refuses a row with one price blank and the other not.
+  - **Future prices.** 245 rows that apply start on 2027-01-01: 85 inflation adjustments of IPAY
+    2026 prices and 160 first prices of IPAY 2027 drugs (144 rows that apply start on 2026-01-01). Eliquis 5 mg (NDC-9
+    00003-0894): $231.00 per 30-day equivalent supply and $4.145072 per unit from 2026-01-01 to
+    2026-12-31, then $237.25 and $4.257193 from 2027-01-01 with no end date.
+  - **Price corrections.** A per-unit price can change while the 30-day price does not: Entresto
+    Sprinkle 00078-1231 is $1.229167 per unit from 2026-01-01 to 2026-05-31 ("Imputed price end
+    dated to 05/31/2026") and $5.521349 from 2026-06-01 ("Price recalculated based on sufficient
+    NDC data"), both at $295.00 for 30 days.
+- **How it is read.** `read_mfp` in `tools/build_drugs.py`: rows of one NDC-9 that differ only in
+  the NDC-11 or the unused columns, with the same dates and prices, become one price entry. One
+  NDC-9 must never have two different prices for the same day, nor be listed under two selected
+  drugs, ingredients or IPAYs: the build stops rather than pick one. Every remaining price entry is
+  written, in force or not; `src/core` decides which applies on a date.
+- **How it is joined.** By NDC-9: a NADAC row whose NDC-11 begins with a listed NDC-9 carries that
+  NDC-9's `mfp` block. CMS lists NDC-11s too, and `ndc11_listed` says whether the row's own NDC-11
+  is among them: in this build it is on 188 of the 189 rows; the exception is AUSTEDO XR
+  TITR(12-18-24-30 MG), 68546-0477-28, whose NDC-9 CMS lists under other packages. Results: 189
+  NADAC rows (123 descriptions; NADAC prices 148 of them per EA and 41 per ML) carry the prices of
+  120 of the 210 NDC-9s (39 NDC-9s of IPAY 2026, 57 of 2027, 24 of 2028), covering 27 of the 39
+  drugs. The other 90 NDC-9s are in `mfp_without_nadac`: 48 of drugs no NADAC row has at all
+  (Calquence, Entyvio, Erleada, Ibrance, Imbruvica, Lenvima, Ofev, Pomalyst, Verzenio, Xifaxan,
+  Xolair and Xtandi), 42 of drugs NADAC has under another NDC-9 (`counts.mfp_*`).
+- **Known caveats.**
+  - The file does not name the unit of `NDC-9 MFP per Unit Price`; the record's `per` is `unit`
+    and its reason says so. Whether it is NADAC's pricing unit for the same NDC is not stated.
+  - `Single MFP per 30 DES` is the price of a 30-day equivalent supply, not of a package: 60
+    Eliquis tablets at $4.145072 come to $248.70, against $231.00 for 30 days. The reason says it
+    is not a package price.
+  - The negotiated price is what the negotiation program sets for Medicare. It is not a cash
+    price and not what a patient pays, and OpenBill computes no spread or multiple against it.
+  - A 2026 price stops applying on 2026-12-31; the 2027 entries are already in the file, so a page
+    that shows a negotiated price must say which period it is for.
+
+## `medicaid_fees` â€” State Medicaid dispensing fees (hand transcription)
+
+- **What it is.** CMS's quarterly table "Medicaid Covered Outpatient Prescription Drug
+  Reimbursement Information by State": for each state Medicaid plan (with DC, Guam and Puerto
+  Rico), the ingredient cost basis, the professional dispensing fee and whether a state maximum
+  allowable cost applies, for fee-for-service fills. The current table is for the quarter ending
+  September 2026 (32 pages).
+- **Publisher.** Centers for Medicare & Medicaid Services, on medicaid.gov.
+- **Landing page.** https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources
+  (updated 2026-10-22; CMS says there that it updates the chart quarterly and archives the
+  previous four quarters). A similarly named HTML page under that address,
+  `.../state-prescription-drug-resources/medicaid-covered-outpatient-prescription-drug-reimbursement-information-state`,
+  still shows the quarter ending September 2022 and is not used.
+- **Download URL pattern.** Found on the landing page: exactly one PDF link whose text begins
+  "Medicaid Prescription Reimbursement Information by State" and names the quarter. The name
+  changes from quarter to quarter (the March 2026 file was `...Quarter-Ending-March-2026.pdf`).
+  Today https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf
+  (535,996 bytes, sha256 `37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d`).
+- **Cadence.** Quarterly. Posted 2026-10-22 for the quarter ending 2026-09-30.
+- **Licence and terms.** Neither the page nor the PDF states a licence or terms for the table
+  (read 2026-11-08). It is a work of a US federal agency (https://www.usa.gov/government-copyright),
+  which `sources.medicaid_fees.license` cites.
+- **How it is read: by a person.** No script reads a figure from the PDF. The fees are transcribed
+  into `tools/sources/medicaid_dispensing_fees.csv` from the text of each page and checked against
+  two earlier independent readings. Its `#` header names the PDF's file name, download URL,
+  quarter, effective and posting dates, sha256, size and page count; its columns are
+  `jurisdiction`, `type`, `fee_low`, `fee_high`, `tiered`, `fee_text` (the fee cell as printed,
+  bullets joined with ` | `), `nadac_named` (yes, no or partial), `nadac_basis` (the ingredient
+  cost cell as printed), `formula`, `page` and `note` (OpenBill's). `fee_low` and `fee_high` are
+  the lowest and highest **standard retail** dispensing fee; tribal, out-of-state, mediset,
+  compounding, specialty, clotting factor, 340B, long-term care, mail, government and repackaging
+  rates stay in `fee_text` and are left out of the two figures.
+  - `fetch_medicaid_fees.py` downloads the PDF the page links and fails (exit 4, nothing kept) if
+    the page links another quarter or file name, or if the file's sha256 or size is not the one in
+    the transcription's header: the transcription would then describe an older table.
+  - `build_drugs.py` stops if the header does not name the cached PDF (name, sha256, size) or its
+    posting date differs from the manifest's, if the columns differ, and on any row with an unknown
+    type or page, one fee blank and the other not, a fee that is not dollars and cents or not above
+    zero, `fee_low` above `fee_high`, a `tiered` flag that disagrees with the two fees, a fee with
+    no `fee_text`, or neither a fee nor a formula. It computes no median or other figure from the
+    table.
+- **What is written.** 53 entries: 50 states, DC, Guam and Puerto Rico; 52 with a figure; 14
+  tiered (Alaska, Arkansas, California, Colorado, Georgia, Idaho, Illinois, Michigan, Montana,
+  Ohio, Oregon, Tennessee, Washington, Wisconsin; by prescription volume, location or kind of
+  drug); NADAC named in the ingredient cost basis by 46, not by 6, and for some drugs only by 1
+  (DC). Figures measured from the transcription for this page, not stored: the lowest standard
+  fee is $4.40 (Guam); over the 50 states and DC with a figure (all but Texas), each entry's
+  lowest standard tier runs from $8.30 (Ohio, 100,000 or more prescriptions a year) to $12.83
+  (Montana), median $10.50; the highest standard tier anywhere is $22.17 (Alaska, pharmacies off
+  the road system).
+- **Known caveats.**
+  - These are the fees a state plan sets for Medicaid fee-for-service fills. The table does not
+    say whether Medicaid managed-care plans pay them, and they are not a cash price.
+  - Texas gives a formula and no dollar figure, so its entry has `formula` and no `fee_low` or
+    `fee_high`; it cannot go into a median.
+  - Missouri's $12.22 is the in-state fee before an adjustment for the Missouri Pharmacy
+    Reimbursement Allowance whose size the table does not give, so the fee is at least $12.22.
+  - Some cells are printed with errors, kept as printed and explained in `note`: Wisconsin's
+    "$35,000 or more prescriptions" (read as 35,000 prescriptions), Ohio's "Between than".
+  - www.medicaid.gov sometimes refuses the fetcher (on 2026-11-08 some requests got HTTP 403 and
+    a later one downloaded the file). OpenBill sends its own User-Agent and does not change it to
+    get past a refusal. Then download the PDF in a browser and run
+    `python tools/fetch_medicaid_fees.py --import <that file>`: it is checked against the
+    transcription's header in the same way before it is cached.
+  - A new quarter means a new transcription: read every page again, rewrite the CSV and its
+    header, then fetch and build.
+
+## Re-verifying the `mfp` and `medicaid_fees` spot checks by hand
+
+`tools/reverify_spotchecks.py` re-reads the NADAC and Part D spot checks from the publishers'
+APIs. These two sources have no API, so after a refresh that changes either file it lists their
+entries for a person, and `tests/spotchecks.test.js` fails until at least 3 entries of each are
+pinned to the file `data/drugs.json` was built from (decision 12). For each entry:
+
+1. **`mfp` entries** (`mfp-*`, `where` `row` with an `ndc`, or `mfp_without_nadac` with a
+   `key`). Open the new zip and read its CSV member with any CSV reader, not OpenBill's builder.
+   Find the rows of the entry's NDC-9 (and NDC-11) for the period the entry names, and check the
+   cell (`NDC-9 MFP per Unit Price` or `Single MFP per 30 DES`) against the value at the entry's
+   `path` in `data/drugs.json`. `prices.N` counts price entries in order of start date, so check
+   that `N` still points at the same period: a new period in the file moves the later ones.
+2. **`medicaid_fees` entries** (`fee-*`, `where` `medicaid_dispensing_fees` with a `key`). Only
+   after the new quarter has been transcribed. Open the new PDF, read the entry's page (for
+   example `pdftotext -raw -enc UTF-8 -f 21 -l 21`), find the jurisdiction's fee cell, and check
+   the figure (or, for Texas, the formula) against both the transcription and `data/drugs.json`.
+3. If they agree, rewrite the entry's `value`, `source_file`, `verified_via` (the file's sha256
+   and size, the member or page, and the row or text read, quoted) and `verified_on`. If they
+   disagree, fix the pipeline or the transcription first; never repoint an entry without reading
+   the new file.
 
 ---
 
