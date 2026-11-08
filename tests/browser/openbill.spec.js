@@ -11,7 +11,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
-import { groupProducts, buildIndex, search, enterChoice } from '../../src/core/search.js';
+import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
 import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidComparison, parsePaid, COST_PLUS, RULES, HONESTY, EXTREME_HEADLINE, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
 import { formatMoney, formatMultiple, formatUnitPrice } from '../../src/core/money.js';
 import { formatNdc } from '../../src/core/ndc.js';
@@ -35,7 +35,8 @@ const linked = linkRows(doc);
 const partDContext = partDNameContext(linked);
 const products = groupProducts(linked);
 const byName = new Map(products.map((p) => [p.name, p]));
-const index = buildIndex(products);
+// As the page builds it: with FDA's names and the negotiated-price table (FX-09).
+const index = buildIndex(products, searchTables(doc));
 const NOT_YOURS = HONESTY.find((h) => h.id === 'not-your-price').parts.find((p) => p.strong).text;
 /** A date this many days after an ISO date. */
 const dayAfter = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
@@ -483,11 +484,81 @@ test('Enter on several results stays on the list, and the next Enter chooses; no
   await page.keyboard.press('Enter');
   await expect(page.locator('#card-title')).toHaveText(found[0].product.name);
   await input.fill('metfromin');
+  // This used to pin 'No drug matches “metfromin”. Did you mean METFORMIN?' and the hint "Try the
+  // generic name". Stage 2's wording (FX-09): the suggestion's own line says what it is, and
+  // search.no_match is for a query with no suggestion.
+  const typo = searchScreen(index, 'metfromin', { today: TODAY });
+  expect(typo.suggestions[0]).toMatchObject({ query: 'METFORMIN', kind: 'close' });
   // Review A11Y-1: the suggestion is in the live status region, so it is read out.
-  await expect(page.locator('#search-status')).toHaveText('No drug matches “metfromin”. Did you mean METFORMIN?');
+  await expect(page.locator('#search-status')).toContainText(typo.suggestions[0].text);
   await expect(page.locator('#search-status')).toHaveAttribute('aria-live', 'polite');
-  await expect(page.locator('#search-help button.suggest').first()).toHaveText('METFORMIN');
-  await expect(page.locator('#search-help')).toContainText('generic name');
+  await expect(page.locator('#search-help button.suggest').first()).toContainText('METFORMIN');
+  await expect(page.locator('#search-help')).toContainText(searchText('search.hint'));
+  await expect(page.locator('.search')).not.toContainText('Try the generic name');
+});
+
+// FX-09: the first of these brands that NADAC does not price but FDA's names lead to a generic.
+const ALIAS_QUERY = ['prozac', 'pepcid', 'zithromax', 'ativan', 'valium'].find((q) => searchScreen(index, q).kind === 'alias');
+// D12: the first of these names that no NADAC product has, by itself or by its generic.
+const MISSING_QUERY = ['revlimid', 'xtandi', 'imbruvica', 'ibrance', 'pomalyst'].find((q) => searchScreen(index, q).kind === 'missing');
+
+test('FX-09: a brand NADAC does not price lists its generic under the alias lines, the guard last, and Enter does not open it', async ({ page }) => {
+  test.skip(!ALIAS_QUERY, 'no FX-09 brand reaches its generic through FDA’s names in this data (decision 55)');
+  const screen = searchScreen(index, ALIAS_QUERY, { today: TODAY });
+  await open(page, PAGE);
+  const input = page.locator('#q');
+  await input.fill(ALIAS_QUERY);
+  const results = page.locator('#results button.result');
+  await expect(results.first().locator('.result-name')).toHaveText(screen.results[0].product.name);
+  await expect(results).toHaveCount(Math.min(20, search(index, ALIAS_QUERY, { limit: 1000 }).length));
+  expect(screen.lines.map((l) => l.key)).toEqual(['search.alias', 'search.alias.source', 'search.alias.guard']);
+  for (const l of screen.lines) await expect(page.locator('.search')).toContainText(l.text);
+  // In this order, and the guard directly above the first result: no generic's price reads as the brand's.
+  const text = await page.locator('.search').innerText();
+  const at = screen.lines.map((l) => text.indexOf(l.text));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(at[2]).toBeLessThan(text.indexOf(screen.results[0].product.name));
+  await expect(page.locator('#search-status')).toContainText(screen.lines[0].text);
+  await input.press('Enter');
+  await expect(page.locator('#card-title')).toHaveText(DEFAULT);
+});
+
+test('FX-09: a name NADAC does not have says so, with the reason and the missing-drug link, and lists nothing', async ({ page }) => {
+  test.skip(!MISSING_QUERY, 'every D12 name has a NADAC product in this data (decision 55)');
+  const screen = searchScreen(index, MISSING_QUERY, { today: TODAY });
+  await open(page, PAGE);
+  await page.locator('#q').fill(MISSING_QUERY);
+  await expect(page.locator('#search-status')).toContainText(screen.lines[0].text);
+  for (const l of screen.lines) await expect(page.locator('.search')).toContainText(l.text);
+  await expect(page.locator('#results button.result')).toHaveCount(0);
+  const link = page.locator('.search a', { hasText: searchText('search.absent.report') });
+  await expect(link).toHaveAttribute('href', screen.lines.at(-1).href);
+  await expect(page.locator('.search')).not.toContainText('Try the generic name');
+  for (const s of screen.suggestions) await expect(page.locator('.search')).toContainText(s.text);
+  // A negotiated price in force on the page's date is named, without a figure (search.mfp_no_nadac).
+  const imb = searchScreen(index, 'imbruvica', { today: TODAY });
+  const mfp = imb.lines.find((l) => l.key === 'search.mfp_no_nadac');
+  if (mfp) {
+    await page.locator('#q').fill('imbruvica');
+    await expect(page.locator('.search')).toContainText(mfp.text);
+  }
+});
+
+test('FX-09: no match says so with the hint, and a short brand gets no other medicine as a suggestion', async ({ page }) => {
+  await open(page, PAGE);
+  let checked = 0;
+  // Stage 1 offered ADVAIR for "advil" and MOTION for "motrin".
+  for (const q of ['advil', 'motrin', 'zzqx']) {
+    const screen = searchScreen(index, q, { today: TODAY });
+    if (screen.kind !== 'none' || screen.suggestions.length) continue;
+    checked++;
+    await page.locator('#q').fill(q);
+    await expect(page.locator('#search-status')).toContainText(searchText('search.no_match', { query: q }));
+    await expect(page.locator('#search-help')).toContainText(searchText('search.hint'));
+    await expect(page.locator('#search-help button.suggest')).toHaveCount(0);
+    await expect(page.locator('#results button.result')).toHaveCount(0);
+  }
+  expect(checked).toBeGreaterThan(0);
 });
 
 test('NDC search works in three formats', async ({ page }) => {
