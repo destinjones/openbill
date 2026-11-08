@@ -903,6 +903,23 @@ out["built"] = {
     "carried": doc["counts"]["carried_forward"],
     "keys": list(doc),
 }
+# Stage 2 data: the weekly history, the join's own reasons, the makers, FDA's names, the top names.
+hist = by["00003089421"]["nadac_history"]
+out["built_stage2"] = {
+    "eliquis_history": {"from": hist["from"], "low": [hist["low"][k] for k in ("value", "as_of_date", "effective_date", "per", "state", "source_file")],
+                        "high": [hist["high"][k] for k in ("value", "as_of_date", "effective_date", "per")], "series": "series" in hist},
+    "history_weeks": doc["sources"]["nadac"]["history"]["weeks"],
+    "rows_with_history": sum(1 for x in doc["rows"] if "nadac_history" in x),
+    "eliquis_makers": [doc["part_d_names"]["Eliquis|Apixaban"]["makers"], doc["part_d_names"]["Eliquis|Apixaban"]["makers_skipped"]],
+    "maker_columns": doc["sources"]["partd"]["maker_columns"],
+    "part_d_unmatched": {x["ndc"]: x.get("part_d_unmatched") for x in doc["rows"] if x["part_d"] is None},
+    "part_d_unmatched_on_joined": [x["ndc"] for x in doc["rows"] if x["part_d"] is not None and "part_d_unmatched" in x],
+    "part_b_unmatched": {x["ndc"]: x.get("part_b_unmatched") for x in doc["rows"]},
+    "fda_names": doc["fda_names"],
+    "join_changes": doc["counts"]["part_d_join_changes"]["all"],
+    "join_change_keys": list(doc["counts"]["part_d_join_changes"]),
+    "top_by_claims": doc["counts"]["part_d_top"]["by_claims"],
+}
 price = lambda p: [p["effective_date"], p["end_date"], p.get("unit_price", {}).get("value"), p.get("price_30day", {}).get("value")]  # noqa: E731
 el = by["00003089421"]["mfp"]
 out["built_mfp"] = {

@@ -28,7 +28,7 @@ let o;
 
 before(() => {
   if (!exe) return;
-  const r = spawnSync(exe, ['-I', path.join(FIXTURES, 'harness.py'), TOOLS, FIXTURES], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, PYTHONIOENCODING: 'utf-8', OPENBILL_SAMPLES: '' } });
+  const r = spawnSync(exe, ['-I', path.join(FIXTURES, 'harness.py'), TOOLS, FIXTURES], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, PYTHONIOENCODING: 'utf-8', OPENBILL_SAMPLES: '', OPENBILL_JOIN_DUMP: '' } });
   assert.equal(r.status, 0, `the harness stopped:\n${r.stderr}`);
   o = JSON.parse(r.stdout.trim().split('\n').pop());
 });
@@ -121,9 +121,10 @@ pipelineTest('build_drugs: explanation codes 2 and 4 are carried forward, and on
 
 pipelineTest('build_drugs: records carry full provenance; figures come from the right file, column and join', () => {
   assert.deepEqual(o.build_ok_exit.code, 0, o.build_ok_exit.err);
-  // Schema /4 (decision 57): /3 plus row.mfp, mfp_without_nadac and medicaid_dispensing_fees.
+  // Schema /4 (decision 57): /3 plus row.mfp, mfp_without_nadac and medicaid_dispensing_fees; the
+  // stage 2 data work, in the same bump, adds the fda_names table before the rows (FX-09).
   assert.equal(o.built.schema, 'openbill.drugs/4');
-  assert.deepEqual(o.built.keys, ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'rows']);
+  assert.deepEqual(o.built.keys, ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'rows']);
   assert.equal(o.built.rows, 7);
   assert.equal(o.built.weeks, 2);
   assert.equal(o.built.eliquis_state, 'filed');
@@ -143,6 +144,46 @@ pipelineTest('build_drugs: records carry full provenance; figures come from the 
     { value: 5.52114, kind: 'usd', state: 'filed', file: 'f.csv', effective: '2026-09-23', retrieved: '2026-10-17', asOf: '2026-10-14', per: 'EA' },
   );
   assert.deepEqual(o.generic_record, { value: 0.02792, state: 'filed', effective_date: '2026-09-16', per: 'EA' });
+});
+
+pipelineTest('build_drugs: the weekly history, the join\'s own reasons, the makers, FDA\'s names and the top names (stage 2)', () => {
+  const s = o.built_stage2;
+  // FX-04: nadac.csv has ELIQUIS at 5.00000 in the 10/07 file (effective 09/16) and 5.52114 in the 10/14 file.
+  assert.deepEqual(s.history_weeks, ['2026-10-07', '2026-10-14']);
+  assert.equal(s.rows_with_history, 7, 'every row is in the newest week, so every row has a history');
+  assert.deepEqual(s.eliquis_history, {
+    from: '2026-10-07',
+    low: [5, '2026-10-07', '2026-09-16', 'EA', 'filed', 'nadac-national-average-drug-acquisition-cost-20261014.csv'],
+    high: [5.52114, '2026-10-14', '2026-09-23', 'EA'],
+    series: false,
+  });
+  // FX-05: partd.csv's one maker row under Eliquis, as [maker, claims, average per unit].
+  assert.deepEqual(s.eliquis_makers, [[['BMS Primarycare', 23500000, 9.6370356894]], 0]);
+  assert.deepEqual(s.maker_columns, ['Mftr_Name', 'Tot_Clms_2024', 'Avg_Spnd_Per_Dsg_Unt_Wghtd_2024']);
+  // FX-11: every row with no Part D figure says why; Ondansetron has no row in partd.csv at all.
+  assert.deepEqual(s.part_d_unmatched, {
+    '90000000033': { code: 'no_brand_name' },
+    '90000000041': { code: 'no_generic_name' },
+    '90000000022': { code: 'no_generic_name' },
+    '00409000925': { code: 'no_generic_name' },
+  });
+  assert.deepEqual(s.part_d_unmatched_on_joined, []);
+  assert.deepEqual(s.part_b_unmatched, {
+    '00003089421': 'not_in_crosswalk', '90000000033': 'not_in_crosswalk', '90000000041': 'not_in_crosswalk', '90000000022': 'not_in_crosswalk',
+    '00002821501': null, '00378718505': 'not_in_crosswalk', '00409000925': null,
+  });
+  // FX-09: product.txt's prescription records whose proprietary name differs from the nonproprietary
+  // one (Metformin Hydrochloride and Ondansetron do not; Humulin R is an OTC record).
+  assert.deepEqual(s.fda_names, { ELIQUIS: ['apixaban'] });
+  assert.deepEqual(s.join_change_keys, ['unit_count_in_data_year', 'rx_forms_by_substance', 'exact_generic_name', 'trade_name_release_marker',
+    'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record', 'all']);
+  assert.deepEqual(s.join_changes, { gained: 0, gained_names: 0, lost: 0, lost_names: 0, rows_before: 3, rows_after: 3 });
+  // D18: partd.csv's Overall rows by 2024 claims, each joined by one fixture row.
+  assert.deepEqual(s.top_by_claims, [
+    ['Eliquis|Apixaban', 23500000, 21000000000, 1, {}],
+    ['Metformin HCl|Metformin HCl', 23000000, 190000000, 1, {}],
+    ['Humulin R|Insulin Regular, Human', 207421, 50000000, 1, {}],
+  ]);
 });
 
 pipelineTest('build_drugs stops, and writes nothing, when the manifest, the quarters, the hashes or the reject share are wrong', () => {
