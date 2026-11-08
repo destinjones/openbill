@@ -24,8 +24,8 @@ transcription is of that file.
 | `mfp` | Medicare negotiated prices ("maximum fair prices") | CMS, Medicare Drug Price Negotiation Program | `cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip` (44.2 KB) | file of 2026-11-02; prices from 2026-01-01, 2027-01-01 and (unpriced) 2028-01-01 | 556 rows, 210 NDC-9s, 39 selected drugs |
 | `medicaid_fees` | State Medicaid dispensing fees (hand transcription) | CMS, medicaid.gov | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` (536.0 KB, 32 pages) | quarter ending September 2026; posted 2026-10-22 | 53 entries (50 states, DC, Guam, Puerto Rico) |
 
-Join results in the current build: identity 27,105 of 30,102 rows (90.0%); Part D 19,923 rows
-(66.2%) pointing at 1,560 Part D names (19,199 and 1,456 before the join changes of 2026-11);
+Join results in the current build: identity 27,105 of 30,102 rows (90.0%); Part D 19,902 rows
+(66.1%) pointing at 1,557 Part D names (19,199 and 1,456 before the join changes of 2026-11);
 Part B 1,421 rows (4.7%) pointing at 138 HCPCS codes, 1,332 of those rows with the package unit
 reconciled to the NADAC unit; negotiated prices on 189 rows (123 descriptions), the prices of 120
 of the file's 210 NDC-9s, with the other 90 listed in `mfp_without_nadac`. `counts` in `data/drugs.json` breaks every null down by reason.
@@ -58,9 +58,9 @@ those points and `tests/data.test.js` are their definition. In short:
   description prints the NDC inside them) when its join to a name marked `*` depends on a route
   taken from FDA's product record (rule 6 below). There is one entry per Part D "Overall" row
   that at least one
-  NDC joined: 1,560 today (1,456 before the join changes of 2026-11, below). Every NDC that points
-  at an entry is priced by NADAC in the same unit, and `avg_per_unit.per` is that unit (1,155
-  entries per EA, 297 per ML, 108 per GM).
+  NDC joined: 1,557 today (1,456 before the join changes of 2026-11, below). Every NDC that points
+  at an entry is priced by NADAC in the same unit, and `avg_per_unit.per` is that unit (1,154
+  entries per EA, 295 per ML, 108 per GM).
 - **Per HCPCS code, in `part_b_codes`:** CMS publishes one payment limit per code, so it is
   written once per code some row joins (138 today), holding `hcpcs`, `hcpcs_dosage`,
   `short_description` (null for CPT codes), `payment_limit`, `coinsurance_pct` and `labelers`.
@@ -74,10 +74,10 @@ those points and `tests/data.test.js` are their definition. In short:
   others; optional fields (`as_of_date`, `per`, `period`) are left out rather than written as
   null. `package_size` is kind `quantity`, with `per` set to the package unit only when that unit
   is reconciled to the NADAC unit (below); the 89 unreconciled sizes have no `per`, because the
-  crosswalk does not state the unit. Every record in the file is `filed` (99,616 records in the
+  crosswalk does not state the unit. Every record in the file is `filed` (99,610 records in the
   2026-11-04 build: each shared table record counted once; 38,562 of them are the `/3` records,
   642 came with the negotiated prices and fees, 60,204 are the weekly history's lows and highs and
-  208 are the `avg_per_unit` and `claims` of the 104 Part D names the join changes reach).
+  202 are the `avg_per_unit` and `claims` of the 101 Part D names the join changes reach).
 - **Per NDC-9, on the row: `mfp` (new in `/4`).** A row whose NDC-9 (the first 9 digits of its
   NDC-11) is in CMS's negotiated price file carries `mfp = { ndc9, selected_drug, ingredient,
   ipay, ndc11_listed, prices }`: `ndc9` as CMS writes it (`00003-0894`), the selected drug and
@@ -124,8 +124,8 @@ those points and `tests/data.test.js` are their definition. In short:
 - **Per Part D name: `makers` and `makers_skipped` (new in `/4`).** CMS's per-manufacturer rows
   under the name, in the file's order, each `[Mftr_Name, Tot_Clms, Avg_Spnd_Per_Dsg_Unt_Wghtd]` for
   the data year, as numbers (`sources.partd.maker_columns` names the columns). A maker row with no
-  claims or no average in the year is left out and counted in `makers_skipped` (0 today). 6,190
-  maker rows over the 1,560 names; 713 names have more than one maker. They are values, not
+  claims or no average in the year is left out and counted in `makers_skipped` (0 today). 6,178
+  maker rows over the 1,557 names; 712 names have more than one maker. They are values, not
   records: they come from the same file and year as the name's `avg_per_unit` record, whose
   provenance they share.
 - **FDA's names, in `fda_names` (new in `/4`).** FDA's proprietary names (upper case, spaces
@@ -456,23 +456,23 @@ those points and `tests/data.test.js` are their definition. In short:
      the rectal gel's claims.
   - `part_d.basis` is `generic` when CMS's brand name is the generic name itself
     (Atorvastatin Calcium), `brand` when it is a trade name (Eliquis). It is a property of the
-    Part D row, so every NDC pointing at one name has the same basis (782 names `brand`, 676
+    Part D row, so every NDC pointing at one name has the same basis (869 names `brand`, 688
     `generic`).
-  - Result (2026-11-04 build, with the join changes of 2026-11 below): 19,923 rows pointing at
-    1,560 names in `part_d_names` (19,199 and 1,456 before the changes); by rate class B
-    1,797/2,250, B-ANDA 62/92, B-BIO 22/36, G 18,042/27,724; OTC 9/2,614. Outlier flag 1 on 68
-    names, which 787 matched rows point at (kept, `outlier: true`); the flag is blank for 1 name
+  - Result (2026-11-04 build, with the join changes of 2026-11 below): 19,902 rows pointing at
+    1,557 names in `part_d_names` (19,199 and 1,456 before the changes); by rate class B
+    1,793/2,250, B-ANDA 62/92, B-BIO 22/36, G 18,025/27,724; OTC 9/2,614. Outlier flag 1 on 67
+    names, which 783 matched rows point at (kept, `outlier: true`); the flag is blank for 1 name
     (`Wescaps|B Complex W-C No.20/Folic Acid`, 1 row; `outlier: null`, and its reason says the
     flag is blank); 2,327 matched rows point at one of the 79 names that carry a `*`, all sharing
     one FDA route, 160 of them by the route of their product-code record (rule 6).
     44 names are joined by NDCs in more than one NADAC unit; their `avg_per_unit` reason states
     the mix, and only the NDCs in the majority unit point at them (rule 5). By join path
-    (`counts.part_d_by_join`): 18,331 by name, 1,418 by generic name, 125 by a release marker and
+    (`counts.part_d_by_join`): 18,310 by name, 1,418 by generic name, 125 by a release marker and
     49 by presentation words.
   - **Reason codes (`row.part_d_unmatched.code`).** Every row without a Part D figure carries
     one, with `counts.part_d_unmatched` the tally: `mixed_units` 3,329, `no_generic_name` 1,931,
     `otc_monograph` 1,324, `otc_no_exact_name` 934, `multi_route_minority` 612, `ambiguous_name`
-    481, `generic_name_disagrees` 334, `release_form_conflict` 301, `ambiguous_salt` 194,
+    502, `generic_name_disagrees` 334, `release_form_conflict` 301, `ambiguous_salt` 194,
     `otc_generic_name` 168, `no_brand_name` 167, `multi_route_no_identity` 137,
     `ambiguous_generic` 108, `otc_no_fda_record` 85, `multi_route_tie` 42,
     `presentation_price_gap` 18, `not_in_data_year` 13, `ambiguous_presentation` 1 (18 codes in
@@ -502,7 +502,7 @@ those points and `tests/data.test.js` are their definition. In short:
       `Omeprazole`, none lost; pantoprazole: 55 rows join `Pantoprazole Sodium*` (the DR
       suspension packet at 0.064x of NADAC; 33342-0019-10 and 68645-0596-54 have no FDA record
       and stay `no_generic_name`).
-    - `exact_generic_name` (+423 rows, 34 names; -36 rows, 9 names). When several Part D rows
+    - `exact_generic_name` (+402 rows, 31 names; -36 rows, 9 names). When several Part D rows
       carry the product's name, the one whose generic name is exactly FDA's nonproprietary name
       is used (`Meloxicam` over `Meloxicam, Submicronized`; Timolol, Desvenlafaxine ER,
       Lidocaine, Rivastigmine, Prochlorperazine). The 36 lost rows now go to the name whose
@@ -510,10 +510,13 @@ those points and `tests/data.test.js` are their definition. In short:
       `multi_route_minority` 8): `Sodium Polystyrene
       Sulfonate*` 10, `Dorzolamide-Timolol` 7, `Potassium Chloride*` 5, `Gentamicin*` 4,
       `Ciprofloxacin HCl*` 4, `Metronidazole*` 3 and one each of Fluocinolone, Prednisolone Sod
-      Phos* and Cholestyramine Light. Refused for meloxicam capsules
-      (`EXACT_GENERIC_EXCEPTIONS`, below). Some gains are far from NADAC: MEPERIDINE 50 MG/5 ML
-      SOLUTION 69.45x, Fentanyl Citrate vials 7.82x, PREDNISOLONE 15 MG/5 ML 7.07x, `Lidocaine
-      HCl*` vials about 5.3x: CMS's average is over every strength and form of the name.
+      Phos* and Cholestyramine Light. Refused for meloxicam capsules, fentanyl citrate vials,
+      zoledronic acid 5 mg/100 mL bottles and Solu-Cortef vials (`EXACT_GENERIC_EXCEPTIONS`,
+      below; the last three keep 21 rows `ambiguous_name`). Some gains are far from NADAC:
+      MEPERIDINE 50 MG/5 ML SOLUTION 69.45x (CMS's `Meperidine HCl` averages its makers
+      Roxane/West-War, $0.2001464103 per unit over 690 claims, Genus Lifescien, $17.844459569,
+      and Epic Pharma LLC, $18.328447211), PREDNISOLONE 15 MG/5 ML 7.07x, `Lidocaine HCl*`
+      vials about 5.3x: CMS's average is over every strength and form of the name.
     - `trade_name_release_marker` (+125 rows, 36 names; -0). A brand NDC whose NADAC name has a
       release marker (OXYCONTIN ER, MYRBETRIQ ER) joins CMS's one unmarked row of that trade name
       when FDA's dosage form confirms the release family and FDA's proprietary name is that name,
@@ -539,7 +542,7 @@ those points and `tests/data.test.js` are their definition. In short:
     - `otc_needs_fda_record` (+0; -1 row, 1 name). An OTC NDC with no FDA record cannot pass the
       OTC monograph check, so it gets `otc_no_fda_record` (BETADINE 5% SPRAY had joined a
       prescription Betadine row at 8.8x).
-    - All together: +761 rows (121 names), -37 rows (10 names); 19,199 rows before, 19,923 after.
+    - All together: +740 rows (118 names), -37 rows (10 names); 19,199 rows before, 19,902 after.
   - **Reviewed exceptions (2026-11-08).** `RELEASE_FORM_EXCEPTIONS`: FDA product records whose
     dosage form leaves out the release form their own label states, read from FDA's label API:
     27241-256 and 60687-767 (pantoprazole for delayed-release suspension, FDA form "FOR
@@ -551,7 +554,20 @@ those points and `tests/data.test.js` are their definition. In short:
     16,614 claims, Novitium/Ani Ph 5,100, $15.479499144 per unit) and neither among the makers
     of plain `Meloxicam` ($0.0843149174); the pick would read 0.008x-0.01x of NADAC
     (MELOXICAM 10 MG CAPSULE, NDC 70954-0077-10, is $10.76152 per capsule). They stay
-    `ambiguous_name`.
+    `ambiguous_name`. Added on the data check of 2026-11-08, each read from the 2024 CSV and
+    CMS's data API, and each `ambiguous_name` as before the join changes (21 rows): fentanyl
+    citrate vials (FDA "Fentanyl Citrate", forms "INJECTION, SOLUTION" and "INJECTION"; 13
+    rows), whose pick `Fentanyl Citrate` has one maker, Teva USA (121.75 units a claim,
+    $13.755870612 per unit, 7.82x NADAC's $1.75935 per mL), while the vials' makers Hospira and
+    Hikma are under `Fentanyl Citrate*|Fentanyl Citrate/PF` ($1.6108356862); zoledronic acid
+    5 mg/100 mL bottles (form "INJECTION, SOLUTION"; 4 rows), whose pick, plain `Zoledronic
+    Acid`, is the 4 mg/5 mL concentrate (5.07 units a claim, $21.578787773, 46.3x NADAC's
+    $0.46565 per mL), while all four NADAC labelers are makers of `Zoledronic
+    Acid/Mannitol-Water` (99.83 units a claim); and Solu-Cortef ("hydrocortisone sodium
+    succinate", "INJECTION, POWDER, FOR SOLUTION"; 4 rows), where FDA's name does not say
+    which of CMS's plain and `/PF` rows a vial is, and both count mL (10,275.5 and 100,019.85
+    units) where NADAC prices the vial: the pick's $12.01811396 read 0.23x-0.49x of NADAC's
+    $24.68317-$51.43208 per vial.
   - **Top names (`counts.part_d_top`).** The 100 Part D names with the most 2024 claims and the
     100 with the most spending, with the NADAC rows joined to each and the codes of those
     refused. 20 of the top 100 by claims have no NADAC row joined; each is on a reviewed list
@@ -578,12 +594,12 @@ those points and `tests/data.test.js` are their definition. In short:
     omeprazole, and timolol hemihydrate given timolol maleate. 24 matched rows were then
     hand-checked against the raw Part D CSV and FDA product rows; all correct.
 - **Known caveats.** The figure averages all strengths and forms under the name, for 2024, gross
-  of rebates; it can sit far from the NADAC of one NDC. Over the 19,923 matched rows of the
+  of rebates; it can sit far from the NADAC of one NDC. Over the 19,902 matched rows of the
   2026-11-04 build the Part D / NADAC ratio has median 2.8x, 1st percentile 0.23x, 99th
   percentile 42.6x and maximum 189x (teriflunomide, whose generic price fell after 2024;
   tadalafil, dapagliflozin and everolimus behave the same way). CMS flags teriflunomide's figure
-  as an outlier, so the page never uses it as a reference: over the 19,135 rows whose name's
-  outlier flag is 0, the 99th percentile is 15.7x and the largest ratio is 120x (ALYQ 20 MG
+  as an outlier, so the page never uses it as a reference: over the 19,118 rows whose name's
+  outlier flag is 0, the 99th percentile is 15.1x and the largest ratio is 120x (ALYQ 20 MG
   TABLET, tadalafil). The dosage unit is assumed to be NADAC's unit. The page marks every
   Part D spread `estimated`.
 

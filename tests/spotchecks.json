@@ -671,6 +671,39 @@
     "note": "The exact-generic rule (D07) is refused for meloxicam capsules (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py): they are the submicronized product, which FDA's label does not name. Joining 'Meloxicam' would show $0.0843 against NADAC's $10.76, about 0.008x. Withheld as before."
   },
   {
+    "id": "join-fentanyl-100mcg-2ml-vial-00409909422-withheld",
+    "where": "row",
+    "ndc": "00409909422",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00409909422&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"FENTANYL 100 MCG/2 ML VIAL\", nadac_per_unit \"1.75935\", pricing_unit \"ML\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%220409-9094%22&limit=1\" -> product_ndc \"0409-9094\", generic_name \"FENTANYL CITRATE\", dosage_form \"INJECTION, SOLUTION\", route INTRAMUSCULAR and INTRAVENOUS, labeler_name \"Hospira, Inc.\", application_number \"NDA019115\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> Brnd_Name \"Fentanyl Citrate\", Gnrc_Name \"Fentanyl Citrate\": Overall and its one maker Teva USA (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"13.755870612\", Tot_Clms_2024 \"510\", Tot_Dsg_Unts_2024 \"62091\"); Brnd_Name \"Fentanyl Citrate*\", Gnrc_Name \"Fentanyl Citrate/PF\": Overall (\"1.6108356862\", \"15510\", \"33101.7\"), makers West-Ward/Hikma (4222 claims) and Hospira/Pfizer* (11288 claims)",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for fentanyl citrate vials (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py). Its pick, 'Fentanyl Citrate', is Teva's product at 121.75 units a claim; the vials' makers are under 'Fentanyl Citrate/PF', and FDA's name does not say preservative-free. Joining 'Fentanyl Citrate' showed $13.76 against NADAC's $1.75935 per mL, 7.82x. Withheld as before D07."
+  },
+  {
+    "id": "join-zoledronic-5mg-100ml-55111068852-withheld",
+    "where": "row",
+    "ndc": "55111068852",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=55111068852&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"ZOLEDRONIC ACID 5 MG/100 ML\", nadac_per_unit \"0.46565\", pricing_unit \"ML\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2255111-688%22&limit=1\" -> product_ndc \"55111-688\", generic_name \"Zoledronic Acid\", dosage_form \"INJECTION, SOLUTION\", labeler_name \"Dr.Reddy's Laboratories Ltd\", application_number \"ANDA091363\", package \"100 mL in 1 BOTTLE, GLASS (55111-688-52)\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> Brnd_Name \"Zoledronic Acid\": Gnrc_Name \"Zoledronic Acid\" Overall (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"21.578787773\", Tot_Clms_2024 \"3990\", Tot_Dsg_Unts_2024 \"20234.25\"); Gnrc_Name \"Zoledronic Acid/Mannitol-Water\" Overall (\"1.5434558978\", \"10184\", \"1016672\"), makers including Dr.Reddy'S Lab, Fresenius Kabi, Mylan Instituti and Meitheal Pharma; Gnrc_Name \"Zoledronic Ac/Mannitol/0.9nacl\" Overall (\"1.4790340372\", \"583\", \"58201\")",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for zoledronic acid (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py). Its pick, plain 'Zoledronic Acid', is the 4 mg/5 mL concentrate (5.07 units a claim); the 100 mL bottles' four NADAC labelers are makers of 'Zoledronic Acid/Mannitol-Water' (99.83 units a claim), and FDA names both \"Zoledronic Acid\". Joining the concentrate showed $21.58 against NADAC's $0.46565 per mL, 46.3x. Withheld as before D07."
+  },
+  {
+    "id": "join-solu-cortef-100mg-act-o-vial-00009001104-withheld",
+    "where": "row",
+    "ndc": "00009001104",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00009001104&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"SOLU-CORTEF 100 MG ACT-O-VIAL\", nadac_per_unit \"24.68317\", pricing_unit \"EA\", effective_date \"2026-07-01\", explanation_code \"2, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%220009-0011%22&limit=1\" -> product_ndc \"0009-0011\", brand_name \"Solu-Cortef\", generic_name \"hydrocortisone sodium succinate\", dosage_form \"INJECTION, POWDER, FOR SOLUTION\", package 0009-0011-04 \"25 VIAL, SINGLE-DOSE in 1 PACKAGE (0009-0011-04)  / 2 mL in 1 VIAL, SINGLE-DOSE\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> Brnd_Name \"Solu-Cortef\": Gnrc_Name \"Hydrocortisone Sod Succinate\" Overall (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"12.01811396\", Tot_Clms_2024 \"1790\", Tot_Dsg_Unts_2024 \"10275.5\") and Gnrc_Name \"Hydrocortisone Sodium Succ/PF\" Overall (\"13.825163871\", \"13384\", \"100019.85\")",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for Solu-Cortef (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py). FDA's name does not say which of CMS's plain and '/PF' rows a vial is, and both rows count mL (fractional unit totals; FDA's vial holds 2 mL) where NADAC prices the vial. Joining the plain row showed $12.02 against NADAC's $24.68317 per vial, 0.49x. Withheld as before D07."
+  },
+  {
     "id": "join-ozempic-tablet-00169170430-not-in-year",
     "where": "row",
     "ndc": "00169170430",

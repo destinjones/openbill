@@ -877,6 +877,23 @@ EXACT_GENERIC_EXCEPTIONS = {
     # Submicronized' (Lupin Pharmaceu 16,614 claims, Novitium/Ani Ph 5,100) and neither among the 15
     # makers of plain 'Meloxicam' (tablets, $0.0843 per unit). The pick would read 0.01x.
     ("MELOXICAM", "CAPSULE"): "submicronized meloxicam capsules: CMS's 'Meloxicam, Submicronized' row, not 'Meloxicam'",
+    # Fentanyl citrate vials (Hospira "INJECTION, SOLUTION"; Hikma, Civica, Phlow "INJECTION"). CMS's
+    # 'Fentanyl Citrate|Fentanyl Citrate' has one maker, Teva USA (510 claims, 121.75 units a claim,
+    # $13.755870612 per unit); the vials' makers are under 'Fentanyl Citrate*|Fentanyl Citrate/PF'
+    # (Hospira/Pfizer* 11,288 claims, West-Ward/Hikma 4,222; 2.13 units a claim, $1.6108356862).
+    # FDA's name does not say preservative-free. The pick would read 7.82x NADAC's $1.75935 per mL.
+    ("FENTANYL CITRATE", "INJECTION, SOLUTION"): "fentanyl citrate vials: CMS's 'Fentanyl Citrate/PF' makers, not Teva's 'Fentanyl Citrate'",
+    ("FENTANYL CITRATE", "INJECTION"): "fentanyl citrate vials: CMS's 'Fentanyl Citrate/PF' makers, not Teva's 'Fentanyl Citrate'",
+    # Zoledronic acid 5 mg/100 mL bottles (Dr. Reddy's, Fresenius, Mylan, Meitheal). CMS's plain
+    # 'Zoledronic Acid' is the 4 mg/5 mL concentrate (5.07 units a claim, $21.578787773 per unit); all
+    # four makers are under 'Zoledronic Acid/Mannitol-Water' (99.83 units a claim, $1.5434558978).
+    # FDA names both "Zoledronic Acid". The pick would read 46.3x NADAC's $0.46565 per mL.
+    ("ZOLEDRONIC ACID", "INJECTION, SOLUTION"): "zoledronic acid 100 mL bottles: CMS's 'Zoledronic Acid/Mannitol-Water' row, not the concentrate's",
+    # Solu-Cortef vials (Pharmacia & Upjohn). CMS has 'Hydrocortisone Sod Succinate' (1,790 claims) and
+    # 'Hydrocortisone Sodium Succ/PF' (13,384), and FDA's name does not say preservative-free. Both rows
+    # count mL (10,275.5 and 100,019.85 units), while NADAC prices the vial: the pick, $12.01811396,
+    # would read 0.23x-0.49x of NADAC's $24.68317-$51.43208 per vial.
+    ("HYDROCORTISONE SODIUM SUCCINATE", "INJECTION, POWDER, FOR SOLUTION"): "Solu-Cortef: FDA's name does not say which of CMS's plain and '/PF' rows, and CMS counts mL where NADAC prices the vial",
 }
 # A Part D name reached through "presentation_words" keeps those rows only while the NADAC per-unit
 # prices of every NDC joined to it are within this factor (HUMULIN R 500 UNIT/ML KWIKPEN would join

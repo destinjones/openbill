@@ -1420,6 +1420,17 @@ test('D07: an exact generic name settles a same-named row, but not for submicron
   assert.deepEqual(caps.filter((r) => r.part_d !== null).map((r) => `${r.ndc} ${r.part_d.key}`), [], 'meloxicam capsules are CMS\'s Meloxicam, Submicronized product');
 });
 
+test('D07: the exact generic name does not settle fentanyl vials, zoledronic acid bottles or Solu-Cortef', (t) => {
+  // EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py, reviewed 2026-11-08. The pick was another product
+  // or another unit: Teva's 'Fentanyl Citrate' (7.82x; the vials' makers are under 'Fentanyl Citrate/PF'),
+  // the 4 mg/5 mL zoledronic concentrate (46.3x; the bottles' makers are under 'Zoledronic Acid/
+  // Mannitol-Water'), and a Solu-Cortef row that counts mL where NADAC prices the vial (0.23x-0.49x).
+  const rs = rows.filter((r) => !r.otc && /^(FENTANYL [\d,]+ MCG\/[\d.]+ ML VIAL|ZOLEDRONIC ACID 5 MG\/100 ML|SOLU-CORTEF )/.test(r.name));
+  if (rs.length === 0) return t.skip('none of these products in this NADAC week');
+  assert.deepEqual(rs.filter((r) => r.part_d !== null).map((r) => `${r.ndc} ${r.name} ${r.part_d.key}`), [], 'these NDCs have no Part D figure');
+  assert.deepEqual(rs.filter((r) => !isObj(r.part_d_unmatched) || r.part_d_unmatched.code !== 'ambiguous_name').map((r) => `${r.ndc} ${JSON.stringify(r.part_d_unmatched)}`), [], 'they stay ambiguous_name');
+});
+
 test('D08, D09, D10: OxyContin, Biktarvy and Humira(CF) join their trade names', (t) => {
   joinedTo(t, 'OXYCONTIN ER', 'Oxycontin|Oxycodone HCl');
   joinedTo(t, 'BIKTARVY', 'Biktarvy|Bictegrav/Emtricit/Tenofov Ala');
