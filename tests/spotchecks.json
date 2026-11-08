@@ -482,5 +482,273 @@
     "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 26 read with pdftotext -raw -enc UTF-8 -f 26 -l 26 (poppler), not OpenBill's transcription. Texas, column Professional Dispensing Fee: \"Professional Dispensing fee is: ((Acquisition Cost + Fixed Component) divided by (1 – the percentage used to calculate the Variable Component)) - Acquisition Cost) + Delivery Incentive + Preferred Generic Incentive\" (line breaks joined), and no dollar figure",
     "verified_on": "2026-11-08",
     "note": "Texas gives its fee only as a formula, with no values for its parts, so the table writes no figure for Texas. The parentheses are as printed."
+  },
+  {
+    "id": "nadac-ozempic-1mg-pen",
+    "where": "row",
+    "ndc": "00169413001",
+    "path": "nadac.value",
+    "value": 331.93928,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169413001&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN\", nadac_per_unit \"331.93928\", pricing_unit \"ML\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"",
+    "verified_on": "2026-11-08",
+    "note": "OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-11-04, the week nadac-national-average-drug-acquisition-cost-11-04-2026.csv is built from."
+  },
+  {
+    "id": "nadac-omeprazole-dr-20-cap",
+    "where": "row",
+    "ndc": "00781286810",
+    "path": "nadac.value",
+    "value": 0.03045,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286810&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03045\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"",
+    "verified_on": "2026-11-08",
+    "note": "OMEPRAZOLE DR 20 MG CAPSULE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-11-04, the week nadac-national-average-drug-acquisition-cost-11-04-2026.csv is built from."
+  },
+  {
+    "id": "nadac-oxycontin-er-10-tab",
+    "where": "row",
+    "ndc": "59011041010",
+    "path": "nadac.value",
+    "value": 5.87436,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=59011041010&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OXYCONTIN ER 10 MG TABLET\", nadac_per_unit \"5.87436\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"",
+    "verified_on": "2026-11-08",
+    "note": "OXYCONTIN ER 10 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-11-04, the week nadac-national-average-drug-acquisition-cost-11-04-2026.csv is built from."
+  },
+  {
+    "id": "nadac-biktarvy-tab",
+    "where": "row",
+    "ndc": "61958250101",
+    "path": "nadac.value",
+    "value": 136.75307,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=61958250101&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"BIKTARVY 50-200-25 MG TABLET\", nadac_per_unit \"136.75307\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"",
+    "verified_on": "2026-11-08",
+    "note": "BIKTARVY 50-200-25 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-11-04, the week nadac-national-average-drug-acquisition-cost-11-04-2026.csv is built from."
+  },
+  {
+    "id": "nadac-humira-cf-40-syringe",
+    "where": "row",
+    "ndc": "00074024302",
+    "path": "nadac.value",
+    "value": 3368.43679,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00074024302&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"HUMIRA(CF) 40 MG/0.4 ML SYRINGE\", nadac_per_unit \"3368.43679\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"",
+    "verified_on": "2026-11-08",
+    "note": "HUMIRA(CF) 40 MG/0.4 ML SYRINGE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-11-04, the week nadac-national-average-drug-acquisition-cost-11-04-2026.csv is built from."
+  },
+  {
+    "id": "partd-ozempic-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Ozempic|Semaglutide",
+    "path": "avg_per_unit.value",
+    "value": 306.47791837,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Ozempic\", Gnrc_Name \"Semaglutide\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"306.47791837\"",
+    "verified_on": "2026-11-08",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-omeprazole-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Omeprazole|Omeprazole",
+    "path": "avg_per_unit.value",
+    "value": 0.1715680411,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Omeprazole\", Gnrc_Name \"Omeprazole\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.1715680411\"",
+    "verified_on": "2026-11-08",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-oxycontin-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Oxycontin|Oxycodone HCl",
+    "path": "avg_per_unit.value",
+    "value": 11.300258648,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Oxycontin\", Gnrc_Name \"Oxycodone HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"11.300258648\"",
+    "verified_on": "2026-11-08",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-biktarvy-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Biktarvy|Bictegrav/Emtricit/Tenofov Ala",
+    "path": "avg_per_unit.value",
+    "value": 131.33003212,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Biktarvy\", Gnrc_Name \"Bictegrav/Emtricit/Tenofov Ala\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"131.33003212\"",
+    "verified_on": "2026-11-08",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-humira-cf-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Humira(Cf)|Adalimumab",
+    "path": "avg_per_unit.value",
+    "value": 3407.7232498,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Humira(Cf)\", Gnrc_Name \"Adalimumab\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"3407.7232498\"",
+    "verified_on": "2026-11-08",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "join-ozempic-pen-00169413001",
+    "where": "row",
+    "ndc": "00169413001",
+    "path": "part_d.key",
+    "value": "Ozempic|Semaglutide",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169413001&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN\", nadac_per_unit \"331.93928\", pricing_unit \"ML\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Ozempic\", Gnrc_Name \"Semaglutide\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"306.47791837\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change unit_count_in_data_year (D05): Ozempic's pens are priced per ML; its tablets (0169-1704, FDA marketing start 2026-04-27) are priced per EA but were not on the market in data year 2024, so they no longer make the name's units mixed."
+  },
+  {
+    "id": "join-omeprazole-dr-00781286810",
+    "where": "row",
+    "ndc": "00781286810",
+    "path": "part_d.key",
+    "value": "Omeprazole|Omeprazole",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286810&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03045\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Omeprazole\", Gnrc_Name \"Omeprazole\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.1715680411\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change rx_forms_by_substance (D06): a delayed-release omeprazole capsule joins CMS's 'Omeprazole' row. That is the one release FDA's prescription omeprazole records carry: all are delayed release, so the DR marker does not set it apart."
+  },
+  {
+    "id": "join-oxycontin-59011041010",
+    "where": "row",
+    "ndc": "59011041010",
+    "path": "part_d.key",
+    "value": "Oxycontin|Oxycodone HCl",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=59011041010&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OXYCONTIN ER 10 MG TABLET\", nadac_per_unit \"5.87436\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Oxycontin\", Gnrc_Name \"Oxycodone HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"11.300258648\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change trade_name_release_marker (D08): NADAC's 'OXYCONTIN ER' is the trade name OXYCONTIN with a release marker; FDA's form is extended release and CMS's single 'Oxycontin' row is that product."
+  },
+  {
+    "id": "join-biktarvy-61958250101",
+    "where": "row",
+    "ndc": "61958250101",
+    "path": "part_d.key",
+    "value": "Biktarvy|Bictegrav/Emtricit/Tenofov Ala",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=61958250101&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"BIKTARVY 50-200-25 MG TABLET\", nadac_per_unit \"136.75307\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Biktarvy\", Gnrc_Name \"Bictegrav/Emtricit/Tenofov Ala\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"131.33003212\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change trade_name_substance_prefix (D09): CMS cuts the generic name to 'Bictegrav/Emtricit/Tenofov Ala'; each cut word is the start of FDA's substance name (bictegravir, emtricitabine, tenofovir alafenamide)."
+  },
+  {
+    "id": "join-humira-cf-syringe-00074024302",
+    "where": "row",
+    "ndc": "00074024302",
+    "path": "part_d.key",
+    "value": "Humira(Cf)|Adalimumab",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00074024302&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"HUMIRA(CF) 40 MG/0.4 ML SYRINGE\", nadac_per_unit \"3368.43679\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Humira(Cf)\", Gnrc_Name \"Adalimumab\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"3407.7232498\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change presentation_words (D10): CMS lists 'Humira(Cf)' and 'Humira(Cf) Pen'; a syringe is not a pen, so it joins the plain row. The pen rows stay withheld: NADAC's per-unit values under the name differ by 1.5x or more."
+  },
+  {
+    "id": "join-meloxicam-7-5-tab-11788004601",
+    "where": "row",
+    "ndc": "11788004601",
+    "path": "part_d.key",
+    "value": "Meloxicam|Meloxicam",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=11788004601&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"MELOXICAM 7.5 MG TABLET\", nadac_per_unit \"0.01681\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2211788-046%22&limit=1\" -> product_ndc \"11788-046\", brand_name \"MELOXICAM\", generic_name \"Meloxicam\", dosage_form \"TABLET\", product_type \"HUMAN PRESCRIPTION DRUG\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> Mftr_Name \"Overall\" rows with Brnd_Name \"Meloxicam\": Gnrc_Name \"Meloxicam\" (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.0843149174\", Tot_Clms_2024 \"12080589\") and Gnrc_Name \"Meloxicam, Submicronized\" (\"15.479499144\", \"21714\")",
+    "verified_on": "2026-11-08",
+    "note": "Join change exact_generic_name (D07): CMS has two 'Meloxicam' rows; FDA's nonproprietary name 'Meloxicam' is exactly the first row's generic name, so the tablet joins it."
+  },
+  {
+    "id": "join-meloxicam-10-cap-70954007710-withheld",
+    "where": "row",
+    "ndc": "70954007710",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=70954007710&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"MELOXICAM 10 MG CAPSULE\", nadac_per_unit \"10.76152\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2270954-077%22&limit=1\" -> product_ndc \"70954-077\", generic_name \"Meloxicam\", dosage_form \"CAPSULE\", application_number \"ANDA211398\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> Mftr_Name \"Overall\" rows with Brnd_Name \"Meloxicam\": Gnrc_Name \"Meloxicam\" (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.0843149174\") and Gnrc_Name \"Meloxicam, Submicronized\" (\"15.479499144\"); the Submicronized row's makers are Lupin Pharmaceu and Novitium/Ani Ph",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for meloxicam capsules (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py): they are the submicronized product, which FDA's label does not name. Joining 'Meloxicam' would show $0.0843 against NADAC's $10.76, about 0.008x. Withheld as before."
+  },
+  {
+    "id": "join-ozempic-tablet-00169170430-not-in-year",
+    "where": "row",
+    "ndc": "00169170430",
+    "path": "part_d_unmatched.code",
+    "value": "not_in_data_year",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169170430&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OZEMPIC 4 MG TABLET\", nadac_per_unit \"33.18905\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Ozempic\", Gnrc_Name \"Semaglutide\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"306.47791837\" (data year 2024)",
+    "verified_on": "2026-11-08",
+    "note": "Ozempic tablets are priced per EA, Ozempic's pens per ML, and CMS's 2024 average is of the pens: the tablet was not on the market in 2024, so the 2024 average is not its figure (D05)."
+  },
+  {
+    "id": "fda-ozempic-tablet-00169170430-start",
+    "where": "row",
+    "ndc": "00169170430",
+    "path": "part_d_unmatched.start",
+    "value": "2026-04-27",
+    "source_file": "ndctext.zip",
+    "verified_via": "curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%220169-1704%22&limit=1\" -> product_ndc \"0169-1704\", brand_name \"OZEMPIC\", dosage_form \"TABLET\", marketing_start_date \"20260427\", application_number \"NDA213051\"; packaging 0169-1704-30 marketing_start_date \"20260427\"",
+    "verified_on": "2026-11-08",
+    "note": "The FDA NDC Directory's marketing start date for package 0169-1704-30, read through the openFDA NDC API rather than ndctext.zip."
+  },
+  {
+    "id": "nadac-history-tresiba-u100-low",
+    "where": "row",
+    "ndc": "00169266015",
+    "path": "nadac_history.low.value",
+    "value": 9.02986,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&conditions[1][property]=as_of_date&conditions[1][value]=2026-05-20&limit=5\" -> results[0]: ndc_description \"TRESIBA FLEXTOUCH 100 UNIT/ML\", nadac_per_unit \"9.02986\", pricing_unit \"ML\", effective_date \"2026-05-20\", as_of_date \"2026-05-20\"",
+    "verified_on": "2026-11-08",
+    "note": "The lowest weekly NADAC of 2026 for TRESIBA FLEXTOUCH 100 UNIT/ML, filed in the weekly file of 2026-05-20 inside the yearly NADAC file (FX-04)."
+  },
+  {
+    "id": "nadac-history-tresiba-u100-high",
+    "where": "row",
+    "ndc": "00169266015",
+    "path": "nadac_history.high.value",
+    "value": 32.51903,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&conditions[1][property]=as_of_date&conditions[1][value]=2026-01-07&limit=5\" -> results[0]: ndc_description \"TRESIBA FLEXTOUCH 100 UNIT/ML\", nadac_per_unit \"32.51903\", pricing_unit \"ML\", effective_date \"2025-12-17\", as_of_date \"2026-01-07\"",
+    "verified_on": "2026-11-08",
+    "note": "The highest weekly NADAC of 2026 for TRESIBA FLEXTOUCH 100 UNIT/ML, filed in the weekly file of 2026-01-07 inside the yearly NADAC file (FX-04)."
+  },
+  {
+    "id": "nadac-history-tresiba-u100-low-week",
+    "where": "row",
+    "ndc": "00169266015",
+    "path": "nadac_history.low.as_of_date",
+    "value": "2026-05-20",
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&conditions[1][property]=as_of_date&conditions[1][value]=2026-05-20&limit=5\" -> results[0]: nadac_per_unit \"9.02986\", as_of_date \"2026-05-20\"",
+    "verified_on": "2026-11-08",
+    "note": "The week the low was filed in, which the history's record names as its as_of_date (FX-04)."
+  },
+  {
+    "id": "partd-humira-cf-maker-abbvie",
+    "where": "part_d_names",
+    "key": "Humira(Cf)|Adalimumab",
+    "path": "makers.1",
+    "value": [
+      "Abbvie US LLC",
+      43590,
+      3412.9438416
+    ],
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Humira(Cf)\", Gnrc_Name \"Adalimumab\", Mftr_Name \"Abbvie US LLC\": Tot_Clms_2024 \"43590\", Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"3412.9438416\" (the row after Mftr_Name \"Cordavis Limite\": \"3030\", \"3332.6190916\")",
+    "verified_on": "2026-11-08",
+    "note": "A per-maker row (FX-05): [Mftr_Name, Tot_Clms_2024, Avg_Spnd_Per_Dsg_Unt_Wghtd_2024], in the file's order."
+  },
+  {
+    "id": "join-betadine-spray-67618016003-otc",
+    "where": "row",
+    "ndc": "67618016003",
+    "path": "part_d_unmatched.code",
+    "value": "otc_no_fda_record",
+    "source_file": "ndctext.zip",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=67618016003&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"BETADINE 5% SPRAY\", nadac_per_unit \"0.07048\", pricing_unit \"ML\", effective_date \"2026-05-20\", explanation_code \"4, 5, 6\", otc \"Y\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2267618-160%22&limit=1\" and the same with product_ndc 67618-0160 -> error NOT_FOUND \"No matches found!\" for both (5-3-2 and 5-4-1 forms of NDC 67618-0160-03); and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Betadine\", Gnrc_Name \"Povidone-Iodine\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.6202083333\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change otc_needs_fda_record: an OTC NDC (NADAC OTC 'Y') with no FDA record cannot pass the OTC monograph check, so it no longer takes CMS's prescription 'Betadine' row ($0.6202083333 against NADAC's $0.07048 per mL, 8.8x)."
   }
 ]
