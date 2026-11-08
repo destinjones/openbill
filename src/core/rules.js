@@ -1320,7 +1320,8 @@ function lowerMedian(values) {
 /**
  * What nameOutlier() compares a product with: for every Part D name that linked rows point at,
  * each product's (row.name's) NADAC prices per unit. Build it once from all linked rows and pass
- * it to summarizeProduct(rows, qty, { partDContext }).
+ * it to summarizeProduct(rows, qty, { partDContext }). It also carries each name's FX-05 test
+ * (nameWideTests, read with nameWide()), so a card without the context gets no name-wide test.
  * @param {object[]} rows linked rows (linkRows)
  * @returns {Map<string, Map<string, Map<string, number[]>>>} key → product name → unit → NADAC values
  */
@@ -1335,6 +1336,7 @@ export function partDNameContext(rows) {
     if (!byUnit.has(row.unit)) byUnit.set(row.unit, []);
     byUnit.get(row.unit).push(row.nadac.value);
   }
+  NAME_WIDE_BY_CONTEXT.set(out, nameWideTests(rows));
   return out;
 }
 
@@ -1368,6 +1370,177 @@ export function nameOutlier(row, context) {
   const unit = row.unit ? ` per ${row.unit}` : '';
   const text = `This product’s middle NADAC price, ${formatUnitPrice(mine)}${unit}, is ${formatMultiple(ratio)} the middle NADAC price of the ${formatCount(n)} other product${n === 1 ? '' : 's'} CMS averages under ${partDNames(row.part_d) || 'the same Part D name'} (${formatUnitPrice(others)}${unit}), so the Part D average may mostly describe ${n === 1 ? 'that product' : 'those products'}, not this one.`;
   return Object.freeze({ ratio, mine, others, products: n, text });
+}
+
+// ---- FX-05: one Part D average across a name's products; FX-04: NADAC that moved a lot ----
+
+// The name-wide test of each Part D name, for the contexts partDNameContext() builds. Kept beside
+// the context (not in it) so the context stays the Map nameOutlier() documents.
+const NAME_WIDE_BY_CONTEXT = new WeakMap();
+
+/**
+ * @typedef {object} NameWide
+ * @property {string} key             the Part D name's key (Brnd_Name|Gnrc_Name)
+ * @property {string} partd_name      the name the card says (the brand name, else the generic)
+ * @property {boolean} flagged        flip || apart || maker: no multiple on its cards
+ * @property {'flip'|'apart'|'maker'|null} test  the test the card names: flip first, then apart, then maker
+ * @property {boolean} flip           rule a: some product reads ≥ 1.05 times the average and another < 0.95
+ * @property {boolean} apart          rule b: the highest product median ÷ the lowest ≥ NAME_WIDE_PRODUCT_FACTOR
+ * @property {boolean} maker          rule d: the average ÷ the claims-median maker's ≥ NAME_WIDE_MAKER_FACTOR
+ * @property {number} products        products (NADAC descriptions) under the name with a Part D figure
+ * @property {number} lo              the lowest product median NADAC per unit
+ * @property {number} hi              the highest
+ * @property {{ name: string, claims: number, avg: number }|null} median_maker  the maker where
+ *                                    cumulative claims, makers sorted by average, first reach half
+ * @property {number|null} maker_ratio  the average ÷ that maker's average (JS double, unrounded)
+ */
+
+function makerAt(makers) {
+  const list = (Array.isArray(makers) ? makers : []).filter((m) => Array.isArray(m) && typeof m[0] === 'string' && m[1] > 0 && m[2] > 0);
+  if (!list.length) return null;
+  const sorted = [...list].sort((a, b) => a[2] - b[2] || cmp(a[0], b[0]));
+  const total = sorted.reduce((sum, m) => sum + m[1], 0);
+  let cumulative = 0;
+  for (const m of sorted) {
+    cumulative += m[1];
+    if (cumulative * 2 >= total) return Object.freeze({ name: m[0], claims: m[1], avg: m[2] });
+  }
+  return null;
+}
+
+function nameWideOf(key, pd, products) {
+  const avg = pd.avg_per_unit.value;
+  const medians = [...products.values()].map((values) => lowerMedian(values));
+  const ratios = medians.map((m) => avg / m);
+  const flip = ratios.some((r) => r >= 1.05) && ratios.some((r) => r < 0.95);
+  const lo = Math.min(...medians);
+  const hi = Math.max(...medians);
+  const apart = hi / lo >= NAME_WIDE_PRODUCT_FACTOR;
+  const median = makerAt(pd.makers);
+  const makerRatio = median ? avg / median.avg : null;
+  const maker = makerRatio !== null && makerRatio >= NAME_WIDE_MAKER_FACTOR;
+  return Object.freeze({
+    key,
+    partd_name: pd.brand_name || pd.generic_name || key,
+    flagged: flip || apart || maker,
+    test: flip ? 'flip' : apart ? 'apart' : maker ? 'maker' : null,
+    flip,
+    apart,
+    maker,
+    products: medians.length,
+    lo,
+    hi,
+    median_maker: median,
+    maker_ratio: makerRatio,
+  });
+}
+
+/**
+ * FX-05 (owner call 1): every Part D name's name-wide test, over the rows whose own Part D figure
+ * is usable (the rows a Part D comparison is made for). A product's median is the lower median of
+ * its rows' NADAC prices per unit; the ratios are JS doubles, unrounded. Pure.
+ * @param {object[]} rows linked rows (linkRows)
+ * @returns {Map<string, NameWide>} key → its test
+ */
+export function nameWideTests(rows) {
+  const byKey = new Map();
+  for (const row of rows) {
+    if (!row || !row.part_d || !row.part_d.key || !usable(row.nadac, 'usd') || partDProblem(row) !== null) continue;
+    if (!byKey.has(row.part_d.key)) byKey.set(row.part_d.key, { pd: row.part_d, products: new Map() });
+    const entry = byKey.get(row.part_d.key);
+    if (!entry.products.has(row.name)) entry.products.set(row.name, []);
+    entry.products.get(row.name).push(row.nadac.value);
+  }
+  const out = new Map();
+  for (const [key, { pd, products }] of [...byKey].sort((a, b) => cmp(a[0], b[0]))) out.set(key, nameWideOf(key, pd, products));
+  return out;
+}
+
+/**
+ * The name-wide test of a row's Part D name from a partDNameContext() context, or null (no
+ * context, a context not built by partDNameContext, or no Part D name).
+ * @param {object} row linked row
+ * @param {Map} [context] partDNameContext(allRows)
+ * @returns {NameWide|null}
+ */
+export function nameWide(row, context) {
+  const tests = context ? NAME_WIDE_BY_CONTEXT.get(context) : null;
+  if (!tests || !row || !row.part_d || !row.part_d.key) return null;
+  return tests.get(row.part_d.key) || null;
+}
+
+/**
+ * @typedef {object} TimeGap
+ * @property {'median'|'ndc'} moved    the product's weekly lower median moved, or (only) an NDC's own series
+ * @property {string|null} ndc         the NDC whose series moved most, when moved is 'ndc'
+ * @property {boolean} one_ndc         the body says "one of its NDCs" (moved 'ndc' on a product of several NDCs)
+ * @property {number} ratio            highest ÷ lowest of that series (JS double)
+ * @property {{ value: number, date: string|null }} lo   the lowest filed weekly value and its week
+ * @property {{ value: number, date: string|null }} hi   the highest
+ * @property {string|null} span_start  the first week of the NADAC yearly file
+ * @property {number} ndcs_moved       NDCs whose own series moved TIME_GAP_FACTOR or more
+ */
+
+function seriesValueAt(series, w) {
+  for (const run of series) if (Array.isArray(run) && run[0] <= w && w <= run[1]) return run[2];
+  return null;
+}
+
+/**
+ * FX-04 (owner call 4): whether a product's NADAC moved TIME_GAP_FACTOR times or more (highest ÷
+ * lowest) across the weekly files of the current NADAC year, by any NDC's own lowest and highest
+ * weekly value (row.nadac_history) or by the product's weekly lower median (the `series` the
+ * builder keeps on the NDCs of a description whose median could move that much). Null when it
+ * did not, or the rows carry no history. Pure.
+ * @param {object[]} rows the product's linked rows
+ * @param {{ nadac?: { history?: { weeks?: string[] } } }} [sources] data/drugs.json → sources, for the week dates
+ * @returns {TimeGap|null}
+ */
+export function timeGap(rows, sources) {
+  const weeks = sources && sources.nadac && sources.nadac.history && Array.isArray(sources.nadac.history.weeks) ? sources.nadac.history.weeks : null;
+  const histories = rows.filter((r) => r && r.nadac_history && usable(r.nadac_history.low, 'usd') && usable(r.nadac_history.high, 'usd'));
+  if (!histories.length) return null;
+  const spanStart = weeks && weeks.length ? weeks[0] : histories.map((r) => r.nadac_history.from).filter(isIsoDate).sort()[0] || null;
+  let best = null;
+  let moved = 0;
+  for (const r of histories) {
+    const h = r.nadac_history;
+    const ratio = h.high.value / h.low.value;
+    if (!(ratio >= TIME_GAP_FACTOR)) continue;
+    moved++;
+    if (!best || ratio > best.ratio) best = { row: r, ratio };
+  }
+  // The weekly lower median over the NDCs that carry their weekly values.
+  let median = null;
+  const withSeries = histories.filter((r) => Array.isArray(r.nadac_history.series) && r.nadac_history.series.length);
+  if (withSeries.length >= 2) {
+    const last = Math.max(...withSeries.flatMap((r) => r.nadac_history.series.map((run) => run[1])));
+    let lo = null;
+    let hi = null;
+    for (let w = 0; w <= last; w++) {
+      const values = withSeries.map((r) => seriesValueAt(r.nadac_history.series, w)).filter((v) => typeof v === 'number' && v > 0);
+      if (!values.length) continue;
+      const m = lowerMedian(values);
+      if (!lo || m < lo.value) lo = { value: m, date: weeks ? weeks[w] || null : null };
+      if (!hi || m > hi.value) hi = { value: m, date: weeks ? weeks[w] || null : null };
+    }
+    if (lo && hi && hi.value / lo.value >= TIME_GAP_FACTOR) median = { lo, hi, ratio: hi.value / lo.value };
+  }
+  if (!median && !best) return null;
+  if (median) {
+    return Object.freeze({ moved: 'median', ndc: null, one_ndc: false, ratio: median.ratio, lo: Object.freeze(median.lo), hi: Object.freeze(median.hi), span_start: spanStart, ndcs_moved: moved });
+  }
+  const h = best.row.nadac_history;
+  return Object.freeze({
+    moved: 'ndc',
+    ndc: best.row.ndc,
+    one_ndc: rows.length > 1,
+    ratio: best.ratio,
+    lo: Object.freeze({ value: h.low.value, date: h.low.as_of_date || null }),
+    hi: Object.freeze({ value: h.high.value, date: h.high.as_of_date || null }),
+    span_start: spanStart,
+    ndcs_moved: moved,
+  });
 }
 
 function partDCaveats(row, context) {
@@ -2479,14 +2652,20 @@ function mfpSummary(perNdc, kind, ctx) {
 /**
  * @typedef {object} CompareSummary
  * @property {'mfp'|'part_d'|'part_b'|null} kind
- * @property {'plain'|'extreme'|'mfp'|'none'|'placeholder'|'tiny'} form
+ * @property {'plain'|'extreme'|'name_wide'|'time_gap'|'mfp'|'none'|'placeholder'|'tiny'} form
  * @property {boolean} shown            a multiple is shown (plain or extreme only)
- * @property {object|null} multiple     Range of ratio records when shown, else null
+ * @property {object|null} multiple     Range of ratio records on the plain and extreme forms, and on
+ *                                      name_wide and time_gap for Sources and method only (shown is
+ *                                      false there: the card shows no multiple); else null
  * @property {string} hero              "13.1×" (formatSpreadMultiple; "a× to b×" across NDCs), or
  *                                      value.not_compared ("Not compared")
  * @property {string|null} words        "13.1 times" for screen readers and status text, or null
  * @property {string} label             label.compare ("How the two compare")
- * @property {string|null} headline     EXTREME_HEADLINE on the extreme form, else null
+ * @property {string|null} headline     EXTREME_HEADLINE on the extreme form, compare.name_wide.headline
+ *                                      (FX-05) or compare.time.headline (FX-04), else null
+ * @property {NameWide} [name_wide]     on the name_wide form: the name's test (which rule, the medians)
+ * @property {TimeGap} [time_gap]       on the time_gap form: the series that moved, its lowest and
+ *                                      highest weekly values and their weeks (for the panel)
  * @property {readonly { key: string, text: string }[]} lines  in order: the sentence(s), then the
  *                                      years, few-claims, basis, shared, F2 (and rebates) or below lines
  */
@@ -2518,6 +2697,39 @@ function compareSummary(kind, perNdc, pack, ctx) {
   const extreme = range.records.some(isExtremeSpread);
   const row = using[0].row;
   const v = { kind, ...compareVars(row, ctx.unitWord), ...(ctx.years.pd_year ? { pd_year: ctx.years.pd_year } : {}), ...(ctx.years.quarter ? { quarter: ctx.years.quarter } : {}) };
+  // Lead-caveat order (spec): extreme, then name-wide (FX-05), then time gap (FX-04), then plain.
+  // Neither suppressed form shows a multiple: the hero says "Not compared" and the multiple stays
+  // in Sources and method (`multiple`, with `shown` false).
+  if (!extreme && kind === 'part_d') {
+    // FX-05 then FX-04: no multiple on these cards. facts: pd-04, pd-14, pd-17 (one claims-weighted
+    // average per Part D name across strengths and forms), nadac-25 (NADAC averages survey invoices)
+    const flagged = using.map((x) => nameWide(x.row, ctx.context)).find((t) => t && t.flagged);
+    if (flagged) {
+      const nameLines = [];
+      if (flagged.test === 'flip') nameLines.push(line('compare.name_wide.flip', say('compare.name_wide.flip')));
+      else if (flagged.test === 'apart') nameLines.push(line('compare.name_wide.apart', say('compare.name_wide.apart', { name_lo: formatUnitPrice(flagged.lo), name_hi: formatUnitPrice(flagged.hi), unit_word: ctx.unitWord })));
+      else nameLines.push(line('compare.name_wide.maker', say('compare.name_wide.maker', { pd_year: v.pd_year })));
+      nameLines.push(line('compare.partd.years', say('compare.partd.years', { pd_year: v.pd_year, nadac_year: String(v.nadac_asof).slice(0, 4) })));
+      const nwClaims = using.map((x) => x.row.part_d.claims).find((r) => r && Number.isFinite(r.value));
+      if (nwClaims && nwClaims.value < FEW_CLAIMS) nameLines.push(line('compare.partd.few_claims', say('compare.partd.few_claims', { pd_year: v.pd_year, claims: formatCount(nwClaims.value) })));
+      return done('name_wide', nameLines, { multiple: range, headline: say('compare.name_wide.headline', { partd_name: flagged.partd_name }), name_wide: flagged });
+    }
+    const gap = ctx.timeGap;
+    if (gap) {
+      // facts: nadac-14, nadac-28 (weekly files of one year), pd-15 (Part D's data year)
+      // compare.time.body.one is the spec's variant when one NDC of several moved.
+      const bodyKey = gap.one_ndc ? 'compare.time.body.one' : 'compare.time.body';
+      const body = say(bodyKey, {
+        span_start: gap.span_start || '',
+        nadac_asof: v.nadac_asof,
+        hist_lo: formatUnitPrice(gap.lo.value),
+        hist_hi: formatUnitPrice(gap.hi.value),
+        unit_word: ctx.unitWord,
+        pd_year: v.pd_year,
+      });
+      return done('time_gap', [line(bodyKey, body)], { multiple: range, headline: say('compare.time.headline', { nadac_year: String(v.nadac_asof).slice(0, 4) }), time_gap: gap });
+    }
+  }
   const lines = [];
   if (extreme) {
     const end = hi >= EXTREME_HIGH ? hi : lo;
@@ -2685,8 +2897,10 @@ function medicareReason(perNdc, ctx) {
  *   note.mfp.next / .ends / .partd_moved, note.mfp.partial(.none)(.many), note.mfp.upcoming(.none),
  *   note.mfp.ipay2028(.after), fresh.mfp.ended
  * - compare: CompareSummary ("How the two compare")
- * - spread: Missing, or { kind, tense, range, state, extreme, sentence, name_outliers, inputs }
- *   over the NDCs with a comparison (never against a negotiated price)
+ * - spread: Missing, or { kind, tense, range, state, extreme, headline, sentence, suppressed,
+ *   name_outliers, inputs } over the NDCs with a comparison (never against a negotiated price);
+ *   suppressed is 'name_wide' or 'time_gap' (FX-05, FX-04) when the card shows no multiple, and
+ *   then sentence and headline are the card's, never the plain sentence
  * - medicare_reason: null, or { key, text }: the one reason.* line when there is no Medicare
  *   figure (FX-11)
  * - coinsurance: Range of Part B coinsurance records or null
@@ -2794,7 +3008,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
     });
   });
   const years = productYears(perNdc, o.sources);
-  const ctx = { quantity, unitWord, years, date, nadac };
+  const ctx = { quantity, unitWord, years, date, nadac, context, timeGap: kind === 'part_d' ? timeGap(sorted, o.sources) : null };
 
   let reference;
   let spreadSummary;
@@ -2874,6 +3088,14 @@ export function summarizeProduct(rows, qty, opts = {}) {
     if (!x.c.mfp.missing) addFresh('mfp', x.c.mfp.record);
   }
 
+  // FX-05 and FX-04 replace the plain sentence everywhere, so `spread` never carries it for those
+  // cards: its sentence and headline are the card's, and `suppressed` names the form.
+  const compare = compareSummary(kind, perNdc, pack, ctx);
+  if (!spreadSummary.missing) {
+    const suppressed = compare.form === 'name_wide' || compare.form === 'time_gap' ? compare.form : null;
+    spreadSummary = Object.freeze({ ...spreadSummary, suppressed, ...(suppressed ? { sentence: compare.lines[0].text, headline: compare.headline } : {}) });
+  }
+
   return Object.freeze({
     name: names[0],
     unit: units.length === 1 ? units[0] : null,
@@ -2897,7 +3119,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
     medicaid_fee: o.fees ? medicaidFormula(pack, o.fees, { placeholder: quantity.placeholder }) : missing('No state fee table was given.'),
     reference,
     mfp: mfpSummary(perNdc, kind, ctx),
-    compare: compareSummary(kind, perNdc, pack, ctx),
+    compare,
     spread: spreadSummary,
     medicare_reason: kind === null ? medicareReason(perNdc, ctx) : null,
     coinsurance: coins.length ? rangeOf(coins) : null,

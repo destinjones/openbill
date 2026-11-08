@@ -53,6 +53,12 @@ import {
   FEW_CLAIMS,
   MEDICAID_FEE_TYPES,
   MEDICAID_FEE_TIER,
+  NAME_WIDE_PRODUCT_FACTOR,
+  NAME_WIDE_MAKER_FACTOR,
+  TIME_GAP_FACTOR,
+  nameWideTests,
+  nameWide,
+  timeGap,
 } from '../src/core/rules.js';
 // Moved to words.js in stage 2 (one wording module).
 import { HONESTY, EXTREME_HEADLINE, PAID_PRIVACY, NOT_YOUR_PRICE, say } from '../src/core/words.js';
@@ -2197,6 +2203,192 @@ test('the showcase cards on the real data: aripiprazole 10 mg × 30 and Eliquis 
   ]);
   assert.deepEqual(e.compare.lines.map((l) => l.key), ['compare.mfp.none', 'compare.mfp.below', 'compare.mfp.below.why']);
   assert.equal(e.medicaid_fee.formula, '$331.29 NADAC + $10.50 median Medicaid dispensing fee = $341.79');
+});
+
+// ---- FX-05: one Part D average across a name's products; FX-04: NADAC that moved a lot ----
+
+// Products under METFORMIN's Part D name ("Metformin Hcl", $0.0711 per EA), each a clone with its
+// own NADAC description and price.
+const underMetformin = (name, ndc, nadac, part_d = {}) => {
+  const r = clone(METFORMIN);
+  r.name = name;
+  r.ndc = ndc;
+  r.nadac.value = nadac;
+  Object.assign(r.part_d, part_d);
+  return r;
+};
+
+test('nameWideTests: a Part D name is flagged when its products read both ways, sit 3× apart, or its makers do (FX-05)', () => {
+  assert.equal(NAME_WIDE_PRODUCT_FACTOR, 3);
+  assert.equal(NAME_WIDE_MAKER_FACTOR, 1.5);
+  const key = METFORMIN.part_d.key;
+  const test1 = (rows) => nameWideTests(rows).get(key);
+  // Rule a: $0.0711 is 1.42 times one product's $0.05 and 0.89 times the other's $0.08.
+  const flip = test1([underMetformin('A 500 MG TABLET', '90001000301', 0.05), underMetformin('B 500 MG TABLET', '90001000401', 0.08)]);
+  assert.deepEqual([flip.flagged, flip.test, flip.flip, flip.apart, flip.maker, flip.products, flip.lo, flip.hi], [true, 'flip', true, false, false, 2, 0.05, 0.08]);
+  assert.equal(flip.partd_name, 'Metformin Hcl');
+  // Rule b: both read above, but $0.01 and $0.03 are exactly 3 times apart.
+  const apart = test1([underMetformin('A 500 MG TABLET', '90001000301', 0.01), underMetformin('B 500 MG TABLET', '90001000401', 0.03)]);
+  assert.deepEqual([apart.flagged, apart.test, apart.flip, apart.apart], [true, 'apart', false, true]);
+  assert.equal(test1([underMetformin('A 500 MG TABLET', '90001000301', 0.01), underMetformin('B 500 MG TABLET', '90001000401', 0.0299)]).flagged, false, 'just under 3 times');
+  // A product's median is the lower median of its own NDCs.
+  const med = test1([
+    underMetformin('A 500 MG TABLET', '90001000301', 0.01),
+    underMetformin('A 500 MG TABLET', '90001000302', 0.02),
+    underMetformin('A 500 MG TABLET', '90001000303', 0.5),
+    underMetformin('B 500 MG TABLET', '90001000401', 0.03),
+  ]);
+  assert.deepEqual([med.lo, med.hi, med.products], [0.02, 0.03, 2]);
+  // Rule d, one product: makers sorted by average, the one where claims first reach half.
+  const makers = [['Maker Y', 40, 0.2], ['Maker X', 60, 0.04]];
+  const one = test1([underMetformin('A 500 MG TABLET', '90001000301', 0.02, { makers })]);
+  assert.deepEqual([one.flagged, one.test, one.flip, one.apart, one.maker], [true, 'maker', false, false, true]);
+  assert.deepEqual({ ...one.median_maker }, { name: 'Maker X', claims: 60, avg: 0.04 });
+  assert.equal(one.maker_ratio, 0.0711 / 0.04);
+  // Exactly 1.5 times is flagged; half the claims exactly is enough.
+  const exact = (avg) => test1([underMetformin('A 500 MG TABLET', '90001000301', 0.5, { avg_per_unit: { ...METFORMIN.part_d.avg_per_unit, value: avg }, makers: [['P', 50, 0.5], ['Q', 50, 3]] })]);
+  assert.equal(exact(0.75).maker, true);
+  assert.equal(exact(0.75).median_maker.name, 'P');
+  assert.equal(exact(0.7499).maker, false);
+  // No makers, one product: nothing to test.
+  assert.equal(test1([underMetformin('A 500 MG TABLET', '90001000301', 0.02)]).flagged, false);
+  // Rows without a usable Part D figure (the outlier flag, another unit) are left out.
+  const out = underMetformin('B 500 MG TABLET', '90001000401', 0.08, { outlier: true });
+  assert.equal(test1([underMetformin('A 500 MG TABLET', '90001000301', 0.05), out]).products, 1);
+  assert.equal(nameWideTests([APAP, HEPARIN]).size, 0);
+  // Read from a partDNameContext(); a hand-made context, or none, gives no test.
+  const rows = [underMetformin('A 500 MG TABLET', '90001000301', 0.05), underMetformin('B 500 MG TABLET', '90001000401', 0.08)];
+  assert.equal(nameWide(rows[0], partDNameContext(rows)).test, 'flip');
+  assert.equal(nameWide(rows[0], new Map()), null);
+  assert.equal(nameWide(rows[0]), null);
+  assert.equal(nameWide(APAP, partDNameContext(rows)), null);
+});
+
+test('summarizeProduct: a flagged Part D name shows both figures and no multiple, and says which test applied', () => {
+  const a = underMetformin('A 500 MG TABLET', '90001000301', 0.05);
+  const b = underMetformin('B 500 MG TABLET', '90001000401', 0.08);
+  const context = partDNameContext([a, b]);
+  const s = summarizeProduct([a], 30, { partDContext: context });
+  assert.equal(s.compare.form, 'name_wide');
+  assert.equal(s.compare.headline, 'One Part D average covers every strength and form of Metformin Hcl');
+  assert.deepEqual(s.compare.lines.map((l) => [l.key, l.text]), [
+    ['compare.name_wide.flip', 'Set against that one average, some products under this name come out above their average invoice price and some below.'],
+    ['compare.partd.years', "Part D's 2024 figure and this 2026 NADAC are from different years, and only Part D's includes dispensing fees and tax."],
+  ]);
+  assert.deepEqual([s.compare.shown, s.compare.hero, s.compare.words], [false, say('value.not_compared'), null]);
+  assert.equal(s.compare.multiple.min.value, divideMoney(0.0711, 0.05, 10), 'the multiple stays for Sources and method');
+  assert.equal(s.compare.name_wide.test, 'flip');
+  // No plain sentence anywhere on the summary.
+  assert.equal(s.spread.suppressed, 'name_wide');
+  assert.equal(s.spread.sentence, s.compare.lines[0].text);
+  assert.equal(s.spread.headline, s.compare.headline);
+  assert.doesNotMatch(JSON.stringify([s.compare.lines, s.spread.sentence]), / times the average invoice price/);
+  // Without the context there is no test, so the plain sentence (and the page must pass it).
+  assert.equal(summarizeProduct([a], 30).compare.form, 'plain');
+  assert.equal(summarizeProduct([a], 30).spread.suppressed, null);
+  // The other tests' lines.
+  const lo = underMetformin('A 500 MG TABLET', '90001000301', 0.01);
+  const hi = underMetformin('B 500 MG TABLET', '90001000401', 0.03);
+  assert.deepEqual(summarizeProduct([lo], 30, { partDContext: partDNameContext([lo, hi]) }).compare.lines[0], {
+    key: 'compare.name_wide.apart',
+    text: 'The products under this name have average invoice prices from $0.01 to $0.03 per tablet.',
+  });
+  const m = underMetformin('A 500 MG TABLET', '90001000301', 0.02, { makers: [['Maker Y', 40, 0.2], ['Maker X', 60, 0.04]] });
+  assert.deepEqual(summarizeProduct([m], 30, { partDContext: partDNameContext([m]) }).compare.lines[0], {
+    key: 'compare.name_wide.maker',
+    text: "At least half of this name's 2024 Part D claims were at makers averaging a third or more below the overall average.",
+  });
+  // An extreme gap leads: extreme, then name-wide, then time gap, then plain.
+  const x = underMetformin('A 500 MG TABLET', '90001000301', 0.001);
+  assert.equal(summarizeProduct([x], 30, { partDContext: partDNameContext([x, b]) }).compare.form, 'extreme');
+});
+
+// The weekly history the builder keeps on each row (row.nadac_history: the first week, the lowest
+// and the highest filed value, and on some NDCs the weekly values as runs).
+const history = (low, lowWeek, high, highWeek, series) => ({
+  from: '2026-01-07',
+  low: { ...METFORMIN.nadac, value: low, as_of_date: lowWeek, effective_date: lowWeek },
+  high: { ...METFORMIN.nadac, value: high, as_of_date: highWeek, effective_date: highWeek },
+  ...(series ? { series } : {}),
+});
+const WEEKS = { nadac: { history: { weeks: ['2026-01-07', '2026-01-14', '2026-01-21', '2026-01-28'] } } };
+
+test('timeGap: any NDC, or the product’s weekly lower median, moved 3 times or more (FX-04)', () => {
+  assert.equal(TIME_GAP_FACTOR, 3);
+  const withHistory = (ndc, h) => ({ ...clone(METFORMIN), ndc, nadac_history: h });
+  const moved = timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.0301, '2026-01-07'))], WEEKS);
+  assert.deepEqual(
+    { ...moved, lo: { ...moved.lo }, hi: { ...moved.hi } },
+    { moved: 'ndc', ndc: '90001000101', one_ndc: false, ratio: 0.0301 / 0.01, lo: { value: 0.01, date: '2026-05-20' }, hi: { value: 0.0301, date: '2026-01-07' }, span_start: '2026-01-07', ndcs_moved: 1 },
+  );
+  assert.equal(timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.03, '2026-01-07'))]).ratio, 3, 'exactly 3 times');
+  assert.equal(timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.0299, '2026-01-07'))]), null);
+  assert.equal(timeGap([METFORMIN]), null, 'no history');
+  // Of two NDCs, one moved: "one of its NDCs".
+  const two = timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.04, '2026-01-07')), withHistory('90001000102', history(0.02, '2026-05-20', 0.021, '2026-01-07'))]);
+  assert.deepEqual([two.moved, two.ndc, two.one_ndc], ['ndc', '90001000101', true]);
+  // The weekly lower median moved although no NDC did: NDCs that stop and start being priced.
+  const series = [
+    withHistory('90001000101', history(0.1, '2026-01-07', 0.1, '2026-01-07', [[0, 1, 0.1]])),
+    withHistory('90001000102', history(0.1, '2026-01-07', 0.1, '2026-01-07', [[0, 1, 0.1]])),
+    withHistory('90001000103', history(0.5, '2026-01-21', 0.5, '2026-01-21', [[2, 3, 0.5]])),
+  ];
+  const med = timeGap(series, WEEKS);
+  assert.deepEqual([med.moved, med.ndc, med.one_ndc, med.ratio, med.ndcs_moved], ['median', null, false, 5, 0]);
+  assert.deepEqual([{ ...med.lo }, { ...med.hi }], [{ value: 0.1, date: '2026-01-07' }, { value: 0.5, date: '2026-01-21' }]);
+  assert.equal(timeGap(series).lo.date, null, 'without the weeks there are no dates for the median');
+});
+
+test('summarizeProduct: NADAC that moved a lot shows both figures and no multiple against Part D', () => {
+  const r = { ...clone(METFORMIN), nadac_history: history(0.01, '2026-05-20', 0.0301, '2026-01-07') };
+  const s = summarizeProduct([r], 30, { sources: { ...FIXTURE.sources, nadac: { ...FIXTURE.sources.nadac, ...WEEKS.nadac } } });
+  assert.equal(s.compare.form, 'time_gap');
+  assert.equal(s.compare.headline, 'This average invoice price changed a lot in 2026');
+  assert.deepEqual(s.compare.lines.map((l) => [l.key, l.text]), [
+    ['compare.time.body', "In NADAC files from 2026-01-07 to 2026-10-14, it ran from $0.01 to $0.0301 per tablet. Part D's figure is from 2024, so we do not compare them."],
+  ]);
+  assert.deepEqual([s.compare.shown, s.compare.hero, s.compare.time_gap.moved], [false, say('value.not_compared'), 'ndc']);
+  assert.equal(s.spread.suppressed, 'time_gap');
+  assert.equal(s.spread.sentence, s.compare.lines[0].text);
+  // One NDC of two moved.
+  const other = { ...clone(METFORMIN), ndc: '90001000199', nadac_history: history(0.014, '2026-05-20', 0.015, '2026-01-07') };
+  const oneOf = summarizeProduct([r, other], 30).compare.lines[0];
+  assert.equal(oneOf.key, 'compare.time.body.one');
+  assert.match(oneOf.text, /, one of its NDCs ran from \$0\.01 to \$0\.0301 per tablet\./);
+  // Name-wide comes first; an extreme gap before both.
+  const b = underMetformin('B 500 MG TABLET', '90001000401', 0.08);
+  const flip = { ...underMetformin('A 500 MG TABLET', '90001000301', 0.05), nadac_history: history(0.01, '2026-05-20', 0.0301, '2026-01-07') };
+  assert.equal(summarizeProduct([flip], 30, { partDContext: partDNameContext([flip, b]) }).compare.form, 'name_wide');
+  const big = { ...underMetformin('A 500 MG TABLET', '90001000301', 0.001), nadac_history: history(0.001, '2026-05-20', 0.0301, '2026-01-07') };
+  assert.equal(summarizeProduct([big], 30).compare.form, 'extreme');
+  // Part B is not tested against a past year.
+  const pb = { ...clone(FIXTUMAB), nadac_history: history(10, '2026-05-20', 50, '2026-01-07') };
+  assert.equal(summarizeProduct([pb], 4).compare.kind, 'part_b');
+  assert.equal(summarizeProduct([pb], 4).compare.form, summarizeProduct([FIXTUMAB], 4).compare.form);
+  assert.notEqual(summarizeProduct([pb], 4).compare.form, 'time_gap');
+});
+
+test('FX-04 and FX-05 on the real data: 34 products moved, and the named cards', (t) => {
+  const real = realProducts(t);
+  if (!real) return;
+  const { doc, products } = real;
+  if (doc.sources.nadac.as_of_date !== '2026-11-04') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-11-04 build these counts are from`);
+    return;
+  }
+  real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
+  // The stage 2 measurement: 34 products moved 3 times or more (31 with an NDC that moved by itself, 3 only by the weekly median).
+  const moved = products.filter((p) => timeGap(p.rows, doc.sources));
+  assert.equal(moved.length, 34);
+  assert.equal(moved.filter((p) => timeGap(p.rows, doc.sources).moved === 'median' && timeGap(p.rows, doc.sources).ndcs_moved === 0).length, 3);
+  const card = (name) => summarizeProduct(products.find((p) => p.name === name).rows, 30, { partDContext: real.context, set: true, sources: doc.sources, date: '2026-11-08' });
+  const tresiba = card('TRESIBA FLEXTOUCH 100 UNIT/ML');
+  assert.equal(tresiba.compare.form, 'time_gap');
+  assert.equal(tresiba.compare.lines[0].text, "In NADAC files from 2026-01-07 to 2026-11-04, it ran from $9.02986 to $32.51903 per mL. Part D's figure is from 2024, so we do not compare them.");
+  assert.deepEqual([card('COLCHICINE 0.6 MG TABLET').compare.form, card('COLCHICINE 0.6 MG TABLET').compare.name_wide.test], ['name_wide', 'flip']);
+  const carb = card('CARBINOXAMINE MALEATE 4 MG TAB').compare;
+  assert.deepEqual([carb.form, carb.name_wide.test, carb.name_wide.maker_ratio], ['name_wide', 'maker', 6.0146310192087675]);
+  assert.equal(card('ARIPIPRAZOLE 10 MG TABLET').compare.form, 'plain');
 });
 
 test('PART_D_UNMATCHED_REASON: true whatever the builder’s reason was, so it never says no Part D row exists', () => {
