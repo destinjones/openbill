@@ -7,8 +7,8 @@ const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json
 const viaJson = (x) => JSON.parse(JSON.stringify(x));
 const roundTrip = (doc) => unpackDrugs(viaJson(packDrugs(doc)));
 
-test('pack round trip: the v3 fixture, tables included', () => {
-  assert.equal(FIXTURE.schema, 'openbill.drugs/3');
+test('pack round trip: the fixture (schema /4), tables included', () => {
+  assert.equal(FIXTURE.schema, 'openbill.drugs/4');
   const back = roundTrip(FIXTURE);
   assert.deepStrictEqual(back, FIXTURE);
   assert.equal(JSON.stringify(back), JSON.stringify(FIXTURE), 'same key order, byte for byte');
@@ -88,7 +88,7 @@ test('pack: tables that are not objects of objects are kept as is, still lossles
   const docs = [
     { rows: [{ a: 1 }], part_d_names: null, part_b_codes: { J1: 'not an object' } },
     { rows: [{ a: 1 }], part_d_names: {}, part_b_codes: [] },
-    { part_b_codes: { J1: { hcpcs: 'J1', labelers: ['A', 'B'] }, J2: { hcpcs: 'J2', labelers: [] } }, rows: [], schema: 'openbill.drugs/3' },
+    { part_b_codes: { J1: { hcpcs: 'J1', labelers: ['A', 'B'] }, J2: { hcpcs: 'J2', labelers: [] } }, rows: [], schema: 'openbill.drugs/4' },
   ];
   for (const doc of docs) {
     assert.deepStrictEqual(roundTrip(doc), doc, JSON.stringify(doc));
@@ -147,7 +147,7 @@ test('pack is small: under 35% of the full JSON', () => {
   assert.equal(linkRows(doc).length, 10000);
 });
 
-test('pack round trip on data/drugs.json (schema openbill.drugs/3)', (t) => {
+test('pack round trip on data/drugs.json (schema openbill.drugs/4)', (t) => {
   const path = new URL('../data/drugs.json', import.meta.url);
   if (!existsSync(path)) {
     t.skip('data/drugs.json does not exist yet');
@@ -276,7 +276,9 @@ test("linkRows passes a row's route_from, route, product_ndc and inner_of throug
 });
 
 test('linkRows refuses a wrong schema and dangling keys', () => {
-  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/2' }), /reads schema openbill\.drugs\/3/);
+  // Schema /4 since stage 2 (row.mfp, the state fee table): a /3 doc is refused like any other.
+  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/3' }), /reads schema openbill\.drugs\/4/);
+  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/2' }), /reads schema openbill\.drugs\/4/);
   assert.throws(() => linkRows(null), /rows array/);
   const d = viaJson(FIXTURE);
   d.rows.find((r) => r.ndc === SAMPLE.ndc).part_d.key = 'Nope|Nope';

@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES } from '../src/core/sources.js';
+import { SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES, NADAC_STALE_AFTER_DAYS, NADAC_OUT_OF_DATE_AFTER_DAYS } from '../src/core/sources.js';
+import { say } from '../src/core/words.js';
 
-const IDS = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk'];
+// Stage 2 adds the Medicare negotiated price file (F3) and the state Medicaid fee table (F4).
+const IDS = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
 
 test('SOURCE_INFO covers every contract source with complete entries', () => {
   assert.deepEqual(Object.keys(SOURCE_INFO).sort(), [...IDS].sort());
@@ -35,16 +37,33 @@ test('stale thresholds', () => {
   assert.equal(SOURCE_INFO.partd.cadence, 'annual');
 });
 
+// FX-03: NADAC is stale from 15 days and out of date past 60 (owner call: one constant each).
+test('NADAC freshness tiers: stale after 14 days, out of date after 60', () => {
+  assert.equal(NADAC_STALE_AFTER_DAYS, 14);
+  assert.equal(NADAC_OUT_OF_DATE_AFTER_DAYS, 60);
+  assert.equal(SOURCE_INFO.nadac.stale_after_days, NADAC_STALE_AFTER_DAYS);
+  assert.equal(SOURCE_INFO.nadac.out_of_date_after_days, NADAC_OUT_OF_DATE_AFTER_DAYS);
+  for (const id of IDS.filter((x) => x !== 'nadac')) assert.equal(SOURCE_INFO[id].out_of_date_after_days, undefined, id);
+  assert.doesNotMatch(SOURCE_INFO.nadac.stale_note, /this week/i);
+  assert.equal(SOURCE_INFO.mfp.label, say('source.mfp.name'));
+  assert.equal(SOURCE_INFO.medicaid_fees.label, say('source.fees.name'));
+});
+
 // Contract (Rules the page applies, Freshness): age is counted from the NADAC as-of date, from
 // the start of a Part B quarter, and from the end of the Part D data year.
 test('age_from: NADAC file date, Part B quarter start, Part D data-year end', () => {
   assert.deepEqual(
     Object.fromEntries(Object.values(SOURCE_INFO).map((s) => [s.id, s.age_from])),
-    { nadac: 'as_of_date', fda_ndc: 'as_of_date', partd: 'period_end', asp_limits: 'period_start', asp_crosswalk: 'period_start' },
+    { nadac: 'as_of_date', fda_ndc: 'as_of_date', partd: 'period_end', asp_limits: 'period_start', asp_crosswalk: 'period_start', mfp: 'as_of_date', medicaid_fees: 'as_of_date' },
   );
 });
 
-test('NADAC explanation codes 1-6 match the builder wording', async (t) => {
+// Codes 1 and 2 are the wording spec's (panel.code1, panel.code2; W15: the card said code 2 is
+// not used while the panel gave its old meaning). Codes 3 to 6 still match the builder word for
+// word; the builder's own table for 1 and 2 is the data agent's to bring in line.
+test('NADAC explanation codes: 1 and 2 as the spec words them, 3-6 match the builder wording', async (t) => {
+  assert.equal(NADAC_EXPLANATION_CODES['1'], say('panel.code1').replace(/^code 1: /, ''));
+  assert.equal(NADAC_EXPLANATION_CODES['2'], say('panel.code2').replace(/^code 2: /, ''));
   assert.deepEqual(Object.keys(NADAC_EXPLANATION_CODES), ['1', '2', '3', '4', '5', '6']);
   assert.deepEqual([...NADAC_CARRIED_FORWARD_CODES], ['2', '4']);
   let py = '';
@@ -58,6 +77,7 @@ test('NADAC explanation codes 1-6 match the builder wording', async (t) => {
     return;
   }
   for (const [code, text] of Object.entries(NADAC_EXPLANATION_CODES)) {
+    if (code === '1' || code === '2') continue;
     assert.ok(py.includes(`"${code}": "${text}"`), `code ${code} wording differs from tools/build_drugs.py`);
   }
 });

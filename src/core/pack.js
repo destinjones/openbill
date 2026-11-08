@@ -1,4 +1,4 @@
-// Lossless compact form of data/drugs.json (schema openbill.drugs/3) for inlining into
+// Lossless compact form of data/drugs.json (schema openbill.drugs/4) for inlining into
 // openbill.html, and linkRows(), which joins each row to the Part D and Part B tables.
 //
 // The items packed are the rows and the entries of the tables in TABLE_KEYS (part_d_names,
@@ -15,7 +15,7 @@
 export const PACK_FORMAT = 'openbill.pack/2';
 
 /** The data/drugs.json schema linkRows() reads. */
-export const DRUGS_SCHEMA = 'openbill.drugs/3';
+export const DRUGS_SCHEMA = 'openbill.drugs/4';
 
 /**
  * Top-level keys of a drugs doc that are tables keyed by name. When one is an object whose
@@ -268,8 +268,12 @@ const PART_B_CODE_FIELDS = Object.freeze(['hcpcs_dosage', 'short_description', '
 const PART_B_ROW_FIELDS = Object.freeze(['bill_units_per_package', 'package_size', 'package_qty', 'package_unit']);
 
 /**
- * The rows of a schema openbill.drugs/3 doc with `part_d` and `part_b` expanded to the full
- * objects the rules in rules.js read:
+ * The rows of a schema openbill.drugs/4 doc with `part_d` and `part_b` expanded to the full
+ * objects the rules in rules.js read. Every other row field is passed through as it is, among
+ * them the stage 2 fields (docs/DATA_SOURCES.md): `mfp` (null, or { ndc9, selected_drug,
+ * ingredient, ipay, ndc11_listed, prices: [{ effective_date, end_date, unit_price?, price_30day? }] },
+ * the Medicare negotiated prices CMS lists for the row's own NDC-9; rules.js picks the one in
+ * force by date), `nadac_history`, `part_d_unmatched` and `part_b_unmatched`:
  *
  * - part_d: null, or { key, basis, brand_name, generic_name, avg_per_unit, claims, outlier }:
  *   the row's key and basis, then the row's route_from, route, product_ndc and inner_of when it
@@ -285,7 +289,7 @@ const PART_B_ROW_FIELDS = Object.freeze(['bill_units_per_package', 'package_size
  * them are the doc's own objects, shared by every row that points at the same entry, so treat
  * all of it as read-only. Rows with the same Part D key, basis and own fields (route_from, route,
  * product_ndc, inner_of) share one part_d object.
- * The doc is not modified. Throws if the doc is not schema openbill.drugs/3, or if a row
+ * The doc is not modified. Throws if the doc is not schema openbill.drugs/4, or if a row
  * points at a key its table does not have (a broken build, which must not show as "not found").
  * @param {{ schema: string, rows: object[], part_d_names?: object, part_b_codes?: object }} doc
  * @returns {readonly object[]}

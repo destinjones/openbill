@@ -1,0 +1,971 @@
+{
+ "label.nadac": {},
+ "label.partd": {
+  "pd_year": "2024"
+ },
+ "label.partd.unit": {
+  "pd_year": "2024"
+ },
+ "label.partb": {},
+ "label.mfp": {
+  "mfp_year": "2026"
+ },
+ "label.f4": {},
+ "label.medicare_missing": {},
+ "value.unknown": {},
+ "label.compare": {},
+ "value.not_compared": {},
+ "tag.example": {},
+ "card.subtitle": {
+  "n_ndc": "##",
+  "unit_word": "tablet"
+ },
+ "card.subtitle.one": {
+  "unit_word": "tablet"
+ },
+ "card.coverage": {
+  "n_with": "#",
+  "n_ndc": "#"
+ },
+ "card.coverage.one": {
+  "n_with": "1",
+  "n_ndc": "#"
+ },
+ "chip.filed": {},
+ "chip.published": {},
+ "chip.derived": {},
+ "chip.estimated": {},
+ "chip.yours": {},
+ "chip.stale": {},
+ "chip.out_of_date.label": {},
+ "chip.out_of_date": {},
+ "honesty.not_your_price": {},
+ "arith.nadac": {
+  "qty": "30",
+  "nadac_unit": "$0.11861",
+  "unit_word": "tablet"
+ },
+ "arith.nadac.range": {
+  "qty": "30",
+  "nadac_lo": "$0.11861",
+  "nadac_hi": "$0.14573",
+  "unit_word": "tablet"
+ },
+ "arith.ndcs_differ": {
+  "n": "31"
+ },
+ "note.nadac.hero": {},
+ "note.nadac.full": {},
+ "note.nadac.buyers": {},
+ "arith.partd": {
+  "qty": "30",
+  "partd_unit": "$1.54994",
+  "unit_word": "tablet",
+  "pd_year": "2024"
+ },
+ "note.partd.hero": {},
+ "note.partd.full": {
+  "partd_name": "Aripiprazole"
+ },
+ "note.partd.full.short": {},
+ "arith.partb": {
+  "qty": "#",
+  "partb_unit": "$#.#####",
+  "unit_word": "mL",
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "note.partb.hero": {
+  "coins": "20"
+ },
+ "note.partb.hero.zero": {},
+ "compare.partd.plain.more": {
+  "pd_year": "2024",
+  "unit_word": "tablet",
+  "multiple": "13.1",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partd.plain.about": {
+  "pd_year": "2024",
+  "unit_word": "tablet",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partd.plain.less": {
+  "pd_year": "2024",
+  "unit_word": "tablet",
+  "pct": "##",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partd.plain.range": {
+  "pd_year": "2024",
+  "unit_word": "tablet",
+  "lo": "#.#",
+  "hi": "#.#",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partd.years": {
+  "pd_year": "2024",
+  "nadac_year": "2026"
+ },
+ "compare.partd.few_claims": {
+  "pd_year": "2024",
+  "claims": "##"
+ },
+ "compare.f2": {},
+ "compare.f2.rebates": {},
+ "compare.below": {},
+ "compare.extreme.headline": {},
+ "compare.partd.extreme.high": {
+  "pd_year": "2024",
+  "multiple": "##.#"
+ },
+ "compare.partd.extreme.low": {
+  "pd_year": "2024"
+ },
+ "compare.partb.extreme.high": {
+  "multiple": "##.#"
+ },
+ "compare.partb.extreme.low": {},
+ "compare.name_wide.headline": {
+  "partd_name": "Colchicine"
+ },
+ "compare.name_wide.flip": {},
+ "compare.name_wide.apart": {
+  "name_lo": "$#.##",
+  "name_hi": "$#.##",
+  "unit_word": "tablet"
+ },
+ "compare.name_wide.maker": {
+  "pd_year": "2024"
+ },
+ "compare.no_multiple": {},
+ "compare.time.headline": {
+  "nadac_year": "2026"
+ },
+ "compare.time.body": {
+  "span_start": "2026-01-07",
+  "nadac_asof": "2026-11-04",
+  "hist_lo": "$#.#####",
+  "hist_hi": "$#.#####",
+  "unit_word": "mL",
+  "pd_year": "2024"
+ },
+ "compare.time.body.one": {
+  "span_start": "2026-01-07",
+  "nadac_asof": "2026-11-04",
+  "hist_lo": "$#.#####",
+  "hist_hi": "$#.#####",
+  "unit_word": "mL",
+  "pd_year": "2024"
+ },
+ "compare.partb.more": {
+  "unit_word": "mL",
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "multiple": "#.#",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partb.about": {
+  "unit_word": "mL",
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partb.less": {
+  "unit_word": "mL",
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "pct": "##",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partb.range": {
+  "unit_word": "mL",
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "lo": "1.1",
+  "hi": "14.6",
+  "nadac_asof": "2026-11-04"
+ },
+ "compare.partb.basis": {},
+ "compare.partb.shared": {
+  "hcpcs": "J####",
+  "n_labelers": "#"
+ },
+ "compare.none": {},
+ "arith.mfp": {
+  "qty": "60",
+  "mfp_unit": "$4.145072",
+  "unit_word": "tablet"
+ },
+ "note.mfp.hero": {},
+ "note.mfp.next": {
+  "next_start": "2027-01-01",
+  "next_unit": "$4.257193",
+  "unit_word": "tablet",
+  "next_pack": "$255.43",
+  "qty_phrase": "the 60 tablets you set"
+ },
+ "note.mfp.ends": {},
+ "note.mfp.partial": {
+  "k": "1",
+  "n": "21"
+ },
+ "note.mfp.partial.many": {
+  "k": "2",
+  "n": "21"
+ },
+ "note.mfp.partial.none": {
+  "k": "1",
+  "n": "21"
+ },
+ "note.mfp.partial.none.many": {
+  "k": "2",
+  "n": "21"
+ },
+ "note.mfp.partd_moved": {
+  "pd_year": "2024",
+  "mfp_start": "2026-01-01"
+ },
+ "note.mfp.upcoming": {
+  "mfp_start": "2027-01-01",
+  "next_unit": "$92.260313",
+  "unit_word": "mL",
+  "pd_year": "2024"
+ },
+ "note.mfp.upcoming.none": {
+  "mfp_start": "2027-01-01",
+  "next_unit": "$92.260313",
+  "unit_word": "mL"
+ },
+ "note.mfp.ipay2028": {},
+ "note.mfp.ipay2028.after": {},
+ "compare.mfp.none": {},
+ "compare.mfp.below": {},
+ "compare.mfp.below.why": {},
+ "compare.mfp.ceiling": {},
+ "fresh.mfp.ended": {
+  "end": "2026-12-31"
+ },
+ "source.mfp.name": {},
+ "f4.formula": {
+  "nadac_pack": "$3.56",
+  "fee": "$10.50",
+  "f4_total": "$14.06"
+ },
+ "f4.formula.range": {
+  "nadac_lo": "$3.56",
+  "nadac_hi": "$12.84",
+  "fee": "$10.50",
+  "f4_lo": "$14.06",
+  "f4_hi": "$23.34"
+ },
+ "note.f4.hero": {},
+ "f4.held": {},
+ "note.f4.per_fill": {},
+ "fresh.fees": {},
+ "qty.placeholder": {
+  "unit_plural": "mL"
+ },
+ "qty.placeholder.count": {},
+ "qty.kicker.placeholder": {
+  "unit_word": "mL"
+ },
+ "qty.kicker.package": {
+  "qty": "15",
+  "unit_plural": "mL"
+ },
+ "qty.kicker.rule30": {
+  "unit_plural": "tablets"
+ },
+ "qty.kicker.reader": {
+  "qty": "60",
+  "unit_plural": "tablets"
+ },
+ "qty.phrase": [
+  {
+   "qty": "60",
+   "unit_plural": "tablets"
+  },
+  {
+   "qty": "8",
+   "unit_plural": "tablets"
+  },
+  {
+   "qty": "30",
+   "unit_plural": "tablets"
+  },
+  {
+   "unit_word": "mL"
+  }
+ ],
+ "qty.reason.rule30": {},
+ "qty.reason.fda_count": {
+  "count": "8",
+  "form_plural": "tablets"
+ },
+ "qty.reason.fda_amount": {
+  "amount": "15 mL"
+ },
+ "qty.chip.fda": {
+  "amount": "60"
+ },
+ "qty.chip.fda.aria": {
+  "amount": "15",
+  "unit_plural": "mL"
+ },
+ "qty.chips.hint": {},
+ "qty.tiny": {
+  "unit_word": "mL",
+  "nadac_unit": "$0.00###"
+ },
+ "paid.label": {},
+ "paid.hint": {
+  "qty_phrase": "30 tablets"
+ },
+ "paid.more": {
+  "qty_phrase": "30 tablets",
+  "paid": "$12.00",
+  "diff": "$8.44",
+  "nadac_pack": "$3.56"
+ },
+ "paid.less": {
+  "qty_phrase": "30 tablets",
+  "paid": "$3.00",
+  "diff": "$0.56",
+  "nadac_pack": "$3.56"
+ },
+ "paid.same": {
+  "qty_phrase": "30 tablets",
+  "paid": "$3.56"
+ },
+ "paid.range": {
+  "qty_phrase": "30 tablets",
+  "paid": "$12.00",
+  "diff_lo": "$#.##",
+  "diff_hi": "$#.##",
+  "nadac_lo": "$#.##",
+  "nadac_hi": "$#.##"
+ },
+ "paid.range.less": {
+  "qty_phrase": "30 tablets",
+  "paid": "$12.00",
+  "diff_lo": "$#.##",
+  "diff_hi": "$#.##",
+  "nadac_lo": "$#.##",
+  "nadac_hi": "$#.##"
+ },
+ "paid.span": {
+  "qty_phrase": "30 tablets",
+  "paid": "$12.00",
+  "diff_less": "$#.##",
+  "diff_more": "$#.##"
+ },
+ "paid.check_rule": {
+  "qty": "30",
+  "unit_plural": "tablets"
+ },
+ "paid.held": {
+  "unit_plural": "mL"
+ },
+ "paid.unreadable": {},
+ "paid.context": {},
+ "paid.how": {
+  "paid": "$12.00",
+  "nadac_pack": "$3.56"
+ },
+ "paid.how.range": {
+  "paid": "$12.00",
+  "nadac_lo": "$3.56",
+  "nadac_hi": "$4.12"
+ },
+ "reason.partd.no_row": {
+  "pd_year": "2024"
+ },
+ "reason.partd.other_form": {
+  "pd_year": "2024",
+  "partd_name": "Metformin"
+ },
+ "reason.partd.same_name": {
+  "pd_year": "2024",
+  "partd_name": "Ozempic"
+ },
+ "reason.partd.not_in_year": {
+  "start": "####-##-##",
+  "pd_year": "2024"
+ },
+ "reason.partd.mixed_units": {
+  "partd_name": "Amoxicillin",
+  "units": "EA and ML",
+  "unit_word": "mL"
+ },
+ "reason.partd.unit": {
+  "pd_unit_name": "mL",
+  "unit_word": "gram"
+ },
+ "reason.partd.route_minority": {
+  "partd_name": "Diazepam*"
+ },
+ "reason.partd.route_tie": {
+  "partd_name": "Diazepam*"
+ },
+ "reason.partd.route_unknown": {
+  "partd_name": "Diazepam*"
+ },
+ "reason.partd.release_form": {},
+ "reason.partd.otc": {},
+ "reason.partd.otc_rx_row": {},
+ "reason.partd.ambiguous": {},
+ "reason.partd.salt": {},
+ "reason.partd.presentation": {},
+ "reason.partd.generic_disagrees": {},
+ "reason.partd.no_value": {
+  "pd_year": "2024"
+ },
+ "reason.partd.outlier": {
+  "pd_year": "2024"
+ },
+ "reason.partb.pen_insulin": {},
+ "reason.partb.not_in_crosswalk": {
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "reason.partb.ambiguous": {},
+ "reason.partb.unit": {
+  "billing_unit": "50 units",
+  "unit_word": "mL"
+ },
+ "reason.fallback": {},
+ "fresh.masthead": {
+  "nadac_asof": "2026-11-04"
+ },
+ "fresh.loading": {
+  "nadac_asof": "2026-11-04"
+ },
+ "fresh.nadac.ok": {
+  "nadac_asof": "2026-11-04",
+  "age": "4"
+ },
+ "fresh.nadac.ok.one": {
+  "nadac_asof": "2026-11-04"
+ },
+ "fresh.nadac.stale": {
+  "nadac_asof": "2026-11-04",
+  "age": "23"
+ },
+ "fresh.nadac.out_of_date": {
+  "nadac_asof": "2026-11-04",
+  "age": "182"
+ },
+ "fresh.partd": {
+  "pd_year": "2024",
+  "partd_file_date": "####-##-##"
+ },
+ "fresh.partd.stale": {
+  "partd_file_date": "####-##-##",
+  "age": "914"
+ },
+ "fresh.partb": {
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "fresh.partb.stale": {
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "fresh.code4": {
+  "date": "####-##-##"
+ },
+ "fresh.code2": {},
+ "link.missing_name": {
+  "nadac_asof": "2026-11-04",
+  "name": "LISINOPRIL 10 MG TAB"
+ },
+ "app.title": {},
+ "app.meta": {},
+ "app.intro": {},
+ "status.text": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "qty_phrase": "30 tablets",
+  "nadac_pack": "$3.56",
+  "medicare_label": "Medicare Part D gross cost",
+  "medicare_pack": "2024, $46.50",
+  "f4_total": "$14.06",
+  "multiple_words": "13.1 times"
+ },
+ "status.medicare_unknown": {},
+ "status.f4_unknown": {},
+ "status.not_compared": {},
+ "wrong.shown_value": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "nadac_pack": "$3.56",
+  "qty_phrase": "30 tablets",
+  "medicare_label": "Medicare",
+  "medicare_pack": "Part D gross cost, 2024 $46.50",
+  "multiple": "13.1×",
+  "state": "estimated",
+  "f4_total": "$14.06"
+ },
+ "search.alias": {
+  "brand": "Prozac",
+  "generic": "fluoxetine hydrochloride"
+ },
+ "search.alias.guard": {
+  "generic": "fluoxetine hydrochloride",
+  "brand": "Prozac"
+ },
+ "search.alias.source": {
+  "alias_source": "FDA's NDC Directory",
+  "alias_date": "####-##-##"
+ },
+ "search.absent": {
+  "name": "Revlimid",
+  "nadac_asof": "2026-11-04"
+ },
+ "search.absent.scope": {},
+ "search.absent.report": {},
+ "search.mfp_no_nadac": {
+  "name": "IMBRUVICA",
+  "mfp_year": "2026"
+ },
+ "search.suggest.different": {
+  "suggestion": "PLAVIX",
+  "query": "elavil"
+ },
+ "search.suggest.close": {
+  "suggestion": "METFORMIN HCL 500 MG TABLET"
+ },
+ "search.no_match": {
+  "query": "zzq"
+ },
+ "search.partial": {
+  "query": "statin"
+ },
+ "search.hint": {},
+ "panel.nadac": {},
+ "panel.partd": {
+  "pd_year": "2024"
+ },
+ "panel.partb": {
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "partb_posted": "2026-09-17",
+  "unit_word": "mL",
+  "coins": "20",
+  "asp_data_quarter": "the second quarter of 2026"
+ },
+ "panel.partb_insulin": {},
+ "panel.mfp.how_paid": {},
+ "panel.mfp.30day": {
+  "mfp_30day": "$231.00"
+ },
+ "panel.mfp_vs_partd": {
+  "pd_year": "2024",
+  "partd_pack": "$578.22",
+  "qty_phrase": "the 60 tablets you set",
+  "mfp_start": "2026-01-01",
+  "n_cycle": "ten",
+  "mfp_year": "2026",
+  "cms_net": "22"
+ },
+ "panel.f4": {
+  "fee": "$10.50"
+ },
+ "panel.f4.range": {
+  "f4_lo": "$11.86",
+  "f4_hi": "$16.39"
+ },
+ "panel.f2": {},
+ "panel.f2.partb": {},
+ "panel.group.nadac_pack": {
+  "qty_phrase": "30 tablets"
+ },
+ "panel.group.nadac_unit": {},
+ "panel.group.f4": {},
+ "panel.group.generic": {},
+ "panel.group.compare": {},
+ "panel.code2": {},
+ "panel.code1": {},
+ "static.title": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "nadac_pack": "$3.56",
+  "qty": "30",
+  "unit_plural": "tablets"
+ },
+ "static.title.range": {
+  "name": "METFORMIN HCL 500 MG TABLET",
+  "nadac_lo": "$0.62",
+  "nadac_hi": "$0.86",
+  "qty": "30",
+  "unit_plural": "tablets"
+ },
+ "static.title.unit": {
+  "name": "LIDOCAINE 5% PATCH",
+  "nadac_unit": "$#.#####",
+  "unit_word": "patch"
+ },
+ "static.meta.partd": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "nadac_pack": "$3.56",
+  "qty_text": "30 tablets",
+  "as_of": "2026-11-04",
+  "pd_year": "2024",
+  "partd_pack": "$46.50"
+ },
+ "static.meta.partb": {
+  "name": "PRODUCT NAME 1 MG/ML VIAL",
+  "nadac_pack": "$#.##",
+  "qty_text": "10 mL",
+  "as_of": "2026-11-04",
+  "partb_pack": "$#.##"
+ },
+ "static.meta.mfp": {
+  "name": "ELIQUIS 5 MG TABLET",
+  "nadac_pack": "$331.29",
+  "qty_text": "60 tablets",
+  "as_of": "2026-11-04",
+  "mfp_year": "2026",
+  "mfp_pack": "$248.70"
+ },
+ "static.meta.none": {
+  "name": "ACETAMINOPHEN 500 MG TABLET",
+  "nadac_pack": "$#.##",
+  "qty_text": "30 tablets",
+  "as_of": "2026-11-04"
+ },
+ "static.h2.nadac": {},
+ "static.h2.medicare": {},
+ "static.h2.f4": {},
+ "static.h2.ask": {},
+ "static.h2.compare": {},
+ "static.faq.compare": {},
+ "static.nadac_sentence": {
+  "nadac_asof": "2026-11-04",
+  "nadac_pack": "$3.56",
+  "qty_phrase": "30 tablets",
+  "qty": "30",
+  "nadac_unit": "$0.11861",
+  "nadac_eff": "####-##-##"
+ },
+ "static.nadac_sentence.range": {
+  "nadac_asof": "2026-11-04",
+  "nadac_lo": "$3.56",
+  "nadac_hi": "$4.12",
+  "qty_phrase": "30 tablets",
+  "qty": "30",
+  "nadac_unit": "$0.11861",
+  "nadac_eff": "####-##-##"
+ },
+ "static.partd_sentence": {
+  "pd_year": "2024",
+  "partd_unit": "$1.54994",
+  "unit_word": "tablet",
+  "partd_names": "Aripiprazole",
+  "partd_pack": "$46.50",
+  "qty_phrase": "30 tablets",
+  "partd_file_date": "####-##-##"
+ },
+ "static.partb_sentence": {
+  "hcpcs": "J####",
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "partb_unit": "$#.#####",
+  "unit_word": "mL",
+  "partb_pack": "$#.##",
+  "qty_phrase": "10 mL"
+ },
+ "static.mfp_sentence": {
+  "mfp_year": "2026",
+  "mfp_unit": "$4.145072",
+  "unit_word": "tablet",
+  "mfp_pack": "$248.70",
+  "qty_phrase": "60 tablets",
+  "mfp_file_date": "2026-11-02"
+ },
+ "static.f4_sentence": {
+  "nadac_pack": "$3.56",
+  "fee": "$10.50",
+  "f4_total": "$14.06",
+  "qty_phrase": "30 tablets"
+ },
+ "static.generic_nadac": {
+  "generic_unit": "$#.#####",
+  "unit_word": "tablet"
+ },
+ "static.ndc_question": {
+  "unit_range": "$0.##### to $0.##### per tablet"
+ },
+ "static.th.nadac": {},
+ "static.th.medicare": {},
+ "class.h2.list": {},
+ "jsonld.nadac": {
+  "file_date": "2026-11-04",
+  "eff": "####-##-##",
+  "state": "filed"
+ },
+ "jsonld.partd": {
+  "pd_year": "2024",
+  "partd_names": "Aripiprazole"
+ },
+ "class.title": {
+  "class_name": "Atypical Antipsychotic",
+  "n_class": "##"
+ },
+ "class.meta": {
+  "n_class": "##",
+  "class_name": "Atypical Antipsychotic",
+  "nadac_asof": "2026-11-04",
+  "k_class": "##"
+ },
+ "az.meta": {
+  "n_az": "###",
+  "what": "starting with A",
+  "nadac_asof": "2026-11-04",
+  "k_az": "###"
+ },
+ "og.lines": {
+  "kicker": "For 30 tablets",
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "nadac_pack": "$3.56",
+  "nadac_state": "filed",
+  "medicare_label": "Medicare",
+  "medicare_pack": "Part D gross cost, 2024 $46.50",
+  "medicare_state": "filed",
+  "f4_total": "$14.06",
+  "fee": "$10.50",
+  "nadac_asof": "2026-11-04"
+ },
+ "og.medicare_unknown": {},
+ "og.alt": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "kicker_lower": "for 30 tablets",
+  "nadac_pack": "$3.56",
+  "nadac_state": "filed",
+  "medicare_label": "Medicare",
+  "medicare_pack": "Part D gross cost",
+  "medicare_state": "2024 $46.50, filed",
+  "f4_total": "$14.06"
+ },
+ "og.alt.medicare_unknown": {},
+ "og.page_alt": {},
+ "og.image_alt_site": {},
+ "og.site": {},
+ "og.week": {
+  "nadac_asof": "2026-11-04"
+ },
+ "method.rule.compare.title": {},
+ "method.rule.compare.summary": {},
+ "method.rule.compare.formula": {},
+ "method.rule.compare": {},
+ "method.rule.extreme": {},
+ "method.extreme.lead": {},
+ "compare.extreme.record_reason": [
+  {
+   "threshold": "20"
+  },
+  {
+   "threshold": "0.2"
+  }
+ ],
+ "method.rule.reference": {},
+ "method.rule.f4.title": {},
+ "method.rule.f4.summary": {},
+ "method.rule.f4.formula": {},
+ "method.rule.negotiated": {},
+ "method.rule.name_wide": {},
+ "method.rule.time_gap": {},
+ "method.rule.paid.summary": {},
+ "method.rule.paid": {},
+ "method.rule.freshness": {},
+ "method.qty.summary": {},
+ "method.qty.nadac_gloss": {},
+ "method.qty.rule30": {},
+ "method.qty.fda_count": {},
+ "method.qty.placeholder": {},
+ "method.state.derived": {},
+ "method.shows.nadac": {
+  "nadac_measures": "A CMS survey average of retail pharmacies' invoice prices for a drug, per unit, leaving out discounts and rebates paid off the invoice."
+ },
+ "method.shows.medicare": {
+  "pd_year": "2024"
+ },
+ "method.shows.compare": {},
+ "method.shows.f4": {},
+ "method.shows.paid": {},
+ "method.notshown.your_price": {},
+ "method.notshown.cash": {},
+ "method.example.nadac_dt": {},
+ "method.example.compare_dt": {},
+ "method.example.f4_dt": {
+  "qty": "30",
+  "unit_plural": "tablets"
+ },
+ "method.f4.params": {},
+ "method.f4.worked": {
+  "qty": "30",
+  "unit_plural": "tablets",
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "nadac_pack": "$3.56",
+  "fee": "$10.50",
+  "f4_total": "$14.06"
+ },
+ "method.f4.not": {},
+ "method.f4.coverage": {
+  "n_f4": "#,###",
+  "n_products": "#,###"
+ },
+ "method.limit.f4": {},
+ "method.limit.nadac": {},
+ "method.drug_pages.table": {},
+ "method.drug_pages.shared": {},
+ "method.who_keeps": {},
+ "method.source.nadac": {},
+ "method.source.nadac.measures": {},
+ "method.source.partd": {},
+ "method.source.partd.measures": {},
+ "method.source.partb": {},
+ "method.source.partb.measures": {},
+ "method.source.mfp": {},
+ "method.source.mfp.measures": {},
+ "method.source.fees": {},
+ "method.source.fees.measures": {},
+ "source.fees.name": {},
+ "readme.h1": {},
+ "readme.gif_alt": {},
+ "readme.showcase": {},
+ "readme.what": {},
+ "readme.screenshot_alt": {
+  "n_ndc": "##"
+ },
+ "readme.list": {},
+ "readme.f4": {
+  "decision_link": "[decision 39](docs/DECISIONS.md)"
+ },
+ "readme.state_derived": {},
+ "press.lede": {},
+ "press.paragraph": {
+  "site": "https://destinjones.github.io/openbill/",
+  "products": "#,###",
+  "ndcs": "##,###",
+  "nadac_asof": "2026-11-04",
+  "showcase_name": "aripiprazole 10 mg tablets",
+  "qty_phrase": "30 tablets",
+  "nadac_pack": "$3.56",
+  "pd_year": "2024",
+  "unit_word": "tablet",
+  "partd_pack": "$46.50",
+  "multiple_words": "13.1 times",
+  "fee": "$10.50",
+  "f4_total": "$14.06",
+  "doi": "10.5281/zenodo.23457871"
+ },
+ "press.base_rate": {
+  "n_partd": "#,###",
+  "median_multiple": "#.#×",
+  "top_pct": "##%"
+ },
+ "press.mfp_example": {
+  "mfp_name": "Eliquis 5 mg",
+  "n_mfp": "10",
+  "mfp_year": "2026",
+  "mfp_unit": "$4.145072",
+  "unit_word": "tablet",
+  "mfp_pack": "$248.70",
+  "qty": "60",
+  "nadac_pack": "$331.29"
+ },
+ "press.meta": {
+  "secs": "6",
+  "nadac_asof": "2026-11-04"
+ },
+ "press.og_alt": {},
+ "press.card_note_partd": {
+  "pd_year": "2024"
+ },
+ "press.figures_words": {
+  "nadac_pack": "$3.56",
+  "qty_text": "30 tablets",
+  "nadac_state": "filed",
+  "medicare_label": "Medicare",
+  "medicare_pack": "Part D gross cost, 2024 $46.50",
+  "medicare_state": "filed",
+  "f4_total": "$14.06"
+ },
+ "press.figures_words.compare": {
+  "multiple_words": "13.1 times",
+  "compare_state": "estimated"
+ },
+ "press.card.labels": {},
+ "reveal.labels": {},
+ "build.showcase_text": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "qty_phrase": "30 tablets",
+  "nadac_pack": "$3.56",
+  "nadac_asof": "2026-11-04",
+  "nadac_state": "filed",
+  "medicare_label": "Medicare",
+  "medicare_pack": "Part D gross cost, 2024 $46.50",
+  "medicare_when": "2024-01-01 to 2024-12-31",
+  "medicare_state": "filed",
+  "multiple_words": "13.1 times",
+  "compare_state": "estimated",
+  "f4_total": "$14.06"
+ },
+ "zenodo.description": {},
+ "n1.classA.title": {
+  "generic_name": "ARIPIPRAZOLE 10 MG TABLET"
+ },
+ "n1.classA.figure": {
+  "generic_pack": "$3.56",
+  "qty_phrase": "30 tablets"
+ },
+ "n1.do_not_switch": {},
+ "n1.classB.title": {},
+ "n1.classB.body": {
+  "generic_pack": "$#.##",
+  "qty_phrase": "30 tablets"
+ },
+ "n1.classC": {
+  "nadac_asof": "2026-11-04"
+ },
+ "n1.brand_lower": {},
+ "n1.search_line": {
+  "generic_pack": "$#.##",
+  "qty_phrase": "30 tablets"
+ },
+ "n2.field_label": {},
+ "n2.ladder": {
+  "qty_phrase": "30 tablets",
+  "paid": "$###.##",
+  "d_generic": "$###.## more than",
+  "d_own": "$##.## more than"
+ },
+ "n2.ladder.own": {
+  "qty_phrase": "30 tablets",
+  "paid": "$12.00",
+  "d_own": "$8.44 more than"
+ },
+ "n2.medicare_note.partd": {},
+ "n2.medicare_note.mfp": {},
+ "n2.medicare_note.partb": {},
+ "n2.missing_row": {
+  "reason": "Medicare Part D's 2024 file has no row under this name. It leaves out over-the-counter drugs and drugs with fewer than 11 claims."
+ },
+ "n2.heading": {},
+ "n2.q.cash": {
+  "qty_phrase": "30 tablets"
+ },
+ "n2.q.cash.placeholder": {},
+ "n2.q.generic": {},
+ "n2.q.quantity": {
+  "unit_word": "tablet",
+  "alt_qty": "90",
+  "unit_plural": "tablets"
+ },
+ "n2.q.ndc": {
+  "nadac_unit_lo": "$0.#####",
+  "nadac_unit_hi": "$0.#####",
+  "unit_word": "tablet"
+ },
+ "n2.q.amount": {},
+ "n2.q.partd": {},
+ "n2.q.partb": {},
+ "n2.q.negotiated": {
+  "mfp_year": "2026"
+ },
+ "n2.q.insulin": {},
+ "n2.q.payment_plan": {},
+ "n2.context": {},
+ "n2.not_advice": {},
+ "n2.copy": {},
+ "n2.static_link": {}
+}
