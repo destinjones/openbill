@@ -80,6 +80,8 @@ Data refreshes are listed too, with the source dates they bring in.
 - Product names that share a slug each get a suffix from their own name (`siteSlugs()`,
   decision 46); CI builds the site's pages in the required `test` job. The site has a
   `404.html`.
+- An OTC product's fee estimate says the $10.50 median leaves out over-the-counter fees, which can
+  be lower (Minnesota's is $3.65): 962 cards (decision 77).
 
 ### Changed
 
@@ -170,6 +172,14 @@ Data refreshes are listed too, with the source dates they bring in.
 - The preview images stay PNG (`og/<slug>.png`, `og/site.png`, `og:image:type` `image/png`).
   JPEG at quality 80 was tried and made them 14.4% larger (480.1 MiB against 419.5 MiB), so it
   was reverted (decision 48).
+- A name with no row in Part D's file now says "We found no row under this name … CMS shortens some
+  long names, and leaves out drugs with under 11 claims." It no longer calls the drug OTC or rare
+  (319 cards, decision 75).
+- NADAC explanation code 2 is shown as filed. Only code 4 counts as carried forward: 795 rows, down
+  from 851 (decision 76).
+- The page works out each Part D name's name-wide test when a card first needs it, not every name
+  at start (decision 78).
+- The archive descriptions in `.zenodo.json` and `CITATION.cff` use the stage 2 wording.
 
 ### Fixed
 
@@ -243,6 +253,26 @@ Data refreshes are listed too, with the source dates they bring in.
 - The Pages build job has read-only permissions and a started deploy is never cancelled; the
   preview renderer runs with JavaScript off; `--out` is emptied only when it holds the
   `.openbill-site` marker.
+- A brand's Part D note names the brand CMS averages under ("sold as Abilify"), not the generic.
+- Negotiated prices show 6 decimals everywhere, as CMS files them ($4.145072, not $4.14507).
+- The negotiated price's freshness line no longer says "file file".
+- Part B cards no longer name a plan or PBM as keeping the difference; Part B pays the provider
+  (decision 77).
+- A wholesale case or multi-pack names its inner unit: "For 1 carton: 60 grams", not "1 package"
+  (92 products, decision 77).
+- A Part D card whose negotiated price is only an alternate says in Sources and method why it shows
+  no multiple against it.
+- Sources and method gives "Not compared" for a negotiated price, and one line with the Part D and
+  Part B reasons for an NDC with no Medicare figure.
+- The chip legend gives the spec's meaning for each state, and each chip on the card points to it.
+  The FDA package chip's spoken name starts with its visible text.
+- A multiple under 0.01 is read out as "less than 0.01 times".
+- A brand search that lists the generic's products says that first to a screen reader.
+- Name-wide and time-gap cards no longer show the source line of a multiple they do not show.
+- The Effective row in Sources and method no longer ends with a stray quote.
+- Drug pages say "(the N NDCs differ)" once, and the questions to ask use the card's own words
+  ("with my insurance").
+- Old comments with retired phrases are gone from the page's inline script.
 
 ## [0.1.0] - 2026-10-18
 

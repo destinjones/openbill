@@ -1373,6 +1373,8 @@ merge, by hand or by loading the site.
 
 ## 51. Launch assets: a press kit and a reveal clip, built on every deploy
 
+*Amended by [decision 58](#58-nadac-is-called-the-average-invoice-price-f1): the clip calls NADAC the average invoice price and no longer says who paid either figure, and [decision 73](#73-picture-alt-text-describes-only-what-the-picture-shows) sets its alt text.*
+
 **Context.** The launch needs what journalists and social posts use: a page with the numbers,
 pictures and a paragraph to quote, and a short clip of the card. Copy and pictures made by hand
 go stale with each weekly NADAC refresh, and no number on OpenBill may be typed by hand.
@@ -1433,6 +1435,8 @@ repository does not grow by a GIF per refresh. Deploys take about 10 s longer. T
 headline and the screenshots in `docs/img/` are still remade by hand (`tools/shots.mjs`).
 
 ## 52. Drug pages link the explanations they share and add their own comparisons
+
+*Amended by [decision 71](#71-drug-pages-link-the-fee-estimates-method-instead-of-repeating-it) and [decision 72](#72-a-drug-pages-questions-do-not-repeat-the-comparison): the fee estimate's method is linked, not repeated, and the questions leave out the stage 2 comparison lines.*
 
 **Context.** A review of the 5,936 drug pages found about 96.7% of a typical page's prose
 identical or templated across pages, and the questions at the end restated the body. Search
@@ -2339,6 +2343,8 @@ that is not its own.
 
 ## 68. Part D join changes, and a reason on every row without a Medicare figure (FX-11)
 
+*Amended by [decision 75](#75-a-drug-name-with-no-row-in-part-ds-file-does-not-say-why-cms-left-it-out): the line for a name with no Part D row no longer says the drug is OTC or has few claims.*
+
 **Context.** Join defects left top drugs with no Medicare figure, and 2,579 cards shared one
 448-character paragraph listing every reason.
 
@@ -2401,3 +2407,157 @@ Credit: the r/pharmacy review, whose points these defaults answer.
 
 **Consequences.** The page states each default as fact today. An owner change moves numbers the docs
 quote (decisions 61 to 66, methodology.html, DATA-QUALITY.md), so it lands with a rebuild.
+
+## 70. The card shows the two prices, then how they compare, then the fee estimate
+
+**Context.** Stage 2 added a third figure to the card: NADAC plus the median Medicaid dispensing fee
+(decision 61). The card has to show the two prices, the comparison and its notes on a 360×780 phone
+screen without scrolling.
+
+**Decision.** The order is the two prices, then "How the two compare", then the fee estimate. The hero
+notes stay. At 360×780 the notes end at 750 px (688 px on desktop). Every order that put the fee
+estimate first ran past the bottom of the screen: 970, 897 and 862 px. If a later change pushes the
+notes past the fold, `HERO_NOTES = false` in `src/app/app.js` hides them.
+
+**Consequences.** The comparison sits next to the two figures it compares, and the fee estimate
+comes after it. The press page's screenshots end above the fee estimate (decision 73).
+
+## 71. Drug pages link the fee estimate's method instead of repeating it
+
+**Context.** Every static drug page repeated the panel's paragraph on the fee estimate. With it, the
+median share of text a page has in common with the others was 0.154, under the 0.17 floor in
+`tests/site.test.js`.
+
+**Decision.** A drug page's fee estimate paragraph links `methodology.html#medicaid-fee-estimate` in
+place of the panel paragraph. The median share is then 0.194. The negotiated price links its own
+source (`#source-mfp`).
+
+**Consequences.** The method is written once, in methodology.html. Each drug page keeps its own
+figures and its own formula.
+
+## 72. A drug page's questions do not repeat the comparison
+
+**Context.** One answer in a drug page's questions repeated a sentence the card's comparison already
+says, for example on CELLCEPT.
+
+**Decision.** An answer leaves out the sentences the card's comparison already gives.
+
+**Consequences.** Amends [decision 52](#52-drug-pages-link-the-explanations-they-share-and-add-their-own-comparisons):
+the questions answer only what the page does not already say, now including the stage 2 comparison
+lines.
+
+## 73. Picture alt text describes only what the picture shows
+
+**Context.** The press page's screenshots and the reveal clip end above the fee estimate
+(decision 70), but their alt text named it.
+
+**Decision.** Alt text describes only what is drawn. The clip's and the screenshots' alt text leave
+the fee estimate out, give the comparison in words ("13.1 times") and end with "Medicare's price is
+not your price." The press page's negotiated-price example names FDA's brand in title case ("Eliquis
+5 mg").
+
+**Consequences.** Amends [decision 51](#51-launch-assets-a-press-kit-and-a-reveal-clip-built-on-every-deploy)
+for the clip's alt text. A screen reader hears what a sighted reader sees.
+
+## 74. Owner call: generic names in drug page titles under the 70-character limit
+
+**Context.** The wording spec allows a drug page's title to add " | OpenBill" and the generic name
+only when the title still fits in 70 characters (SEO-7).
+
+**Decision.** This build follows the spec, as a default for the owner to confirm. On the 2026-11-04
+build no title carries the generic name (1,972 titles could have one), " | OpenBill" fits on 129
+titles (647 before stage 2), and 2,894 titles are over 70 characters (2,086 before).
+
+**Alternatives.** Raise the limit, or let the generic name go in before " | OpenBill".
+
+**Consequences.** Titles give the NADAC name without the generic name. Changing the rule is a new
+decision and a site rebuild.
+
+## 75. A drug name with no row in Part D's file does not say why CMS left it out
+
+**Context.** `reason.partd.no_row` said Part D's file has no row under the name and that the file
+leaves out over-the-counter drugs and drugs with fewer than 11 claims. The stage 2 review (claims
+F-B) found 17 products where CMS does have a row, filed under a name CMS cut at 30 characters
+(`Brnd_Name` and `Gnrc_Name` are at most 30 characters, 31 with CMS's `*`; 549 names are exactly
+30). AMOX-CLAV is one: its rows have thousands to millions of claims. These are not OTC drugs and
+are not rare.
+
+**Decision.** The line now reads: "We found no row under this name in Medicare Part D's {pd_year}
+file. CMS shortens some long names, and leaves out drugs with under 11 claims." (pd-05). It says what
+OpenBill found, and no longer says which reason applies. On the 2026-11-04 build 319 cards give it.
+Matching CMS's cut names would be a new join change. It needs its own hand check (decision 68), so
+it is left for a later stage.
+
+**Sources.** pd-05 ([Part D methodology](https://data.cms.gov/sites/default/files/2026-06/d7e0a571-9d08-40ec-8278-1b2300f59424/DSD_PTD_RY26_20260603_Methodology_WDDSE_508.pdf)).
+Credit: the stage 2 review (claims F-B).
+
+**Consequences.** Amends [decision 68](#68-part-d-join-changes-and-a-reason-on-every-row-without-a-medicare-figure-fx-11)
+for this one line. The wording differs from the spec's `reason.partd.no_row`, as decision 77 lists.
+
+## 76. NADAC explanation code 2 is shown as filed, not as carried forward
+
+**Context.** The builder took the meaning of NADAC's explanation codes from an old CMS list. Code 2
+was described as "the latest survey was within 2%", and the builder counted code 2 as carried forward.
+CMS's current definitions say code 2 is not currently used (nadac-17). The 2% meaning was out of date
+(nadac-18), and CMS removed it from 2024-04-17 (nadac-19). Code 4 is the carried-forward code
+(nadac-16).
+
+**Decision.** Codes 1 and 2 take CMS's current text. Only code 4 is carried forward
+(`CARRIED_FORWARD = {"4"}` in `tools/build_drugs.py`, `NADAC_CARRIED_FORWARD_CODES` in
+`src/core/sources.js`). A code 2 row is shown as filed, with the code as CMS lists it. On the
+2026-11-04 build 795 rows are carried forward (851 before). 56 rows carry code 2, and none of them is
+carried forward.
+
+**Sources.** nadac-16 to nadac-19 (CMS's NADAC explanation codes).
+Credit: the stage 2 review (claims F-A).
+
+**Consequences.** `data/drugs.json` was rebuilt, and two builds from the same inputs give the same
+sha256. The carried-forward counts in DATA_SOURCES.md, ARCHITECTURE.md and HAND-CHECK.md changed.
+
+## 77. Where the stage 2 review moved the wording away from the spec
+
+**Context.** The wording spec of 2026-11-08 is binding (decision 69). The stage 2 review found places
+where the spec's words were wrong or missing for real cards. This decision lists each change, so the
+owner can confirm or replace it.
+
+**Decision.** These slots are in `src/core/words.js` and not in the spec, or differ from it:
+
+| Slot | Why | Cards on 2026-11-04 |
+|---|---|---|
+| `compare.f2.partb` (new) | `compare.f2` named the plan and its PBM on Part B cards. Part B pays the provider, and no plan or PBM sits between them (pb-12). The rebates line is left off Part B cards (claims F-F). | 28 at the starting quantity |
+| `panel.f2.partb` (reworded) | Same reason. It now says Part B pays the lesser of the charge and the limit, and that ASP is on a different basis from NADAC (claims F-F). | every Part B card with a multiple |
+| `note.f4.otc` (new) | The $10.50 median is of prescription dispensing fees, and the fee table leaves out OTC fees, which can be lower (Minnesota's is $3.65). The fee estimate on an OTC product says so (claims F-L). **Owner call.** Default: show the estimate with this line. Alternative: withhold the estimate on OTC products. | 962 of the 1,209 products with an OTC NDC (the other 247 are placeholders) |
+| `qty.kicker.package.inner`, `qty.phrase.inner`, `qty.reason.fda_amount.inner`, `qty.reason.fda_amount.inner.mixed`, `qty.chip.fda.inner`, `qty.chip.fda.inner.aria` (new) | On wholesale cases and multi-packs, the card said one inner unit was "one package". It now names the unit: "For 1 carton: 60 grams" (claims F-E). | 92 products: 79 with one count, 13 with packs that differ |
+| `reason.ndc.none` (new) | Sources and method gave a hard-coded sentence for an NDC with no Medicare figure. It now gives the Part D and Part B reasons in one slot (claims F-K). | each NDC with no Medicare figure |
+| `reason.partd.no_row` (reworded) | Decision 75. | 319 |
+
+The FDA package chip's accessible name now starts with its visible text, for example "1 (FDA package):
+1 tablet, one package as FDA lists it" (S2C-13, WCAG 2.5.3).
+
+**Sources.** pb-12, mcd-14, nadac-16 to nadac-19, pd-05.
+Credit: the stage 2 review.
+
+**Consequences.** `tests/words.test.js` holds each new slot to a sample and a length cap, and each
+slot's comment names its facts. A change to the spec that covers these cases replaces this table.
+
+## 78. Owner call: a load budget for the page
+
+**Context.** The stage 2 review (behaviour F-B) measured the page on a phone profile with 6× CPU
+slowdown and slow 4G. The time to the first card went from 8,634 ms at ada6232 to 12,056 ms. The
+page as served grew from 1,267,835 to 1,718,693 bytes, and the longest main-thread task went from
+771 ms to 1,058 ms. The causes are the stage 2 data (FDA packages, negotiated prices, fees and the
+per-maker Part D rows) and the larger core modules. No budget was recorded.
+
+**Decision.** One step is taken now. The page no longer works out the name-wide test (decision 66)
+for every Part D name before its first card. It works out each name's test when a card first asks
+for it, and the result is the same as before for all 19,902 rows with a Part D name. In Node,
+`partDNameContext()` on the 2026-11-04 data went from 154 ms to 62 ms. The page itself was not
+measured again on the phone profile. `openbill.html` is now 2,581,624 bytes, or 1,671,892 gzipped
+(1,831,252 and 1,214,633 at ada6232).
+
+The budget is an owner call. Default: no budget, so nothing fails on load time. Alternatives: a
+budget for the time to the first card on that profile, checked in CI; or unpacking FDA's names and
+building the search index after the first card paints.
+
+**Consequences.** The load-time regression is recorded but not fixed. A budget, when the owner sets
+one, needs a test that measures it.

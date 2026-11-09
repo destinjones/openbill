@@ -80,7 +80,7 @@ Every number OpenBill shows is a **record** (here the NADAC of ELIQUIS 5 MG TABL
   "value": 5.52144,
   "kind": "usd",
   "state": "filed",
-  "reason": "Read from the NADAC file, dollars per EA. Explanation code 1: calculated from the most recently completed pharmacy survey.",
+  "reason": "Read from the NADAC file, dollars per EA. Explanation code 1: calculated from the most recent monthly survey.",
   "source_name": "CMS NADAC",
   "source_url": "https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704",
   "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
@@ -230,7 +230,7 @@ Real example values (ELIQUIS 5 MG TABLET in the 2026-11-04 NADAC file):
   "otc": false,
   "rate_class": "B",                 // G | B | B-ANDA | B-BIO
   "explanation_codes": ["1"],
-  "carried_forward": false,          // explanation code 2 or 4
+  "carried_forward": false,          // explanation code 4 (decision 76)
   "identity": null | {               // exact NDC join to the FDA NDC Directory
     "source": "fda_ndc",
     "package_ndc": "0003-0894-21",   // as FDA writes it; normalizeNdc() of it === row.ndc
@@ -451,7 +451,10 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   ratios are unrounded. A row joined to a `*` name by the multi-route rule is tested the same way
   ([decision 36](DECISIONS.md#36-the-owner-keeps-multi-route-part-d-averages-on-majority-route-rows) still
   binds). `nameOutlier()`, the old one-sided test at 20 times, still feeds Sources and method
-  (`spread.name_outliers`) and no longer leads a caveat.
+  (`spread.name_outliers`) and no longer leads a caveat. A `partDNameContext()` keeps each name's
+  rows, and `nameWide()` works out that name's test the first time a card asks for it, with the
+  same result as `nameWideTests()` over all rows
+  ([decision 78](DECISIONS.md#78-owner-call-a-load-budget-for-the-page)).
 - **Time gap** (`timeGap()`, owner call 4): from `row.nadac_history`, any NDC whose highest weekly
   NADAC this year ÷ its lowest is `TIME_GAP_FACTOR` (3) or more, or the product's weekly lower
   median, over the NDCs that carry a `series`, moving that much. The card gives the lowest and
