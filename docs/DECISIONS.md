@@ -2552,7 +2552,7 @@ per-maker Part D rows) and the larger core modules. No budget was recorded.
 for every Part D name before its first card. It works out each name's test when a card first asks
 for it, and the result is the same as before for all 19,902 rows with a Part D name. In Node,
 `partDNameContext()` on the 2026-11-04 data went from 154 ms to 62 ms. The page itself was not
-measured again on the phone profile. `openbill.html` is now 2,581,624 bytes, or 1,671,892 gzipped
+measured again on the phone profile. `openbill.html` is now 2,582,273 bytes, or 1,672,087 gzipped
 (1,831,252 and 1,214,633 at ada6232).
 
 The budget is an owner call. Default: no budget, so nothing fails on load time. Alternatives: a
