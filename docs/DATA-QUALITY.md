@@ -298,7 +298,7 @@ NADAC effective dates on the rows run from 2025-11-19 to 2026-10-28. A row’s e
 
 ## Carried-forward NADAC rows
 
-851 rows (2.8%) in 489 products carry explanation code `2` or `4`: their NADAC was carried forward from an earlier file rather than set by this cycle’s survey. They are kept and labelled, not dropped.
+795 rows (2.6%) in 450 products carry explanation code `4`: their NADAC was carried forward from an earlier file rather than set by this cycle’s survey. They are kept and labelled, not dropped.
 
 | explanation codes on the row | rows |
 | --- | --- |
@@ -306,10 +306,6 @@ NADAC effective dates on the rows run from 2025-11-19 to 2026-10-28. A row’s e
 | 4 | 331 |
 | 4, 6 | 45 |
 | 4, 5, 6 | 32 |
-| 2 | 29 |
-| 2, 5 | 17 |
-| 2, 6 | 7 |
-| 2, 5, 6 | 3 |
 
 All explanation codes in this file:
 

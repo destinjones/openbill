@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-AdUhBtDktkSYjaId8ZbyqdWCHx4qo7yaSZmi8ck+PSM=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-tMKABw4LojdhVGzAVtQ8jnSJgiE7U0fxjOneuIg+tVQ=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -678,11 +678,6 @@ html[data-ready="error"] .try {
   font-size: 0.875rem;
 }
 
-.arith-note {
-  font-family: var(--sans);
-  color: var(--ink-2);
-}
-
 .prov {
   margin: 2px 0 0;
   font-size: 0.75rem;
@@ -791,11 +786,6 @@ html[data-ready="error"] .try {
   font-size: 0.875rem;
 }
 
-.caveat-extreme {
-  padding-left: 10px;
-  border-left: 2px solid var(--rule-strong);
-}
-
 .input-date {
   font-size: 0.75rem;
   color: var(--ink-2);
@@ -890,27 +880,6 @@ html[data-ready="error"] .try {
 .paid-sentence {
   margin: 6px 0 0;
   font-weight: 600;
-}
-
-.paid-list {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.paid-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 8px;
-  padding: 2px 0;
-  font-size: 0.875rem;
-}
-
-.paid-multiple {
-  font-size: 1.375rem;
-  font-weight: 600;
-  line-height: 1.2;
 }
 
 /* State chips: neutral, told apart by their text and border style, never by colour. */
@@ -1946,13 +1915,13 @@ html[data-ready="error"] .try {
 </section>
 <section id="explanation-codes">
 <h2>NADAC explanation codes</h2>
-<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Codes 2 and 4 mean the price was carried forward from an earlier file rather than set by the latest survey; OpenBill marks those rows and shows every code in the provenance panel.</p>
+<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Codes 4 mean the price was carried forward from an earlier file rather than set by the latest survey; OpenBill marks those rows and shows every code in the provenance panel.</p>
 <table class="codes">
 <caption>NADAC explanation codes in this build</caption>
 <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th><th scope="col">Rows</th></tr></thead>
 <tbody>
 <tr><td id="code-1">1</td><td>calculated from the most recent monthly survey</td><td>29,245</td></tr>
-<tr><td id="code-2">2</td><td>CMS&#39;s methodology says this code is not currently used, but the file still carries it, so we show it as filed (carried forward)</td><td>56</td></tr>
+<tr><td id="code-2">2</td><td>CMS&#39;s methodology says this code is not currently used, but the file still carries it, so we show it as filed</td><td>56</td></tr>
 <tr><td id="code-3">3</td><td>the survey-based NADAC was adjusted for changes in published pricing, or after a help-desk inquiry</td><td>6</td></tr>
 <tr><td id="code-4">4</td><td>carried forward from the previous file (carried forward)</td><td>795</td></tr>
 <tr><td id="code-5">5</td><td>calculated based on package size</td><td>5,985</td></tr>
@@ -1966,7 +1935,7 @@ html[data-ready="error"] .try {
 <li id="limit-part-d"><strong>Part D is a yearly average for a whole name.</strong> CMS averages every strength, form and maker sold under one brand and generic name, weighted by claims, for data year 2024 (2024-01-01 to 2024-12-31). It is gross spending as CMS defines it: ingredient cost, dispensing fees, sales tax and vaccine administration fees, whether the plan or the patient paid them, and before the rebates drug makers pay back, which CMS may not disclose. So it can sit far from the NADAC of one NDC, and prices may have moved since 2024-12-31. That is why every comparison with it is estimated, and why the card shows no multiple when <a href="#name-wide-average">one average does not fit every product under the name</a>. 2,327 rows point at names CMS marks with *, an average across routes of administration that can have different unit prices. Only NDCs on the route the name’s rows share keep such a figure (<a href="#multi-route">the multi-route rule</a>), but the average itself still includes the other routes’ spending, so a tablet can be compared with a figure that is mostly injections or gels.</li>
 <li id="limit-dosage-unit"><strong>The Part D unit is assumed.</strong> CMS reports spending per dosage unit but does not say which unit each drug uses. OpenBill takes it to be NADAC’s unit (EA, ML or GM) for the NDCs joined to that name. Where NADAC prices those NDCs in more than one unit, only the NDCs in the unit nearly all of them share get the figure; 3,329 rows got none for that reason. A multiple far from 1× can still mean the units differ, which is why comparisons at or beyond 20× or 0.2× carry a warning.</li>
 <li id="limit-part-b"><strong>Part B pays only in some settings.</strong> Medicare Part B pays for a drug like this only in specific settings, such as a drug given in a clinic or doctor’s office or used with certain medical equipment; most prescriptions filled at a pharmacy are paid by Part D. The payment limit file’s own description of each code is in the provenance panel. A code shared by several labelers has one limit for all their products, and the card says it is not this product’s own price (100 of the 138 codes here). Billing units are whole numbers, so a price per unit can be slightly off for odd package sizes.</li>
-<li id="limit-carried-forward"><strong>Some NADAC prices are carried forward.</strong> 851 of 30,102 rows (2.8%) carry explanation code 2 or 4: CMS carried the price forward from an earlier file instead of setting it from the latest survey. They are shown with their codes, not dropped.</li>
+<li id="limit-carried-forward"><strong>Some NADAC prices are carried forward.</strong> 795 of 30,102 rows (2.6%) carry explanation code 4: CMS carried the price forward from an earlier file instead of setting it from the latest survey. They are shown with their codes, not dropped.</li>
 <li id="limit-recall"><strong>Low recall, by design.</strong> 19,902 of 30,102 rows (66.1%) match a Part D name, and 10,286 (34.2%) have no Medicare figure at all. A wrong Medicare figure is worse than none, so an uncertain match is left empty and the card says “We don’t know yet” with the reason. Brand and generic versions of a drug are separate products, because OpenBill has no RxNorm identity yet. The 2,997 rows without an FDA identity have only the NADAC description and, for some, FDA’s record for their product code to match on, and they join a Part D name marked * only when that product record’s route is the one the name’s rows share.</li>
 <li id="limit-nadac"><strong>NADAC is a survey average.</strong> It averages retail community pharmacies&#39; invoice prices in CMS&#39;s survey, leaving out discounts and rebates paid off the invoice. A given pharmacy may buy for more or less, and NADAC says nothing about what a patient pays.</li>
 <li id="limit-medicaid-fee"><strong>The NADAC + median Medicaid fee figure is a model.</strong> It adds one median state fee to NADAC, which is a survey average of retail pharmacies&#39; invoice prices. Real fees run from $8.30 to $22.17 by state and tier, real ingredient payments follow each state&#39;s own rule, and cash prices are set by each pharmacy. So it shows the shape of one public payment method, not what you will be charged (<a href="#medicaid-fee-estimate">the rule</a>).</li>
@@ -2013,7 +1982,7 @@ node --test</code></pre>
 <li><a href="data/drugs.json">data/drugs.json</a></li>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build 1b0404db294d</p>
+<p class="mono build-line">build 9070f5ad2c43</p>
 </footer>
 </body>
 </html>

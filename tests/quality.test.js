@@ -329,6 +329,15 @@ const bannedIn = (text) => {
   return BANNED.filter((p) => t.includes(p));
 };
 
+// Stage 2 review S2C-04: the raw files, not only their visible text. The bundler copies source
+// comments into the page's inline script, where view-source and any text search find them.
+test('the built pages carry no retired phrase anywhere in their source, comments and data included', () => {
+  for (const rel of ['openbill.html', 'methodology.html']) {
+    const raw = readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+    assert.deepEqual(bannedIn(raw), [], rel);
+  }
+});
+
 test('methodology.html describes NADAC + the median Medicaid fee from the slots, with its table and what it is not', () => {
   const { bodyHtml } = renderMethodology({ doc: DOC });
   const text = plain(bodyHtml);
