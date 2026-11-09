@@ -698,10 +698,22 @@ ${home ? '' : '<li><a href="methodology.html">Methodology</a></li>\n'}<li><a hre
 </footer>`;
 }
 
+/**
+ * A chip slot's meaning without its leading name, which the chip beside it already shows:
+ * "Filed: copied from a government file." → "Copied from a government file."
+ */
+export function chipMeaning(key) {
+  const text = say(key);
+  const rest = text.slice(text.indexOf(': ') + 2);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 function howToReadHtml() {
   // app.intro: below the card, at the top of this block, never above the search box (owner call 18).
+  // The meanings are the spec's chip.* slots (stage 2 review, behaviour F-A), and every card chip
+  // points here with aria-describedby="legend-<state>" (app.js chip()).
   const items = PRICE_STATES.map(
-    (s) => `<li><span class="chip chip-${esc(s)}">${esc(STATE_INFO[s].label)}</span> <span>${esc(STATE_INFO[s].summary)}</span></li>`,
+    (s) => `<li><span class="chip chip-${esc(s)}">${esc(STATE_INFO[s].label)}</span> <span id="legend-${esc(s)}">${esc(chipMeaning(`chip.${s}`))}</span></li>`,
   ).join('\n');
   return `<section class="howto" aria-labelledby="howto-title">
 <h2 id="howto-title">How to read a card</h2>
@@ -709,8 +721,9 @@ function howToReadHtml() {
 <p>Every number carries a label that says how we know it, strongest first:</p>
 <ul class="howto-states">
 ${items}
-<li><span class="chip chip-stale">stale</span> <span>${esc(say('chip.stale'))} The figure is still shown, never hidden or zeroed.</span></li>
-<li><span class="chip chip-out-of-date">${esc(say('chip.out_of_date.label'))}</span> <span>${esc(say('chip.out_of_date'))}</span></li>
+<li><span class="chip chip-yours">your number</span> <span id="legend-yours">${esc(chipMeaning('chip.yours'))}</span></li>
+<li><span class="chip chip-stale">stale</span> <span id="legend-stale">${esc(chipMeaning('chip.stale'))} The figure is still shown, never hidden or zeroed.</span></li>
+<li><span class="chip chip-out-of-date">${esc(say('chip.out_of_date.label'))}</span> <span id="legend-out-of-date">${esc(chipMeaning('chip.out_of_date'))}</span></li>
 </ul>
 <p>Under each number is its source line: the dataset, the exact file, the date the price took effect, the file’s own date and the date we downloaded it. “Sources and method” on the card opens every figure in full.</p>
 </section>`;

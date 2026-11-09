@@ -416,7 +416,9 @@ test('opening Sources and method shows every reason and every NDC', async ({ pag
   await expect(body).toContainText(e.s.reference.range.min.reason);
   await expect(body.locator('li.ndc')).toHaveCount(e.s.ndcs.length);
   for (const ndc of [e.s.ndcs[0], e.s.ndcs[e.s.ndcs.length - 1]]) await expect(body).toContainText(`NDC ${formatNdc(ndc)}`);
-  await expect(body).toContainText('calculated from the most recently completed pharmacy survey');
+  // Code 1's meaning is the spec's panel.code1 since the stage 2 review (claims F-A, decision 76);
+  // it was "calculated from the most recently completed pharmacy survey".
+  await expect(body).toContainText('calculated from the most recent monthly survey');
   for (const id of ['unit-total', 'reference-price', 'spread', 'medicaid-fee-estimate', 'what-you-paid', 'freshness']) {
     await expect(body.locator(`ul.rules a[href="${SITE_URL}methodology.html#${id}"]`), `rules list links #${id}`).toHaveCount(1);
   }
@@ -558,6 +560,8 @@ test('FX-09: a brand NADAC does not price lists its generic under the alias line
   expect(at).toEqual([...at].sort((a, b) => a - b));
   expect(at[2]).toBeLessThan(text.indexOf(screen.results[0].product.name));
   await expect(page.locator('#search-status')).toContainText(screen.lines[0].text);
+  // Read out first: the brand is priced under its generic, then the count (stage 2 review, behaviour F-G).
+  expect((await page.locator('#search-status').textContent()).startsWith(screen.lines[0].text)).toBe(true);
   await input.press('Enter');
   await expect(page.locator('#card-title')).toHaveText(DEFAULT);
 });
@@ -713,6 +717,8 @@ test('a name-wide Part D card shows "Not compared" with its reason, and the mult
   await expect(page.locator('.spread .multiple')).toHaveCount(0);
   await expect(page.locator('.spread')).not.toContainText('×');
   await expect(page.locator('#figures')).not.toContainText(formatSpreadMultiple(s.compare.multiple.min.value));
+  // No calculation source line under "Not compared": it stays with the multiple in the panel (behaviour F-H).
+  await expect(page.locator('.spread .prov')).toHaveCount(0);
   await openPanel(page);
   await expect(page.locator(`#panel-body ul.rules a[href="${SITE_URL}methodology.html#name-wide-average"]`)).toHaveCount(1);
 });
@@ -731,6 +737,7 @@ test('a card whose NADAC moved threefold this year shows the time-gap form and n
   expect(body.key).toMatch(/^compare\.time\.body(\.one)?$/);
   await expect(page.locator(`.spread [data-line="${body.key}"]`)).toHaveText(body.text);
   await expect(page.locator('.spread .multiple')).toHaveCount(0);
+  await expect(page.locator('.spread .prov')).toHaveCount(0);
   await openPanel(page);
   await expect(page.locator(`#panel-body ul.rules a[href="${SITE_URL}methodology.html#time-gap"]`)).toHaveCount(1);
 });
@@ -1326,7 +1333,34 @@ test('F3: ELIQUIS 5 MG at 60 shows the negotiated price $248.70 with no multiple
   await openPanel(page);
   await expect(page.locator('#panel-body')).toContainText(pdPack);
   await expect(page.locator('#panel-body .not-yours').first()).toHaveText(NOT_YOURS);
+  // The panel's comparison says "Not compared", as the card does, and the unit price keeps CMS's
+  // six places (stage 2 review F-K, F-J).
+  await expect(page.locator('#panel-body')).toContainText(`${say('value.not_compared')}. ${say('compare.mfp.none')}`);
+  await expect(page.locator('#panel-body')).not.toContainText(`${say('value.unknown')}. ${say('compare.mfp.none')}`);
+  await expect(page.locator('#panel-body')).toContainText('$4.145072 per');
+  await expect(page.locator('#panel-body')).not.toContainText('$4.14507 per');
+  await expect(page.locator('#panel-body')).not.toContainText('file file');
   await seen.check();
+});
+
+// Stage 2 review, behaviour F-A: "How to read a card" says what the spec's chip.* slots say (it used
+// the stage 1 summaries), it explains "your number" too, and every chip on the card points at its
+// entry with aria-describedby.
+test('How to read a card: the chip meanings are the spec’s, and every chip on the card points at its entry', async ({ page }) => {
+  await open(page, PAGE + hashFor(DEFAULT, 30, '12'));
+  for (const s of ['filed', 'published', 'derived', 'estimated', 'yours', 'stale', 'out_of_date']) {
+    const text = say(`chip.${s}`);
+    const rest = text.slice(text.indexOf(': ') + 2);
+    await expect(page.locator(`#legend-${s.replace(/_/g, '-')}`)).toContainText(rest.charAt(0).toUpperCase() + rest.slice(1));
+  }
+  const ids = await page.locator('#card .chip').evaluateAll((els) => els.map((e) => e.getAttribute('aria-describedby')));
+  expect(ids.length).toBeGreaterThan(2);
+  expect(ids.filter((id) => !id)).toEqual([]);
+  for (const id of new Set(ids)) await expect(page.locator(`#${id}`)).toHaveCount(1);
+  // Numbers review F-E: a calculated record's Effective row had a stray closing quote.
+  await openPanel(page);
+  await expect(page.locator('#panel-body')).toContainText('(the oldest of the inputs)');
+  await expect(page.locator('#panel-body')).not.toContainText('inputs’)');
 });
 
 // FX-01 (decision 63): stage 1 read ADVAIR's 1-unit placeholder as a pack and set the reader's

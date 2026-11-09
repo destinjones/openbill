@@ -629,11 +629,6 @@ html[data-ready="error"] .try {
   font-size: 0.875rem;
 }
 
-.arith-note {
-  font-family: var(--sans);
-  color: var(--ink-2);
-}
-
 .prov {
   margin: 2px 0 0;
   font-size: 0.75rem;
@@ -742,11 +737,6 @@ html[data-ready="error"] .try {
   font-size: 0.875rem;
 }
 
-.caveat-extreme {
-  padding-left: 10px;
-  border-left: 2px solid var(--rule-strong);
-}
-
 .input-date {
   font-size: 0.75rem;
   color: var(--ink-2);
@@ -841,27 +831,6 @@ html[data-ready="error"] .try {
 .paid-sentence {
   margin: 6px 0 0;
   font-weight: 600;
-}
-
-.paid-list {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.paid-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 8px;
-  padding: 2px 0;
-  font-size: 0.875rem;
-}
-
-.paid-multiple {
-  font-size: 1.375rem;
-  font-weight: 600;
-  line-height: 1.2;
 }
 
 /* State chips: neutral, told apart by their text and border style, never by colour. */

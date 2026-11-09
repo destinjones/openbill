@@ -5,9 +5,9 @@ import { esc, safeHref } from '../core/esc.js';
 import { unpackDrugs, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndex, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
 import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, RULES } from '../core/rules.js';
-import { say, fill, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
+import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
-import { formatValue, validateRecord, STATE_INFO } from '../core/provenance.js';
+import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
 import { formatNdc, formatNdcCode, isNdc11, normalizeNdc, readNdc } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { issueUrl } from '../core/report.js';
@@ -67,10 +67,13 @@ const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------------------------------------
 // Small renderers
 
+// Each chip names the legend entry that says what it means ("How to read a card", built by
+// build.js from the chip.* slots; stage 2 review, behaviour F-A).
 function chip(state) {
   const info = STATE_INFO[state];
   const label = info ? info.label : String(state);
-  return `<span class="chip chip-${esc(state)}">${esc(label)}</span>`;
+  const legend = info ? ` aria-describedby="legend-${esc(state)}"` : '';
+  return `<span class="chip chip-${esc(state)}"${legend}>${esc(label)}</span>`;
 }
 
 function honestyLine(id, { firstSentenceOnly = false } = {}) {
@@ -148,7 +151,7 @@ function isMissing(x) {
 }
 
 function unitPrice(rec) {
-  return `${formatUnitPrice(rec.value)}${rec.per ? ` per ${rec.per}` : ''}`;
+  return `${formatRecordPrice(rec)}${rec.per ? ` per ${rec.per}` : ''}`;
 }
 
 function moneyRange(min, max, same) {
@@ -293,7 +296,8 @@ const TIER_RANK = Object.freeze({ ok: 0, stale: 1, out_of_date: 2 });
 /** The chip of a freshness tier (owner call 8): "stale", "out of date", or nothing. */
 function freshChip(f) {
   if (!f || !f.chip) return '';
-  return `<span class="chip chip-${f.tier === 'out_of_date' ? 'out-of-date' : 'stale'}">${esc(f.chip)}</span>`;
+  const cls = f.tier === 'out_of_date' ? 'out-of-date' : 'stale';
+  return `<span class="chip chip-${cls}" aria-describedby="legend-${cls}">${esc(f.chip)}</span>`;
 }
 
 /** The oldest of a figure's sources, whose chip goes beside the figure. */
@@ -394,6 +398,7 @@ function f4Block(s) {
 <div class="f4-row"><h2 id="fig-f4" class="f4-label">${esc(label)}</h2><p class="f4-value"><span class="f4-amount" data-figure="f4">${esc(moneyRange(m.min, m.max, m.same))}</span> ${chip(state)}</p></div>
 <p class="arith mono f4-formula">${esc(m.formula)}</p>
 ${HERO_NOTES ? `<p class="f4-note">${esc(say('note.f4.hero'))}</p>
+` : ''}${m.otc_line ? `<p class="why" data-line="note.f4.otc">${esc(m.otc_line.text)}</p>
 ` : ''}<p class="prov mono">${esc(f4SourceText(s))}</p>
 <p class="prov mono">${esc(say('fresh.fees'))}</p></section>`;
 }
@@ -429,7 +434,7 @@ function figureMedicare(s, refPack) {
   }
   const r = ref.range;
   const fresh = freshChip(worstFresh(freshnessFor(s, REF_SOURCES[ref.kind])));
-  const ended = ref.kind === 'mfp' && s.mfp.chip ? ` <span class="chip chip-out-of-date">${esc(s.mfp.chip)}</span>` : '';
+  const ended = ref.kind === 'mfp' && s.mfp.chip ? ` <span class="chip chip-out-of-date" aria-describedby="legend-out-of-date">${esc(s.mfp.chip)}</span>` : '';
   const hero = ref.notes.find((n) => n.key !== 'honesty.not_your_price' && !/\.full$/.test(n.key));
   const next = ref.kind === 'mfp' ? s.mfp.notes.find((n) => n.key === 'note.mfp.next') : null;
   return `<section class="fig fig-medicare" aria-labelledby="fig-md">
@@ -451,7 +456,10 @@ function compareBlock(s) {
     ? `<span class="multiple" data-figure="spread" aria-hidden="true">${esc(c.hero)}</span><span class="visually-hidden">${esc(c.words)}</span> ${chip(c.multiple.state)}`
     : `<span class="unknown not-compared" data-figure="spread">${esc(c.hero)}</span>`;
   const lines = c.lines.map((l, i) => `<p class="${i === 0 && !c.headline ? 'spread-sentence' : 'caveat'}" data-line="${esc(l.key)}">${esc(l.text)}</p>`).join('\n');
-  const prov = !isMissing(sp) ? provLines(sp.range.records, sp.inputs) : '';
+  // The calculation's source line goes with a multiple the card shows. On a not-compared card
+  // (name-wide, time gap, negotiated price) it stays with the multiple in Sources and method
+  // (stage 2 review, behaviour F-H).
+  const prov = c.shown && !isMissing(sp) ? provLines(sp.range.records, sp.inputs) : '';
   const form = c.form === 'extreme' ? ' spread-extreme' : c.shown ? '' : ' spread-missing';
   return `<section class="spread${form}" aria-labelledby="fig-sp">
 <h2 id="fig-sp" class="fig-label">${esc(c.label)}</h2>
@@ -490,7 +498,7 @@ function notesHtml(s) {
   // The negotiated-price notes (F3), except the next price, which is in the hero.
   for (const n of s.mfp.notes) {
     if (n.key === 'note.mfp.next') continue;
-    out.push(n.key === 'fresh.mfp.ended' ? `<p class="fresh fresh-stale"><span class="chip chip-out-of-date">${esc(say('chip.out_of_date.label'))}</span> ${esc(n.text)}</p>` : why(n.text, 'mfp-note'));
+    out.push(n.key === 'fresh.mfp.ended' ? `<p class="fresh fresh-stale"><span class="chip chip-out-of-date" aria-describedby="legend-out-of-date">${esc(say('chip.out_of_date.label'))}</span> ${esc(n.text)}</p>` : why(n.text, 'mfp-note'));
   }
   if (!isMissing(s.medicaid_fee) && !s.medicaid_fee.held) {
     if (!HERO_NOTES) out.push(why(say('note.f4.hero'), 'about'));
@@ -667,7 +675,7 @@ function recordHtml(title, rec, inputs) {
     ['File', `<span class="mono">${esc(rec.source_file)}</span>`],
   ];
   if (inputs && inputs.length) rows.push(['Inputs', inputs.map((i) => `<span class="mono input-date">${esc(i.text)}</span>`).join('<br>')]);
-  rows.push(['Effective', `<span class="mono">${esc(rec.effective_date)}</span>${inputs && inputs.length ? ' <span class="note">(the oldest of the inputs’)</span>' : ''}`]);
+  rows.push(['Effective', `<span class="mono">${esc(rec.effective_date)}</span>${inputs && inputs.length ? ' <span class="note">(the oldest of the inputs)</span>' : ''}`]);
   if (rec.period) rows.push(['Period', `<span class="mono">${esc(periodWords(rec.period))}</span>`]);
   if (rec.as_of_date) rows.push(['As of', `<span class="mono">${esc(rec.as_of_date)}</span>`]);
   rows.push(['Retrieved', `<span class="mono">${esc(rec.retrieved_date)}</span>`]);
@@ -711,8 +719,8 @@ function inputsIndex(s) {
   return (rec) => map.get(rec) || null;
 }
 
-function missingHtml(title, reason) {
-  return `<div class="rec rec-missing"><h4 class="rec-title">${esc(title)}</h4><p>${esc(say('value.unknown'))}. ${esc(reason)}</p></div>`;
+function missingHtml(title, reason, value = say('value.unknown')) {
+  return `<div class="rec rec-missing"><h4 class="rec-title">${esc(title)}</h4><p>${esc(value)}. ${esc(reason)}</p></div>`;
 }
 
 /** One of the panel's explanations (panel.nadac, panel.partd, panel.f4 …), as core words it. */
@@ -829,7 +837,7 @@ function partBAbout(s, ref) {
   if (!p || !coins || !src || !src.as_of_date) return '';
   const asp = ASP_DATA_QUARTER[p.start];
   const words = SLOTS['panel.partb'].text;
-  const template = asp ? words : words.replace(/ The \{quarter\} limits are built on sales data from \{asp_data_quarter\}\./, '');
+  const template = asp ? words : swap(words, / The \{quarter\} limits are built on sales data from \{asp_data_quarter\}\./, '');
   return fill(template, { quarter: quarterText(r.period), partb_posted: src.as_of_date, unit_word: s.unit_words.word, coins: formatDecimal(coins.value), asp_data_quarter: asp || '' });
 }
 
@@ -917,7 +925,9 @@ function panelHtml(s, refPack) {
   const sp = s.spread;
   const compareTitle = say('panel.group.compare');
   if (!isMissing(sp)) parts.push(recordGroup(compareTitle, sp.range.records, inputsOf));
-  else parts.push(missingHtml(compareTitle, sp.reason));
+  // A negotiated price is never compared (F3): the spec's value is value.not_compared, as on the
+  // card, not "We don't know yet" (stage 2 review F-K).
+  else parts.push(missingHtml(compareTitle, sp.reason, c.form === 'mfp' ? say('value.not_compared') : undefined));
   if (c.form === 'time_gap' && c.time_gap) {
     const g = c.time_gap;
     const word = s.unit_words.word;
@@ -930,6 +940,9 @@ function panelHtml(s, refPack) {
       parts.push(`<h3>Also: ${esc(alt.label)}</h3>${alt.setting_notes.map((n) => `<p>${esc(n)}</p>`).join('')}`);
       if (ref.kind === 'mfp' && alt.kind === 'part_d') parts.push(mfpVsPartD(s, alt));
       parts.push(...medicareRecords(s, alt, inputsOf));
+      // A negotiated price shown here says what it would say on its own card: no multiple, and
+      // whether NADAC is above it or it is a ceiling (stage 2 review F-D).
+      if (alt.compare_lines) parts.push(...alt.compare_lines.map((l) => `<p class="why" data-line="${esc(l.key)}">${esc(l.text)}</p>`));
       if (ref.kind === 'part_d' && alt.kind === 'part_b') {
         const altSpreads = s.per_ndc.map((x) => x.alternate_spread).filter((x) => x && !isMissing(x));
         parts.push(recordGroup(`${compareTitle}: ${alt.label}`, altSpreads.map((x) => x.record), inputsOf));
@@ -1064,7 +1077,7 @@ function paidResultHtml(s) {
   if (!c.paid || !c.paid.trim()) return note;
   const r = safePaidComparison(c.paid, s);
   if (!r.valid) return `${note}<p class="paid-problem">${esc(r.problem)}</p>`;
-  const lines = r.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : l.key === 'paid.context' ? 'paid-context' : 'paid-line'}" data-line="${esc(l.key)}">${i === 0 && !r.held ? '<span class="chip chip-yours">your number</span> ' : ''}${esc(l.text)}</p>`);
+  const lines = r.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : l.key === 'paid.context' ? 'paid-context' : 'paid-line'}" data-line="${esc(l.key)}">${i === 0 && !r.held ? '<span class="chip chip-yours" aria-describedby="legend-yours">your number</span> ' : ''}${esc(l.text)}</p>`);
   const how = r.how ? `<p class="prov mono">${esc(r.how)}</p>` : '';
   return `${note}${lines.join('')}${how}`;
 }
@@ -1570,9 +1583,12 @@ function runSearch(query) {
   $('results').innerHTML = shown.map((r) => resultItem(r, q)).join('');
   const line = (l) => (l.href ? `<p><a href="${esc(safeHref(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a></p>` : `<p>${esc(l.text)}</p>`);
   if (all.length) {
-    // An alias: search.alias goes in the status, which is read out; its source and the guard
-    // (search.alias.guard, last, directly above the first generic result) in the help.
-    $('search-status').textContent = miss + listStatus(all, shown.length, said, enterTarget(q)) + (screen.kind === 'alias' ? ` ${screen.lines[0].text}` : '');
+    // An alias: search.alias goes in the status, which is read out, and first, so the reader hears
+    // that the brand is priced under its generic before the count of what matched (stage 2 review,
+    // behaviour F-G); its source and the guard (search.alias.guard, last, directly above the first
+    // generic result) in the help.
+    const status = listStatus(all, shown.length, said, enterTarget(q));
+    $('search-status').textContent = miss + (screen.kind === 'alias' ? `${screen.lines[0].text} ${status}` : status);
     $('search-help').innerHTML = screen.kind === 'alias' ? screen.lines.slice(1).map(line).join('') : '';
     return;
   }
