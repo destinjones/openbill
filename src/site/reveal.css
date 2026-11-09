@@ -193,7 +193,9 @@ h2 {
 }
 
 .tall .fig-spread {
-  margin-top: 16px;
+  /* 12px, not 16: the stage 2 label and the who-keeps line (compare.f2) are longer, and the
+     column must still fit 960px with no scrolling. */
+  margin-top: 12px;
   padding: 12px 0 0;
   border-left: 0;
   border-top: 1px solid #cdc8bd;
