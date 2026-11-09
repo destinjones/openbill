@@ -337,11 +337,6 @@ a:hover {
   color: var(--ink-2);
 }
 
-.arith-note {
-  font-family: var(--sans);
-  color: var(--ink-2);
-}
-
 .prov {
   margin: 2px 0 0;
   font-size: 0.75rem;
@@ -376,11 +371,6 @@ a:hover {
 .caveat {
   margin: 6px 0 0;
   font-size: 0.875rem;
-}
-
-.caveat-extreme {
-  padding-left: 10px;
-  border-left: 2px solid var(--rule-strong);
 }
 
 .fresh {

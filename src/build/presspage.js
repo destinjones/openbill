@@ -12,7 +12,7 @@ import { html, joinHtml, link, chip, honestyLine, honestyList, provTexts, source
 import { revealFacts, revealQuery, REVEAL_LAYOUTS, REVEAL_DURATION_CS } from './reveal.js';
 import { formatCount, formatUnitPrice } from '../core/money.js';
 import { formatSpreadMultiple } from '../core/rules.js';
-import { say, fill, SLOTS, NOT_YOUR_PRICE } from '../core/words.js';
+import { say, fill, swap, SLOTS, NOT_YOUR_PRICE } from '../core/words.js';
 import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 
 /** The press page sits one folder below the site root. */
@@ -164,7 +164,7 @@ export function pressParagraph(model, pf, dois) {
   const { f } = pf;
   const v = f.s.quantity.vars;
   let template = SLOTS['press.paragraph'].text;
-  if (!dois[0]) template = template.replace(' (DOI {doi})', '');
+  if (!dois[0]) template = swap(template, ' (DOI {doi})', '');
   return fill(template, {
     site: SITE_URL,
     products: formatCount(pf.products),
@@ -286,7 +286,7 @@ ${picture}
 export function figuresInWords(f, { compare = false, f4 = true } = {}) {
   const m = f.medicare;
   let template = SLOTS['press.figures_words'].text;
-  if (!f4) template = template.replace('; NADAC + median Medicaid fee {f4_total} (estimated)', '');
+  if (!f4) template = swap(template, '; NADAC + median Medicaid fee {f4_total} (estimated)', '');
   const text = fill(template, { nadac_pack: f.pharmacy.text, qty_text: f.qtyText, nadac_state: f.pharmacy.state, medicare_label: m.label, medicare_pack: m.text, medicare_state: m.state, f4_total: f.f4.text });
   if (!compare || !f.compare.shown) return text;
   const last = text.lastIndexOf('. ');

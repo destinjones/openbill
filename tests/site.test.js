@@ -402,7 +402,9 @@ test('every figure: the number core computes, its state chip, and a source line 
       assert.equal(c.multiple.state, 'estimated');
       assert.match(sp, /data-prov="spread">OpenBill calculation · /, `${rel}: the multiple's source line`);
       // F2: wherever the Medicare figure is the higher, the card says no file shows who keeps the difference.
-      if (c.form === 'plain' && c.multiple.max.value >= 1.05) assert.ok(c.lines.some((l) => l.key === 'compare.f2'), `${rel}: the who-keeps line`);
+      // Part B has its own line (stage 2 review F-F): Part B pays the provider, with no plan or PBM.
+      if (c.form === 'plain' && c.multiple.max.value >= 1.05) assert.ok(c.lines.some((l) => l.key === (c.kind === 'part_b' ? 'compare.f2.partb' : 'compare.f2')), `${rel}: the who-keeps line`);
+      if (c.kind === 'part_b') assert.doesNotMatch(sp, /pharmacy benefit manager|the plan or its/, `${rel}: no Part D party on a Part B card`);
     } else {
       assert.equal(c.hero, 'Not compared', `${rel}: not compared`);
       assert.equal(chipAfter(sp), null, `${rel}: no chip on a comparison not made`);
@@ -446,6 +448,35 @@ test('every figure: the number core computes, its state chip, and a source line 
       if (figure(html, key) === UNKNOWN) assert.match(section, /<p class="why">/, `${rel}: ${key} reason`);
       else assert.ok(section.includes(`data-prov="${key}"`), `${rel}: ${key} source line`);
     }
+  }
+});
+
+test('the pharmacy arithmetic says "the NDCs differ" once at most: core writes it, the page does not add it again', () => {
+  let ranged = 0;
+  for (const [name, { rel, html }] of pages) {
+    const s = sum(site.model.byName.get(name));
+    const ph = figureSection(html, 'pharmacy');
+    const notes = (ph.match(/NDCs differ\)/g) || []).length;
+    assert.ok(notes <= 1, `${rel}: the NDCs-differ note ${notes} times`);
+    if (!miss(s.pack) && !s.pack.same && !s.nadac.same) {
+      ranged += 1;
+      assert.equal(notes, 1, `${rel}: a range of prices says why, once`);
+    }
+  }
+  assert.ok(ranged > 0, 'the sample holds a product priced in a range');
+});
+
+// Stage 2 review S2C-06: the questions to ask come from the n2.q.* slots, not the page's own copies
+// (one had drifted to "through my insurance" on every page).
+test('every drug page asks the questions in the spec’s words', () => {
+  const cash = say('n2.q.cash', { qty_phrase: '\u0000' }).split('\u0000');
+  for (const [, { rel, html }] of pages) {
+    const ask = html.slice(html.indexOf('<ul class="ask">'), html.indexOf('</ul>', html.indexOf('<ul class="ask">')));
+    assert.ok(ask.length > 0, `${rel}: the questions`);
+    const first = ask.match(/<li>([^]*?)<\/li>/)[1];
+    assert.ok(first === esc(say('n2.q.cash.placeholder')) || (first.startsWith(esc(cash[0])) && first.endsWith(esc(cash[1]))), `${rel}: ${first}`);
+    assert.doesNotMatch(ask, /through my insurance/, rel);
+    assert.ok(ask.includes(esc(say('n2.q.partd'))) || ask.includes(esc(say('n2.q.partb'))) || !/Medicare/.test(ask), `${rel}: the Medicare question`);
   }
 });
 
