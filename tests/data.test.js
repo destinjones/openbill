@@ -407,7 +407,7 @@ test('rows: every field and type per the contract', () => {
     }
     if (typeof r.carried_forward !== 'boolean') problems.push(`${at}: carried_forward must be a boolean`);
     else if (Array.isArray(ec) && r.carried_forward !== ec.some((c) => NADAC_CARRIED_FORWARD_CODES.includes(c))) {
-      problems.push(`${at}: carried_forward ${r.carried_forward} disagrees with explanation codes ${JSON.stringify(ec)} (2 or 4 mean carried forward)`);
+      problems.push(`${at}: carried_forward ${r.carried_forward} disagrees with explanation codes ${JSON.stringify(ec)} (only code 4 means carried forward: nadac-16)`);
     }
     if (!isObj(r.nadac)) problems.push(`${at}: nadac must be a record`);
     if (hasOwn(r, 'generic_nadac') && r.rate_class === 'G') problems.push(`${at}: generic_nadac on a generic (G) row; the contract puts it on brand rows`);
@@ -480,6 +480,20 @@ test('rows: every field and type per the contract', () => {
     }
   });
   noProblems(problems, 'row fields');
+});
+
+// Stage 2 review F-A: the builder gave code 2 the meaning of an out-of-date methodology ("within
+// 2%", fact nadac-18) and counted it as carried forward. CMS's current methodology says code 2 is
+// not currently used (nadac-17; the 2% rule was removed from 2024-04-17, nadac-19), and only code 4
+// is "carried forward from the previous file" (nadac-16).
+test('explanation codes: no reason gives code 2 its old 2% meaning, and a code-2 row is not carried forward', () => {
+  const code2 = doc.rows.filter((r) => r.explanation_codes.includes('2'));
+  for (const r of doc.rows) assert.doesNotMatch(r.nadac.reason, /within 2%|2 percent/i, r.ndc);
+  for (const r of code2) {
+    assert.ok(r.nadac.reason.includes(`Explanation code 2: ${NADAC_EXPLANATION_CODES['2']}`), `${r.ndc}: ${r.nadac.reason}`);
+    if (!r.explanation_codes.includes('4')) assert.equal(r.carried_forward, false, `${r.ndc}: code 2 alone is not carried forward`);
+  }
+  assert.equal(doc.counts.carried_forward, doc.rows.filter((r) => r.explanation_codes.includes('4')).length, 'counts.carried_forward is the code-4 rows');
 });
 
 test('NDC-11 is unique across rows and rows are sorted by name, then ndc', () => {

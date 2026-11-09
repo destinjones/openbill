@@ -384,8 +384,8 @@ No number disagreed. Three things are worth a look:
    2026-11 they join `Granisetron HCl*` (flag `1`), so no Part D figure is used either way.
 2. **Benicar's explanation code changed from `4` to `2`** in the 10/21/2026 file, with the same
    price and effective date (it was `2` for four weeks in July and August too). CMS's methodology
-   says code 2 is not currently used. The card shows the code as filed, and OpenBill treats both
-   codes as carried forward.
+   says code 2 is not currently used. The card shows the code as filed, and since decision 76
+   only code 4 counts as carried forward, so a code-2 week is not called carried over.
 3. **Not every NDC has an FDA identity.** For example, 2 of the 31 aripiprazole NDCs and 11 of the 69
    atorvastatin NDCs are not in `package.txt`. Their figures are unaffected; they just have no
    class or FDA names of their own.

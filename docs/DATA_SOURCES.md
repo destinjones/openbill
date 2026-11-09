@@ -195,13 +195,19 @@ file to both. In short:
 - **How it is joined.** It is the spine: one `data/drugs.json` row per NDC in the newest week.
 - **Explanation codes.** The wording in every NADAC reason follows the dataset's own data
   dictionary (https://data.medicaid.gov/api/1/metastore/schemas/data-dictionary/items/de58d5ec-4515-494e-ae3f-620200f72989,
-  field `explanation_code`, read 2026-10-17): 1 most recently completed survey; 2 survey within
-  2% of the current NADAC, carried forward; 3 adjusted for published pricing or after a help-desk
-  inquiry; 4 carried forward from the previous file; 5 calculated based on package size; 6 the
-  CMS S/I/N drug category was not applied when grouping.
-- **Known caveats.** Explanation codes 2 and 4 mean the price was carried forward from the
-  previous file (851 rows in the 2026-11-04 build, 955 in that of 2026-10-14;
-  `carried_forward: true`). NADAC is an acquisition cost, not what a patient pays.
+  field `explanation_code`, read 2026-10-17) for codes 3 to 6: 3 adjusted for published pricing
+  or after a help-desk inquiry; 4 carried forward from the previous file; 5 calculated based on
+  package size; 6 the CMS S/I/N drug category was not applied when grouping. Codes 1 and 2 are
+  worded as CMS's current methodology gives them (the stage 2 wording spec's `panel.code1` and
+  `panel.code2`): 1 calculated from the most recent monthly survey; 2 not currently used, though
+  the file still carries it, so it is shown as filed. The data dictionary's older meaning of code
+  2 ("within 2%, carried forward") is from an out-of-date methodology; the 2% rule was removed
+  from 2024-04-17 ([decision 76](DECISIONS.md#76-nadac-explanation-code-2-is-shown-as-filed-not-as-carried-forward)).
+- **Known caveats.** Only explanation code 4 means the price was carried forward from the
+  previous file (795 rows in the 2026-11-04 build; `carried_forward: true`). Before decision 76
+  the builder counted code 2 as well (851 rows in that build, 955 in that of 2026-10-14); the 56
+  code-2 rows of the 2026-11-04 file are now shown as filed. NADAC is an acquisition cost, not
+  what a patient pays.
 - **Weekly history (`row.nadac_history`).** The cached yearly file holds 44 As of Dates, 2026-01-07
   to 2026-11-04 (`sources.nadac.history.weeks`). For each row's NDC the builder reads every week
   in which NADAC prices it in its current unit (within one week the row with the latest Effective

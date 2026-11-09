@@ -59,13 +59,14 @@ test('age_from: NADAC file date, Part B quarter start, Part D data-year end', ()
 });
 
 // Codes 1 and 2 are the wording spec's (panel.code1, panel.code2; W15: the card said code 2 is
-// not used while the panel gave its old meaning). Codes 3 to 6 still match the builder word for
-// word; the builder's own table for 1 and 2 is the data agent's to bring in line.
-test('NADAC explanation codes: 1 and 2 as the spec words them, 3-6 match the builder wording', async (t) => {
+// not used while the panel gave its old meaning). Since the stage 2 review (F-A) the builder's
+// table says the same for all six codes, and only code 4 counts as carried forward (facts
+// nadac-16, nadac-17, nadac-19): a code-2 row is shown as filed, not as carried over.
+test('NADAC explanation codes: 1 and 2 as the spec words them, all six match the builder wording', async (t) => {
   assert.equal(NADAC_EXPLANATION_CODES['1'], say('panel.code1').replace(/^code 1: /, ''));
   assert.equal(NADAC_EXPLANATION_CODES['2'], say('panel.code2').replace(/^code 2: /, ''));
   assert.deepEqual(Object.keys(NADAC_EXPLANATION_CODES), ['1', '2', '3', '4', '5', '6']);
-  assert.deepEqual([...NADAC_CARRIED_FORWARD_CODES], ['2', '4']);
+  assert.deepEqual([...NADAC_CARRIED_FORWARD_CODES], ['4']);
   let py = '';
   try {
     py = await readFile(new URL('../tools/build_drugs.py', import.meta.url), 'utf8');
@@ -77,7 +78,7 @@ test('NADAC explanation codes: 1 and 2 as the spec words them, 3-6 match the bui
     return;
   }
   for (const [code, text] of Object.entries(NADAC_EXPLANATION_CODES)) {
-    if (code === '1' || code === '2') continue;
     assert.ok(py.includes(`"${code}": "${text}"`), `code ${code} wording differs from tools/build_drugs.py`);
   }
+  assert.match(py, /^CARRIED_FORWARD = \{"4"\}$/m, 'the builder counts only code 4 as carried forward');
 });

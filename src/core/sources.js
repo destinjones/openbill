@@ -141,7 +141,10 @@ export const NADAC_EXPLANATION_CODES = Object.freeze({
 });
 
 /**
- * Explanation codes that mean the NADAC was carried forward rather than newly surveyed.
+ * Explanation codes that mean the NADAC was carried forward rather than newly surveyed: code 4 only.
+ * Code 2's old meaning ("within 2%, carried forward") is from an out-of-date PDF and its rule was
+ * removed from 2024-04-17; CMS's methodology says code 2 is not currently used (facts: nadac-16,
+ * nadac-17, nadac-18, nadac-19). tools/build_drugs.py CARRIED_FORWARD is the same set.
  * @type {readonly string[]}
  */
-export const NADAC_CARRIED_FORWARD_CODES = Object.freeze(['2', '4']);
+export const NADAC_CARRIED_FORWARD_CODES = Object.freeze(['4']);

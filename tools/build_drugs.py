@@ -87,16 +87,22 @@ STALE_AFTER_DAYS = 14  # NADAC is weekly; two missed weeks means something is wr
 MAX_REJECT_SHARE = 0.005
 
 # From the NADAC data dictionary, "Explanation Code" (data.medicaid.gov data dictionary
-# de58d5ec-4515-494e-ae3f-620200f72989, read 2026-10-17).
+# de58d5ec-4515-494e-ae3f-620200f72989, read 2026-10-17), with codes 1 and 2 as CMS's current
+# methodology gives them: the stage 2 wording spec's panel.code1 and panel.code2 (src/core/words.js;
+# tests/data.test.js checks the two texts agree). Code 1: the most recent monthly survey (fact
+# nadac-32). Code 2: the methodology says it is not currently used (nadac-17); the old "within 2%,
+# carried forward" meaning is from an out-of-date PDF (nadac-18), and that rule was removed from
+# 2024-04-17 (nadac-19), so a code-2 row is not counted as carried forward.
 EXPLANATION = {
-    "1": "calculated from the most recently completed pharmacy survey",
-    "2": "the latest survey was within 2% of the current NADAC, so the NADAC was carried forward from the previous file",
+    "1": "calculated from the most recent monthly survey",
+    "2": "CMS's methodology says this code is not currently used, but the file still carries it, so we show it as filed",
     "3": "the survey-based NADAC was adjusted for changes in published pricing, or after a help-desk inquiry",
     "4": "carried forward from the previous file",
     "5": "calculated based on package size",
     "6": "the CMS Covered Outpatient Drug Product File S/I/N drug category was not applied when grouping drugs for the calculation",
 }
-CARRIED_FORWARD = {"2", "4"}
+# Code 4 only: "The NADAC was carried forward from the previous file" (nadac-16).
+CARRIED_FORWARD = {"4"}
 
 NDC_RE = re.compile(r"^\d{11}$")
 PRICE_RE = re.compile(r"^\d+(\.\d+)?$")
@@ -2627,7 +2633,7 @@ data/drugs.json  ({OUT.stat().st_size / 1e6:,.1f} MB, schema {SCHEMA})
   filed           {row_state.get(FILED, 0):,} of {n:,} rows ({pct(row_state.get(FILED, 0), n)})
   price records   {sum(by_state.values()):,}  {dict(sorted(by_state.items()))}
   generic NADAC   {c['with_generic_nadac']:,} brand rows also carry their generic's NADAC
-  carried fwd     {c['carried_forward']:,} rows not re-surveyed this cycle (explanation code 2 or 4)
+  carried fwd     {c['carried_forward']:,} rows not re-surveyed this cycle (explanation code 4)
   effective dates {eff[0]} .. {eff[-1]}
   rejected        {c['rejected']}   duplicates {c['duplicate_ndcs']}
   identity        {c['identity_matched']:,} of {n:,} rows ({pct(c['identity_matched'], n)}) by exact NDC in the FDA NDC Directory; {c['identity_ambiguous']} ambiguous

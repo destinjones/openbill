@@ -113,10 +113,13 @@ pipelineTest('build_drugs: a zero or blank price, a bad unit, a bad NDC and a bl
   assert.deepEqual(o.positive, ['None', 'None', 'None', 'None', 'None', '0.01451', '1234.5']);
 });
 
-pipelineTest('build_drugs: explanation codes 2 and 4 are carried forward, and only they', () => {
-  assert.deepEqual(o.carried, { '90000000041': true, '90000000022': true, '90000000033': false, '00003089421': false });
+// Code 4 only (stage 2 review F-A): CMS's methodology says code 2 is not currently used, and the
+// "within 2%, carried forward" meaning was removed from 2024-04-17 (facts nadac-17, nadac-18,
+// nadac-19), so the code-2 row 90000000022 is no longer counted as carried forward.
+pipelineTest('build_drugs: explanation code 4 is carried forward, and only it', () => {
+  assert.deepEqual(o.carried, { '90000000041': true, '90000000022': false, '90000000033': false, '00003089421': false });
   assert.deepEqual(o.explanation_codes, ['1', '5']);
-  assert.equal(o.built.carried, 2);
+  assert.equal(o.built.carried, 1);
 });
 
 pipelineTest('build_drugs: records carry full provenance; figures come from the right file, column and join', () => {
