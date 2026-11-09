@@ -1,4 +1,8 @@
 {
+ "reason.ndc.none": {
+  "partd_reason": "Part D's row for this drug has no per-unit figure for 2024.",
+  "partb_reason": "This NDC is not in Medicare Part B's NDC-to-billing-code list for Oct 1 to Dec 31, 2026."
+ },
  "label.nadac": {},
  "label.partd": {
   "pd_year": "2024"
@@ -112,6 +116,40 @@
  },
  "compare.f2": {},
  "compare.f2.rebates": {},
+ "compare.f2.partb": {},
+ "qty.kicker.package.inner": {
+  "inner_word": "vial",
+  "qty": "1",
+  "unit_plural": "mL"
+ },
+ "qty.phrase.inner": {
+  "inner_word": "vial",
+  "qty": "1",
+  "unit_plural": "mL"
+ },
+ "qty.reason.fda_amount.inner": {
+  "n_inner": "25",
+  "inner_plural": "vials",
+  "inner_word": "vial",
+  "amount": "1 mL"
+ },
+ "qty.reason.fda_amount.inner.mixed": {
+  "inner_plural": "vials",
+  "inner_word": "vial",
+  "amount": "1 mL"
+ },
+ "qty.chip.fda.inner": {
+  "amount": "1 mL",
+  "inner_word": "vial"
+ },
+ "qty.chip.fda.inner.aria": {
+  "amount": "1",
+  "unit_plural": "mL",
+  "inner_word": "vial"
+ },
+ "note.f4.otc": {
+  "fee": "$10.50"
+ },
  "compare.below": {},
  "compare.extreme.headline": {},
  "compare.partd.extreme.high": {
@@ -938,7 +976,7 @@
  "n2.medicare_note.mfp": {},
  "n2.medicare_note.partb": {},
  "n2.missing_row": {
-  "reason": "Medicare Part D's 2024 file has no row under this name. It leaves out over-the-counter drugs and drugs with fewer than 11 claims."
+  "reason": "We found no row under this name in Medicare Part D's 2024 file. CMS shortens some long names, and leaves out drugs with under 11 claims."
  },
  "n2.heading": {},
  "n2.q.cash": {

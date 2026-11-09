@@ -927,6 +927,16 @@ test('searchText fills a slot, keeps the reader’s words to 80 characters and t
   }
 });
 
+test('SEARCH_TEXT and SEARCH_TEXT_MAX are the search.* slots of words.js, every one of them (S2C-07)', async () => {
+  const { SLOTS } = await import('../src/core/words.js');
+  const keys = Object.keys(SLOTS).filter((k) => k.startsWith('search.'));
+  assert.deepEqual(Object.keys(SEARCH_TEXT).sort(), [...keys].sort());
+  for (const k of keys) {
+    assert.equal(SEARCH_TEXT[k], SLOTS[k].text, k);
+    assert.equal(SEARCH_TEXT_MAX[k], SLOTS[k].max, k);
+  }
+});
+
 test('the search lines are the wording spec’s, with its caps, and use no banned phrase', () => {
   // The stage 2 wording spec, area "Search (FX-09)", as written there.
   assert.deepEqual(SEARCH_TEXT, {

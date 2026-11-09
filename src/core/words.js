@@ -149,6 +149,10 @@ export const SLOTS = Object.freeze({
   "compare.f2": slot("No public file says who keeps the difference. It could be the pharmacy, the plan or its pharmacy benefit manager (PBM).", 140),
   // F2; facts: pd-03, nadac-04
   "compare.f2.rebates": slot("Drug-maker rebates are in neither figure.", 60),
+  // Not in the spec (stage 2 review F-F, decision 77): compare.f2 on a Part B card. Part B pays the
+  // provider, with no Part D plan or PBM in between, so the line names neither. The second sentence
+  // states an absence, as compare.f2's does; facts: pb-12 (the lesser of the actual charge or the limit)
+  "compare.f2.partb": slot("Part B allows the provider up to this limit. No public file says what the provider paid for the drug, or who keeps the difference.", 140),
   // F2; facts: pd-04, pd-10, nadac-20
   "compare.below": slot("Neither figure shows what any one pharmacy was paid for a fill.", 80),
   // house; facts: pd-04, pd-16, pd-18
@@ -243,6 +247,11 @@ export const SLOTS = Object.freeze({
   "f4.held": slot("We need the amount on your label to make this estimate.", 76),
   // F4; facts: mcd-20, mcd-27
   "note.f4.per_fill": slot("The fee is added once, whatever quantity you set, because states pay it per fill.", 140),
+  // Not in the spec (stage 2 review F-L, decision 77): F4 on a product NADAC classes as sold
+  // without a prescription. Minnesota's $3.65 is its row of tools/sources/medicaid_dispensing_fees.csv
+  // (the fee for prescribed over-the-counter drugs that are not covered outpatient drugs);
+  // facts: mcd-13 (the fee set leaves out OTC rates), mcd-25 (the median)
+  "note.f4.otc": slot("Sold without a prescription. The {fee} median leaves out fees for over-the-counter drugs, which can be lower: Minnesota's is $3.65.", 140),
   // F4; facts: mcd-17
   "fresh.fees": slot("State fee table for the quarter ending September 2026, posted by CMS on 2026-10-22.", 100),
 
@@ -255,22 +264,39 @@ export const SLOTS = Object.freeze({
   "qty.kicker.placeholder": slot("For 1 {unit_word}, not a package", 40),
   // FX-01, FX-02; facts: none (no factual claim)
   "qty.kicker.package": slot("For 1 package: {qty} {unit_plural}", 40),
+  // Not in the spec (stage 2 review F-E, decision 77): qty.kicker.package when the card counts one
+  // inner unit of an FDA wholesale pack (decision 49), which is not "1 package"; facts: none (no factual claim)
+  "qty.kicker.package.inner": slot("For 1 {inner_word}: {qty} {unit_plural}", 40),
   // FX-01; facts: none (no factual claim)
   "qty.kicker.rule30": slot("For 30 {unit_plural}, our starting number", 40),
   // FX-01; facts: none (no factual claim)
   "qty.kicker.reader": slot("For the {qty} {unit_plural} you set", 40),
   // FX-01; facts: none (no factual claim)
   "qty.phrase": slot("the {qty} {unit_plural} you set | 1 package ({qty} {unit_plural}) | {qty} {unit_plural} | 1 {unit_word}", 60),
+  // Not in the spec (stage 2 review F-E, decision 77): qty.phrase's package alternative for one
+  // inner unit of an FDA wholesale pack; facts: none (no factual claim)
+  "qty.phrase.inner": slot("1 {inner_word} ({qty} {unit_plural})", 60),
   // FX-01; facts: none (no factual claim)
   "qty.reason.rule30": slot("30 is a starting number, not your prescription. Change it to match your label.", 140),
   // FX-02; facts: none (no factual claim)
   "qty.reason.fda_count": slot("FDA's NDC Directory lists {count} {form_plural} in one package, so the card starts there. Change it to match your label.", 140),
   // FX-01; facts: none (no factual claim)
   "qty.reason.fda_amount": slot("FDA's NDC Directory lists {amount} in one package, so the card starts there. Change it to match your label.", 140),
+  // Not in the spec (stage 2 review F-E, decision 77): qty.reason.fda_amount when every listed NDC is
+  // the same FDA wholesale pack and the card counts one inner unit (decision 49). FDA's package
+  // description is quoted in the card's own reason; facts: none (no factual claim)
+  "qty.reason.fda_amount.inner": slot("FDA's NDC Directory lists {n_inner} {inner_plural} in one package, so the card starts at one {inner_word}: {amount}. Change it to match your label.", 140),
+  // variant: qty.reason.fda_amount.inner when the packs differ or some NDCs are single packages; facts: none (no factual claim)
+  "qty.reason.fda_amount.inner.mixed": slot("FDA's NDC Directory lists packs of several {inner_plural}, so the card starts at one {inner_word}: {amount}. Change it to match your label.", 140),
   // FX-01, FX-02; facts: none (no factual claim)
   "qty.chip.fda": slot("{amount} (FDA package)", 24),
   // variant: qty.chip.fda's aria-label; facts: none (no factual claim)
   "qty.chip.fda.aria": slot("{amount} {unit_plural}, one package as FDA lists it", 60),
+  // Not in the spec (stage 2 review F-E, decision 77): qty.chip.fda for one inner unit of an FDA
+  // wholesale pack; facts: none (no factual claim)
+  "qty.chip.fda.inner": slot("{amount} (1 {inner_word})", 24),
+  // variant: qty.chip.fda.inner's aria-label; facts: none (no factual claim)
+  "qty.chip.fda.inner.aria": slot("{amount} {unit_plural}, one {inner_word} of an FDA pack", 60),
   // FX-01; facts: none (no factual claim)
   "qty.chips.hint": slot("Tap a number, or type your own.", 60),
   // FX-01; facts: none (no factual claim)
@@ -307,8 +333,11 @@ export const SLOTS = Object.freeze({
   "paid.how.range": slot("Your number, {paid}, minus {nadac_lo} to {nadac_hi} (CMS NADAC, filed). Worked out in this page.", 120),
 
   // Card: no Medicare figure (FX-11)
-  // FX-11; facts: pd-05
-  "reason.partd.no_row": slot("Medicare Part D's {pd_year} file has no row under this name. It leaves out over-the-counter drugs and drugs with fewer than 11 claims.", 140),
+  // FX-11, reworded after the stage 2 review (F-B): the spec's "has no row" was false for 17
+  // products CMS files under a cut name (its Brnd_Name and Gnrc_Name stop at 30 characters, as
+  // DSD_PTD_RY26_P04_V10_DY24_BGM.csv shows: "Amoxicillin-Clavulanate Potass"), and none of
+  // them is over the counter or under 11 claims (decision 75); facts: pd-05
+  "reason.partd.no_row": slot("We found no row under this name in Medicare Part D's {pd_year} file. CMS shortens some long names, and leaves out drugs with under 11 claims.", 140),
   // FX-11; facts: pd-04
   "reason.partd.other_form": slot("Medicare Part D's {pd_year} file has {partd_name} only in another form or release, such as extended-release, so we do not use it.", 140),
   // FX-11; facts: none (no factual claim)
@@ -353,6 +382,10 @@ export const SLOTS = Object.freeze({
   "reason.partb.unit": slot("Part B bills it per {billing_unit}. We could not turn that into a price per {unit_word}.", 140),
   // FX-11; facts: none (no factual claim)
   "reason.fallback": slot("We could not safely match this to a Medicare figure. The details are in Sources and method.", 140),
+  // Not in the spec (stage 2 review F-K): one NDC's line in Sources and method when it has no
+  // Medicare figure, built from its Part D and Part B reasons instead of a sentence in rules.js;
+  // facts: none (no factual claim; each reason carries its own)
+  "reason.ndc.none": slot("No Medicare figure. Part D: {partd_reason} Part B: {partb_reason}", null),
 
   // Card: freshness and page chrome
   // FX-03; facts: nadac-14, nadac-26
@@ -445,8 +478,11 @@ export const SLOTS = Object.freeze({
   "panel.f4.range": slot("On each state's lowest standard tier, fees run from $8.30 to $12.83, so the same fill would come to {f4_lo} to {f4_hi} by this method.", null),
   // F2; facts: pd-03, pd-10, pd-11, pd-12, pb-02
   "panel.f2": slot("No public file says who keeps the difference between these two figures. It could be the pharmacy, the plan or its pharmacy benefit manager (PBM), the company that runs the plan's drug benefit. Drug-maker rebates are left out of the Part D figure, because CMS is not allowed to publish them. Plans can also change what they pay a pharmacy after the sale. A federal review by HHS's Office of Inspector General found that the full effect on pharmacies of common ownership of plans, PBMs and pharmacies is unknown. From 2027, plans must report to CMS the incentive payments and other fees paid to pharmacies.", null),
-  // variant: panel.f2 on a Part B card: the rebates sentence dropped; facts: pd-10, pd-11, pd-12, pb-02
-  "panel.f2.partb": slot("No public file says who keeps the difference between these two figures. It could be the pharmacy, the plan or its pharmacy benefit manager (PBM), the company that runs the plan's drug benefit. Plans can also change what they pay a pharmacy after the sale. A federal review by HHS's Office of Inspector General found that the full effect on pharmacies of common ownership of plans, PBMs and pharmacies is unknown. From 2027, plans must report to CMS the incentive payments and other fees paid to pharmacies.", null),
+  // variant: panel.f2 on a Part B card, reworded after the stage 2 review (F-F, decision 77): the
+  // spec's text named the plan and its PBM and cited Part D plan rules, but Part B pays the
+  // provider directly. pb-12: the lesser of the actual charge or the limit; pb-01: ASP + 6% for most
+  // drugs; pb-02: ASP is net of many price concessions; facts: pb-12, pb-01, pb-02, nadac-04, nadac-25
+  "panel.f2.partb": slot("No public file says who keeps the difference between these two figures. Medicare Part B pays the provider the lesser of its actual charge and the limit, which for most drugs is the average sales price (ASP) plus 6 percent. ASP is net of many price concessions, so it is on a different basis from NADAC, a survey of retail pharmacies' invoices that leaves out money not on the invoice. No public file shows what a provider paid for the drug.", null),
   // F1; facts: none (no factual claim)
   "panel.group.nadac_pack": slot("Average invoice price (NADAC): total for {qty_phrase}", 70),
   // F1; facts: none (no factual claim)
@@ -880,6 +916,22 @@ export function say(key, vars, alt) {
 }
 
 /**
+ * A slot template with one part swapped for a variant's words, for the few variants that are a cut
+ * or a singular of a slot rather than slots of their own. It throws when `from` is not in the
+ * template, so a reworded slot cannot leave a page printing the unvaried text without an error
+ * (stage 2 review S2C-05).
+ * @param {string} template
+ * @param {string|RegExp} from
+ * @param {string} to
+ * @returns {string}
+ */
+export function swap(template, from, to) {
+  const found = typeof from === 'string' ? template.includes(from) : new RegExp(from.source, from.flags.replace('g', '')).test(template);
+  if (!found) throw new Error(`swap: ${String(from)} is not in the template ${JSON.stringify(String(template).slice(0, 80))}`);
+  return template.replace(from, to);
+}
+
+/**
  * The runs of a text with <strong>…</strong> marks: [{ text, strong }]. A renderer esc()s each
  * run's text and wraps the strong ones; nothing else in a card slot is markup.
  * @param {string} text
@@ -958,19 +1010,23 @@ export const QTY_STARTS = Object.freeze(['reader', 'package', 'rule30', 'placeho
  * `start` is how the quantity was reached (QTY_STARTS): 'reader' (typed, tapped or from &qty=,
  * and not an FDA package reading), 'package' (an FDA package reading, unchanged), 'rule30' (the
  * stated 30 start, unchanged) or 'placeholder' (a 1 nothing backs). unit_plural is the singular
- * for 1; qty has thousands separators.
+ * for 1; qty has thousands separators. `inner` is defaultQuantity().inner: on a 'package' start that
+ * counts one inner unit of an FDA wholesale pack, the phrase names that unit ("1 vial (1 mL)"), not
+ * "1 package" (qty.phrase.inner; stage 2 review F-E).
  * @param {'reader'|'package'|'rule30'|'placeholder'} start
  * @param {number} qty
  * @param {{ word: string, plural: string }} words unitWords()
+ * @param {{ word: string }|null} [inner]
  * @returns {{ qty: string, unit_word: string, unit_plural: string, qty_phrase: string }}
  */
-export function qtyWords(start, qty, words) {
+export function qtyWords(start, qty, words, inner) {
   const i = QTY_STARTS.indexOf(start);
   if (i < 0) throw new RangeError(`qtyWords: unknown start ${JSON.stringify(start)}`);
   if (!words || typeof words.word !== 'string') throw new TypeError('qtyWords needs unitWords()');
   const n = Number(qty);
   const vars = { qty: formatCount(n), unit_word: words.word, unit_plural: n === 1 ? words.word : words.plural };
-  return Object.freeze({ ...vars, qty_phrase: say('qty.phrase', vars, i) });
+  const phrase = start === 'package' && inner ? say('qty.phrase.inner', { ...vars, inner_word: inner.word }) : say('qty.phrase', vars, i);
+  return Object.freeze({ ...vars, qty_phrase: phrase });
 }
 
 /**

@@ -24,6 +24,7 @@ const {
   qtyWords,
   QTY_STARTS,
   dayWords,
+  swap,
 } = words;
 
 // The filled samples of the stage 2 wording spec (wording.json "sample"), one set of placeholder
@@ -250,6 +251,27 @@ test('qtyWords: the qty.phrase alternative for each start, singular for 1', () =
   assert.throws(() => qtyWords('typed', 30, tab), RangeError);
   assert.equal(dayWords(1), '1 day');
   assert.equal(dayWords(23), '23 days');
+});
+
+// Stage 2 review S2C-05: a page that changes a slot's words with replace() must fail loudly when
+// the slot is reworded, instead of printing the old wording. swap() throws when there is nothing to swap.
+test('swap: replaces one part of a slot, and throws when that part is not there', () => {
+  assert.equal(swap('a {x} b', '{x}', 'y'), 'a y b');
+  assert.equal(swap('per tablet, per tablet', /per (\w+)/, 'each $1'), 'each tablet, per tablet');
+  assert.equal(swap('per tablet, per tablet', /per (\w+)/g, 'each $1'), 'each tablet, each tablet');
+  assert.throws(() => swap('a {x} b', '{y}', 'z'), /swap: \{y\} is not in the template/);
+  assert.throws(() => swap('a {x} b', /\{y\}/, 'z'), /is not in the template/);
+  // A global pattern is checked without moving its lastIndex.
+  const g = /x/g;
+  assert.equal(swap('x x', g, 'y'), 'y y');
+  assert.equal(swap('x x', g, 'y'), 'y y');
+});
+
+test('qtyWords: one inner unit of an FDA wholesale pack is not "one package" (stage 2 claims review F-E)', () => {
+  const g = unitWords('GM');
+  assert.equal(qtyWords('package', 60, g).qty_phrase, '1 package (60 grams)');
+  assert.equal(qtyWords('package', 60, g, { word: 'carton', plural: 'cartons', count: 40 }).qty_phrase, '1 carton (60 grams)');
+  assert.equal(qtyWords('reader', 60, g, { word: 'carton', plural: 'cartons', count: 40 }).qty_phrase, 'the 60 grams you set', 'only a package start names the inner unit');
 });
 
 test('a multiple is "13.1×" only as a hero value: sentences say "{multiple} times"', () => {

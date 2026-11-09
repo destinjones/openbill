@@ -12,6 +12,7 @@
 import { looksLikeNdc, readNdc } from './ndc.js';
 import { clipText } from './hash.js';
 import { issueUrl } from './report.js';
+import { SLOTS } from './words.js';
 
 /**
  * Abbreviations folded together, so "metformin hydrochloride" finds "METFORMIN HCL".
@@ -893,44 +894,32 @@ function negotiatedYear(k, today) {
   return year;
 }
 
+/** The search screen's slots (the stage 2 wording spec, area "Search (FX-09)"), in this order. */
+const SEARCH_KEYS = Object.freeze([
+  'search.alias',
+  'search.alias.guard',
+  'search.alias.source',
+  'search.absent',
+  'search.absent.scope',
+  'search.absent.report',
+  'search.mfp_no_nadac',
+  'search.suggest.different',
+  'search.suggest.close',
+  'search.no_match',
+  'search.partial',
+  'search.hint',
+]);
+
 /**
- * The search screen's words: the stage 2 wording spec, area "Search (FX-09)", slot by slot.
+ * The search screen's words, read from SLOTS in words.js so there is one copy of each (stage 2
+ * review S2C-07: this table was a second copy that the page showed, and nothing compared the two).
+ * The facts behind each line are in its slot's comment (od-01, nadac-26, nadac-07, mfp-33).
  * searchText() fills them; the caps are SEARCH_TEXT_MAX.
  */
-export const SEARCH_TEXT = Object.freeze({
-  'search.alias': '{brand} is not priced under that name in NADAC. FDA lists its generic name as {generic}.',
-  'search.alias.guard': 'The prices below are for {generic}, not for {brand}.',
-  // od-01 (the spec's fact for this line; it describes FDA's Orange Book file).
-  'search.alias.source': 'Name match from {alias_source}, file of {alias_date}.',
-  // nadac-26: the NADAC file is dated by its As of Date.
-  'search.absent': "{name} is not in the NADAC file of {nadac_asof}, under its own name or its generic's, so we have no average invoice price for it.",
-  // nadac-07: closed-door pharmacies, including specialty pharmacies that fill by mail, are not surveyed.
-  'search.absent.scope': 'One reason a drug can be missing: CMS surveys retail pharmacies only, not closed-door or specialty pharmacies that fill mainly by mail.',
-  'search.absent.report': 'Tell us it is missing (needs a free GitHub account)',
-  // mfp-33: CMS publishes the negotiated price per unit for each NDC-9.
-  'search.mfp_no_nadac': '{name} has a Medicare negotiated price for {mfp_year}, but the NADAC file has no average invoice price to set beside it.',
-  'search.suggest.different': '{suggestion}: spelled like “{query}”, a different medicine',
-  'search.suggest.close': '{suggestion}: close in spelling. Check it is your medicine.',
-  'search.no_match': 'No drug matches “{query}”. Check the spelling, or type the package code (NDC) on your label.',
-  'search.partial': 'No drug is named “{query}”. These names contain it, so check the spelling.',
-  'search.hint': 'Type a drug name, brand or generic, or the 10- or 11-digit NDC printed on the package.',
-});
+export const SEARCH_TEXT = Object.freeze(Object.fromEntries(SEARCH_KEYS.map((k) => [k, SLOTS[k].text])));
 
-/** Each search slot's character cap (the spec's max_chars, counted in code points). */
-export const SEARCH_TEXT_MAX = Object.freeze({
-  'search.alias': 160,
-  'search.alias.guard': 140,
-  'search.alias.source': 80,
-  'search.absent': 160,
-  'search.absent.scope': 140,
-  'search.absent.report': 60,
-  'search.mfp_no_nadac': 140,
-  'search.suggest.different': 80,
-  'search.suggest.close': 80,
-  'search.no_match': 140,
-  'search.partial': 100,
-  'search.hint': 140,
-});
+/** Each search slot's character cap (the spec's max_chars, counted in code points), from SLOTS. */
+export const SEARCH_TEXT_MAX = Object.freeze(Object.fromEntries(SEARCH_KEYS.map((k) => [k, SLOTS[k].max])));
 
 /** Placeholders that hold names from the data, which searchText() may shorten to keep a cap. */
 const NAME_FIELDS = ['generic', 'brand', 'name', 'suggestion'];
