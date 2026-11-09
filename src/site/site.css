@@ -323,6 +323,20 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.f4.hero). */
+.fig-note {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.fig-note-small {
+  color: var(--ink-2);
+}
+
+.not-compared {
+  color: var(--ink-2);
+}
+
 .arith-note {
   font-family: var(--sans);
   color: var(--ink-2);
@@ -450,11 +464,29 @@ a:hover {
   padding: 0 6px;
 }
 
-.chip-stale {
+.chip-stale,
+.chip-out-of-date {
   background: var(--ink);
   color: var(--inverse-ink);
   border-color: var(--ink);
   font-weight: 600;
+}
+
+/* The second freshness tier (owner call 8): very old, so told apart by a double border too. */
+.chip-out-of-date {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Read out, not shown: the comparison's words ("13.1 times") beside its "×" figure. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---- Prose ---- */
