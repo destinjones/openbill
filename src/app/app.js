@@ -3,9 +3,10 @@
 
 import { esc, safeHref } from '../core/esc.js';
 import { unpackDrugs, linkRows } from '../core/pack.js';
-import { groupProducts, buildIndex, search, suggest, enterChoice, normalizeQuery } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, isExtremeSpread, formatSpreadMultiple, paidComparison, parsePaid, COST_PLUS, HONESTY, RULES, PAID_PRIVACY } from '../core/rules.js';
-import { formatMoney, formatUnitPrice, formatCount, formatMultiple, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
+import { groupProducts, buildIndex, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, RULES } from '../core/rules.js';
+import { say, fill, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
+import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, validateRecord, STATE_INFO } from '../core/provenance.js';
 import { formatNdc, formatNdcCode, isNdc11, normalizeNdc, readNdc } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
@@ -27,8 +28,6 @@ const SEARCH_WAIT = 'Search starts when the data has loaded; keep typing.';
 const SEARCH_READY = 'Search is ready.';
 /** The website's A to Z list of drugs: plain pages that need no script and no data in this page. */
 const AZ_URL = `${SITE_URL}drugs/a/`;
-/** People's words for NADAC's pricing units, next to the code itself. */
-const UNIT_WORDS = Object.freeze({ EA: 'each (EA)', ML: 'mL', GM: 'g' });
 
 const app = {
   build: null,
@@ -72,10 +71,6 @@ function chip(state) {
   const info = STATE_INFO[state];
   const label = info ? info.label : String(state);
   return `<span class="chip chip-${esc(state)}">${esc(label)}</span>`;
-}
-
-function staleChip() {
-  return '<span class="chip chip-stale">stale</span>';
 }
 
 function honestyLine(id, { firstSentenceOnly = false } = {}) {
@@ -174,12 +169,6 @@ function unitGroups(groups) {
   return groups.map((g) => unitRange(g.range)).join('; ');
 }
 
-function multipleRange(range) {
-  const a = formatSpreadMultiple(range.min.value);
-  const b = formatSpreadMultiple(range.max.value);
-  return a === b ? a : `${a} – ${b}`;
-}
-
 function uniqueCaseless(list, max) {
   const out = [];
   const seen = new Set();
@@ -197,39 +186,6 @@ function showNdc(ndc) {
   return isNdc11(ndc) ? formatNdc(ndc) : String(ndc);
 }
 
-function unitWords(unit) {
-  return UNIT_WORDS[unit] || unit || 'units';
-}
-
-const EXTREME_PHRASE = 'may not describe the same unit or product';
-
-/** The caveat sentences a calculated record's reason lists after "Estimated because:". */
-function caveatsOf(rec) {
-  const reason = String(rec.reason || '');
-  const marks = ['Estimated because: ', 'Caveats: '];
-  let rest = null;
-  for (const m of marks) {
-    const at = reason.indexOf(m);
-    if (at >= 0) {
-      rest = reason.slice(at + m.length);
-      break;
-    }
-  }
-  if (rest === null) return { first: null, extreme: null };
-  const firstMatch = /^(.+?[.!?][”"’)]*)(?=\s+[A-Z0-9“"]|$)/.exec(rest);
-  const first = firstMatch ? firstMatch[1] : rest;
-  let extreme = null;
-  if (isExtremeSpread(rec)) {
-    const p = reason.indexOf(EXTREME_PHRASE);
-    if (p >= 0) {
-      const start = reason.lastIndexOf('At ', p);
-      const end = reason.indexOf('.', p + EXTREME_PHRASE.length);
-      if (start >= 0) extreme = reason.slice(start, end >= 0 ? end + 1 : undefined);
-    }
-  }
-  return { first, extreme: extreme && extreme !== first ? extreme : null };
-}
-
 // ---------------------------------------------------------------------------------------------
 // Hash state: #drug=<name>&qty=<n>&paid=<dollars>, read by parseHash() in src/core/hash.js. `paid`
 // is the reader's own number; the part after # never leaves the browser, and it is the only place
@@ -240,7 +196,8 @@ function findProduct(text) {
 }
 
 function defaultRoute() {
-  return { kind: 'card', drug: app.build.default.drug, qty: String(app.build.default.qty), paid: null };
+  // No drug in the address: the default card, tagged as the example (tag.example).
+  return { kind: 'card', drug: app.build.default.drug, qty: String(app.build.default.qty), paid: null, example: true };
 }
 
 function readHash() {
@@ -266,7 +223,7 @@ function pointSavedCopyAtSite() {
 
 // The reader's amount (typed, or from a link's &paid=) is untrusted: if the core ever threw on
 // one, that must cost only the comparison, never the card or the search box.
-const PAID_UNREADABLE = 'That amount could not be read. Type what you paid for this pack in dollars and cents, like 12.50.';
+const PAID_UNREADABLE = say('paid.unreadable');
 
 function safeParsePaid(text) {
   try {
@@ -276,9 +233,9 @@ function safeParsePaid(text) {
   }
 }
 
-function safePaidComparison(paid, pack, costPlus) {
+function safePaidComparison(paid, summary) {
   try {
-    return paidComparison(paid, pack, costPlus);
+    return paidComparison(paid, summary);
   } catch {
     return { valid: false, problem: PAID_UNREADABLE };
   }
@@ -306,8 +263,9 @@ function replaceHash(hash) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The card: the three figures first, each with its state chip and provenance line; then the
-// quantity, the notes about the figures, and the panel.
+// The card: the figures first, each with its state chip and provenance line; then the quantity,
+// the notes about the figures, and the panel. Every sentence a reader sees comes from core's
+// wording (src/core/words.js) or from core's summary, never from this file.
 
 function freshnessFor(summary, sources) {
   return summary.freshness_inputs
@@ -330,83 +288,114 @@ function fdaLine() {
   return bits.join(' · ');
 }
 
-function freshHtml(list) {
-  return list
-    .map((f) => `<p class="fresh${f.stale ? ' fresh-stale' : ''}">${f.stale ? `${staleChip()} ` : ''}${esc(f.message)}</p>`)
-    .join('');
+const TIER_RANK = Object.freeze({ ok: 0, stale: 1, out_of_date: 2 });
+
+/** The chip of a freshness tier (owner call 8): "stale", "out of date", or nothing. */
+function freshChip(f) {
+  if (!f || !f.chip) return '';
+  return `<span class="chip chip-${f.tier === 'out_of_date' ? 'out-of-date' : 'stale'}">${esc(f.chip)}</span>`;
 }
 
+/** The oldest of a figure's sources, whose chip goes beside the figure. */
+function worstFresh(list) {
+  return list.reduce((w, f) => (!w || TIER_RANK[f.tier] > TIER_RANK[w.tier] ? f : w), null);
+}
+
+function freshHtml(list) {
+  return list.map((f) => `<p class="fresh${f.stale ? ' fresh-stale' : ''}">${f.chip ? `${freshChip(f)} ` : ''}${esc(f.message)}</p>`).join('');
+}
+
+/** "Medicare's price is not your price.", beside every Medicare figure (house rule). */
+function notYoursHtml() {
+  return `<p class="not-yours"><strong>${esc(NOT_YOUR_PRICE)}</strong></p>`;
+}
+
+/** The card's word for a unit: its own unit word for its own unit, else core's word for that unit. */
+function unitWordFor(s, unit) {
+  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
+  return unitWords(unit).word;
+}
+
+/** Per-unit prices as the card writes them: "$0.11861 per tablet"; a negotiated price keeps 6 places. */
+function unitRangeWords(s, range, dp = 5) {
+  const a = formatUnitPrice(range.min.value, dp);
+  const b = formatUnitPrice(range.max.value, dp);
+  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
+  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
+}
+
+function unitGroupsWords(s, groups) {
+  return groups.map((g) => unitRangeWords(s, g.range)).join('; ');
+}
+
+/**
+ * Whether each figure's one-line note sits under it in the hero (wording spec, note.nadac.hero,
+ * note.partd.hero and note.f4.hero). The spec's fold fallback (its open question 1) is false: the
+ * notes move into the notes block. They fit: at 360×780 the comparison's multiple and chip end at
+ * 750 px with the notes in place, because the comparison now follows the two figures it compares
+ * and F4 comes after it (no arrangement fits all four figures in that screen; decision 70).
+ */
+const HERO_NOTES = true;
+
 function figurePharmacy(s) {
-  const stale = freshnessFor(s, ['nadac']).some((f) => f.stale);
+  const fresh = freshChip(worstFresh(freshnessFor(s, ['nadac'])));
+  const label = say('label.nadac');
   if (isMissing(s.pack)) {
-    // No single pack total (an unusable quantity, or NDCs priced per different units): show the
-    // per-unit prices, one range per unit, and say why there is no total.
+    // No single total (an unusable quantity, or NDCs priced per different units): the per-unit
+    // prices, one range per unit, and why there is no total.
     return `<section class="fig fig-pharmacy" aria-labelledby="fig-ph">
-<h2 id="fig-ph" class="fig-label">Pharmacy pays</h2>
-<p class="fig-value"><span class="amount amount-unit" data-figure="pharmacy-unit">${esc(unitGroups(s.nadac_by_unit))}</span> ${chip(s.nadac.state)}${stale ? ` ${staleChip()}` : ''}</p>
+<h2 id="fig-ph" class="fig-label">${esc(label)}</h2>
+<p class="fig-value"><span class="amount amount-unit" data-figure="pharmacy-unit">${esc(unitGroupsWords(s, s.nadac_by_unit))}</span> ${chip(s.nadac.state)}${fresh ? ` ${fresh}` : ''}</p>
 <p id="qty-why" class="why">${esc(s.pack.reason)}</p>
 ${provLines(s.nadac.records)}</section>`;
   }
   const p = s.pack;
   const state = p.min.state === p.max.state ? p.min.state : s.nadac.state;
+  const hero = p.notes.find((n) => n.key === 'note.nadac.hero');
   return `<section class="fig fig-pharmacy" aria-labelledby="fig-ph">
-<h2 id="fig-ph" class="fig-label">Pharmacy pays</h2>
-<p class="fig-value"><span class="amount" data-figure="pharmacy">${esc(moneyRange(p.min, p.max, p.same))}</span> ${chip(state)}${stale ? ` ${staleChip()}` : ''}</p>
-<p class="arith mono">${esc(`${formatCount(p.qty)} × ${unitRange(s.nadac)}`)}${p.same ? '' : `<span class="arith-note"> (the ${esc(formatCount(s.counts.rows))} NDCs differ)</span>`}</p>
-${provLines(s.nadac.records)}</section>`;
+<h2 id="fig-ph" class="fig-label">${esc(p.label)}</h2>
+<p class="fig-value"><span class="amount" data-figure="pharmacy">${esc(moneyRange(p.min, p.max, p.same))}</span> ${chip(state)}${fresh ? ` ${fresh}` : ''}</p>
+<p class="arith mono">${esc(p.arith)}</p>
+${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${provLines(s.nadac.records)}</section>`;
 }
 
-/** The NADAC records the cost-plus estimate is built from (its range's ends), dated. */
-function costPlusInputs(s) {
+/** The NADAC records the F4 estimate is built from (its range's ends), dated. */
+function f4Inputs(s) {
   const recs = s.nadac.same ? [s.nadac.min] : [s.nadac.min, s.nadac.max];
   return inputDates(recs.map((record) => ({ label: 'NADAC', record })));
 }
 
 /**
- * "$3.35 (NADAC) × 1.15 + $5.00 fee", from COST_PLUS and the pack total printed just above (itself
- * "30 × $0.11173"). It starts from the pack total in cents, as costPlusEstimate() does, so working
- * it out gives the card's own figure to the cent: "30 × $0.11173 × 1.15 + $5.00" rounded once
- * would be a cent away for about three products in ten. The exact steps are in the record's reason.
+ * The F4 estimate's source line: "OpenBill calculation from NADAC eff. 2026-10-21 (file of
+ * 2026-11-04)". Short on purpose: its input is the NADAC figure printed just above, whose own
+ * line names the file and the retrieved date; fresh.fees, under it, names the fee table.
  */
-function costPlusFormula(s) {
-  const a = formatMoney(s.pack.min.value);
-  const b = formatMoney(s.pack.max.value);
-  const factor = String((100 + COST_PLUS.markup_pct) / 100);
-  const base = s.pack.same || a === b ? `${a} (NADAC)` : `(${a} to ${b}, NADAC)`;
-  return `${base} × ${factor} + ${formatMoney(COST_PLUS.fee_usd)} fee`;
-}
-
-/**
- * The cost-plus line's source line: "OpenBill calculation from NADAC eff. 2026-09-23 (file of
- * 2026-10-14)". Short on purpose, so the spread stays on a phone's first screen: its input is the
- * NADAC figure printed just above, whose own line names the file and the retrieved date, and the
- * record in "Sources and method" carries every field.
- */
-function costPlusSourceText(s) {
-  const parts = costPlusInputs(s).map((i) => `${i.label} eff. ${i.effective_dates.join(', ')}${i.as_of_dates.length ? ` (file of ${i.as_of_dates.join(', ')})` : ''}`);
+function f4SourceText(s) {
+  const parts = f4Inputs(s).map((i) => `${i.label} eff. ${i.effective_dates.join(', ')}${i.as_of_dates.length ? ` (file of ${i.as_of_dates.join(', ')})` : ''}`);
   return `${CALCULATION} from ${parts.join('; ')}`;
 }
 
-const COST_PLUS_WHAT = `What a pharmacy that paid NADAC and charged cost + ${COST_PLUS.markup_pct}% + a ${formatMoney(COST_PLUS.fee_usd)} fee would charge; not a price anyone quoted.`;
-
 /**
- * The cost-plus estimate (docs/ARCHITECTURE.md, "The cost-plus estimate"): a model, always
- * `estimated`, labelled as an estimate and never as anyone's cash price; no spread against it.
+ * F4, "NADAC + median Medicaid fee" (s.medicaid_fee, medicaidFormula() in rules.js): our estimate
+ * for one fill, always `estimated`, never a cash price; nothing is compared with it as a multiple.
+ * On a placeholder quantity it is withheld with f4.held (owner call 12).
  */
-function costPlusBlock(s) {
-  const cp = s.cost_plus;
-  if (isMissing(cp)) {
-    return `<section class="costplus costplus-missing" aria-labelledby="fig-cp">
-<div class="cp-row"><h2 id="fig-cp" class="cp-label">Cost-plus estimate</h2><p class="cp-value"><span class="unknown-sm">We don’t know yet</span></p></div>
-<p class="why">${esc(cp.reason)}</p>
+function f4Block(s) {
+  const m = s.medicaid_fee;
+  const label = say('label.f4');
+  if (isMissing(m) || m.held) {
+    return `<section class="f4 f4-missing" aria-labelledby="fig-f4">
+<div class="f4-row"><h2 id="fig-f4" class="f4-label">${esc(label)}</h2><p class="f4-value"><span class="unknown-sm" data-figure="f4">${esc(say('value.unknown'))}</span></p></div>
+<p class="why">${esc(isMissing(m) ? m.reason : m.held_line)}</p>
 </section>`;
   }
-  const state = cp.min.state === cp.max.state ? cp.min.state : 'estimated';
-  return `<section class="costplus" aria-labelledby="fig-cp">
-<div class="cp-row"><h2 id="fig-cp" class="cp-label">Cost-plus estimate</h2><p class="cp-value"><span class="cp-amount" data-figure="cost-plus">${esc(moneyRange(cp.min, cp.max, cp.same))}</span> ${chip(state)}</p></div>
-<p class="arith mono cp-formula">${esc(costPlusFormula(s))}</p>
-<p class="cp-what">${esc(COST_PLUS_WHAT)}</p>
-<p class="prov mono">${esc(costPlusSourceText(s))}</p></section>`;
+  const state = m.min.state === m.max.state ? m.min.state : 'estimated';
+  return `<section class="f4" aria-labelledby="fig-f4">
+<div class="f4-row"><h2 id="fig-f4" class="f4-label">${esc(label)}</h2><p class="f4-value"><span class="f4-amount" data-figure="f4">${esc(moneyRange(m.min, m.max, m.same))}</span> ${chip(state)}</p></div>
+<p class="arith mono f4-formula">${esc(m.formula)}</p>
+${HERO_NOTES ? `<p class="f4-note">${esc(say('note.f4.hero'))}</p>
+` : ''}<p class="prov mono">${esc(f4SourceText(s))}</p>
+<p class="prov mono">${esc(say('fresh.fees'))}</p></section>`;
 }
 
 function referencePack(s) {
@@ -415,86 +404,106 @@ function referencePack(s) {
   return ref.pack;
 }
 
+const REF_SOURCES = Object.freeze({ part_b: ['asp_limits', 'asp_crosswalk'], part_d: ['partd'], mfp: ['mfp'] });
+
+/** The Medicare figure's name: the pack-total label, or the per-unit one when there is no total. */
+function medicareLabel(ref, refPack) {
+  return refPack ? ref.label : ref.label_unit || ref.label;
+}
+
+/** The Medicare figure's value as text: the total for the quantity, else the per-unit prices. */
+function medicareValue(s, ref, refPack) {
+  if (refPack) return moneyRange(refPack.min, refPack.max, refPack.same);
+  return ref.kind === 'mfp' ? unitRangeWords(s, ref.range, 6) : unitGroupsWords(s, rangesByUnit(ref.range.records));
+}
+
 function figureMedicare(s, refPack) {
   const ref = s.reference;
   if (isMissing(ref)) {
+    // FX-11: "We don't know yet" and exactly one reason line.
     return `<section class="fig fig-medicare fig-missing" aria-labelledby="fig-md">
-<h2 id="fig-md" class="fig-label">Medicare</h2>
-<p class="fig-value"><span class="unknown">We don’t know yet</span></p>
-<p class="why">${esc(ref.reason)}</p>
+<h2 id="fig-md" class="fig-label">${esc(say('label.medicare_missing'))}</h2>
+<p class="fig-value"><span class="unknown">${esc(say('value.unknown'))}</span></p>
+<p class="why">${esc(s.medicare_reason ? s.medicare_reason.text : ref.reason)}</p>
 </section>`;
   }
-  const isB = ref.kind === 'part_b';
-  const label = isB ? 'Medicare Part B pays' : 'Medicare Part D paid';
-  const stale = freshnessFor(s, isB ? ['asp_limits', 'asp_crosswalk'] : ['partd']).some((f) => f.stale);
   const r = ref.range;
-  const period = periodWords(r.min.period);
-  const basis = isB ? `Part B payment limit${period ? `, ${period}` : ''}` : `Part D average${period ? ` for ${period}` : ''}`;
-  const value = refPack ? moneyRange(refPack.min, refPack.max, refPack.same) : unitRange(r);
-  // The period is on the provenance line just below.
-  const arith = refPack ? `${formatCount(refPack.qty)} × ${unitRange(r)}, ${isB ? 'Part B limit' : 'Part D average'}` : basis;
+  const fresh = freshChip(worstFresh(freshnessFor(s, REF_SOURCES[ref.kind])));
+  const ended = ref.kind === 'mfp' && s.mfp.chip ? ` <span class="chip chip-out-of-date">${esc(s.mfp.chip)}</span>` : '';
+  const hero = ref.notes.find((n) => n.key !== 'honesty.not_your_price' && !/\.full$/.test(n.key));
+  const next = ref.kind === 'mfp' ? s.mfp.notes.find((n) => n.key === 'note.mfp.next') : null;
   return `<section class="fig fig-medicare" aria-labelledby="fig-md">
-<h2 id="fig-md" class="fig-label">${esc(label)}</h2>
-<p class="fig-value"><span class="amount${refPack ? '' : ' amount-unit'}" data-figure="medicare">${esc(value)}</span> ${chip(r.state)}${stale ? ` ${staleChip()}` : ''}</p>
-<p class="arith mono">${esc(arith)}</p>
-<p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>
+<h2 id="fig-md" class="fig-label">${esc(medicareLabel(ref, refPack))}</h2>
+<p class="fig-value"><span class="amount${refPack ? '' : ' amount-unit'}" data-figure="medicare">${esc(medicareValue(s, ref, refPack))}</span> ${chip(r.state)}${fresh ? ` ${fresh}` : ''}${ended}</p>
+${ref.arith ? `<p class="arith mono">${esc(ref.arith)}</p>\n` : ''}${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${next ? `<p class="fig-note fig-note-small">${esc(next.text)}</p>\n` : ''}${notYoursHtml()}
 ${provLines(r.records, ref.inputs)}</section>`;
 }
 
-function spreadBlock(s) {
+/**
+ * "How the two compare" (s.compare). The multiple shows only on the plain and extreme forms, with
+ * its estimated chip; a screen reader hears it as words ("13.1 times"), never "×". Every other form
+ * says "Not compared" and why.
+ */
+function compareBlock(s) {
+  const c = s.compare;
   const sp = s.spread;
-  if (isMissing(sp)) {
-    return `<section class="spread spread-missing" aria-labelledby="fig-sp">
-<h2 id="fig-sp" class="fig-label">The spread</h2>
-<p class="fig-value"><span class="unknown">We don’t know yet</span></p>
-<p class="why">${esc(isMissing(s.reference) ? 'There is no Medicare figure to compare with, so there is no spread.' : sp.reason)}</p>
-</section>`;
-  }
-  const c = caveatsOf(sp.range.min);
-  const cMax = sp.range.max === sp.range.min ? c : caveatsOf(sp.range.max);
-  const extreme = c.extreme || cMax.extreme;
-  // An extreme estimated spread leads with EXTREME_HEADLINE (sp.sentence) and the caveat that
-  // says why, right beside the multiple; the plain "Medicare paid …" sentence is not shown.
-  const caveats = sp.extreme
-    ? `${extreme ? `<p class="caveat caveat-extreme">${esc(extreme)}</p>` : ''}${c.first && c.first !== extreme ? `<p class="caveat">${esc(c.first)}</p>` : ''}`
-    : `${c.first ? `<p class="caveat">${esc(c.first)}</p>` : ''}`;
-  return `<section class="spread${sp.extreme ? ' spread-extreme' : ''}" aria-labelledby="fig-sp">
-<h2 id="fig-sp" class="fig-label">The spread</h2>
-<p class="fig-value"><span class="multiple" data-figure="spread">${esc(multipleRange(sp.range))}</span> ${chip(sp.state)}</p>
-<p class="spread-sentence${sp.extreme ? ' spread-headline' : ''}">${esc(sp.sentence)}</p>
-${caveats}
-${provLines(sp.range.records, sp.inputs)}</section>`;
+  const value = c.shown
+    ? `<span class="multiple" data-figure="spread" aria-hidden="true">${esc(c.hero)}</span><span class="visually-hidden">${esc(c.words)}</span> ${chip(c.multiple.state)}`
+    : `<span class="unknown not-compared" data-figure="spread">${esc(c.hero)}</span>`;
+  const lines = c.lines.map((l, i) => `<p class="${i === 0 && !c.headline ? 'spread-sentence' : 'caveat'}" data-line="${esc(l.key)}">${esc(l.text)}</p>`).join('\n');
+  const prov = !isMissing(sp) ? provLines(sp.range.records, sp.inputs) : '';
+  const form = c.form === 'extreme' ? ' spread-extreme' : c.shown ? '' : ' spread-missing';
+  return `<section class="spread${form}" aria-labelledby="fig-sp">
+<h2 id="fig-sp" class="fig-label">${esc(c.label)}</h2>
+<p class="fig-value">${value}</p>
+${c.headline ? `<p class="spread-sentence spread-headline">${esc(c.headline)}</p>\n` : ''}${lines}
+${prov}</section>`;
 }
 
-/** Notes about the figures, after them: ages, carried-forward prices, coverage, the FDA source. */
+/** The days several NADAC prices took effect: "2026-09-23", "2026-09-23 and 2026-10-01". */
+function datesWords(dates) {
+  return andList([...new Set(dates)].sort());
+}
+
+/** Notes about the figures, after them: what they are, ages, carried-over prices, coverage, the FDA source. */
 function notesHtml(s) {
   const out = [];
-  const fresh = [...freshnessFor(s, ['nadac'])];
+  const why = (text, cls = 'why') => `<p class="${cls}">${esc(text)}</p>`;
   const ref = s.reference;
-  if (!isMissing(ref)) fresh.push(...freshnessFor(s, ref.kind === 'part_b' ? ['asp_limits', 'asp_crosswalk'] : ['partd']));
-  out.push(freshHtml(fresh));
-  if (s.counts.carried_forward > 0) {
-    const cf = s.per_ndc.filter((x) => x.row.carried_forward);
-    const dates = [...new Set(cf.map((x) => x.nadac.effective_date))].sort();
-    const n = s.counts.carried_forward;
-    const all = n === s.counts.rows;
-    out.push(
-      `<p class="why carried">${esc(
-        `${all ? (n === 1 ? 'This NDC’s NADAC' : `The NADAC of all ${formatCount(n)} NDCs`) : `The NADAC of ${formatCount(n)} of these ${formatCount(s.counts.rows)} NDCs`} was carried forward from an earlier file (NADAC explanation code 2 or 4), not newly surveyed: ${n === 1 ? 'it took' : 'those prices took'} effect on ${dates.join(', ')}. The file is new; the price is not.`,
-      )}</p>`,
-    );
+  // What NADAC is, then (fold fallback) the hero notes that left the hero.
+  if (!isMissing(s.pack)) {
+    for (const n of s.pack.notes) if (n.key !== 'note.nadac.hero' || !HERO_NOTES) out.push(why(n.text, 'about'));
+  } else {
+    out.push(why(say('note.nadac.full'), 'about'), why(say('note.nadac.buyers'), 'about'));
   }
   if (!isMissing(ref)) {
-    if (ref.without.length > 0) {
-      out.push(
-        `<p class="cover">For ${esc(formatCount(ref.ndcs.length))} of this product’s ${esc(formatCount(s.counts.rows))} NDCs; the other ${esc(formatCount(ref.without.length))} have no ${ref.kind === 'part_b' ? 'Part B' : 'Part D'} figure here (see Sources and method).</p>`,
-      );
+    for (const n of ref.notes) {
+      if (n.key === 'honesty.not_your_price') continue;
+      if (/\.full$/.test(n.key) || !HERO_NOTES) out.push(why(n.text, 'about'));
     }
-    for (const note of ref.setting_notes) out.push(`<p class="why">${esc(note)}</p>`);
+    if (ref.without.length > 0) {
+      const v = { n_with: formatCount(ref.ndcs.length), n_ndc: formatCount(s.counts.rows) };
+      out.push(why(say(ref.ndcs.length === 1 ? 'card.coverage.one' : 'card.coverage', v), 'cover'));
+    }
+    for (const note of ref.setting_notes) out.push(why(note));
   }
-  // The starting quantity's reason, wherever it is not a plain month of swallowed tablets or
-  // capsules (decisions 48 and 49: sublingual and buccal ones and an outlier FDA listing get it too).
-  if (s.unit !== 'EA' || !s.default_quantity.form.plain) out.push(`<p class="why qty-note">${esc(s.default_quantity.reason)}</p>`);
+  // The negotiated-price notes (F3), except the next price, which is in the hero.
+  for (const n of s.mfp.notes) {
+    if (n.key === 'note.mfp.next') continue;
+    out.push(n.key === 'fresh.mfp.ended' ? `<p class="fresh fresh-stale"><span class="chip chip-out-of-date">${esc(say('chip.out_of_date.label'))}</span> ${esc(n.text)}</p>` : why(n.text, 'mfp-note'));
+  }
+  if (!isMissing(s.medicaid_fee) && !s.medicaid_fee.held) {
+    if (!HERO_NOTES) out.push(why(say('note.f4.hero'), 'about'));
+    out.push(why(say('note.f4.per_fill'), 'about'));
+  }
+  const fresh = [...freshnessFor(s, ['nadac'])];
+  if (!isMissing(ref)) fresh.push(...freshnessFor(s, REF_SOURCES[ref.kind]));
+  out.push(freshHtml(fresh));
+  // NADAC explanation codes 4 and 2 (fresh.code4, fresh.code2).
+  const coded = (code) => s.per_ndc.filter((x) => (x.row.explanation_codes || []).includes(code));
+  const four = coded('4');
+  if (four.length) out.push(why(say('fresh.code4', { date: datesWords(four.map((x) => x.nadac.effective_date)) }), 'why carried'));
+  if (coded('2').length) out.push(why(say('fresh.code2'), 'why carried'));
   const fda = fdaFreshness(s);
   if (fda) {
     const all = uniqueCaseless([...s.names.proprietary, ...s.names.nonproprietary], 2);
@@ -507,22 +516,45 @@ function notesHtml(s) {
   return `<section class="notes" aria-label="About these figures">${out.join('\n')}</section>`;
 }
 
+/**
+ * A template of `; `-joined parts (wrong.shown_value, status.text), with the parts that are absent
+ * left out ("Drop absent parts", wording spec). `parts` maps each part's index to its variables, or
+ * to a string that replaces the part, or to null to drop it.
+ */
+function joinParts(key, parts) {
+  const templates = SLOTS[key].text.split('; ');
+  return templates
+    .map((t, i) => {
+      const p = parts[i];
+      if (p === null || p === undefined) return null;
+      return typeof p === 'string' ? p : fill(t, p);
+    })
+    .filter((x) => x !== null)
+    .join('; ');
+}
+
+/** What the card shows, for the "Wrong? Tell us" link (wrong.shown_value). */
+function shownValue(s, refPack) {
+  const q = s.quantity.vars;
+  const head = !isMissing(s.pack)
+    ? { name: s.name, nadac_pack: moneyRange(s.pack.min, s.pack.max, s.pack.same), qty_phrase: q.qty_phrase }
+    : `${s.name}: ${say('label.nadac').replace(/^A/, 'a')} ${unitGroupsWords(s, s.nadac_by_unit)}`;
+  const ref = s.reference;
+  const medicare = isMissing(ref) ? say('status.medicare_unknown') : { medicare_label: medicareLabel(ref, refPack), medicare_pack: medicareValue(s, ref, refPack) };
+  const c = s.compare;
+  const compared = c.shown ? { multiple: c.hero, state: c.multiple.state } : null;
+  const m = s.medicaid_fee;
+  const f4 = !isMissing(m) && !m.held ? { f4_total: moneyRange(m.min, m.max, m.same) } : null;
+  return joinParts('wrong.shown_value', [head, medicare, compared, f4]);
+}
+
 function reportHref(s, refPack) {
-  const shown = [];
   const files = [];
   const addFiles = (recs) => {
     for (const r of recs) for (const f of String(r.source_file).split(' + ')) if (!files.includes(f)) files.push(f);
   };
-  if (!isMissing(s.pack)) shown.push(`Pharmacy pays ${moneyRange(s.pack.min, s.pack.max, s.pack.same)} for ${formatCount(s.pack.qty)} ${s.unit || ''}`.trim());
-  else shown.push(`Pharmacy pays ${unitGroups(s.nadac_by_unit)}`);
   addFiles(s.nadac.records);
-  if (!isMissing(s.reference)) {
-    const label = s.reference.kind === 'part_b' ? 'Medicare Part B pays' : 'Medicare Part D paid';
-    shown.push(`${label} ${refPack ? moneyRange(refPack.min, refPack.max, refPack.same) : unitGroups(rangesByUnit(s.reference.range.records))}`);
-    addFiles(s.reference.range.records);
-  } else shown.push('Medicare: we don’t know yet');
-  if (!isMissing(s.spread)) shown.push(`spread ${multipleRange(s.spread.range)} (${s.spread.state})`);
-  if (!isMissing(s.cost_plus)) shown.push(`cost-plus estimate ${moneyRange(s.cost_plus.min, s.cost_plus.max, s.cost_plus.same)} (estimated)`);
+  if (!isMissing(s.reference)) addFiles(s.reference.range.records);
   return issueUrl({
     template: 'wrong-price.yml',
     title: `Wrong price: ${s.name}`,
@@ -530,7 +562,7 @@ function reportHref(s, refPack) {
       product: s.name,
       ndc: s.ndcs.map(showNdc).join(', '),
       figure: isMissing(s.pack) ? 'The card (per-unit prices)' : `The card at quantity ${formatCount(s.pack.qty)}`,
-      shown_value: shown.join('; '),
+      shown_value: shownValue(s, refPack),
       source_file: files.join(', '),
       build_id: app.build.build_id,
     },
@@ -542,18 +574,31 @@ function showsMedicare(s) {
   return !isMissing(s.reference) || Boolean(s.coinsurance);
 }
 
+/** "For 30 tablets, our starting number" (qty.kicker.*), over the figures; on a placeholder, why too. */
+function kickerHtml(s) {
+  const q = s.quantity;
+  if (!q.kicker) return '';
+  return `<p class="qty-kicker" id="qty-kicker">${esc(q.kicker)}</p>${q.placeholder ? `\n<p class="why qty-placeholder">${esc(q.placeholder_line)}</p>` : ''}`;
+}
+
+/**
+ * The figures in order: what pharmacies' invoices average, the Medicare figure, how the two compare
+ * (right after the two it compares), then the NADAC + median Medicaid fee estimate, which nothing
+ * is compared with.
+ */
 function figuresHtml(s) {
   const refPack = referencePack(s);
   return {
-    html: `${figurePharmacy(s)}
+    html: `${kickerHtml(s)}
+${figurePharmacy(s)}
 ${figureMedicare(s, refPack)}
-${costPlusBlock(s)}
 <hr class="rule">
-${spreadBlock(s)}`,
+${compareBlock(s)}
+${f4Block(s)}`,
     after: `${notesHtml(s)}
 <ul class="honesty">
 <li>${honestyLine('range')}</li>
-${isMissing(s.reference) && showsMedicare(s) ? `<li>${honestyLine('not-your-price', { firstSentenceOnly: true })}</li>` : ''}
+${isMissing(s.reference) && showsMedicare(s) ? `<li>${notYoursHtml()}</li>` : ''}
 </ul>`,
     report: reportHref(s, refPack),
     refPack,
@@ -570,24 +615,35 @@ function quantityFault(s, qty) {
 }
 
 /**
- * A short summary of the figures for the card's status region, read out after a change. It names
- * the drug, so it can never be heard as the price of another one, and starts with what is wrong.
+ * A short summary of the figures for the card's status region, read out after a change
+ * (status.text). It names the drug, so it can never be heard as the price of another one, and
+ * writes the multiple as words ("13.1 times"), never with "×".
  */
 function statusText(s, refPack, fault) {
-  const bits = [];
-  if (!isMissing(s.pack)) bits.push(`At ${formatCount(s.pack.qty)} ${unitWords(s.unit)}: pharmacy pays ${moneyRange(s.pack.min, s.pack.max, s.pack.same)}`);
-  else bits.push(`Pharmacy pays ${unitGroups(s.nadac_by_unit)}`);
-  if (!isMissing(s.reference)) {
-    const label = s.reference.kind === 'part_b' ? 'Medicare Part B pays' : 'Medicare Part D paid';
-    bits.push(`${label} ${refPack ? moneyRange(refPack.min, refPack.max, refPack.same) : unitRange(s.reference.range)}`);
-  } else bits.push('Medicare: we don’t know yet');
-  if (!isMissing(s.cost_plus)) bits.push(`cost-plus estimate ${moneyRange(s.cost_plus.min, s.cost_plus.max, s.cost_plus.same)}, estimated`);
-  if (!isMissing(s.spread)) bits.push(`spread ${multipleRange(s.spread.range)}, ${s.spread.state}${s.spread.extreme ? `. ${s.spread.sentence}` : ''}`);
-  return `${s.name}. ${fault ? `${fault} ` : ''}${bits.join('; ')}.`;
+  const q = s.quantity.vars;
+  const head = !isMissing(s.pack)
+    ? { name: s.name, qty_phrase: q.qty_phrase, nadac_pack: moneyRange(s.pack.min, s.pack.max, s.pack.same) }
+    : `${s.name}. ${fault ? `${fault} ` : ''}${say('label.nadac')}: ${unitGroupsWords(s, s.nadac_by_unit)}`;
+  const ref = s.reference;
+  const m = s.medicaid_fee;
+  const f4 = !isMissing(m) && !m.held ? { f4_total: moneyRange(m.min, m.max, m.same) } : say('status.f4_unknown');
+  const c = s.compare;
+  const compared = c.shown ? { multiple_words: c.words } : `${say('status.not_compared')}.`;
+  // Without a Medicare figure, one clause replaces the Medicare figure, the required line and the
+  // comparison (wording spec, status.text).
+  const text = isMissing(ref)
+    ? joinParts('status.text', [head, say('status.medicare_unknown'), null, f4, null])
+    : joinParts('status.text', [head, { medicare_label: medicareLabel(ref, refPack), medicare_pack: medicareValue(s, ref, refPack) }, {}, f4, compared]);
+  return /[.]$/.test(text) ? text : `${text}.`;
 }
 
 // ---------------------------------------------------------------------------------------------
 // The provenance panel ("Sources and method"): every record in full, not softened.
+
+/** A multiple as the panel shows it: "13.1×" to see, "13.1 times" to hear. */
+function multipleHtml(value) {
+  return `<span aria-hidden="true">${esc(formatSpreadMultiple(value))}</span><span class="visually-hidden">${esc(multipleWords(value))}</span>`;
+}
 
 function recordHtml(title, rec, inputs) {
   const problems = validateRecord(rec);
@@ -603,7 +659,7 @@ function recordHtml(title, rec, inputs) {
       ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(rec.source_name)}</a>`
       : `<a href="${esc(siteHref(href))}">${esc(rec.source_name)}</a>`;
   const rows = [
-    ['Value', esc(rec.kind === 'ratio' ? formatSpreadMultiple(rec.value) : formatValue(rec))],
+    ['Value', rec.kind === 'ratio' ? multipleHtml(rec.value) : esc(formatValue(rec))],
     ['Kind', esc(rec.kind)],
     ['State', `${chip(rec.state)} ${esc(info ? info.summary : '')}`],
     ['Reason', esc(rec.reason)],
@@ -656,24 +712,27 @@ function inputsIndex(s) {
 }
 
 function missingHtml(title, reason) {
-  return `<div class="rec rec-missing"><h4 class="rec-title">${esc(title)}</h4><p>We don’t know yet. ${esc(reason)}</p></div>`;
+  return `<div class="rec rec-missing"><h4 class="rec-title">${esc(title)}</h4><p>${esc(say('value.unknown'))}. ${esc(reason)}</p></div>`;
+}
+
+/** One of the panel's explanations (panel.nadac, panel.partd, panel.f4 …), as core words it. */
+function aboutHtml(text) {
+  return `<p class="panel-about">${esc(text)}</p>`;
 }
 
 function rulesApplied(s) {
   // Every card offers "What were you charged?", so its rule is always listed.
   const used = new Set(['default-quantity', 'reference-price', 'freshness', 'what-you-paid']);
   if (!isMissing(s.pack)) used.add('unit-total');
-  if (!isMissing(s.cost_plus)) used.add('cost-plus');
-  if (!isMissing(s.spread)) used.add('spread');
+  if (!isMissing(s.medicaid_fee)) used.add('medicaid-fee-estimate');
+  const c = s.compare;
+  if (c.multiple) used.add('spread');
+  if (c.form === 'extreme') used.add('extreme-gap');
+  if (c.form === 'name_wide') used.add('name-wide-average');
+  if (c.form === 'time_gap') used.add('time-gap');
+  if (s.mfp.status !== 'none') used.add('negotiated-price');
   for (const x of s.per_ndc) {
     if (!isMissing(x.reference) && (x.reference.kind === 'part_b' || x.reference.alternate)) used.add('part-b-per-nadac-unit');
-    for (const sp of [x.spread, x.alternate_spread]) {
-      if (sp && !isMissing(sp)) {
-        if (sp.kind === 'part_b') used.add('part-b-single-labeler');
-        if (sp.name_outlier) used.add('part-d-name-outlier');
-        if (isExtremeSpread(sp.record)) used.add('extreme-gap');
-      }
-    }
     if (!isMissing(x.coinsurance)) used.add('part-b-coinsurance');
   }
   return RULES.filter((r) => used.has(r.id));
@@ -703,7 +762,7 @@ function routeFromProduct(row) {
 
 /** One row's NADAC price, chip and date: the same line in the panel and in "Your NDC". */
 function nadacLine(row) {
-  return `<span class="k">NADAC:</span> ${esc(unitPrice(row.nadac))} ${chip(row.nadac.state)} <span class="mono">eff. ${esc(row.nadac.effective_date)}</span>`;
+  return `<span class="k">${esc(say('label.nadac'))}:</span> ${esc(unitPrice(row.nadac))} ${chip(row.nadac.state)} <span class="mono">eff. ${esc(row.nadac.effective_date)}</span>`;
 }
 
 function ndcItem(x, yours) {
@@ -712,16 +771,18 @@ function ndcItem(x, yours) {
   const codes = (row.explanation_codes || [])
     .map((c) => `<li><span class="mono">${esc(c)}</span> ${esc(NADAC_EXPLANATION_CODES[c] || 'a code the NADAC data dictionary does not list')}</li>`)
     .join('');
+  const unknown = esc(say('value.unknown'));
   const ref = isMissing(x.reference)
-    ? `<p><span class="k">Medicare:</span> we don’t know yet. ${esc(x.reference.reason)}</p>`
+    ? `<p><span class="k">${esc(say('label.medicare_missing'))}:</span> ${unknown}. ${esc(x.reference.reason)}</p>`
     : `<p><span class="k">${esc(x.reference.label)}:</span> ${esc(unitPrice(x.reference.record))} ${chip(x.reference.record.state)} ${esc(x.reference.reason)}</p>${
         x.reference.part_b_reason ? `<p><span class="k">Part B:</span> ${esc(x.reference.part_b_reason)}</p>` : ''
       }${x.reference.part_d_reason ? `<p><span class="k">Part D:</span> ${esc(x.reference.part_d_reason)}</p>` : ''}${
         x.reference.alternate ? `<p><span class="k">Also ${esc(x.reference.alternate.label)}:</span> ${esc(unitPrice(x.reference.alternate.record))} ${chip(x.reference.alternate.record.state)}</p>` : ''
       }`;
+  const compareLabel = esc(say('label.compare'));
   const sp = isMissing(x.spread)
-    ? `<p><span class="k">Spread:</span> we don’t know yet. ${esc(x.spread.reason)}</p>`
-    : `<p><span class="k">Spread:</span> ${esc(formatSpreadMultiple(x.spread.record.value))} ${chip(x.spread.record.state)} ${esc(x.spread.sentence)}</p><p class="mono input-date">${esc(
+    ? `<p><span class="k">${compareLabel}:</span> ${esc(x.spread.reason)}</p>`
+    : `<p><span class="k">${compareLabel}:</span> ${multipleHtml(x.spread.record.value)} ${chip(x.spread.record.state)} ${esc(x.spread.sentence)}</p><p class="mono input-date">${esc(
         inputDates(x.spread.inputs)
           .map((i) => i.text)
           .join(' · '),
@@ -733,8 +794,8 @@ function ndcItem(x, yours) {
 <div class="ndc-body">
 ${id ? `<p>${esc([id.proprietary_name, id.nonproprietary_name, id.dosage_form, id.route, id.strength].filter(Boolean).join(' · '))}</p><p><span class="k">Labeler:</span> ${esc(id.labeler)}</p><p><span class="k">Package:</span> ${esc(id.package_description)}</p>` : '<p>The FDA NDC Directory file used for this build does not list this NDC as a package of its own with a product record, so OpenBill has no FDA name or package description for it.</p>'}
 ${routeFromProduct(row)}
-<p>${nadacLine(row)}${row.carried_forward ? ' · carried forward from the previous file' : ''}</p>
-${g ? `<p><span class="k">Generic equivalent’s NADAC (a different product):</span> ${esc(unitPrice(g))} ${chip(g.state)} <span class="mono">${esc(`${g.source_name} · eff. ${g.effective_date}`)}</span></p>` : ''}
+<p>${nadacLine(row)}${row.carried_forward ? ' · carried over from an earlier file' : ''}</p>
+${g ? `<p><span class="k">${esc(say('panel.group.generic'))}:</span> ${esc(unitPrice(g))} ${chip(g.state)} <span class="mono">${esc(`${g.source_name} · eff. ${g.effective_date}`)}</span></p>` : ''}
 <p><span class="k">Rate class:</span> ${esc(row.rate_class)} · <span class="k">OTC:</span> ${row.otc ? 'yes' : 'no'}</p>
 ${codes ? `<p class="k">NADAC explanation codes:</p><ul class="codes">${codes}</ul>` : ''}
 ${ref}
@@ -742,32 +803,108 @@ ${sp}
 </div></details></li>`;
 }
 
+/** The Part D data year of a figure's records: "2024". */
+function dataYear(range) {
+  const p = parsePeriod(range.min.period);
+  return p ? p.end.slice(0, 4) : null;
+}
+
+// The ASP sales quarter behind a Part B quarter's limits. facts: pb-07 (the October 2026 limits are
+// built on sales data from the second quarter of 2026). Only the quarter that fact names is filled;
+// for any other, the sentence that needs it is left out rather than guessed.
+const ASP_DATA_QUARTER = Object.freeze({ '2026-10-01': 'the second quarter of 2026' });
+
+// Each negotiation cycle's count of prices and CMS's estimate of their effect on net spending, for
+// panel.mfp_vs_partd. facts: mfp-05 (the ten 2026 prices, 22% lower net spending), mfp-12 (the 15
+// second-cycle prices, 44%).
+const MFP_CYCLES = Object.freeze({ 2026: { n_cycle: 'ten', cms_net: '22' }, 2027: { n_cycle: 'fifteen', cms_net: '44' } });
+
+/** panel.partb, filled from the card's Part B rows and the limit file's dates. */
+function partBAbout(s, ref) {
+  const r = ref.range.min;
+  const p = parsePeriod(r.period);
+  const rows = s.per_ndc.filter((x) => ref.ndcs.includes(x.ndc)).map((x) => x.row);
+  const coins = rows.map((row) => row.part_b && row.part_b.coinsurance_pct).find((c) => c && Number.isFinite(c.value));
+  const src = app.doc.sources.asp_limits;
+  if (!p || !coins || !src || !src.as_of_date) return '';
+  const asp = ASP_DATA_QUARTER[p.start];
+  const words = SLOTS['panel.partb'].text;
+  const template = asp ? words : words.replace(/ The \{quarter\} limits are built on sales data from \{asp_data_quarter\}\./, '');
+  return fill(template, { quarter: quarterText(r.period), partb_posted: src.as_of_date, unit_word: s.unit_words.word, coins: formatDecimal(coins.value), asp_data_quarter: asp || '' });
+}
+
+/** Insulin: Part B covers it only with a pump (panel.partb_insulin). */
+function insulinCard(s) {
+  const pump = s.per_ndc.some((x) => x.row.part_b && /insulin pump/i.test(String(x.row.part_b.short_description || '')));
+  return pump || (showsMedicare(s) && /insulin/i.test([s.name, ...s.names.nonproprietary].join(' ')));
+}
+
+/** The explanation under a Medicare figure's records, by its kind. */
+function medicareAbout(s, m) {
+  if (m.kind === 'part_d') {
+    const year = dataYear(m.range);
+    return year ? aboutHtml(say('panel.partd', { pd_year: year })) : '';
+  }
+  if (m.kind === 'part_b') {
+    const text = partBAbout(s, m);
+    return `${text ? aboutHtml(text) : ''}${insulinCard(s) ? aboutHtml(say('panel.partb_insulin')) : ''}`;
+  }
+  // A negotiated price: how a pharmacy is paid, and each NDC-9's 30-day figure.
+  const days30 = [...new Set(s.per_ndc.map((x) => x.mfp && x.mfp.status === 'live' && x.mfp.price.price_30day).filter(Boolean).map((r) => formatMoney(r.value)))];
+  return `${aboutHtml(say('panel.mfp.how_paid'))}${days30.map((v) => aboutHtml(say('panel.mfp.30day', { mfp_30day: v }))).join('')}`;
+}
+
+/** A Medicare figure's records: its total for the quantity, its per-unit records, what they are. */
+function medicareRecords(s, m, inputsOf) {
+  const out = [];
+  if (!isMissing(m.pack)) out.push(recordGroup(`${m.label}: total`, m.pack.same ? [m.pack.min] : [m.pack.min, m.pack.max], () => m.inputs));
+  out.push(recordGroup(`${m.label} per unit`, m.range.records, inputsOf));
+  out.push(medicareAbout(s, m));
+  return out;
+}
+
+/** panel.mfp_vs_partd: on a negotiated-price card, Part D's older figure, and why it is no saving. */
+function mfpVsPartD(s, alt) {
+  const year = dataYear(alt.range);
+  const live = s.per_ndc.map((x) => x.mfp).filter((m) => m && m.status === 'live');
+  const cycle = live.length ? MFP_CYCLES[live[0].mfp.ipay] : null;
+  if (!year || isMissing(alt.pack) || !cycle || !s.quantity.vars) return '';
+  const start = live.map((m) => m.price.effective_date).sort()[0];
+  return aboutHtml(say('panel.mfp_vs_partd', { pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start, mfp_year: String(live[0].mfp.ipay), ...cycle }));
+}
+
 function panelHtml(s, refPack) {
   const parts = [];
   const inputsOf = inputsIndex(s);
-  if (showsMedicare(s)) parts.push(`<p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>`);
+  if (showsMedicare(s)) parts.push(notYoursHtml());
   parts.push('<h3>Every figure on this card</h3>');
-  if (!isMissing(s.pack)) {
-    parts.push(recordGroup('Pharmacy pays: pack total', s.pack.same ? [s.pack.min] : [s.pack.min, s.pack.max]));
+  const q = s.quantity.vars;
+  if (!isMissing(s.pack)) parts.push(recordGroup(say('panel.group.nadac_pack', { qty_phrase: q.qty_phrase }), s.pack.same ? [s.pack.min] : [s.pack.min, s.pack.max]));
+  else parts.push(missingHtml(say('label.nadac'), s.pack.reason));
+  parts.push(recordGroup(say('panel.group.nadac_unit'), s.nadac.records), aboutHtml(say('panel.nadac')));
+
+  const m = s.medicaid_fee;
+  if (isMissing(m)) {
+    parts.push(missingHtml(say('label.f4'), m.reason));
   } else {
-    parts.push(missingHtml('Pharmacy pays: pack total', s.pack.reason));
+    if (m.held) parts.push(missingHtml(say('label.f4'), m.held_line));
+    else {
+      const recs = s.nadac.same ? [s.nadac.min] : [s.nadac.min, s.nadac.max];
+      const inputs = inputDates([...recs.map((record) => ({ label: 'NADAC', record })), { label: say('source.fees.name'), record: m.fee.record }]);
+      parts.push(recordGroup(say('panel.group.f4'), m.same ? [m.min] : [m.min, m.max], () => inputs));
+    }
+    parts.push(...m.panel.map((l) => aboutHtml(l.text)));
   }
-  parts.push(recordGroup('Pharmacy pays per unit (NADAC)', s.nadac.records));
-  if (!isMissing(s.cost_plus)) {
-    const cp = s.cost_plus;
-    parts.push(recordGroup('Cost-plus estimate: pack total', cp.same ? [cp.min] : [cp.min, cp.max], () => costPlusInputs(s)));
+  if (s.generic_nadac) parts.push(recordGroup(say('panel.group.generic'), s.generic_nadac.records));
+
+  const ref = s.reference;
+  if (isMissing(ref)) {
+    parts.push(missingHtml(say('label.medicare_missing'), s.medicare_reason ? s.medicare_reason.text : ref.reason));
   } else {
-    parts.push(missingHtml('Cost-plus estimate', s.cost_plus.reason));
-  }
-  if (s.generic_nadac) parts.push(recordGroup('Generic equivalent’s NADAC per unit (a different product)', s.generic_nadac.records));
-  if (isMissing(s.reference)) {
-    parts.push(missingHtml('Medicare reference price', s.reference.reason));
-  } else {
-    if (refPack) parts.push(recordGroup(`${s.reference.label}: pack total`, refPack.same ? [refPack.min] : [refPack.min, refPack.max], () => s.reference.inputs));
-    parts.push(recordGroup(`${s.reference.label} per unit`, s.reference.range.records, inputsOf));
-    if (s.reference.without.length) {
-      const list = `<ul>${s.reference.without.map((w) => `<li><span class="mono">${esc(showNdc(w.ndc))}</span> ${esc(w.reason)}</li>`).join('')}</ul>`;
-      const count = s.reference.without.length;
+    parts.push(...medicareRecords(s, { ...ref, pack: refPack || ref.pack }, inputsOf));
+    if (ref.without.length) {
+      const list = `<ul>${ref.without.map((w) => `<li><span class="mono">${esc(showNdc(w.ndc))}</span> ${esc(w.reason)}</li>`).join('')}</ul>`;
+      const count = ref.without.length;
       parts.push(
         `<div class="rec rec-missing"><h4 class="rec-title">NDCs without this Medicare figure</h4>${
           count > 3 ? `<details class="rec-more" data-key="NDCs without"><summary>${esc(formatCount(count))} NDCs, each with its reason</summary>${list}</details>` : list
@@ -775,19 +912,29 @@ function panelHtml(s, refPack) {
       );
     }
   }
-  if (isMissing(s.spread)) parts.push(missingHtml('The spread', s.spread.reason));
-  else parts.push(recordGroup('The spread', s.spread.range.records, inputsOf));
 
-  if (!isMissing(s.reference) && s.reference.alternate) {
-    const alt = s.reference.alternate;
-    parts.push(`<h3>Also: ${esc(alt.label)}</h3>${alt.setting_notes.map((n) => `<p>${esc(n)}</p>`).join('')}`);
-    parts.push(recordGroup(`${alt.label} per unit`, alt.range.records, inputsOf));
-    const altSpreads = s.per_ndc.map((x) => x.alternate_spread).filter((x) => x && !isMissing(x));
-    parts.push(recordGroup('Spread against Part B', altSpreads.map((x) => x.record), inputsOf));
-    for (const x of s.per_ndc) {
-      if (!isMissing(x.reference) && x.reference.alternate) {
-        parts.push(`<p class="why">${esc(x.reference.alternate.reason)}</p>`);
-        break;
+  const c = s.compare;
+  const sp = s.spread;
+  const compareTitle = say('panel.group.compare');
+  if (!isMissing(sp)) parts.push(recordGroup(compareTitle, sp.range.records, inputsOf));
+  else parts.push(missingHtml(compareTitle, sp.reason));
+  if (c.form === 'time_gap' && c.time_gap) {
+    const g = c.time_gap;
+    const word = s.unit_words.word;
+    parts.push(`<p class="panel-about mono">${esc(`${formatUnitPrice(g.lo.value)} per ${word}, NADAC file of ${g.lo.date}; ${formatUnitPrice(g.hi.value)} per ${word}, NADAC file of ${g.hi.date}`)}</p>`);
+  }
+  if (c.multiple && (c.kind === 'part_d' || c.kind === 'part_b')) parts.push(aboutHtml(say(c.kind === 'part_b' ? 'panel.f2.partb' : 'panel.f2')));
+
+  if (!isMissing(ref)) {
+    for (const alt of ref.alternates) {
+      parts.push(`<h3>Also: ${esc(alt.label)}</h3>${alt.setting_notes.map((n) => `<p>${esc(n)}</p>`).join('')}`);
+      if (ref.kind === 'mfp' && alt.kind === 'part_d') parts.push(mfpVsPartD(s, alt));
+      parts.push(...medicareRecords(s, alt, inputsOf));
+      if (ref.kind === 'part_d' && alt.kind === 'part_b') {
+        const altSpreads = s.per_ndc.map((x) => x.alternate_spread).filter((x) => x && !isMissing(x));
+        parts.push(recordGroup(`${compareTitle}: ${alt.label}`, altSpreads.map((x) => x.record), inputsOf));
+        const why = s.per_ndc.find((x) => !isMissing(x.reference) && x.reference.alternate);
+        if (why) parts.push(`<p class="why">${esc(why.reference.alternate.reason)}</p>`);
       }
     }
   }
@@ -800,7 +947,7 @@ function panelHtml(s, refPack) {
       .filter((f) => SOURCE_INFO[f.source])
       .map((f) => freshness(f.record, SOURCE_INFO[f.source], app.today))
       .concat(fda ? [fda] : [])
-      .map((r) => `<li>${r.stale ? `${staleChip()} ` : ''}${esc(r.message)}</li>`)
+      .map((r) => `<li>${r.chip ? `${freshChip(r)} ` : ''}${esc(r.message)}</li>`)
       .join('')}</ul>`,
   );
 
@@ -826,7 +973,7 @@ function panelHtml(s, refPack) {
       .map((r) => `<li><a href="${esc(siteHref(`methodology.html#${r.id}`))}">${esc(r.title)}</a><p class="mono">${esc(r.formula)}</p></li>`)
       .join('')}</ul>`,
   );
-  return parts.join('\n');
+  return parts.filter(Boolean).join('\n');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -863,16 +1010,35 @@ function syncQtyField(qty, fault) {
   else input.removeAttribute('aria-invalid');
 }
 
+/** The quantity note (qty.reason.*, while the starting amount is unchanged) and the chips' hint. */
+function qtyNoteHtml(s) {
+  const q = s.quantity;
+  const note = q.note && !q.placeholder ? `<p class="why qty-note">${esc(q.note.text)}</p>` : '';
+  return `<p class="qty-hint">${esc(say('qty.chips.hint'))}</p>${note}`;
+}
+
+/** A chip's label: the number, or for FDA's own package reading "1 (FDA package)" (qty.chip.fda). */
+function chipLabel(s, c) {
+  const fda = s.default_quantity.fda_chip;
+  return fda && String(fda.qty) === c ? { text: fda.text, aria: fda.aria } : { text: c, aria: null };
+}
+
 function qtyControls(s, qty) {
-  const unit = s.unit || 'units';
   const offered = qtyChips(s);
   const isChip = offered.includes(qty);
+  const plural = s.unit ? s.unit_words.plural : s.units.map((u) => unitWords(u).plural).join(' or ');
   const chips = offered.length
-    ? `<div class="qty-chips">${offered.map((c) => `<button type="button" class="qty-chip" data-qty="${esc(c)}" aria-pressed="${c === qty ? 'true' : 'false'}">${esc(c)}</button>`).join('')}</div>`
+    ? `<div class="qty-chips">${offered
+        .map((c) => {
+          const l = chipLabel(s, c);
+          return `<button type="button" class="qty-chip${l.aria ? ' qty-chip-fda' : ''}" data-qty="${esc(c)}"${l.aria ? ` aria-label="${esc(l.aria)}"` : ''} aria-pressed="${c === qty ? 'true' : 'false'}">${esc(l.text)}</button>`;
+        })
+        .join('')}</div>`
     : '';
   return `<div class="qty" role="group" aria-labelledby="qty-label">
 <span id="qty-label" class="qty-label">Quantity</span>
-${chips}<label class="qty-field${isChip ? ' qty-field-quiet' : ''}"><span class="visually-hidden">Other quantity</span><input id="qty" class="qty-input" type="number" inputmode="decimal" min="0.001" max="9999" step="any" value="${esc(qtyBoxValue(qty))}" aria-label="${esc(`Quantity in ${unitWords(unit)}`)}"><span id="qty-unit" class="qty-unit">${esc(unitWords(s.unit))}</span></label>
+${chips}<label class="qty-field${isChip ? ' qty-field-quiet' : ''}"><span class="visually-hidden">Other quantity</span><input id="qty" class="qty-input" type="number" inputmode="decimal" min="0.001" max="9999" step="any" value="${esc(qtyBoxValue(qty))}" aria-label="${esc(`Quantity in ${plural}`)}"><span id="qty-unit" class="qty-unit">${esc(plural)}</span></label>
+<div id="qty-note-box" class="qty-note-box">${qtyNoteHtml(s)}</div>
 </div>`;
 }
 
@@ -880,39 +1046,27 @@ ${chips}<label class="qty-field${isChip ? ' qty-field-quiet' : ''}"><span class=
 // page by paidComparison(). It is kept in app.current and in the address after # only: never
 // saved or sent by OpenBill, and never put in the "Wrong? Tell us" link or the page link.
 
-const PAID_HINT = `Optional: what you paid for this pack, in dollars. ${PAID_PRIVACY}`;
-
-function multiplesText(vs) {
-  const a = formatMultiple(vs.min);
-  const b = formatMultiple(vs.max);
-  return vs.same || a === b ? a : `${a} – ${b}`;
+/** paid.hint: what the box is for, for the amount on the card, and PAID_PRIVACY verbatim. */
+function paidHint(s) {
+  const v = s.quantity.vars;
+  // With no usable quantity there is no phrase for it; the hint then speaks of the quantity set.
+  return say('paid.hint', { qty_phrase: v ? v.qty_phrase : 'the quantity you set' });
 }
 
-/** What the reader's number is divided by: "$3.35 CMS NADAC pack total (filed)". */
-function dividedBy(vs, what) {
-  const [lo, hi] = vs.inputs;
-  const state = lo.state === hi.state ? lo.state : 'estimated';
-  return `${moneyRange(lo, hi, lo.value === hi.value)} ${what} (${state})`;
-}
-
+/**
+ * The reader's number beside the average invoice price for the same amount, as a dollar
+ * difference (paidComparison() in rules.js): no multiple (owner call 6), and none on a placeholder
+ * quantity (paid.held).
+ */
 function paidResultHtml(s) {
   const c = app.current;
   const note = c.paidNote ? `<p class="paid-problem">${esc(c.paidNote)}</p>` : '';
   if (!c.paid || !c.paid.trim()) return note;
-  const r = safePaidComparison(c.paid, s.pack, s.cost_plus);
+  const r = safePaidComparison(c.paid, s);
   if (!r.valid) return `${note}<p class="paid-problem">${esc(r.problem)}</p>`;
-  const rows = [];
-  const by = [];
-  if (!isMissing(r.vs_pharmacy)) {
-    rows.push(`<li><span class="paid-multiple" data-figure="paid-pharmacy">${esc(multiplesText(r.vs_pharmacy))}</span> <span class="chip chip-yours">your number</span> <span class="paid-what">what pharmacies pay for this pack</span></li>`);
-    by.push(dividedBy(r.vs_pharmacy, 'CMS NADAC pack total'));
-  }
-  if (!isMissing(r.vs_cost_plus)) {
-    rows.push(`<li><span class="paid-multiple" data-figure="paid-cost-plus">${esc(multiplesText(r.vs_cost_plus))}</span> <span class="chip chip-yours">your number</span> <span class="paid-what">the cost-plus estimate</span></li>`);
-    by.push(dividedBy(r.vs_cost_plus, 'cost-plus estimate'));
-  }
-  const how = by.length ? `<p class="prov mono">${esc(`Your number, ${formatMoney(r.paid)}, ÷ ${by.join('; ÷ ')}. Worked out in this page.`)}</p>` : '';
-  return `${note}<p class="paid-sentence">${esc(r.sentence)}</p>${rows.length ? `<ul class="paid-list">${rows.join('')}</ul>` : ''}${how}`;
+  const lines = r.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : l.key === 'paid.context' ? 'paid-context' : 'paid-line'}" data-line="${esc(l.key)}">${i === 0 && !r.held ? '<span class="chip chip-yours">your number</span> ' : ''}${esc(l.text)}</p>`);
+  const how = r.how ? `<p class="prov mono">${esc(r.how)}</p>` : '';
+  return `${note}${lines.join('')}${how}`;
 }
 
 function paidInvalid(text) {
@@ -923,8 +1077,8 @@ function paidControls(s) {
   const c = app.current;
   app.paidShown = paidResultHtml(s);
   return `<section class="paid" aria-labelledby="paid-label">
-<label id="paid-label" class="paid-label" for="paid">What were you charged?</label>
-<p id="paid-hint" class="paid-hint">${esc(PAID_HINT)}</p>
+<label id="paid-label" class="paid-label" for="paid">${esc(say('paid.label'))}</label>
+<p id="paid-hint" class="paid-hint">${esc(paidHint(s))}</p>
 <div class="paid-field"><span class="paid-cur" aria-hidden="true">$</span><input id="paid" class="paid-input" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="24" aria-describedby="paid-hint paid-result" aria-invalid="${paidInvalid(c.paid) ? 'true' : 'false'}" value="${esc(c.paid || '')}"></div>
 <div id="paid-result" class="paid-result" aria-live="polite" aria-atomic="true">${app.paidShown}</div>
 </section>`;
@@ -987,9 +1141,12 @@ function pageUrl(name) {
 }
 
 function headHtml(s) {
-  const unitText = s.unit ? `priced per ${unitWords(s.unit)}` : `priced per ${s.units.map(unitWords).join(' or ')}`;
+  const n = s.counts.rows;
+  const word = s.unit ? s.unit_words.word : s.units.map((u) => unitWords(u).word).join(' or ');
+  const sub = n === 1 ? say('card.subtitle.one', { unit_word: word }) : say('card.subtitle', { n_ndc: formatCount(n), unit_word: word });
+  const example = app.current && app.current.example ? ` <span class="tag">${esc(say('tag.example'))}</span>` : '';
   return `<header class="card-head">
-<p class="card-kicker mono">${esc(`${formatCount(s.counts.rows)} NDC${s.counts.rows === 1 ? '' : 's'} · ${unitText}`)}</p>
+<p class="card-kicker"><span class="mono">${esc(sub)}</span>${example}</p>
 <h1 id="card-title" class="card-title" tabindex="-1">${esc(s.name)}</h1>
 </header>`;
 }
@@ -1086,10 +1243,23 @@ function yourNdcHtml(entered) {
   }<button type="button" class="your-ndc-more" data-ndc="${esc(nearest.ndc)}">Show that NDC in Sources and method</button></div>`;
 }
 
+/**
+ * summarizeProduct()'s options on the card: today's date for the negotiated price, the fee table
+ * for F4, the sources for the years its sentences name, and whether the reader set the quantity
+ * (typed it, or tapped a chip), which decides the quantity's words (qty.kicker.*, qty.phrase).
+ */
+function cardOpts(set) {
+  return { partDContext: app.partDContext, fees: app.doc.medicaid_dispensing_fees, sources: app.doc.sources, date: app.today, set: Boolean(set) };
+}
+
+function summaryFor(product, qty, set) {
+  return summarizeProduct(product.rows, qty === '' ? undefined : qty, cardOpts(set));
+}
+
 function renderCard({ focus = false, scroll = true } = {}) {
   const card = $('card');
   const { product, qty } = app.current;
-  const s = summarizeProduct(product.rows, qty === '' ? undefined : qty, { partDContext: app.partDContext });
+  const s = summaryFor(product, qty, app.current.set);
   app.current.summary = s;
   const f = figuresHtml(s);
   const share = pageUrl(product.name);
@@ -1114,7 +1284,7 @@ ${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel=
 /** Re-render the figures for a new quantity, keeping the quantity box as it is. */
 function renderFigures() {
   const { product, qty } = app.current;
-  const s = summarizeProduct(product.rows, qty === '' ? undefined : qty, { partDContext: app.partDContext });
+  const s = summaryFor(product, qty, app.current.set);
   app.current.summary = s;
   const f = figuresHtml(s);
   const fault = quantityFault(s, qty);
@@ -1125,6 +1295,11 @@ function renderFigures() {
   if ($('panel').open) fillPanel();
   $('report').setAttribute('href', f.report);
   for (const b of document.querySelectorAll('.qty-chip')) b.setAttribute('aria-pressed', b.dataset.qty === qty ? 'true' : 'false');
+  // The quantity's own note and the paid box's hint follow the quantity's words.
+  const noteBox = $('qty-note-box');
+  if (noteBox) noteBox.innerHTML = qtyNoteHtml(s);
+  const hint = $('paid-hint');
+  if (hint) hint.textContent = paidHint(s);
   const field = document.querySelector('.qty-field');
   if (field) field.classList.toggle('qty-field-quiet', qtyChips(s).includes(qty));
   syncQtyField(qty, fault);
@@ -1200,7 +1375,7 @@ function routeHash(focus, scroll) {
     const filled = prefillSearch(h.drug);
     renderMessage(
       'No drug by that name',
-      `<p>This week’s NADAC file has no product named “${esc(clipText(h.drug))}”. NADAC names change when CMS updates a description, so an old link can stop working.</p><p>${filled ? 'That name is in the search box above' : 'Search for it above'}, or ${defaultCardLink('open')}.</p>`,
+      `<p>${esc(say('link.missing_name', { nadac_asof: app.doc.sources.nadac.as_of_date, name: clipText(h.drug) }))}</p><p>${filled ? 'That name is in the search box above' : 'Search for it above'}, or ${defaultCardLink('open')}.</p>`,
     );
     if (focus) focusTitle({ scroll });
     return;
@@ -1243,7 +1418,7 @@ function routeHash(focus, scroll) {
     if (focus && document.activeElement !== input && document.activeElement !== box) focusTitle({ scroll });
     return;
   }
-  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, summary: null };
+  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, summary: null, set: false, example: Boolean(h.example) };
   renderCard({ focus, scroll });
 }
 
@@ -1262,7 +1437,7 @@ function renderFromHash({ focus = false, scroll = true } = {}) {
 function summaryWithoutQty(product) {
   let s = app.cache.get(product.name);
   if (!s) {
-    s = summarizeProduct(product.rows, undefined, { partDContext: app.partDContext });
+    s = summarizeProduct(product.rows, undefined, cardOpts(false));
     app.cache.set(product.name, s);
   }
   return s;
@@ -1283,6 +1458,8 @@ function resultPrices(product) {
 function setQty(qty) {
   if (!app.current) return;
   app.current.qty = String(qty).trim();
+  // Typed or tapped: from now on the card speaks of "the 60 tablets you set" (qty.kicker.reader).
+  app.current.set = true;
   if (replaceHash(currentHash())) renderFigures();
 }
 
@@ -1384,32 +1561,42 @@ function runSearch(query) {
   const said = clipText(q.trim());
   // Results for a link's unknown name are shown before the card; they say why they are there.
   const miss = q === app.missQuery ? 'No drug by that name. ' : '';
-  const all = search(app.index, q, { limit: COUNT_LIMIT });
+  // searchScreen() (FX-09) adds what the results need said: a brand priced under its generic, a
+  // drug missing from NADAC, suggestions, and the hint.
+  const screen = searchScreen(app.index, q, { limit: COUNT_LIMIT, today: app.today });
+  const all = screen.results;
   const shown = all.slice(0, RESULT_LIMIT);
   app.allResults = all;
   $('results').innerHTML = shown.map((r) => resultItem(r, q)).join('');
+  const line = (l) => (l.href ? `<p><a href="${esc(safeHref(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a></p>` : `<p>${esc(l.text)}</p>`);
   if (all.length) {
-    $('search-status').textContent = miss + listStatus(all, shown.length, said, enterTarget(q));
-    $('search-help').innerHTML = '';
+    // An alias: search.alias goes in the status, which is read out; its source and the guard
+    // (search.alias.guard, last, directly above the first generic result) in the help.
+    $('search-status').textContent = miss + listStatus(all, shown.length, said, enterTarget(q)) + (screen.kind === 'alias' ? ` ${screen.lines[0].text}` : '');
+    $('search-help').innerHTML = screen.kind === 'alias' ? screen.lines.slice(1).map(line).join('') : '';
     return;
   }
-  const ideas = suggest(app.index, q);
+  if (screen.kind === 'missing') {
+    $('search-status').textContent = screen.lines[0].text;
+    $('search-help').innerHTML = screen.lines.slice(1).map(line).join('') + screen.suggestions.map((i) => `<p><button type="button" class="suggest" data-query="${esc(i.query)}">${esc(i.text)}</button></p>`).join('');
+    return;
+  }
+  const ideas = screen.suggestions;
   const read = readNdc(q);
   const tried = read && read.kind === 'package' && !read.guess ? read.ndcs.map(showNdc) : [];
   const codes = read && read.kind === 'product' ? read.codes.map(formatNdcCode) : [];
   // The status region is read out: it carries the suggestion and the NDC explanation too.
-  const parts = [`No drug matches “${said}”.`];
-  if (ideas.length) parts.push(`Did you mean ${ideas.map((i) => i.query).join(' or ')}?`);
+  const parts = ideas.length ? ideas.map((i) => i.text) : [screen.lines[0].text];
   if (tried.length) parts.push(`No product in the NADAC file has NDC ${tried.join(' or ')}.`);
   if (codes.length) parts.push(`No product in the NADAC file has labeler and product code ${codes.join(' or ')}.`);
   if (read && read.guess) parts.push('A 12-digit number is not an NDC.');
   $('search-status').textContent = parts.join(' ');
   $('search-help').innerHTML = `${
     ideas.length
-      ? `<p>Did you mean ${ideas.map((i) => `<button type="button" class="suggest" data-query="${esc(i.query)}">${esc(i.query)}</button>`).join(' or ')}?</p>`
+      ? ideas.map((i) => `<p><button type="button" class="suggest" data-query="${esc(i.query)}">${esc(i.text)}</button></p>`).join('')
       : ''
   }${read ? '<p>NADAC covers what its pharmacy survey prices, and most packages on FDA’s list of prescription drugs are not in it.</p>' : ''}
-<p class="hint">Try the generic name (for example “metformin” rather than a brand), fewer words, or the 10- or 11-digit NDC printed on the label.</p>`;
+<p class="hint">${esc(screen.lines.at(-1).text)}</p>`;
 }
 
 function openResult(name, ndc) {
@@ -1713,7 +1900,7 @@ async function start() {
     const t3 = performance.now();
     await nextTask();
     const t4 = performance.now();
-    app.index = buildIndex(app.products);
+    app.index = buildIndex(app.products, searchTables(app.doc));
     const input = $('q');
     input.removeAttribute('placeholder');
     const inBox = document.activeElement === input;

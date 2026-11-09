@@ -244,19 +244,22 @@ test('both pages carry a canonical URL and link-preview tags; og:description is 
   const s = summarizeProduct(
     linked.filter((r) => r.name === DEFAULT_PRODUCT.drug),
     DEFAULT_PRODUCT.qty,
-    { partDContext: partDNameContext(linked) },
+    { partDContext: partDNameContext(linked), fees: doc.medicaid_dispensing_fees, sources: doc.sources },
   );
-  assert.ok(desc.startsWith(`${DEFAULT_PRODUCT.drug}, quantity ${DEFAULT_PRODUCT.qty}: `), desc);
+  // Stage 2's words (build.showcase_text): the average invoice price, the Medicare figure under its
+  // one name with its year (FX-06), the comparison in words, and F4 in place of the cost-plus estimate.
+  assert.ok(desc.startsWith(`${DEFAULT_PRODUCT.drug}, for ${s.quantity.vars.qty_phrase}: `), desc);
+  const [pdFrom, pdTo] = s.reference.range.min.period.split('/');
   for (const part of [
-    `pharmacies pay ${formatMoney(s.pack.min.value)} (CMS NADAC eff. ${s.pack.min.effective_date}, ${s.pack.min.state})`,
-    // H4: Part D is an average over every strength and form of the name, and says so.
-    `Medicare Part D paid on average, across all strengths and forms of the name, ${formatMoney(s.reference.pack.min.value)}`,
-    `${s.spread.sentence.replace(/\.$/, '')} (${s.spread.state})`,
-    `cost-plus estimate ${formatMoney(s.cost_plus.min.value)} (estimated)`,
+    `average invoice price ${formatMoney(s.pack.min.value)} (CMS NADAC, file of ${doc.sources.nadac.as_of_date}, ${s.pack.min.state})`,
+    `${s.reference.label} ${formatMoney(s.reference.pack.min.value)} (${pdFrom} to ${pdTo}, ${s.reference.pack.min.state})`,
+    `compared, ${s.compare.words} (${s.compare.multiple.state})`,
+    `NADAC + median Medicaid fee ${formatMoney(s.medicaid_fee.min.value)} (estimated)`,
   ]) {
     assert.ok(desc.includes(part), `og:description has "${part}": ${desc}`);
   }
-  assert.ok(desc.includes("Medicare's price is not your price."), 'a summary that shows the Medicare figure says it is not your price');
+  // The required line sits mid-sentence in build.showcase_text, so it ends with ";" there, not ".".
+  assert.ok(desc.includes("Medicare's price is not your price;"), 'a summary that shows the Medicare figure says it is not your price');
   // SEO-2: both pages link the static A–Z index in their HTML, so crawlers can reach the drug pages.
   for (const rel of Object.keys(pages)) assert.ok(built.files[rel].includes(`href="${SITE_URL}drugs/a/"`), `${rel}: a static link to the A–Z index`);
   // Owner decision 2026-10-18: the estimate is never called a cash price.

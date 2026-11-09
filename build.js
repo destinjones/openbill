@@ -17,7 +17,8 @@ import { packDrugs, linkRows } from './src/core/pack.js';
 import { esc, safeHref } from './src/core/esc.js';
 import { REPO_URL, APP_NAME, SITE_URL } from './src/core/config.js';
 import { STATE_INFO, PRICE_STATES } from './src/core/provenance.js';
-import { HONESTY, RULES, summarizeProduct, partDNameContext } from './src/core/rules.js';
+import { RULES, summarizeProduct, partDNameContext } from './src/core/rules.js';
+import { say, SLOTS, fill as fillSlot, HONESTY } from './src/core/words.js';
 import { formatMoney, formatCount } from './src/core/money.js';
 import { hashFor } from './src/core/hash.js';
 import { SOURCE_INFO } from './src/core/sources.js';
@@ -83,7 +84,7 @@ export function tryProducts(names, warn = (m) => console.warn(m)) {
 export const OG_IMAGE = `${SITE_URL}${ogImagePath('site')}`;
 
 /** What og/site.png shows: the showcase product's preview card (tools/site.mjs renders it). */
-export const OG_IMAGE_ALT = `${APP_NAME} preview card for the showcase product: what pharmacies pay, what Medicare paid, the spread and a cost-plus estimate, each with its state and source date.`;
+export const OG_IMAGE_ALT = say('og.image_alt_site');
 
 /** openbill.html must stay under this many bytes; the build fails above it. */
 export const SIZE_LIMIT = 5 * 1024 * 1024;
@@ -661,7 +662,7 @@ function periodText(p) {
 }
 
 function sourceLines(doc) {
-  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk'];
+  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
   const ids = [...order.filter((k) => doc.sources[k]), ...Object.keys(doc.sources).filter((k) => !order.includes(k)).sort()];
   return ids
     .map((id) => {
@@ -698,15 +699,18 @@ ${home ? '' : '<li><a href="methodology.html">Methodology</a></li>\n'}<li><a hre
 }
 
 function howToReadHtml() {
+  // app.intro: below the card, at the top of this block, never above the search box (owner call 18).
   const items = PRICE_STATES.map(
     (s) => `<li><span class="chip chip-${esc(s)}">${esc(STATE_INFO[s].label)}</span> <span>${esc(STATE_INFO[s].summary)}</span></li>`,
   ).join('\n');
   return `<section class="howto" aria-labelledby="howto-title">
 <h2 id="howto-title">How to read a card</h2>
+<p class="intro">${esc(say('app.intro'))}</p>
 <p>Every number carries a label that says how we know it, strongest first:</p>
 <ul class="howto-states">
 ${items}
-<li><span class="chip chip-stale">stale</span> <span>The source file is older than its publisher’s schedule says it should be. The figure is still shown, never hidden or zeroed.</span></li>
+<li><span class="chip chip-stale">stale</span> <span>${esc(say('chip.stale'))} The figure is still shown, never hidden or zeroed.</span></li>
+<li><span class="chip chip-out-of-date">${esc(say('chip.out_of_date.label'))}</span> <span>${esc(say('chip.out_of_date'))}</span></li>
 </ul>
 <p>Under each number is its source line: the dataset, the exact file, the date the price took effect, the file’s own date and the date we downloaded it. “Sources and method” on the card opens every figure in full.</p>
 </section>`;
@@ -720,7 +724,7 @@ function stampHtml(doc, buildId, { home }) {
   const nadac = doc.sources.nadac;
   return `<header class="masthead">
 <a class="stamp" href="${home ? '#' : 'openbill.html'}" aria-label="${esc(APP_NAME)} drug price receipt, home"><span class="stamp-name">${esc(APP_NAME)}</span><span class="stamp-sub">drug price receipt</span></a>
-<p class="mono masthead-line">NADAC week of ${esc(nadac.as_of_date)}</p>
+<p class="mono masthead-line">${esc(say('fresh.masthead', { nadac_asof: nadac.as_of_date }))}</p>
 </header>`;
 }
 
@@ -728,10 +732,10 @@ function stampHtml(doc, buildId, { home }) {
  * The card before the script has drawn one. Its way out needs no script, because this may be all a
  * reader ever gets: scripts turned off or blocked, or a browser that cannot parse the bundle.
  */
-function cardLoadingHtml() {
+function cardLoadingHtml(doc) {
   const az = esc(`${SITE_URL}drugs/a/`);
   return `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">Drug prices</h1></header>
-<p class="card-loading card-loading-script">Loading this week’s NADAC file… Or <a href="${az}">browse every drug as a plain page</a>.</p>
+<p class="card-loading card-loading-script">${esc(say('fresh.loading', { nadac_asof: doc.sources.nadac.as_of_date }))} Or <a href="${az}">browse every drug as a plain page</a>.</p>
 <noscript><p class="card-loading">The search and the cards here need JavaScript, which is turned off. Every drug also has a plain page that needs none: <a href="${az}">browse every drug A–Z</a> on the website.</p></noscript>`;
 }
 
@@ -837,11 +841,13 @@ function packText(range) {
 }
 
 /**
- * The link-preview description of openbill.html, from the showcase's own figures (summarizeProduct
- * on data/drugs.json), each with its state; never a hard-coded number. "ARIPIPRAZOLE 10 MG TABLET,
- * quantity 30: pharmacies pay $3.35 (CMS NADAC eff. 2026-09-23, filed); Medicare Part D paid $46.50
- * (2024-01-01 to 2024-12-31, filed); Medicare paid 13.9× what pharmacies pay (estimated); cost-plus
- * estimate $8.85 (estimated). Source and date on every number."
+ * The link-preview description of openbill.html (build.showcase_text), from the showcase's own
+ * figures (summarizeProduct on data/drugs.json), each with its state; never a hard-coded number.
+ * "ARIPIPRAZOLE 10 MG TABLET, for 30 tablets: average invoice price $3.56 (CMS NADAC, file of
+ * 2026-11-04, filed); Medicare Part D gross cost, 2024 $46.50 (2024-01-01 to 2024-12-31, filed);
+ * Medicare's price is not your price; compared, 13.1 times (estimated); NADAC + median Medicaid
+ * fee $14.06 (estimated). Source and date on every number." A part whose figure is absent is left
+ * out, and the required line with the Medicare figure.
  * @param {object} doc data/drugs.json
  * @param {{ drug: string, qty: number }} [product]
  * @returns {string}
@@ -850,21 +856,24 @@ export function showcaseDescription(doc, product = DEFAULT_PRODUCT) {
   const linked = linkRows(doc);
   const rows = linked.filter((r) => r.name === product.drug);
   if (!rows.length) throw new Error(`the showcase ${JSON.stringify(product.drug)} is not in data/drugs.json`);
-  const s = summarizeProduct(rows, product.qty, { partDContext: partDNameContext(linked) });
+  // As the static pages work it out: no clock, so the negotiated price is judged on the NADAC file date.
+  const s = summarizeProduct(rows, product.qty, { partDContext: partDNameContext(linked), fees: doc.medicaid_dispensing_fees, sources: doc.sources });
   if (s.pack.missing) throw new Error(`the showcase ${product.drug} has no pack total at ${product.qty}: ${s.pack.reason}`);
   const state = (range) => (range.min.state === range.max.state ? range.min.state : 'estimated');
-  const bits = [`${product.drug}, quantity ${formatCount(s.pack.qty)}: pharmacies pay ${packText(s.pack)} (CMS NADAC eff. ${s.pack.min.effective_date}, ${state(s.pack)})`];
   const ref = s.reference;
+  const c = s.compare;
+  const m = s.medicaid_fee;
+  const parts = SLOTS['build.showcase_text'].text.split('; ');
+  const out = [fillSlot(parts[0], { name: product.drug, qty_phrase: s.quantity.vars.qty_phrase, nadac_pack: packText(s.pack), nadac_asof: doc.sources.nadac.as_of_date, nadac_state: state(s.pack) })];
   if (!ref.missing && !ref.pack.missing) {
     const when = ref.range.min.period ? periodText(ref.range.min.period) : `eff. ${ref.range.min.effective_date}`;
-    // Part D is one average over every strength and form sold under the name, not this NDC's price.
-    const label = ref.kind === 'part_b' ? 'Medicare Part B pays' : 'Medicare Part D paid on average, across all strengths and forms of the name,';
-    bits.push(`${label} ${packText(ref.pack)} (${when}, ${state(ref.pack)})`);
+    out.push(fillSlot(parts[1], { medicare_label: ref.label, medicare_pack: packText(ref.pack), medicare_when: when, medicare_state: state(ref.pack) }), fillSlot(parts[2], {}));
   }
-  if (!s.spread.missing) bits.push(`${s.spread.sentence.replace(/\.$/, '')} (${s.spread.state})`);
-  if (!s.cost_plus.missing) bits.push(`cost-plus estimate ${packText(s.cost_plus)} (${state(s.cost_plus)})`);
-  const notYours = ref.missing ? '' : ` ${HONESTY.find((h) => h.id === 'not-your-price').parts.find((p) => p.strong).text}`;
-  return `${bits.join('; ')}.${notYours} Source and date on every number.`;
+  if (c.shown) out.push(fillSlot(parts[3], { multiple_words: c.words, compare_state: c.multiple.state }));
+  const tail = parts[4].split('. ');
+  if (!m.missing && !m.held) out.push(fillSlot(parts[4], { f4_total: packText(m) }));
+  else out.push(`${out.pop()}. ${tail.slice(1).join('. ')}`);
+  return out.join('; ');
 }
 
 /**
@@ -901,16 +910,18 @@ export function buildAll() {
 
   const tryLinks = tried.map((n) => `<li><a href="${esc(hashFor(n))}">${esc(n)}</a></li>`).join('\n');
   const template = readText('src/app/index.html');
-  const pageTitle = /<title>([^<]+)<\/title>/.exec(template);
-  if (!pageTitle) throw new Error('src/app/index.html has no <title>');
+  // The page's title and description are core's words (app.title, app.meta).
+  const pageTitle = say('app.title');
   const page = fill(
     template,
     {
       CSP: esc(cspFor([code], [css])),
       STYLE: css,
-      SOCIAL: socialMeta({ title: pageTitle[1], description: showcaseDescription(doc), url: SITE_URL }),
+      TITLE: esc(pageTitle),
+      DESCRIPTION: esc(say('app.meta')),
+      SOCIAL: socialMeta({ title: pageTitle, description: showcaseDescription(doc), url: SITE_URL }),
       MASTHEAD: stampHtml(doc, buildId, { home: true }),
-      CARD_LOADING: cardLoadingHtml(),
+      CARD_LOADING: cardLoadingHtml(doc),
       TRY_LINKS: tryLinks,
       HOWTO: howToReadHtml(),
       FOOTER: footerHtml(doc, buildId, { home: true }),

@@ -1,5 +1,5 @@
 /* OpenBill: a receipt, done properly. One family (IBM Plex), hairline rules, tabular numbers,
-   one accent colour reserved for the spread. No style="" anywhere: the CSP allows only this
+   one accent colour reserved for the comparison's multiple. No style="" anywhere: the CSP allows only this
    stylesheet, by hash. The @font-face rules are prepended by build.js. */
 
 :root {
@@ -495,6 +495,74 @@ html[data-ready="error"] .try {
   font-size: 0.8125rem;
 }
 
+.qty-hint {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+
+/* "For 30 tablets, our starting number": what amount the figures below are for. */
+.qty-kicker {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.qty-placeholder {
+  margin-top: 2px;
+}
+
+/* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.mfp.hero). */
+.fig-note {
+  margin: 1px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.fig-note-small {
+  font-size: 0.75rem;
+}
+
+/* The tag beside the default card's title (tag.example). */
+.tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  color: var(--ink);
+}
+
+.not-compared {
+  color: var(--ink);
+}
+
+.about,
+.mfp-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.panel-about {
+  margin: 6px 0 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.paid-line,
+.paid-context {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.paid-context {
+  color: var(--ink-2);
+}
+
 /* Figures */
 
 .fig,
@@ -609,27 +677,27 @@ html[data-ready="error"] .try {
   margin-top: 2px;
 }
 
-/* The cost-plus estimate: a model, set smaller than the two filed figures above it. */
+/* NADAC + median Medicaid fee (F4): our estimate, set smaller than the two filed figures above it. */
 
-.costplus {
+.f4 {
   padding: 8px 0 8px;
   border-top: 1px solid var(--rule);
 }
 
-.cp-row {
+.f4-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 10px;
 }
 
-.cp-label {
+.f4-label {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
 }
 
-.cp-value {
+.f4-value {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -639,7 +707,7 @@ html[data-ready="error"] .try {
   max-width: 100%;
 }
 
-.cp-amount {
+.f4-amount {
   font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.15;
@@ -650,7 +718,7 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
-.cp-what {
+.f4-note {
   margin: 0;
   font-size: 0.75rem;
   line-height: 1.4;
@@ -837,11 +905,18 @@ html[data-ready="error"] .try {
   padding: 1px 9px;
 }
 
-.chip-stale {
+.chip-stale,
+.chip-out-of-date {
   background: var(--ink);
   color: var(--inverse-ink);
   border-color: var(--ink);
   font-weight: 600;
+}
+
+/* The second freshness tier (owner call 8): very old, so told apart by a double border too. */
+.chip-out-of-date {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 
 /* Card foot: the two controls */
@@ -1322,7 +1397,7 @@ html[data-ready="error"] .try {
 }
 
 /* Phones: the masthead stays one line and the spacing is tighter, so the card starts higher and
-   both prices, the cost-plus line and the spread fit the first screen at 360×780. */
+   both prices and the comparison, with their notes, fit the first screen at 360×780 (decision 70). */
 @media (max-width: 399px) {
   .masthead {
     padding: 4px 0;
@@ -1354,7 +1429,7 @@ html[data-ready="error"] .try {
     padding: 8px 0 6px;
   }
 
-  .costplus {
+  .f4 {
     padding: 6px 0;
   }
 
