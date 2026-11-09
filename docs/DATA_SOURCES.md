@@ -38,11 +38,12 @@ counts are always the ones in `counts`.
 ## How `data/drugs.json` stores the figures (schema `openbill.drugs/4`)
 
 The contract is [ARCHITECTURE.md](ARCHITECTURE.md) (section "`data/drugs.json` — schema
-`openbill.drugs/3`"). Schema `openbill.drugs/4` is `/3` plus the negotiated prices and the state
+`openbill.drugs/4`"). Schema `openbill.drugs/4` is `/3` plus the negotiated prices and the state
 dispensing fees, and, from the stage 2 data work, the weekly NADAC history, the join's own reason
 on every row without a Part D or Part B figure, CMS's per-maker Part D rows, FDA's name table and
-the top Part D names (the points marked "new in `/4`" below); until the contract describes them,
-those points and `tests/data.test.js` are their definition. In short:
+the top Part D names (the points marked "new in `/4`" below). The contract gives their shape;
+these points give where each comes from and today's counts, and `tests/data.test.js` holds the
+file to both. In short:
 
 - **Per NDC, on the row:** the NADAC record (and the corresponding generic NADAC where the NADAC
   row lists one), the FDA identity (with `pharm_classes`, FDA's pharmacologic classes for the
@@ -149,10 +150,10 @@ those points and `tests/data.test.js` are their definition. In short:
   and `sources.partd.maker_columns` names the columns of `makers`. The top-level keys are, in order,
   `schema`, `sources`, `counts`, `part_d_names`, `part_b_codes`, `mfp_without_nadac`,
   `medicaid_dispensing_fees`, `fda_names`, `rows`.
-- **Size.** 75.5 MB (75,525,975 bytes) for the 2026-11-04 build with the stage 2 data; 38.7 MB
+- **Size.** 75.5 MB (75,521,015 bytes) for the 2026-11-04 build with the stage 2 data; 38.7 MB
   (38,653,626 bytes) for the same week before it, and 38.1 MB (38,075,195 bytes) for that week in
   `/3`, without the negotiated prices and fees. Inlined in the page (packed, deflated, base64) the
-  data is 1,946,744 bytes, 1,438,056 before the stage 2 data (the page's limit is 5 MiB). Each new
+  data is 1,945,908 bytes, 1,438,056 before the stage 2 data (the page's limit is 5 MiB). Each new
   field, measured by leaving it out: `nadac_history` 226.4 KB (of which `series` 22.3 KB),
   `makers` 135.8 KB, `fda_names` 98.8 KB, `part_d_unmatched` 11.7 KB, `counts.part_d_top` 9.4 KB,
   `part_b_unmatched` 0.5 KB, the other new counts 0.3 KB and the new source fields 0.4 KB; all of

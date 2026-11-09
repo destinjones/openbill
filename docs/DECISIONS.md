@@ -2301,8 +2301,12 @@ weighted by claims (facts pd-04, pd-14, pd-17). One average made Austedo XR 6 mg
 each name three ways (owner call 1): its products read in opposite directions against the one average
 (above 1.05 and below 0.95), their median NADACs are 3 times or more apart, or the average is 1.5 times
 or more the claims-median maker's. A flagged name's cards show "Not compared", both figures and the
-name-wide reason; the multiple is in Sources and method only. A name with fewer than 100 claims keeps
-its multiple with a line saying how few (owner call 7).
+name-wide reason; the multiple is in Sources and method only. Few claims alone withhold nothing: a
+name with fewer than 100 claims that passes the tests keeps its multiple, with a line saying how few,
+and a flagged one gets the same line (owner call 7). The extreme form is decided first (decision 25),
+so an extreme gap under a flagged name keeps its multiple and the extreme headline: with the quantity
+set, 69 of the 97 extreme Part D cards are under a flagged name. Whether the name-wide tests should
+also withhold an extreme multiple is left to the owner, as for the time gap (decision 65).
 
 On this build 267 of 1,490 tested names are flagged (223 by direction first, 36 by product medians, 8
 by the maker test), over 1,052 products and 7,500 of 19,119 rows; 978 cards show the name-wide form with

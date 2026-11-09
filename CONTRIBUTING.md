@@ -21,7 +21,7 @@ it is usually `python`. The npm scripts `npm run fetch` and `npm run data` call 
 devcontainer (`.devcontainer/devcontainer.json`), which sets up Node 22, Python 3.12, Git LFS
 and Playwright's Chromium, Firefox and WebKit for you.
 
-`data/drugs.json` (~38 MB) is stored with [Git LFS](https://git-lfs.com), so each data refresh
+`data/drugs.json` (~76 MB) is stored with [Git LFS](https://git-lfs.com), so each data refresh
 adds one LFS object instead of a full copy to the git history (decision 35). Install Git LFS
 before you clone, or run `git lfs install && git lfs pull` afterwards. Without it the file is a
 short pointer: `node build.js` stops with that message, and `tests/lfs.test.js` fails first.
@@ -31,19 +31,21 @@ A refresh commits the rebuilt file as usual; the LFS filter in `.gitattributes` 
 |---|---|
 | `python3 tools/fetch_all.py` | fetch every source into `tools/cache/` (skips unchanged files) |
 | `python3 tools/fetch_nadac.py` | fetch one source; `--offline` never touches the network, `--force` re-downloads, `--require-online` fails rather than fall back to the cache |
-| `python3 tools/build_drugs.py` | `tools/cache/` -> `data/drugs.json` |
+| `python3 tools/fetch_medicaid_fees.py` | fetch CMS's state Medicaid fee table (a PDF) and check it is the one `tools/sources/medicaid_dispensing_fees.csv` was transcribed from; `--import FILE` when medicaid.gov refuses the script |
+| `python3 tools/build_drugs.py` | `tools/cache/` and the fee transcription -> `data/drugs.json` |
 | `python3 tools/check_refresh.py` | compare a new `data/drugs.json` with the previous one; see [Refreshing the data](#refreshing-the-data) |
 | `python3 tools/reverify_spotchecks.py` | re-verify NADAC and Part D spot checks against the government APIs |
 | `node tools/showcase.mjs` | print the showcase's figures for the refresh pull request |
+| `node --max-old-space-size=6000 tools/sweep_rules.mjs` | count how many products each card rule reaches, and every card's comparison form, after a refresh or a rule change |
 | `node tools/mutate_pipeline.mjs` | break each Python rule in turn and fail if the tests still pass; run it after changing a fetcher |
 | `node build.js` | write `openbill.html`, `methodology.html`, `docs/DATA-QUALITY.md` |
 | `node tools/shots.mjs` | remake the README screenshots in `docs/img/` from `openbill.html` (after `node build.js`) |
 | `node tools/site.mjs --out <dir>` | build the website (drug, class and A–Z pages, the press kit, preview images, sitemap) into `<dir>`; see [The website](#the-website) |
 | `node tools/record.mjs --out <dir>` | record the reveal clips (6-second GIFs of the card, 16:9 and 9:16) into `<dir>`, outside the repository |
 
-The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py` and `fetch_asp.py`, with the same
-flags. The builders never need the network once `tools/cache/` is filled; `tools/cache/` is
-never committed.
+The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py` and `fetch_mfp.py`,
+with the same flags; `fetch_medicaid_fees.py` has them too, plus `--import FILE`. The builders
+never need the network once `tools/cache/` is filled; `tools/cache/` is never committed.
 
 If you change anything in `src/` or `data/`, run `node build.js` and commit the regenerated
 files with your change. The sync test fails otherwise.
@@ -67,8 +69,13 @@ node tools/showcase.mjs >> refresh.md         # for the pull request body
 a price that is not a positive number, or moved too many prices at once. If a person has looked and
 the market really moved, `--accept-movers` passes the big-mover and shift limits (decision 56). At a new Part B
 quarter, re-verify those spot checks by hand: they have no API, and their floor fails until enough
-are pinned to the new files. Update the README's headline figures when `showcase.mjs` says to, and
-a person does [the hand check](docs/HAND-CHECK.md).
+are pinned to the new files. The negotiated price file and the fee table have no API either: a
+person re-reads their spot checks in the new files
+([DATA_SOURCES.md](docs/DATA_SOURCES.md#re-verifying-the-mfp-and-medicaid_fees-spot-checks-by-hand)),
+and a new fee quarter needs a new transcription of the PDF into
+`tools/sources/medicaid_dispensing_fees.csv` before `fetch_medicaid_fees.py` passes. Update the
+README's headline figures when `showcase.mjs` says to, and a person does
+[the hand check](docs/HAND-CHECK.md).
 
 ### The website
 
@@ -169,10 +176,13 @@ tools/
   fetch_fda_ndc.py     FDA NDC Directory, the identity key for every drug
   fetch_partd.py       Medicare Part D Spending by Drug, annual
   fetch_asp.py         Medicare Part B payment limits + NDC-HCPCS crosswalk, quarterly
-  build_drugs.py       tools/cache/ -> data/drugs.json
+  fetch_mfp.py         Medicare negotiated prices (selected drugs), as CMS updates them
+  fetch_medicaid_fees.py  the state Medicaid fee table (PDF), checked against its transcription
+  build_drugs.py       tools/cache/ + tools/sources/ -> data/drugs.json
   check_refresh.py     new data against the previous data: rows, NDCs, week, rejects, movers, median
   reverify_spotchecks.py  NADAC and Part D spot checks against the government APIs
   showcase.mjs         the showcase's figures, for the refresh pull request
+  sweep_rules.mjs      how many products each card rule reaches, and every card's form
   mutate_pipeline.mjs  break each Python rule; fail if the tests still pass
   shots.mjs            README screenshots of openbill.html -> docs/img/ (Playwright)
   site.mjs             the website: drug, class and A–Z pages, press kit, previews, sitemap -> --out
@@ -180,11 +190,12 @@ tools/
   gif.mjs              the GIF encoder record.mjs uses (no dependency)
   png.mjs              the palette PNG encoder for preview images (no dependency)
   cache/               raw downloads + manifest.json (sha256). Never committed.
-data/drugs.json        schema openbill.drugs/3: Part D and Part B tables, then one row per
-                       NDC, one per line
+  sources/             medicaid_dispensing_fees.csv, the fee table transcribed by hand
+data/drugs.json        schema openbill.drugs/4: Part D, Part B, negotiated price, fee and FDA
+                       name tables, then one row per NDC, one per line
 src/core/              DOM-free ES modules, unit-tested:
-                         provenance, money, ndc, dates, sources, rules, search,
-                         pack, report, esc, sha256, config, slug, related
+                         provenance, money, ndc, dates, sources, words, rules,
+                         search, pack, report, esc, sha256, config, slug, related
 src/app/               the page: index.html, styles.css, app.js (the only DOM code), fonts/
 src/build/             methodology.js and quality.js, used by build.js;
                        drugpage.js, presspage.js and reveal.js, used by tools/site.mjs
@@ -205,7 +216,8 @@ Pick by what you know:
   table in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and document it in
   [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 - **Rules and numbers:** `src/core/rules.js` and its tests. The methodology page is built from
-  the same `RULES`, so a new rule documents itself.
+  the same `RULES`, so a new rule documents itself. Every sentence a reader sees is a slot in
+  `src/core/words.js`; change the slot, not a copy of it.
 - **The page:** `src/app/`. Check it at 360px, light and dark.
 - **Checking our work:** add a spot check to `tests/spotchecks.json`. Find the row in the
   source file yourself and record which file and how you verified it.
@@ -269,7 +281,7 @@ gh label create data --description "About the data, not the code"
 Git LFS use counts against the repository owner's account. GitHub's free plan includes 10 GiB
 of LFS storage and 10 GiB of LFS bandwidth a month
 ([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)). Each
-refresh stores one ~38 MB object, about 2 GB a year. CI caches the LFS objects by id
+refresh stores one ~76 MB object, about 4 GB a year. CI caches the LFS objects by id
 (`.github/workflows/ci.yml`), so a run downloads the file only when it has changed; clones and
 CI cache misses spend bandwidth. Check usage under the account's billing settings now and then,
 and decide on more storage or another home for old data well before storage reaches the limit.
@@ -339,37 +351,41 @@ full page. Nothing else.
   set `frame-ancestors`; whoever hosts the page controls framing.
 - Why: a card is the unit people share, and an embed must not drop the provenance to fit.
 
-### 5. Medicare negotiated prices for 2026
+### 5. A time-gap test that reaches back into 2025
 
-The first ten Medicare negotiated prices (maximum fair prices) took effect on 1 January
-2026, for Eliquis and nine other drugs. CMS publishes them as a CSV inside a ZIP
-(`CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20260921.csv`),
-listed by NDC-11 with an `NDC-9 MFP per Unit Price`, an `MFP Effective Date` and an
-`MFP End Date`. Rows are
-effective-dated: an NDC can have a 2026 row and an inflation-adjusted row from
-2027-01-01, so pick the row in effect on the NADAC as-of date. Check its unit against the
-row's NADAC unit before comparing them.
+The card compares Medicare's 2024 figures with this year's NADAC, and withholds the multiple
+when a product's NADAC moved threefold across this year's weekly files
+([decision 65](docs/DECISIONS.md#65-nadac-that-moved-threefold-this-year-is-not-compared-fx-04)).
+Only the current year's NADAC dataset is read, so a price that moved during 2025, between the
+Part D data year and now, is not caught. data.medicaid.gov publishes one NADAC dataset per
+calendar year, each a cumulative CSV of that year's weekly files.
 
-- Files: new `tools/fetch_mfp.py` (read the CSV member with `zipfile` in memory),
-  `tools/build_drugs.py` (an `mfp` source and row field), `src/core/rules.js`
-  (`referencePrice`: where it ranks against Part B and Part D), `docs/ARCHITECTURE.md`,
-  `docs/DATA_SOURCES.md`, `docs/DECISIONS.md`, `tests/spotchecks.json`.
-- Why: for these drugs it is a filed 2026 price keyed by NDC, which is better evidence than
-  a 2024 Part D average matched by name.
+- Files: `tools/fetch_nadac.py` (fetch the previous year's dataset too, as a second cached file
+  with its own manifest entry), `tools/build_drugs.py` (`nadac_history` over both files),
+  `src/core/rules.js` (`timeGap()` and the span its sentence names), `docs/ARCHITECTURE.md`,
+  `docs/DATA_SOURCES.md`, `docs/DECISIONS.md`, `tests/data.test.js`, `tests/rules.test.js`.
+- The previous year's file holds a whole year of weekly files, so measure what `nadac_history`
+  adds to the page (`build.js` stops when `openbill.html` reaches 5 MiB) and keep only what the
+  test needs.
+- Why: the comparison spans two years at least, and a move in the year between is the one the
+  card cannot see yet.
 
 ### 6. Pack-size presets from the FDA package description
 
 Every row with an FDA identity has a `package_description`. For NDC 0003-0893-21
 (`ELIQUIS 2.5 MG TABLET` in NADAC) the FDA NDC Directory says
-`60 TABLET, FILM COATED in 1 BOTTLE, PLASTIC (0003-0893-21)`. Parse the simple
-"N UNIT in 1 CONTAINER" shape into a count and offer it as a quantity preset on the card.
-Skip anything else (kits, nested packages, units that don't match the NADAC unit) rather than
-guess.
+`60 TABLET, FILM COATED in 1 BOTTLE, PLASTIC (0003-0893-21)`. `packageCount()` already reads
+that count, but the card uses it only when every listed NDC of an oral solid gives the same
+count and it is under 30: the card then starts there and offers it first
+([decision 64](docs/DECISIONS.md#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02)).
+Offer a count of 30 or more as a preset too, when it is a pack a person fills (a bottle of 60)
+rather than a pharmacy's stock bottle of 500 or 1,000. Write that rule down first, with the
+number of products it reaches. Skip anything else (kits, different counts across a product's
+NDCs, units that don't match the NADAC unit) rather than guess.
 
-- Files: `src/core/rules.js` (`packageAmount()` and `packageStart()` already read the mL or g in
-  one package, or in one inner unit of a wholesale case or multi-pack, for the starting quantity
-  of ML and GM products, decisions 23 and 49; counts of EA units are not read yet) with unit tests in `tests/`, `src/app/app.js` for the presets, a Playwright check in
-  `tests/browser/`.
-- Why: the card offers 30, 60 and 90 for EA products, which are common supplies, not this
+- Files: `src/core/rules.js` (`defaultQuantity()` and its chips) with unit tests in `tests/`,
+  `src/app/app.js` for the presets, a Playwright check in `tests/browser/`, and a new entry in
+  `docs/DECISIONS.md`.
+- Why: the card offers 30, 60 and 90 for most oral solids, which are common supplies, not this
   product's packs. A package count is a filed fact already in `data/drugs.json`, so a preset
   is a real pack size rather than a number we picked.
