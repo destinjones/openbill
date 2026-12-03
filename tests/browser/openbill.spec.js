@@ -2090,7 +2090,8 @@ test('What to ask: with no navigator.clipboard the older copy command is used, a
   await page.evaluate(() => {
     window.__refuse = true;
   });
-  await page.locator('#ask-copy').click();
+  await page.locator('#ask-copy').focus();
+  await page.keyboard.press('Enter');
   await expect(page.locator('#ask-status')).toHaveText(say('n2.copy_failed'));
   await seen.check();
 });
