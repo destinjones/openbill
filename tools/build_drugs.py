@@ -20,9 +20,10 @@ Inputs (each verified against its sha256 in tools/cache/manifest.json before any
                  one entry per code some row points to.
   mfp            Medicare negotiated price file (the "maximum fair price"): row.mfp, by NDC-9 (the
                  first 9 digits of the row's NDC-11), with every price row of that NDC-9 that does
-                 not end before it starts (in force, from 2027-01-01, or an IPAY 2028 row with no
-                 price yet); which one applies on a date is for src/core. mfp_without_nadac lists
-                 the NDC-9s no NADAC row has, with the reason.
+                 not end before it starts (in force, from a later January 1, or a row CMS lists
+                 with a start date and no price yet); which one applies on a date is for src/core.
+                 A row with neither a start date nor a price ("MFP not established") is counted
+                 and left out. mfp_without_nadac lists the NDC-9s no NADAC row has, with the reason.
   medicaid_fees  CMS's state Medicaid reimbursement table (PDF), cached only to check that
                  tools/sources/medicaid_dispensing_fees.csv, a hand transcription, is of that file:
                  medicaid_dispensing_fees, one entry per state, DC and territory, as transcribed.
@@ -1841,7 +1842,8 @@ class PartB:
 MFP_COLUMNS = [
     "IPAY", "Selected Drug Name", "Active Ingredient Name or Active Moiety Name", "NDC-9", "NDC-11",
     "XREF NDC-11", "HCPCS Code", "MFP Effective Date", "MFP End Date", "Single MFP per 30 DES",
-    "NDC-9 MFP per Unit Price", "HCPCS Code Dosage Price", "As of Date", "Type of Update", "Remarks",
+    "NDC-9 MFP per Unit Price", "HCPCS Code Dosage", "HCPCS Code Dosage Price", "HCPCS MFP Effective Date",
+    "HCPCS MFP End Date", "As of Date", "Type of Update", "Remarks",
 ]
 MFP_ENCODING = "utf-8-sig"
 MFP_NDC9_RE = re.compile(r"^\d{5}-\d{4}$")
@@ -1867,9 +1869,13 @@ def mfp_price(s: str, where: str) -> Decimal | None:
 def read_mfp(src: dict) -> tuple[dict[str, dict], dict]:
     """The negotiation-program file, one entry per NDC-9 with every row that does not end before it starts.
 
-    Rows of one NDC-9 that differ only in the NDC-11, the cross-referenced NDC-11, the HCPCS code,
-    the row's as-of date, type of update or remarks carry the same price and dates and become one
-    price entry. Which entry is in force on a date is decided in src/core, not here.
+    Rows of one NDC-9 that differ only in the NDC-11, the cross-referenced NDC-11, the HCPCS
+    columns, the row's as-of date, type of update or remarks carry the same price and dates and
+    become one price entry. One NDC-9 may be listed under two IPAYs of the same drug (TRADJENTA:
+    2027, and 2028 when CMS renegotiated its price): the entry's ipay is the first, and each price
+    names its own. A row with no start date has no price either (fetch_mfp.py checks): CMS lists a
+    drug deselected before its price was set that way, and the row never applies. Which entry is
+    in force on a date is decided in src/core, not here.
     Returns ({NDC-9 digits: entry}, file counts).
     """
     with zipfile.ZipFile(src["path"]) as z:
@@ -1883,13 +1889,21 @@ def read_mfp(src: dict) -> tuple[dict[str, dict], dict]:
         sys.exit(f"{csvs[0]}: unexpected header {header}. Re-run fetch_mfp.py.")
     rows = [dict(zip(MFP_COLUMNS, (c.strip() for c in r))) for r in reader if any(c.strip() for c in r)]
     by9: dict[str, dict] = {}
-    void = 0
+    void = undated = 0
     void9: set[str] = set()
+    undated9: set[str] = set()
     for i, r in enumerate(rows, start=2):
         where = f"{csvs[0]} line {i}"
         n9 = r["NDC-9"]
         if not MFP_NDC9_RE.match(n9) or not r["NDC-11"].startswith(n9 + "-"):
             sys.exit(f"{where}: NDC-9 {n9!r} / NDC-11 {r['NDC-11']!r} not in the file's shape. Re-run fetch_mfp.py.")
+        if not r["MFP Effective Date"]:
+            # "MFP not established": no dates, no price, so the row never applies.
+            if r["MFP End Date"] or r["Single MFP per 30 DES"] or r["NDC-9 MFP per Unit Price"]:
+                sys.exit(f"{where}: no MFP Effective Date, but an end date or a price; refusing to guess when it applies.")
+            undated += 1
+            undated9.add(n9)
+            continue
         start = iso(r["MFP Effective Date"])
         end = iso(r["MFP End Date"]) if r["MFP End Date"] else None
         if end is not None and end < start:
@@ -1902,29 +1916,33 @@ def read_mfp(src: dict) -> tuple[dict[str, dict], dict]:
         if (unit is None) != (day30 is None):
             sys.exit(f"{where}: one negotiated price is blank and the other is not; refusing to pick one.")
         key = n9.replace("-", "")
+        ipay = int(r["IPAY"])
         e = by9.setdefault(key, {"ndc9": n9, "selected_drug": r["Selected Drug Name"],
                                  "ingredient": r["Active Ingredient Name or Active Moiety Name"] or None,
-                                 "ipay": int(r["IPAY"]), "ndc11": set(), "prices": {}})
-        if (e["selected_drug"], e["ingredient"] or "", e["ipay"]) != (r["Selected Drug Name"], r["Active Ingredient Name or Active Moiety Name"], int(r["IPAY"])):
-            sys.exit(f"{where}: NDC-9 {n9} is listed under two selected drugs or IPAYs; refusing to pick one.")
+                                 "ipay": ipay, "ndc11": set(), "prices": {}})
+        if (e["selected_drug"], e["ingredient"] or "") != (r["Selected Drug Name"], r["Active Ingredient Name or Active Moiety Name"]):
+            sys.exit(f"{where}: NDC-9 {n9} is listed under two selected drugs; refusing to pick one.")
+        e["ipay"] = min(e["ipay"], ipay)
         e["ndc11"].add(r["NDC-11"].replace("-", ""))
-        e["prices"][(start, end, unit, day30)] = True
+        if e["prices"].setdefault((start, end, unit, day30), ipay) != ipay:
+            sys.exit(f"{where}: NDC-9 {n9} has the same price and dates under two IPAYs; refusing to pick one.")
     # One NDC-9 must never have two different prices for the same day.
     for key, e in by9.items():
         spans = sorted(e["prices"], key=lambda p: (p[0], p[1] or "9999-12-31"))
         for a, b in zip(spans, spans[1:]):
             if a[1] is None or b[0] <= a[1]:
                 sys.exit(f"MFP NDC-9 {e['ndc9']}: rows from {a[0]} and {b[0]} overlap with different prices or dates; refusing to pick one.")
-        e["prices"] = spans
-    counts = {"file_rows": len(rows), "void_rows": void, "ndc9": len(by9),
-              "ndc9_void_only": len({n.replace("-", "") for n in void9} - set(by9))}
+        e["prices"] = [(*p, e["prices"][p]) for p in spans]
+    counts = {"file_rows": len(rows), "void_rows": void, "undated_rows": undated, "ndc9": len(by9),
+              "ndc9_void_only": len({n.replace("-", "") for n in void9} - set(by9)),
+              "ndc9_undated_only": len({n.replace("-", "") for n in undated9} - set(by9))}
     return by9, counts
 
 
 def mfp_block(e: dict, src: dict, ndc: str | None) -> dict:
     """An NDC-9's negotiated prices as written in data/drugs.json (on a row, or in mfp_without_nadac)."""
     prices = []
-    for start, end, unit, day30 in e["prices"]:
+    for start, end, unit, day30, ipay in e["prices"]:
         p = {"effective_date": start, "end_date": end}
         span = f"from {start} to {end}" if end else f"from {start}, with no end date in the file"
         if unit is not None:
@@ -1932,7 +1950,7 @@ def mfp_block(e: dict, src: dict, ndc: str | None) -> dict:
                 num(unit), "usd",
                 f"Medicare negotiated price (maximum fair price) per unit for NDC-9 {e['ndc9']} ({e['selected_drug']}), "
                 f"{span}: column 'NDC-9 MFP per Unit Price' of CMS's negotiated price file. The file does not name the unit. "
-                f"Selected for initial price applicability year {e['ipay']}.",
+                f"Selected for initial price applicability year {ipay}.",
                 src, start, MFP_PER_UNIT, source_key="mfp")
             p["price_30day"] = record(
                 num(day30), "usd",
@@ -2583,8 +2601,10 @@ def build() -> int:
         # block, the NDC-9s they reach, those whose own NDC-11 is listed, and the NDC-9s no NADAC row has.
         "mfp_file_rows": mfp_file["file_rows"],
         "mfp_file_void_rows": mfp_file["void_rows"],
+        "mfp_file_undated_rows": mfp_file["undated_rows"],
         "mfp_ndc9": mfp_file["ndc9"],
         "mfp_ndc9_void_only": mfp_file["ndc9_void_only"],
+        "mfp_ndc9_undated_only": mfp_file["ndc9_undated_only"],
         "mfp_rows": len(mfp_rows),
         "mfp_distinct_names": len({r["name"] for r in mfp_rows}),
         "mfp_ndc9_joined": len({r["ndc"][:9] for r in mfp_rows}),
@@ -2607,7 +2627,7 @@ def build() -> int:
                               methodology_url=S["partd"].get("methodology_url")),
         "asp_limits": source_entry("asp_limits", S["asp_limits"], member=S["asp_limits"].get("member")),
         "asp_crosswalk": source_entry("asp_crosswalk", S["asp_crosswalk"], member=S["asp_crosswalk"].get("member")),
-        "mfp": source_entry("mfp", S["mfp"], member=S["mfp"].get("member")),
+        "mfp": source_entry("mfp", S["mfp"], member=S["mfp"].get("member"), served_name=S["mfp"].get("served_name")),
         "medicaid_fees": source_entry("medicaid_fees", S["medicaid_fees"], quarter_ending=fee_header["quarter_ending"],
                                       effective_date=fee_header["effective_date"],
                                       transcription=FEES_CSV_NAME),
@@ -2647,7 +2667,8 @@ data/drugs.json  ({OUT.stat().st_size / 1e6:,.1f} MB, schema {SCHEMA})
   Part B          {c['part_b_matched']:,} rows joined through the crosswalk ({pct(c['part_b_matched'], n)}); package unit reconciled to the NADAC unit on {c['part_b_unit_reconciled']:,} {c['part_b_unit_reconciled_by']}
   tables          part_d_names {c['part_d_names']:,}; part_b_codes {c['part_b_codes']:,} ({c['part_b_single_labeler_codes']:,} with a single labeler on the crosswalk)
   negotiated      {c['mfp_rows']:,} rows ({c['mfp_distinct_names']:,} descriptions) carry the prices of {c['mfp_ndc9_joined']:,} of the file's {c['mfp_ndc9']:,} NDC-9s ({c['mfp_rows_ndc11_listed']:,} rows' own NDC-11 is listed);
-                  {c['mfp_without_nadac']:,} NDC-9s have no NADAC row {c['mfp_without_nadac_by_reason']}; file rows {c['mfp_file_rows']:,}, {c['mfp_file_void_rows']} end before they start ({c['mfp_ndc9_void_only']} NDC-9s only those)
+                  {c['mfp_without_nadac']:,} NDC-9s have no NADAC row {c['mfp_without_nadac_by_reason']}; file rows {c['mfp_file_rows']:,}, {c['mfp_file_void_rows']} end before they start ({c['mfp_ndc9_void_only']} NDC-9s only those),
+                  {c['mfp_file_undated_rows']} have no start date and no price ({c['mfp_ndc9_undated_only']} NDC-9s only those)
   state fees      {c['medicaid_dispensing_fees']} entries, {c['medicaid_dispensing_fees_with_figure']} with a dollar figure (quarter ending {fee_header['quarter_ending']}, posted {fee_header['posted_date']}; {FEES_CSV.name})
 """.rstrip())
     for why, k in c["part_d_unmatched"].items():

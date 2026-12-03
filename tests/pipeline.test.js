@@ -332,23 +332,34 @@ pipelineTest('fetch_all: the summary names what was not refreshed; only --requir
 
 // ---------------------------------------------------------------- Medicare negotiated prices (F3)
 
-pipelineTest('fetch_mfp: the one data file the page links, dated by its name; the link, the zip and its CSV member must agree', () => {
+pipelineTest('fetch_mfp: the one data file the page links, dated by the link and the name the server gives it; the link, the zip and its CSV member must agree', () => {
   const f = o.mfp_flow;
   assert.equal(f.code, 0, f.err);
-  assert.equal(f.file, 'cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip');
-  assert.equal(f.member, 'CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv', 'the CSV, not the Excel copy beside it');
-  assert.equal(f.as_of, '2026-11-02');
-  assert.equal(f.posted, '2026-11-02', 'the date printed after the link');
+  // Since 2026-11-25 the link is one undated address; the server names the dated file
+  // (Content-Disposition), too long for a cache path on Windows, so the cache adds the date to the address's name.
+  assert.equal(f.url, 'https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip');
+  assert.equal(f.file, 'selected-drug-list-mfp-data-file-20261125.zip');
+  assert.equal(f.served, 'cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip');
+  assert.equal(f.member, 'CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv', 'the CSV, not the Excel copy beside it');
+  assert.equal(f.as_of, '2026-11-25');
+  assert.equal(f.posted, '2026-11-25', 'the date printed after the link');
   assert.equal(f.period, null);
-  assert.match(f.out, /rows {12}11 {2}\(6 NDC-9s, 9 NDC-11s; by IPAY \{'2026': 8, '2027': 2, '2028': 1\}\)/);
-  assert.match(f.out, /2 end before they start \(void\); 1 carry no price/);
+  assert.match(f.out, /served as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125\.zip/);
+  assert.match(f.out, /rows {12}17 {2}\(10 NDC-9s, 13 NDC-11s; by IPAY \{'2026': 9, '2027': 3, '2028': 4, '2029': 1\}\)/);
+  assert.match(f.out, /2 end before they start \(void\); 1 have no start date and no price; 2 carry no price/);
   assert.equal(o.mfp_offline.code, 0, o.mfp_offline.err);
   assert.match(o.mfp_offline.out, /offline; using cached copy/);
   // The page also links explanation zips; exactly one data file, and the same link twice is one.
   assert.match(o.mfp_link_none, /links 0 negotiated price data files/);
   assert.match(o.mfp_link_two, /links 2 negotiated price data files/);
-  assert.equal(o.mfp_link_twice, '2026-11-02');
+  assert.equal(o.mfp_link_twice, '2026-11-25');
+  // The dated address CMS used until 2026-11-02 still works, dated by its name.
+  assert.deepEqual(o.mfp_link_dated, { as_of_date: '2026-11-02', file: 'cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip', served_name: null });
   assert.match(o.mfp_link_date_differs, /the link text says 2026-11-03, the file name says 2026-11-02/);
+  // The undated address needs a date by the link, and a dated name from the server that agrees with it.
+  assert.match(o.mfp_link_stable_no_date, /the link to selected-drug-list-mfp-data-file\.zip prints no date/);
+  assert.match(o.mfp_link_stable_date_differs, /the link text says 2026-11-26, the file name says 2026-11-25/);
+  assert.match(o.mfp_link_stable_not_served, /is served as None, not as a dated negotiated price data file/);
 });
 
 pipelineTest('fetch_mfp: a new file of another shape is refused and the last good one kept; every row is checked', () => {
@@ -359,15 +370,19 @@ pipelineTest('fetch_mfp: a new file of another shape is refused and the last goo
   }
   assert.match(o.mfp_bad_header.err, /unexpected header .*'Unit Price'/);
   assert.equal(o.mfp_bad_header.manifest_unchanged, true);
-  assert.match(o.mfp_member_date.err, /is dated 2026-10-26, the zip 2026-11-02/);
-  assert.equal(o.mfp_rows_ok, null, 'the fixture file passes');
+  assert.match(o.mfp_member_date.err, /is dated 2026-10-26, the zip 2026-11-25/);
+  assert.equal(o.mfp_rows_ok, null, 'the fixture file passes, dates with and without leading zeros');
+  // A row with neither dates nor a price is CMS's "MFP not established"; one with a price needs its start date.
+  assert.equal(o.mfp_rows_undated_ok, null);
   const b = o.mfp_rows_bad;
   assert.match(b.price_no_dollar, /line 2: NDC-9 MFP per Unit Price '4\.145072'/);
   assert.match(b.one_price_blank, /one of the two prices is blank and the other is not/);
   assert.match(b.ndc11_of_other_ndc9, /NDC-11 '00003-0893-21' for NDC-9 '00003-0894'/);
   assert.match(b.date, /MFP Effective Date '2026-01-01'/);
-  assert.match(b.no_date, /MFP Effective Date ''/);
+  assert.match(b.no_date, /no MFP Effective Date, but an end date or a price/);
+  assert.match(b.no_date_price_only, /no MFP Effective Date, but an end date or a price/);
   assert.match(b.not_a_day, /MFP End Date '02\/30\/2026'/);
+  assert.match(b.hcpcs_date, /HCPCS MFP Effective Date '2028-01-01'/);
   assert.match(b.ipay, /IPAY '26'/);
   assert.match(b.no_rows, /a header but no rows/);
 });
@@ -375,12 +390,13 @@ pipelineTest('fetch_mfp: a new file of another shape is refused and the last goo
 pipelineTest('build_drugs: every row of an NDC-9 that does not end before it starts, on each NADAC row of that NDC-9; the rest listed with why', () => {
   const m = o.built_mfp;
   assert.deepEqual(m.eliquis, { ndc9: '00003-0894', selected_drug: 'ELIQUIS; ELIQUIS SPRINKLE', ingredient: 'APIXABAN', ipay: 2026, ndc11_listed: true });
-  // 2026, then the inflation-adjusted 2027 price with no end; the withdrawn Deselect row is not written.
-  assert.deepEqual(m.eliquis_prices, [['2026-01-01', '2026-12-31', 4.145072, 231], ['2027-01-01', null, 4.257193, 237.25]]);
+  // 2026, the inflation-adjusted 2027 price to 2027-12-31, then 2028's with no end (dates with and
+  // without leading zeros); the withdrawn Deselect row is not written.
+  assert.deepEqual(m.eliquis_prices, [['2026-01-01', '2026-12-31', 4.145072, 231], ['2027-01-01', '2027-12-31', 4.257193, 237.25], ['2028-01-01', null, 4.40044, 245.23]]);
   const r = m.eliquis_record;
   assert.deepEqual(
     { value: r.value, kind: r.kind, state: r.state, file: r.source_file, effective: r.effective_date, asOf: r.as_of_date, per: r.per, name: r.source_name },
-    { value: 4.257193, kind: 'usd', state: 'filed', file: 'cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip', effective: '2027-01-01', asOf: '2026-11-02', per: 'unit', name: 'CMS Medicare negotiated price file' },
+    { value: 4.257193, kind: 'usd', state: 'filed', file: 'selected-drug-list-mfp-data-file-20261125.zip', effective: '2027-01-01', asOf: '2026-11-25', per: 'unit', name: 'CMS Medicare negotiated price file' },
   );
   assert.match(r.reason, /The file does not name the unit\./);
   assert.equal(m.eliquis_30day_per, '30-day equivalent supply');
@@ -389,19 +405,40 @@ pipelineTest('build_drugs: every row of an NDC-9 that does not end before it sta
   assert.deepEqual(m.humulin_prices, [['2026-01-01', '2026-05-31', 1.229167, 35], ['2026-06-01', '2026-12-31', 5.521349, 35]]);
   assert.equal(m.humulin_listed, false);
   assert.deepEqual(m.rows_with_mfp, ['00002821501', '00003089421']);
+  // The IPAY 2028 prices are written like the others. TRADJENTA's NDC-9 is under IPAY 2027 and,
+  // renegotiated, IPAY 2028: the entry keeps 2027, and each price names its own row's IPAY. A
+  // selection CMS lists with a start date and no price yet (the fixture's IPAY 2029) has neither
+  // price. XELJANZ's row has no dates and no price ("MFP not established"), so it is counted and left out.
   assert.deepEqual(m.without, {
     '000030893': ['ELIQUIS; ELIQUIS SPRINKLE', 'the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug', ['00003089321'], [['2026-01-01', '2026-12-31', 4.145072, 231]]],
-    '001730869': ['ANORO ELLIPTA', 'the NADAC file has no row with any NDC-9 of this selected drug', ['00173086906'], [['2028-01-01', null, null, null]]],
+    '000032187': ['ORENCIA', 'the NADAC file has no row with any NDC-9 of this selected drug', ['00003218713'], [['2028-01-01', null, 469.987256, 1750]]],
+    '001730869': ['ANORO ELLIPTA', 'the NADAC file has no row with any NDC-9 of this selected drug', ['00173086906'], [['2028-01-01', null, 2.213106, 130]]],
+    '005970140': ['TRADJENTA', 'the NADAC file has no row with any NDC-9 of this selected drug', ['00597014030'], [['2027-01-01', '2027-12-31', 2.794808, 78], ['2028-01-01', null, 2.900133, 81]]],
     '579620007': ['IMBRUVICA', 'the NADAC file has no row with any NDC-9 of this selected drug', ['57962000712'], [['2026-01-01', '2026-12-31', 59.130971, 9319]]],
+    '999990002': ['FIXTURE SELECTED', 'the NADAC file has no row with any NDC-9 of this selected drug', ['99999000201'], [['2029-01-01', null, null, null]]],
+  });
+  assert.deepEqual(m.without_ipay, { '000030893': 2026, '000032187': 2028, '001730869': 2028, '005970140': 2027, '579620007': 2026, '999990002': 2029 });
+  assert.deepEqual(m.price_ipays, {
+    '000030894': ['2026.', '2026.', '2026.'], '000030893': ['2026.'], '000032187': ['2028.'], '001730869': ['2028.'],
+    '005970140': ['2027.', '2028.'], '579620007': ['2026.'], '999990002': [null],
   });
   assert.deepEqual(m.counts, {
-    mfp_file_rows: 11, mfp_file_void_rows: 2, mfp_ndc9: 5, mfp_ndc9_void_only: 1, mfp_rows: 2, mfp_distinct_names: 2, mfp_ndc9_joined: 2,
-    mfp_rows_ndc11_listed: 1, mfp_without_nadac: 3, mfp_without_nadac_by_reason: { drug_not_in_nadac: 2, other_ndc9_in_nadac: 1 },
+    mfp_file_rows: 17, mfp_file_void_rows: 2, mfp_file_undated_rows: 1, mfp_ndc9: 8, mfp_ndc9_void_only: 1, mfp_ndc9_undated_only: 1,
+    mfp_rows: 2, mfp_distinct_names: 2, mfp_ndc9_joined: 2, mfp_rows_ndc11_listed: 1, mfp_without_nadac: 6,
+    mfp_without_nadac_by_reason: { drug_not_in_nadac: 5, other_ndc9_in_nadac: 1 },
   });
-  assert.equal(m.source.member, 'CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv');
+  assert.equal(m.source.member, 'CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv');
+  assert.equal(m.source.served_name, 'cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip');
   assert.equal(m.source.period, null);
-  // Two prices for one day, one of a row's two prices blank, or one NDC-9 under two drugs: refused, never picked.
-  for (const [name, re] of [['build_mfp_overlap', /MFP NDC-9 00003-0894: rows from 2026-01-01 and 2026-07-01 overlap/], ['build_mfp_one_blank', /one negotiated price is blank and the other is not/], ['build_mfp_two_names', /listed under two selected drugs or IPAYs/]]) {
+  // Two prices for one day, one of a row's two prices blank, one NDC-9 under two drugs, a price with
+  // no start date, or one price and dates under two IPAYs: refused, never picked.
+  for (const [name, re] of [
+    ['build_mfp_overlap', /MFP NDC-9 00003-0894: rows from 2026-01-01 and 2026-07-01 overlap/],
+    ['build_mfp_one_blank', /one negotiated price is blank and the other is not/],
+    ['build_mfp_two_names', /NDC-9 00003-0894 is listed under two selected drugs; refusing/],
+    ['build_mfp_undated_price', /no MFP Effective Date, but an end date or a price; refusing/],
+    ['build_mfp_two_ipays_same', /NDC-9 00003-0894 has the same price and dates under two IPAYs; refusing/],
+  ]) {
     assert.equal(o[name].code, 1, name);
     assert.match(o[name].err, re, name);
     assert.equal(o[name].wrote, false, name);

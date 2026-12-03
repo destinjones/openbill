@@ -229,6 +229,19 @@ def server_headers(url: str, accept: str | None = None) -> dict:
         return {"etag": r.headers.get("ETag"), "last_modified": r.headers.get("Last-Modified")}
 
 
+def served_file_name(url: str) -> str | None:
+    """The file name the server gives url in its Content-Disposition header, or None when it gives
+    none, by HEAD (falling back to a GET we don't read). The caller checks the name's shape."""
+    try:
+        with http(url, method="HEAD") as r:
+            return r.headers.get_filename()
+    except FetchError as e:
+        if not re.match(r"HTTP (403|405|501) ", str(e)):
+            raise
+    with http(url) as r:  # some servers refuse HEAD; close without reading the body
+        return r.headers.get_filename()
+
+
 # ---------------------------------------------------------------- files
 
 def sha256_file(path: Path) -> str:

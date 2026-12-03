@@ -647,19 +647,25 @@ out["fda_required"] = required_fallback(fetch_fda_ndc.main, [fetch_fda_ndc.LANDI
 
 # ---------------------------------------------------------------- Medicare negotiated prices (fetch_mfp)
 
-MFP_STAMP = "20261102"
-MFP_NAME = f"cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-{MFP_STAMP}.zip"
+# Since 2026-11-25 the page links one undated address; the server names the dated file it sends
+# (Content-Disposition), and the cache keeps the address's name with the date added.
+MFP_STAMP = "20261125"
+MFP_STABLE = "selected-drug-list-mfp-data-file.zip"
+MFP_URL = "https://www.cms.gov/files/zip/" + MFP_STABLE
+MFP_SERVED = f"cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_{MFP_STAMP}.zip"
+MFP_NAME = f"selected-drug-list-mfp-data-file-{MFP_STAMP}.zip"
 MFP_MEMBER = f"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_{MFP_STAMP}.csv"
-MFP_URL = "https://www.cms.gov/files/zip/" + MFP_NAME
 # CMS's zip holds the CSV and an Excel copy; only the CSV is read.
 MFP_ZIP = zip_bytes({MFP_MEMBER: crlf("mfp.csv"), MFP_MEMBER[:-4] + ".xlsx": b"PK not read"})
-MFP_LINK = (f'<li><a href="/files/zip/{MFP_NAME}">Selected Drug List and Negotiated Prices, also known as Maximum Fair '
-            'Prices in Statute (ZIP)</a> (November 2, 2026)</li>')
+MFP_LINK = (f'<p><a href="/files/zip/{MFP_STABLE}" data-entity-type="media">Selected Drug List and Negotiated Prices, also known as '
+            'Maximum Fair Prices in Statute (ZIP)</a> (November 25, 2026)</p>')
 MFP_EXPLAIN = '<li><a href="/files/zip/mfp-explanation-eliquis.zip">Explanation of the Negotiated Price: Eliquis (ZIP)</a></li>'
-MFP_HEADERS = {"ETag": '"m"', "Last-Modified": "Mon, 02 Nov 2026 18:11:48 GMT"}
+# CMS sends no ETag for this file.
+MFP_HEADERS = {"Last-Modified": "Wed, 25 Nov 2026 19:42:47 GMT", "Content-Disposition": f"inline; filename={MFP_SERVED}"}
 
 
 def mfp_link(stamp, date):
+    """A link to the dated address CMS used until 2026-11-02."""
     name = f"cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-{stamp}.zip"
     return f'<li><a href="/files/zip/{name}">Selected Drug List and Negotiated Prices (ZIP)</a> ({date})</li>'
 
@@ -669,15 +675,15 @@ routes[fetch_mfp.PAGE] = (MFP_EXPLAIN + MFP_LINK).encode()
 routes[MFP_URL] = (MFP_ZIP, MFP_HEADERS)
 r = run(fetch_mfp.main, [])
 m = cachelib.load_manifest().get("mfp", {})
-out["mfp_flow"] = {"code": r["code"], "err": r["err"], "out": r["out"], "file": m.get("file"), "member": m.get("member"),
+out["mfp_flow"] = {"code": r["code"], "err": r["err"], "out": r["out"], "file": m.get("file"), "served": m.get("served_name"), "member": m.get("member"),
                    "as_of": m.get("as_of_date"), "posted": m.get("posted_date"), "url": m.get("download_url"), "period": m.get("period")}
 mfp_before = (d / MFP_NAME).read_bytes()
 manifest_before = cachelib.MANIFEST.read_text(encoding="utf-8")
-routes[MFP_URL] = (zip_bytes({MFP_MEMBER: crlf("mfp.csv").replace(b"NDC-9 MFP per Unit Price", b"Unit Price")}), {"ETag": '"bad"'})
+routes[MFP_URL] = (zip_bytes({MFP_MEMBER: crlf("mfp.csv").replace(b"NDC-9 MFP per Unit Price", b"Unit Price")}), {**MFP_HEADERS, "ETag": '"bad"'})
 r = run(fetch_mfp.main, [])
 out["mfp_bad_header"] = {"code": r["code"], "err": r["err"], "old_file_kept": (d / MFP_NAME).read_bytes() == mfp_before,
                          "manifest_unchanged": cachelib.MANIFEST.read_text(encoding="utf-8") == manifest_before}
-routes[MFP_URL] = (zip_bytes({MFP_MEMBER.replace(MFP_STAMP, "20261026"): crlf("mfp.csv")}), {"ETag": '"member"'})
+routes[MFP_URL] = (zip_bytes({MFP_MEMBER.replace(MFP_STAMP, "20261026"): crlf("mfp.csv")}), {**MFP_HEADERS, "ETag": '"member"'})
 r = run(fetch_mfp.main, [])
 out["mfp_member_date"] = {"code": r["code"], "err": r["err"], "old_file_kept": (d / MFP_NAME).read_bytes() == mfp_before}
 r = run(fetch_mfp.main, ["--offline"])
@@ -692,17 +698,29 @@ out["mfp_rows_bad"] = {
     "ndc11_of_other_ndc9": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "NDC-11": "00003-0893-21"}]),
     "date": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "MFP Effective Date": "2026-01-01"}]),
     "no_date": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "MFP Effective Date": ""}]),
+    "no_date_price_only": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "MFP Effective Date": "", "MFP End Date": ""}]),
     "not_a_day": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "MFP End Date": "02/30/2026"}]),
+    "hcpcs_date": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "HCPCS MFP Effective Date": "2028-01-01"}]),
     "ipay": refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, "IPAY": "26"}]),
     "no_rows": refused(fetch_mfp.check_rows, "m.csv", []),
 }
+UNDATED = {k: "" for k in ("MFP Effective Date", "MFP End Date", "Single MFP per 30 DES", "NDC-9 MFP per Unit Price")}
+out["mfp_rows_undated_ok"] = refused(fetch_mfp.check_rows, "m.csv", [{**ok_row, **UNDATED}])
 for label, page in (("none", MFP_EXPLAIN), ("two", MFP_LINK + mfp_link("20261026", "October 26, 2026")),
-                    ("date_differs", mfp_link(MFP_STAMP, "November 3, 2026"))):
+                    ("date_differs", mfp_link("20261102", "November 3, 2026")),
+                    ("stable_no_date", MFP_LINK.replace(" (November 25, 2026)", "")),
+                    ("stable_date_differs", MFP_LINK.replace("November 25", "November 26")),
+                    ("stable_not_served", MFP_LINK)):
     new_cache(f"mfp_link_{label}")
     routes[fetch_mfp.PAGE] = page.encode()
+    routes[MFP_URL] = (MFP_ZIP, {"Last-Modified": MFP_HEADERS["Last-Modified"]} if label == "stable_not_served" else MFP_HEADERS)
     out[f"mfp_link_{label}"] = refused(lambda: fetch_mfp.meta_for(fetch_mfp.find_file()))
 new_cache("mfp_link_ok")
+routes[fetch_mfp.PAGE] = (MFP_EXPLAIN + mfp_link("20261102", "November 2, 2026") + mfp_link("20261102", "November 2, 2026")).encode()
+dated = fetch_mfp.meta_for(fetch_mfp.find_file())
+out["mfp_link_dated"] = {k: dated.get(k) for k in ("as_of_date", "file", "served_name")}
 routes[fetch_mfp.PAGE] = (MFP_EXPLAIN + MFP_LINK + MFP_LINK).encode()
+routes[MFP_URL] = (MFP_ZIP, MFP_HEADERS)
 out["mfp_link_twice"] = fetch_mfp.meta_for(fetch_mfp.find_file())["as_of_date"]
 
 new_cache("mfp_required")
@@ -840,7 +858,7 @@ def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-0
         "partd": ("DSD_PTD_RY26_P04_V10_DY24_BGM.csv", text("partd.csv").encode(), {"as_of_date": "2026-06-25", "period": "2024-01-01/2024-12-31", "data_year": 2024, "landing_url": LANDING["accessURL"]}),
         "asp_limits": ("october-2026-limits.zip", LIMITS_ZIP, {"as_of_date": "2026-09-17", "period": "2026-10-01/2026-12-31", "member": LIMITS_MEMBER, "landing_url": fetch_asp.PAGE}),
         "asp_crosswalk": ("october-2026-crosswalk.zip", XWALK_ZIP, {"as_of_date": "2026-09-17", "period": xwalk_period, "member": XWALK_MEMBER, "landing_url": fetch_asp.PAGE}),
-        "mfp": (MFP_NAME, mfp_zip, {"as_of_date": "2026-11-02", "period": None, "member": MFP_MEMBER, "landing_url": fetch_mfp.PAGE}),
+        "mfp": (MFP_NAME, mfp_zip, {"as_of_date": "2026-11-25", "period": None, "member": MFP_MEMBER, "served_name": MFP_SERVED, "landing_url": fetch_mfp.PAGE}),
         "medicaid_fees": (FEES_NAME, fees_pdf or FEES_PDF, {"as_of_date": "2026-10-22", "period": None, "quarter_ending": "September 2026", "landing_url": fetch_medicaid_fees.PAGE}),
     }
     for key, (fname, data, meta) in files.items():
@@ -931,6 +949,10 @@ out["built_mfp"] = {
     "humulin_listed": by["00002821501"].get("mfp", {}).get("ndc11_listed"),
     "rows_with_mfp": sorted(x["ndc"] for x in doc["rows"] if "mfp" in x),
     "without": {k: [e["selected_drug"], e["reason"], e["ndc11s"], [price(p) for p in e["prices"]]] for k, e in doc["mfp_without_nadac"].items()},
+    "without_ipay": {k: e["ipay"] for k, e in doc["mfp_without_nadac"].items()},
+    # The IPAY each price's record names: the row's own, so a renegotiated price says its year.
+    "price_ipays": {k: [p["unit_price"]["reason"].rsplit("year ", 1)[1] if "unit_price" in p else None for p in e["prices"]]
+                    for k, e in [("000030894", el), *doc["mfp_without_nadac"].items()]},
     "counts": {k: v for k, v in doc["counts"].items() if k.startswith("mfp_")},
     "source": doc["sources"]["mfp"],
 }
@@ -985,9 +1007,12 @@ for label, old, new in (("tier_flag", "Kansas,state,10.50,10.50,no,", "Kansas,st
 build_drugs.FEES_CSV = FEES_CSV
 mfp_lines = text("mfp.csv").splitlines(keepends=True)
 # Two prices of one NDC-9 on the same day, and one of a row's two prices blank: refused, never picked.
-for label, extra in (("overlap", "2026,ELIQUIS; ELIQUIS SPRINKLE,APIXABAN,00003-0894,00003-0894-41,,,07/01/2026,12/31/2026,$240.00,$4.300000,,11/25/2025,Recalc,x\n"),
-                     ("one_blank", "2026,ELIQUIS; ELIQUIS SPRINKLE,APIXABAN,00003-0894,00003-0894-41,,,01/01/2026,12/31/2026,,$4.145072,,11/25/2025,Recalc,x\n"),
-                     ("two_names", "2026,APIXABAN FIXTURE,APIXABAN,00003-0894,00003-0894-41,,,01/01/2026,12/31/2026,$231.00,$4.145072,,11/25/2025,New NDC,x\n")):
+# A row with no start date but a price, and the same price and dates under two IPAYs: refused too.
+for label, extra in (("overlap", "2026,ELIQUIS; ELIQUIS SPRINKLE,APIXABAN,00003-0894,00003-0894-41,,,07/01/2026,12/31/2026,$240.00,$4.300000,,,,,11/25/2025,Recalc,x\n"),
+                     ("one_blank", "2026,ELIQUIS; ELIQUIS SPRINKLE,APIXABAN,00003-0894,00003-0894-41,,,01/01/2026,12/31/2026,,$4.145072,,,,,11/25/2025,Recalc,x\n"),
+                     ("two_names", "2026,APIXABAN FIXTURE,APIXABAN,00003-0894,00003-0894-41,,,01/01/2026,12/31/2026,$231.00,$4.145072,,,,,11/25/2025,New NDC,x\n"),
+                     ("undated_price", "2028,XELJANZ; XELJANZ XR,TOFACITINIB,00069-1001,00069-1001-02,,,,,$100.00,$1.000000,,,,,11/23/2026,x,x\n"),
+                     ("two_ipays_same", "2028,ELIQUIS; ELIQUIS SPRINKLE,APIXABAN,00003-0894,00003-0894-41,,,01/01/2026,12/31/2026,$231.00,$4.145072,,,,,11/23/2026,x,x\n")):
     d = seed_build(f"build_mfp_{label}", mfp_csv="".join(mfp_lines) + extra)
     r = run(build_drugs.build)
     out[f"build_mfp_{label}"] = {"code": r["code"], "err": r["err"], "wrote": build_drugs.OUT.exists()}
