@@ -420,42 +420,25 @@ function runAgainstEmptyPage(script) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A deterministic DEFLATE encoder (RFC 1951, one block with the fixed Huffman codes).
-// The page decodes it with the browser's own DecompressionStream('deflate-raw'). It is written
-// here rather than taken from zlib because zlib's output can differ between builds and CPUs,
-// and the generated page must be byte-identical everywhere.
+// A deterministic DEFLATE encoder (RFC 1951) with dynamic Huffman codes, and a comment stripper
+// for the page's script.
+// The page decodes the data with the browser's own DecompressionStream('deflate-raw'). The encoder
+// is written here rather than taken from zlib because zlib's output can differ between builds and
+// CPUs, and the generated page must be byte-identical everywhere. It is pure JavaScript with
+// integer arithmetic only, and every choice (matches, block ends, code lengths) breaks ties the
+// same way on every machine. Decision 78 has its sizes.
 
 const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 const LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
 const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
 const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+// The order in which a dynamic block lists the code lengths of the code-length alphabet.
+const CL_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const CL_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7];
 
-function reverseBits(v, n) {
-  let r = 0;
-  for (let i = 0; i < n; i++) {
-    r = (r << 1) | (v & 1);
-    v >>>= 1;
-  }
-  return r;
-}
-
-let fixedTables = null;
-function tables() {
-  if (fixedTables) return fixedTables;
-  const litCode = new Uint16Array(288);
-  const litBits = new Uint8Array(288);
-  for (let c = 0; c < 288; c++) {
-    let code;
-    let bits;
-    if (c < 144) [code, bits] = [0x30 + c, 8];
-    else if (c < 256) [code, bits] = [0x190 + (c - 144), 9];
-    else if (c < 280) [code, bits] = [c - 256, 7];
-    else [code, bits] = [0xc0 + (c - 280), 8];
-    litCode[c] = reverseBits(code, bits);
-    litBits[c] = bits;
-  }
-  const distCodeRev = new Uint8Array(30);
-  for (let d = 0; d < 30; d++) distCodeRev[d] = reverseBits(d, 5);
+let symbolTables = null;
+function deflateTables() {
+  if (symbolTables) return symbolTables;
   const lenSym = new Uint8Array(259);
   for (let s = 0; s < 29; s++) {
     const hi = s === 28 ? 258 : LEN_BASE[s + 1] - 1;
@@ -467,131 +450,654 @@ function tables() {
     const hi = s === 29 ? 32768 : DIST_BASE[s + 1] - 1;
     for (let d = DIST_BASE[s]; d <= hi; d++) distSym[d] = s;
   }
-  fixedTables = { litCode, litBits, distCodeRev, lenSym, distSym };
-  return fixedTables;
+  const fixedLit = new Uint8Array(288);
+  for (let c = 0; c < 288; c++) fixedLit[c] = c < 144 ? 8 : c < 256 ? 9 : c < 280 ? 7 : 8;
+  const fixedDist = new Uint8Array(30).fill(5);
+  symbolTables = { lenSym, distSym, fixedLit, fixedDist, fixedLitCodes: canonicalCodes(fixedLit), fixedDistCodes: canonicalCodes(fixedDist) };
+  return symbolTables;
 }
 
 /**
- * Compress bytes as raw DEFLATE (no zlib or gzip header): LZ77 with hash chains and one-step
- * lazy matching, encoded in a single final block with the fixed Huffman codes. Pure and
- * deterministic. zlib.inflateRawSync() of the result gives the input back.
+ * Huffman code lengths of at most maxBits bits for these symbol frequencies, by package-merge,
+ * which gives the optimal lengths under that limit. An unused symbol gets 0. Ties are broken by
+ * symbol number, so the result is the same everywhere.
+ * @param {ArrayLike<number>} freqs
+ * @param {number} maxBits
+ * @returns {Uint8Array}
+ */
+export function huffmanLengths(freqs, maxBits) {
+  const lengths = new Uint8Array(freqs.length);
+  const leaves = [];
+  for (let s = 0; s < freqs.length; s++) if (freqs[s] > 0) leaves.push({ w: freqs[s], s, a: null, b: null });
+  if (leaves.length === 0) return lengths;
+  if (leaves.length === 1) {
+    lengths[leaves[0].s] = 1;
+    return lengths;
+  }
+  if (leaves.length > 2 ** maxBits) throw new Error(`huffmanLengths: ${leaves.length} symbols do not fit in ${maxBits} bits`);
+  leaves.sort((x, y) => x.w - y.w || x.s - y.s);
+  let list = leaves;
+  for (let level = 1; level < maxBits; level++) {
+    const packages = [];
+    for (let k = 0; k + 1 < list.length; k += 2) packages.push({ w: list[k].w + list[k + 1].w, s: -1, a: list[k], b: list[k + 1] });
+    const merged = [];
+    let i = 0;
+    let j = 0;
+    // A leaf goes before a package of the same weight.
+    while (i < leaves.length || j < packages.length) {
+      if (j >= packages.length || (i < leaves.length && leaves[i].w <= packages[j].w)) merged.push(leaves[i++]);
+      else merged.push(packages[j++]);
+    }
+    list = merged;
+  }
+  const stack = list.slice(0, 2 * leaves.length - 2);
+  while (stack.length) {
+    const node = stack.pop();
+    if (node.s >= 0) lengths[node.s]++;
+    else stack.push(node.a, node.b);
+  }
+  return lengths;
+}
+
+/** The canonical codes for these lengths (RFC 1951 3.2.2), bit-reversed to be written LSB first. */
+function canonicalCodes(lengths) {
+  let maxLen = 0;
+  for (const l of lengths) if (l > maxLen) maxLen = l;
+  const count = new Uint16Array(maxLen + 1);
+  for (const l of lengths) if (l) count[l]++;
+  const next = new Uint16Array(maxLen + 1);
+  let code = 0;
+  for (let bits = 1; bits <= maxLen; bits++) {
+    code = (code + count[bits - 1]) << 1;
+    next[bits] = code;
+  }
+  const codes = new Uint16Array(lengths.length);
+  for (let s = 0; s < lengths.length; s++) {
+    const l = lengths[s];
+    if (!l) continue;
+    let c = next[l]++;
+    let r = 0;
+    for (let k = 0; k < l; k++) {
+      r = (r << 1) | (c & 1);
+      c >>>= 1;
+    }
+    codes[s] = r;
+  }
+  return codes;
+}
+
+/** At least two used codes in each alphabet, as zlib's own deflate does, so every code is complete. */
+function atLeastTwo(freqs) {
+  let used = 0;
+  for (let s = 0; s < freqs.length; s++) if (freqs[s]) used++;
+  for (let s = 0; used < 2 && s < freqs.length; s++) {
+    if (!freqs[s]) {
+      freqs[s] = 1;
+      used++;
+    }
+  }
+}
+
+/** The code lengths of a dynamic block, run-length coded with symbols 16, 17 and 18: [symbol, extra, …]. */
+function runLengths(all) {
+  const out = [];
+  let i = 0;
+  while (i < all.length) {
+    const v = all[i];
+    let run = 1;
+    while (i + run < all.length && all[i + run] === v) run++;
+    i += run;
+    if (v === 0) {
+      while (run >= 11) {
+        const r = Math.min(run, 138);
+        out.push(18, r - 11);
+        run -= r;
+      }
+      if (run >= 3) {
+        out.push(17, run - 3);
+        run = 0;
+      }
+    } else {
+      out.push(v, 0);
+      run--;
+      while (run >= 3) {
+        const r = Math.min(run, 6);
+        out.push(16, r - 3);
+        run -= r;
+      }
+    }
+    for (; run > 0; run--) out.push(v, 0);
+  }
+  return out;
+}
+
+/** A dynamic block's header for these code lengths: what to write, and its size in bits. */
+function dynamicHeader(litLens, distLens) {
+  let hlit = 286;
+  while (hlit > 257 && !litLens[hlit - 1]) hlit--;
+  let hdist = 30;
+  while (hdist > 1 && !distLens[hdist - 1]) hdist--;
+  const all = new Uint8Array(hlit + hdist);
+  all.set(litLens.subarray(0, hlit));
+  all.set(distLens.subarray(0, hdist), hlit);
+  const rle = runLengths(all);
+  const clFreq = new Uint32Array(19);
+  for (let k = 0; k < rle.length; k += 2) clFreq[rle[k]]++;
+  const clLens = huffmanLengths(clFreq, 7);
+  let hclen = 19;
+  while (hclen > 4 && !clLens[CL_ORDER[hclen - 1]]) hclen--;
+  let bits = 14 + 3 * hclen;
+  for (let k = 0; k < rle.length; k += 2) bits += clLens[rle[k]] + CL_EXTRA[rle[k]];
+  return { hlit, hdist, hclen, rle, clLens, bits };
+}
+
+/** Bits, least significant first, into a growing byte array. */
+class BitWriter {
+  constructor(size) {
+    this.out = new Uint8Array(Math.max(1024, size));
+    this.pos = 0;
+    this.buf = 0;
+    this.cnt = 0;
+  }
+
+  /** Writes the low `bits` bits of value; bits is at most 16. */
+  put(value, bits) {
+    this.buf |= value << this.cnt;
+    this.cnt += bits;
+    while (this.cnt >= 8) {
+      if (this.pos >= this.out.length) {
+        const bigger = new Uint8Array(this.out.length * 2);
+        bigger.set(this.out);
+        this.out = bigger;
+      }
+      this.out[this.pos++] = this.buf & 0xff;
+      this.buf >>>= 8;
+      this.cnt -= 8;
+    }
+  }
+
+  align() {
+    if (this.cnt > 0) this.put(0, 8 - this.cnt);
+  }
+
+  done() {
+    this.align();
+    return this.out.slice(0, this.pos);
+  }
+}
+
+/**
+ * LZ77 over the input with zlib's level 9 search: hash chains of up to 4,096 candidates (a
+ * quarter of that past a 32-byte match), a 258-byte match ends the search, one-step lazy
+ * matching. Unlike zlib, a 3-byte match is never taken, nor a 4-byte one further back than 1,024
+ * bytes: in JSON text like the page's, the literals cost fewer bits than the length and distance
+ * codes (measured on the packed data: 866,734 bytes against 881,950 with zlib's rule).
+ * Returns the symbols: lit[k] is a literal byte (0 to 255), or 256 + the length of a match whose
+ * distance is dist[k].
+ * @param {Uint8Array} input
+ * @returns {{ lit: Uint16Array, dist: Uint16Array }}
+ */
+function lz77(input) {
+  const MAX_CHAIN = 4096;
+  const GOOD_LENGTH = 32;
+  const NICE_LENGTH = 258;
+  const FAR_FOUR = 1024;
+  const WSIZE = 32768;
+  const HBITS = 16;
+  const n = input.length;
+  const head = new Int32Array(1 << HBITS).fill(-1);
+  const prev = new Int32Array(Math.max(1, n)).fill(-1);
+  const lit = new Uint16Array(n + 1);
+  const dist = new Uint16Array(n + 1);
+  let count = 0;
+  const insert = (i) => {
+    if (i + 2 >= n) return;
+    const h = Math.imul((input[i] << 16) | (input[i + 1] << 8) | input[i + 2], 2654435761) >>> (32 - HBITS);
+    prev[i] = head[h];
+    head[h] = i;
+  };
+  let matchStart = 0;
+  // The longest match at i that is longer than `atLeast`, or atLeast when there is none.
+  const longest = (i, atLeast) => {
+    const max = Math.min(258, n - i);
+    if (max < 3) return atLeast;
+    let chain = atLeast >= GOOD_LENGTH ? MAX_CHAIN >> 2 : MAX_CHAIN;
+    let best = atLeast;
+    const limit = i - WSIZE;
+    let cand = prev[i];
+    while (cand >= 0 && cand >= limit && chain-- > 0) {
+      if (input[cand + best] === input[i + best] && input[cand] === input[i] && input[cand + 1] === input[i + 1]) {
+        let l = 2;
+        while (l < max && input[cand + l] === input[i + l]) l++;
+        if (l > best) {
+          best = l;
+          matchStart = cand;
+          if (l >= NICE_LENGTH || l >= max) break;
+        }
+      }
+      cand = prev[cand];
+    }
+    return best;
+  };
+  let i = 0;
+  let prevLen = 2;
+  let prevMatch = 0;
+  let pending = false; // the byte at i - 1 is not written yet
+  while (i < n) {
+    insert(i);
+    let len = 2;
+    if (prev[i] >= 0) {
+      const atLeast = prevLen > 2 ? prevLen : 2;
+      const got = longest(i, atLeast);
+      if (got > atLeast && got >= 4 && !(got === 4 && i - matchStart > FAR_FOUR)) len = got;
+    }
+    if (prevLen >= 3 && len <= prevLen) {
+      // The match that starts at i - 1 is at least as good as the one at i.
+      lit[count] = 256 + prevLen;
+      dist[count++] = i - 1 - prevMatch;
+      const end = i - 1 + prevLen;
+      for (let j = i + 1; j < end; j++) insert(j);
+      i = end;
+      pending = false;
+      prevLen = 2;
+      continue;
+    }
+    if (pending) {
+      lit[count] = input[i - 1];
+      dist[count++] = 0;
+    }
+    pending = true;
+    prevLen = len;
+    prevMatch = matchStart;
+    i++;
+  }
+  if (pending) {
+    lit[count] = input[n - 1];
+    dist[count++] = 0;
+  }
+  return { lit: lit.subarray(0, count), dist: dist.subarray(0, count) };
+}
+
+/** Huffman code lengths with no length limit (for estimates only): two queues, ties by symbol. */
+function quickLengths(freqs, lengths) {
+  const n = freqs.length;
+  const syms = [];
+  for (let s = 0; s < n; s++) if (freqs[s]) syms.push(s);
+  lengths.fill(0);
+  const m = syms.length;
+  if (m === 0) return;
+  if (m === 1) {
+    lengths[syms[0]] = 1;
+    return;
+  }
+  syms.sort((a, b) => freqs[a] - freqs[b] || a - b);
+  const w = new Float64Array(2 * m - 1);
+  const parent = new Int32Array(2 * m - 1);
+  for (let k = 0; k < m; k++) w[k] = freqs[syms[k]];
+  let leaf = 0;
+  let node = m;
+  let next = m;
+  const pick = () => (leaf < m && (node >= next || w[leaf] <= w[node]) ? leaf++ : node++);
+  for (; next < 2 * m - 1; next++) {
+    const a = pick();
+    const b = pick();
+    w[next] = w[a] + w[b];
+    parent[a] = next;
+    parent[b] = next;
+  }
+  const depth = new Uint8Array(2 * m - 1);
+  for (let k = 2 * m - 3; k >= 0; k--) depth[k] = depth[parent[k]] + 1;
+  // Capped, so dynamicHeader() can read them: an estimate, and lengths over 15 are rare.
+  for (let k = 0; k < m; k++) lengths[syms[k]] = Math.min(15, depth[k]);
+}
+
+/** Symbols per granule, and the most granules in one block, for splitBlocks(). */
+const GRANULE = 1024;
+const MAX_GRANULES = 48;
+
+/**
+ * Where to end the blocks: the cut points (symbol indexes) that minimise the estimated size of
+ * the blocks' codes and data, over block ends on GRANULE-symbol steps and blocks of at most
+ * MAX_GRANULES of them, by dynamic programming. Extra bits are left out: they do not depend on
+ * where the blocks end. The earliest of equally good cuts wins, so the result is the same
+ * everywhere.
+ */
+function splitBlocks(t, lit, dist, count) {
+  const P = Math.max(1, Math.ceil(count / GRANULE));
+  const A = 286 + 30;
+  const cum = new Uint32Array((P + 1) * A);
+  for (let g = 0; g < P; g++) {
+    const base = (g + 1) * A;
+    cum.copyWithin(base, g * A, g * A + A);
+    for (let k = g * GRANULE, e = Math.min(count, k + GRANULE); k < e; k++) {
+      const l = lit[k];
+      if (l < 256) cum[base + l]++;
+      else {
+        cum[base + 257 + t.lenSym[l - 256]]++;
+        cum[base + 286 + t.distSym[dist[k]]]++;
+      }
+    }
+  }
+  const lf = new Uint32Array(286);
+  const df = new Uint32Array(30);
+  const ll = new Uint8Array(286);
+  const dl = new Uint8Array(30);
+  const cost = (i, j) => {
+    const a = i * A;
+    const b = j * A;
+    for (let s = 0; s < 286; s++) lf[s] = cum[b + s] - cum[a + s];
+    for (let s = 0; s < 30; s++) df[s] = cum[b + 286 + s] - cum[a + 286 + s];
+    lf[256] = 1;
+    atLeastTwo(lf);
+    atLeastTwo(df);
+    quickLengths(lf, ll);
+    quickLengths(df, dl);
+    let bits = 3 + dynamicHeader(ll, dl).bits;
+    for (let s = 0; s < 286; s++) bits += lf[s] * ll[s];
+    for (let s = 0; s < 30; s++) bits += df[s] * dl[s];
+    return bits;
+  };
+  const best = new Float64Array(P + 1).fill(Infinity);
+  const from = new Int32Array(P + 1);
+  best[0] = 0;
+  for (let j = 1; j <= P; j++) {
+    for (let i = Math.max(0, j - MAX_GRANULES); i < j; i++) {
+      const c = best[i] + cost(i, j);
+      if (c < best[j]) {
+        best[j] = c;
+        from[j] = i;
+      }
+    }
+  }
+  const cuts = [];
+  for (let j = P; j > 0; j = from[j]) cuts.push(Math.min(count, j * GRANULE));
+  return cuts.reverse();
+}
+
+/** One block's symbols [from, to), its input bytes [start, end) and the cheapest way to write it. */
+function planBlock(t, lit, dist, from, to, start) {
+  const lf = new Uint32Array(286);
+  const df = new Uint32Array(30);
+  let end = start;
+  for (let k = from; k < to; k++) {
+    const l = lit[k];
+    if (l < 256) {
+      lf[l]++;
+      end++;
+    } else {
+      lf[257 + t.lenSym[l - 256]]++;
+      df[t.distSym[dist[k]]]++;
+      end += l - 256;
+    }
+  }
+  lf[256] = 1;
+  const dataBits = (litLens, distLens) => {
+    let bits = 0;
+    for (let s = 0; s < 286; s++) if (lf[s]) bits += lf[s] * (litLens[s] + (s >= 257 ? LEN_EXTRA[s - 257] : 0));
+    for (let s = 0; s < 30; s++) if (df[s]) bits += df[s] * (distLens[s] + DIST_EXTRA[s]);
+    return bits;
+  };
+  const fixedBits = 3 + dataBits(t.fixedLit, t.fixedDist);
+  atLeastTwo(lf);
+  atLeastTwo(df);
+  const litLens = huffmanLengths(lf, 15);
+  const distLens = huffmanLengths(df, 15);
+  const header = dynamicHeader(litLens, distLens);
+  const dynamicBits = 3 + header.bits + dataBits(litLens, distLens);
+  const storedBits = Math.max(1, Math.ceil((end - start) / 65535)) * (3 + 7 + 32) + 8 * (end - start);
+  const kind = storedBits < fixedBits && storedBits < dynamicBits ? 'stored' : fixedBits <= dynamicBits ? 'fixed' : 'dynamic';
+  return { from, to, start, end, kind, litLens, distLens, header };
+}
+
+/** Input bytes [start, end) as stored blocks of at most 65,535 bytes. */
+function writeStored(w, input, start, end, last) {
+  let p = start;
+  do {
+    const len = Math.min(65535, end - p);
+    w.put(last && p + len === end ? 1 : 0, 1);
+    w.put(0, 2);
+    w.align();
+    w.put(len, 16);
+    w.put(~len & 0xffff, 16);
+    for (let q = p; q < p + len; q++) w.put(input[q], 8);
+    p += len;
+  } while (p < end);
+}
+
+/** A block with the fixed codes or its own. */
+function writeCoded(w, t, lit, dist, b, last) {
+  let litL = t.fixedLit;
+  let litC = t.fixedLitCodes;
+  let distL = t.fixedDist;
+  let distC = t.fixedDistCodes;
+  w.put(last ? 1 : 0, 1);
+  if (b.kind === 'fixed') w.put(1, 2);
+  else {
+    const h = b.header;
+    w.put(2, 2);
+    w.put(h.hlit - 257, 5);
+    w.put(h.hdist - 1, 5);
+    w.put(h.hclen - 4, 4);
+    for (let k = 0; k < h.hclen; k++) w.put(h.clLens[CL_ORDER[k]], 3);
+    const clCodes = canonicalCodes(h.clLens);
+    for (let k = 0; k < h.rle.length; k += 2) {
+      const s = h.rle[k];
+      w.put(clCodes[s], h.clLens[s]);
+      if (CL_EXTRA[s]) w.put(h.rle[k + 1], CL_EXTRA[s]);
+    }
+    litL = b.litLens;
+    litC = canonicalCodes(b.litLens);
+    distL = b.distLens;
+    distC = canonicalCodes(b.distLens);
+  }
+  for (let k = b.from; k < b.to; k++) {
+    const l = lit[k];
+    if (l < 256) {
+      w.put(litC[l], litL[l]);
+      continue;
+    }
+    const len = l - 256;
+    const ls = t.lenSym[len];
+    w.put(litC[257 + ls], litL[257 + ls]);
+    if (LEN_EXTRA[ls]) w.put(len - LEN_BASE[ls], LEN_EXTRA[ls]);
+    const d = dist[k];
+    const ds = t.distSym[d];
+    w.put(distC[ds], distL[ds]);
+    if (DIST_EXTRA[ds]) w.put(d - DIST_BASE[ds], DIST_EXTRA[ds]);
+  }
+  w.put(litC[256], litL[256]);
+}
+
+/**
+ * Compress bytes as raw DEFLATE (no zlib or gzip header): lz77() above, cut into blocks where
+ * splitBlocks() says, each written as the smallest of a block with its own (dynamic) codes of
+ * at most 15 bits, one with the fixed codes, and stored bytes; neighbouring stored blocks are
+ * written as one. Pure and deterministic. zlib.inflateRawSync() of the result gives the input back.
  * @param {Uint8Array} input
  * @returns {Uint8Array}
  */
-export function deflateRawFixed(input) {
-  const { litCode, litBits, distCodeRev, lenSym, distSym } = tables();
-  const n = input.length;
-  let out = new Uint8Array(Math.max(1024, (n >>> 2) + 1024));
-  let pos = 0;
-  let bitBuf = 0;
-  let bitCnt = 0;
-  const put = (value, bits) => {
-    bitBuf |= value << bitCnt;
-    bitCnt += bits;
-    while (bitCnt >= 8) {
-      if (pos >= out.length) {
-        const bigger = new Uint8Array(out.length * 2);
-        bigger.set(out);
-        out = bigger;
-      }
-      out[pos++] = bitBuf & 0xff;
-      bitBuf >>>= 8;
-      bitCnt -= 8;
+export function deflateRaw(input) {
+  const t = deflateTables();
+  const { lit, dist } = lz77(input);
+  const count = lit.length;
+  const blocks = [];
+  let from = 0;
+  let start = 0;
+  for (const to of splitBlocks(t, lit, dist, count)) {
+    const b = planBlock(t, lit, dist, from, to, start);
+    blocks.push(b);
+    from = to;
+    start = b.end;
+  }
+  const w = new BitWriter((input.length >>> 2) + 1024);
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].kind !== 'stored') {
+      writeCoded(w, t, lit, dist, blocks[i], i === blocks.length - 1);
+      continue;
     }
-  };
-  const lit = (c) => put(litCode[c], litBits[c]);
-  const match = (len, dist) => {
-    const ls = lenSym[len];
-    lit(257 + ls);
-    if (LEN_EXTRA[ls]) put(len - LEN_BASE[ls], LEN_EXTRA[ls]);
-    const ds = distSym[dist];
-    put(distCodeRev[ds], 5);
-    if (DIST_EXTRA[ds]) put(dist - DIST_BASE[ds], DIST_EXTRA[ds]);
-  };
+    let j = i;
+    while (j + 1 < blocks.length && blocks[j + 1].kind === 'stored') j++;
+    writeStored(w, input, blocks[i].start, blocks[j].end, j === blocks.length - 1);
+    i = j;
+  }
+  return w.done();
+}
 
-  put(1, 1); // BFINAL
-  put(1, 2); // BTYPE 01: fixed Huffman codes
-
-  const WSIZE = 32768;
-  const WMASK = WSIZE - 1;
-  const HBITS = 16;
-  const head = new Int32Array(1 << HBITS).fill(-1);
-  const prev = new Int32Array(WSIZE).fill(-1);
-  const MAX_CHAIN = 48;
-  const GOOD_ENOUGH = 128;
-  const hash = (i) => (Math.imul((input[i] << 16) | (input[i + 1] << 8) | input[i + 2], 2654435761) >>> (32 - HBITS));
-  const insert = (i) => {
-    if (i + 2 >= n) return;
-    const h = hash(i);
-    prev[i & WMASK] = head[h];
-    head[h] = i;
+/**
+ * The bundle as the page carries it: without comments, blank lines, indentation and trailing
+ * spaces, and with runs of spaces in code made one. Strings, template literals and regular
+ * expression literals are kept byte for byte, and a line that starts inside one is left alone.
+ * A block comment that spans lines becomes a line break, so automatic semicolons fall where they
+ * did. It reads the code with the same small tokenizer as codeLineStarts(), and throws where that
+ * throws. The comments stay in src/; the page's copy is smaller to download and parse.
+ * @param {string} source
+ * @returns {string}
+ */
+export function stripComments(source) {
+  const out = [];
+  const stack = []; // template-expression brace depths, as in codeLineStarts()
+  let state = 'code';
+  let braces = 0;
+  let prev = '';
+  let word = '';
+  let inClass = false;
+  let lineStart = 0; // where the current line begins in out
+  let lineInCode = true; // the current line began in code, not inside a literal
+  let lineBlank = true; // nothing but spaces on the current line so far
+  const n = source.length;
+  const emit = (c) => {
+    out.push(c);
+    lineBlank = false;
   };
-  let bestLen = 0;
-  let bestDist = 0;
-  const find = (i) => {
-    bestLen = 0;
-    bestDist = 0;
-    if (i + 2 >= n) return;
-    const max = Math.min(258, n - i);
-    let cand = head[hash(i)];
-    let chain = MAX_CHAIN;
-    while (cand >= 0 && i - cand <= WSIZE && chain-- > 0) {
-      if (input[cand + bestLen] === input[i + bestLen] && input[cand] === input[i]) {
-        let l = 0;
-        while (l < max && input[cand + l] === input[i + l]) l++;
-        if (l > bestLen) {
-          bestLen = l;
-          bestDist = i - cand;
-          if (l >= max || l >= GOOD_ENOUGH) break;
-        }
-      }
-      const next = prev[cand & WMASK];
-      if (next >= cand) break;
-      cand = next;
-    }
-    if (bestLen < 3) bestLen = 0;
+  const newline = () => {
+    while (out.length > lineStart && (out[out.length - 1] === ' ' || out[out.length - 1] === '\t')) out.pop();
+    if (lineBlank && lineInCode) out.length = lineStart;
+    else out.push('\n');
+    lineStart = out.length;
+    lineInCode = true;
+    lineBlank = true;
   };
-
-  let i = 0;
-  let havePrev = false;
-  let prevLen = 0;
-  let prevDist = 0;
-  while (i < n) {
-    find(i);
-    const len = bestLen;
-    const dist = bestDist;
-    insert(i);
-    if (havePrev) {
-      if (prevLen >= len) {
-        match(prevLen, prevDist);
-        const end = i - 1 + prevLen;
-        for (let j = i + 1; j < end; j++) insert(j);
-        i = end;
-        havePrev = false;
+  const space = (c) => {
+    if (lineBlank && lineInCode) return;
+    const last = out[out.length - 1];
+    if (last !== ' ' && last !== '\t' && last !== '\n') out.push(c);
+  };
+  for (let i = 0; i < n; i++) {
+    const c = source[i];
+    const next = source[i + 1];
+    if (state !== 'code') {
+      if (c === '\n') {
+        if (state === 'single' || state === 'double' || state === 'regex') throw new Error(`stripComments: unterminated string or regular expression at offset ${i}`);
+        out.push('\n');
+        lineStart = out.length;
+        lineInCode = false;
+        lineBlank = false;
         continue;
       }
-      lit(input[i - 1]);
+      emit(c);
+      if (state === 'regex') {
+        if (c === '\\') emit(source[++i]);
+        else if (inClass) {
+          if (c === ']') inClass = false;
+        } else if (c === '[') inClass = true;
+        else if (c === '/') {
+          state = 'code';
+          while (/[a-z]/.test(source[i + 1] || '')) emit(source[++i]);
+          prev = 'x';
+        }
+      } else if (c === '\\') {
+        // An escaped character, or a line continuation inside the literal.
+        const e = source[++i];
+        if (e === '\n') {
+          out.push('\n');
+          lineStart = out.length;
+          lineInCode = false;
+        } else if (e !== undefined) emit(e);
+      } else if ((state === 'single' && c === "'") || (state === 'double' && c === '"') || (state === 'template' && c === '`')) {
+        state = 'code';
+        prev = 'x';
+      } else if (state === 'template' && c === '$' && next === '{') {
+        emit(next);
+        i++;
+        stack.push(braces);
+        braces = 0;
+        state = 'code';
+        prev = '(';
+      }
+      continue;
     }
-    if (len >= GOOD_ENOUGH) {
-      match(len, dist);
-      for (let j = i + 1; j < i + len; j++) insert(j);
-      i += len;
-      havePrev = false;
-    } else if (len >= 3) {
-      havePrev = true;
-      prevLen = len;
-      prevDist = dist;
-      i++;
-    } else {
-      havePrev = false;
-      lit(input[i]);
-      i++;
+    if (/[A-Za-z0-9_$]/.test(c)) {
+      word += c;
+      emit(c);
+      continue;
     }
+    if (word) {
+      prev = word;
+      word = '';
+    }
+    if (c === '\n') {
+      newline();
+      continue;
+    }
+    if (c === ' ' || c === ' ') throw new Error(`stripComments: a line separator in code at offset ${i}`);
+    if (/\s/.test(c)) {
+      space(c === '\t' ? '\t' : ' ');
+      continue;
+    }
+    if (c === '/' && next === '/') {
+      while (i + 1 < n && source[i + 1] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2);
+      if (end < 0) throw new Error(`stripComments: unterminated block comment at offset ${i}`);
+      const multiline = source.slice(i + 2, end).includes('\n');
+      i = end + 1;
+      if (multiline) newline();
+      else space(' ');
+      continue;
+    }
+    emit(c);
+    if (c === "'") state = 'single';
+    else if (c === '"') state = 'double';
+    else if (c === '`') state = 'template';
+    else if (c === '/') {
+      const regexOk = prev === '' || /^[(,=:[!&|?{};+\-*%<>~^]$/.test(prev) || REGEX_AFTER_WORDS.has(prev);
+      if (regexOk) {
+        state = 'regex';
+        inClass = false;
+      } else prev = '/';
+    } else if (c === '{') {
+      braces++;
+      prev = '{';
+    } else if (c === '}') {
+      if (braces === 0 && stack.length) {
+        braces = stack.pop();
+        state = 'template';
+      } else {
+        braces--;
+        prev = '}';
+      }
+    } else prev = c;
   }
-  if (havePrev) match(prevLen, prevDist);
-  lit(256); // end of block
-  if (bitCnt > 0) put(0, 8 - bitCnt);
-  return out.slice(0, pos);
+  if (state !== 'code') throw new Error(`stripComments: unterminated ${state === 'template' ? 'template literal' : 'string or regular expression'} at the end of the code`);
+  newline();
+  return out.join('');
+}
+
+/**
+ * The script the page carries: bundle()'s code through stripComments(), checked again as bundle()
+ * checks it (nothing that ends the script element early, no lookbehind), then compiled and run
+ * once against an empty page, so a fault in the stripping fails the build and not the page.
+ * @param {string} code bundle().code
+ * @returns {string}
+ */
+export function pageScript(code) {
+  const out = stripComments(code);
+  if (/<\/script|<!--/i.test(out)) throw new Error('the page script contains "</script" or "<!--", which would end the inline script early');
+  if (/\(\?<[=!]/.test(out)) throw new Error('the page script contains a regular expression lookbehind, (?<= or (?<!, which Safari below 16.4 cannot parse');
+  runAgainstEmptyPage(new vm.Script(out, { filename: 'openbill-page.js' }));
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -773,14 +1279,14 @@ function sourceDates(doc) {
 
 /**
  * Encode the packed data for the page: the JSON text of packDrugs(doc), compressed with
- * deflateRawFixed and base64-encoded, wrapped in a small JSON descriptor.
+ * deflateRaw (dynamic Huffman codes) and base64-encoded, wrapped in a small JSON descriptor.
  * @param {object} doc
  * @returns {{ descriptor: object, jsonText: string }}
  */
 export function encodeData(doc) {
   const jsonText = JSON.stringify(packDrugs(doc));
   const raw = Buffer.from(jsonText, 'utf8');
-  const z = deflateRawFixed(raw);
+  const z = deflateRaw(raw);
   return {
     jsonText,
     descriptor: {
@@ -911,7 +1417,8 @@ export function buildAll() {
   const buildId = computeBuildId();
   const css = fontFaces() + readText('src/app/styles.css');
   if (/<\/style/i.test(css)) throw new Error('styles.css contains "</style"');
-  const { code, modules } = bundle();
+  const { code: bundled, modules } = bundle();
+  const code = pageScript(bundled);
   const { descriptor } = encodeData(doc);
 
   const buildInfo = {
