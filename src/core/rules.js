@@ -18,7 +18,7 @@ import { multiplyMoney, roundMoney, divideMoney, multiplyDecimal, subtractDecima
 import { daysBetween, isIsoDate, parsePeriod } from './dates.js';
 import { SOURCE_INFO } from './sources.js';
 import { formatNdc, isNdc11 } from './ndc.js';
-import { SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, quarterText, unitWords, qtyWords, dayWords } from './words.js';
+import { SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, fill, swap, quarterText, unitWords, qtyWords, dayWords } from './words.js';
 
 /** Starting quantity for oral tablets and capsules NADAC prices per EA (see defaultQuantity). */
 export const DEFAULT_EA_QUANTITY = 30;
@@ -1163,23 +1163,79 @@ function partBFigure(row, quarter) {
 
 /**
  * @typedef {object} MfpStatus
- * @property {'live'|'upcoming'|'unpriced'|'ended'|'none'} status  on `date`: a price in force;
- *                        none yet but one that starts later; a selection with a start date in the
- *                        file but no price there (whatever the year: no date of CMS's is built in);
- *                        a price that ended before `date` with no later one (the data was not
- *                        refreshed: fresh.mfp.ended); or no negotiated price for the row
+ * @property {'live'|'upcoming'|'unpriced'|'left'|'ended'|'none'} status  on `date`: a price in
+ *                        force; none yet but one that starts later; a selection with a start date
+ *                        in the file but no price there (whatever the year: no date of CMS's is
+ *                        built in); a drug that left the program (its last price ended on a
+ *                        31 December before `date`: note.mfp.left); a price that ended before
+ *                        `date` on another day with no later one (the data was not refreshed:
+ *                        fresh.mfp.ended); or no negotiated price for the row
  * @property {string} date                the date it was judged on
  * @property {object|null} price          the price entry in force ({ effective_date, end_date,
- *                                        unit_price, price_30day }) or, for 'ended', the one that ended
+ *                                        unit_price, price_30day }) or, for 'left' and 'ended',
+ *                                        the one that ended
  * @property {object|null} next           the next priced entry starting after `date`, if any
  * @property {readonly object[]} later    every priced entry starting after `date`, earliest first
  *                                        (next is the first): a future price, never today's
- * @property {boolean} ends               true when the price in force ends 2026-12-31 and none
- *                                        follows (the drug leaves the program: note.mfp.ends)
+ * @property {boolean} ends               true when the price in force is the drug's last: it ends
+ *                                        on a 31 December and none follows (the drug leaves the
+ *                                        program the next day: note.mfp.ends)
+ * @property {string|null} leaves         the day the drug leaves the program (or left it): the
+ *                                        1 January after its last price ends, on 'live' with
+ *                                        ends and on 'left'; else null
  * @property {object|null} mfp            row.mfp
  */
 
 const priced = (e) => e && usable(e.unit_price, 'usd') && isIsoDate(e.effective_date);
+
+/**
+ * The day a drug leaves the negotiation program when `price` is its last one, or null. A deselected
+ * drug stops being a selected drug on a 1 January, and its price applies through the 31 December
+ * before (facts: mfp-09, mfp-51, mfp-52). CMS's file closes the price of a drug that stays only when
+ * it adds the next year's (the 2026-11-02 file left every staying drug's last price open, and the
+ * 2026-11-25 file closed 2027's when it added 2028's), so a price that ends on 31 December with
+ * none starting after it is the drug leaving, in any year (decision 82). An end on any other day
+ * is not read as leaving.
+ * @param {object} price a priced entry
+ * @param {readonly object[]} prices every priced entry of the row
+ * @returns {string|null}
+ */
+function leavesAfter(price, prices) {
+  const end = price.end_date;
+  if (!isIsoDate(end) || end.slice(5) !== '12-31' || prices.some((e) => e.effective_date > end)) return null;
+  return `${Number(end.slice(0, 4)) + 1}-01-01`;
+}
+
+/**
+ * Each negotiation cycle (its initial price applicability year, row.mfp.ipay): how many prices CMS
+ * published for it and CMS's estimate of their effect on net spending, for panel.mfp_vs_partd.
+ * The one table of them: the card and the drug pages both read it through mfpVsPartDText(), and a
+ * test holds that every cycle in data/drugs.json is here (decision 82). facts: mfp-05 (the ten 2026
+ * prices, 22% lower net spending), mfp-12 (the 15 second-cycle prices, 44%), mfp-53 (the 13 prices
+ * for 2028, about 45%).
+ */
+export const MFP_CYCLES = Object.freeze({
+  2026: Object.freeze({ n_cycle: 'ten', cms_net: '22' }),
+  2027: Object.freeze({ n_cycle: 'fifteen', cms_net: '44' }),
+  2028: Object.freeze({ n_cycle: 'thirteen', cms_net: '45' }),
+});
+
+/** The sentence of panel.mfp_vs_partd that needs a cycle's figures, cut when the cycle is not in MFP_CYCLES. */
+const MFP_CYCLE_SENTENCE = / CMS estimated that the \{n_cycle\} \{mfp_year\} negotiated prices together would have meant \{cms_net\}% lower net spending\./;
+
+/**
+ * panel.mfp_vs_partd filled: Part D's older figure on a negotiated-price card, and why the gap is
+ * no saving. A cycle missing from MFP_CYCLES loses only CMS's estimate, never the warning.
+ * @param {{ pd_year: string, partd_pack: string, qty_phrase: string, mfp_start: string }} v
+ * @param {number|string} ipay the cycle of the card's negotiated price (row.mfp.ipay)
+ * @returns {string}
+ */
+export function mfpVsPartDText(v, ipay) {
+  const cycle = MFP_CYCLES[ipay] || null;
+  const words = SLOTS['panel.mfp_vs_partd'].text;
+  if (!cycle) return fill(swap(words, MFP_CYCLE_SENTENCE, ''), v);
+  return fill(words, { ...v, mfp_year: String(ipay), n_cycle: cycle.n_cycle, cms_net: cycle.cms_net });
+}
 
 /**
  * Which negotiated price applies to a row on a date (YYYY-MM-DD): today on the card, the NADAC
@@ -1192,7 +1248,8 @@ const priced = (e) => e && usable(e.unit_price, 'usd') && isIsoDate(e.effective_
 export function mfpStatus(row, date) {
   if (!isIsoDate(date)) throw new RangeError(`mfpStatus needs a date as YYYY-MM-DD, got ${JSON.stringify(date)}`);
   const mfp = row && row.mfp ? row.mfp : null;
-  const out = (status, price = null, later = [], ends = false) => Object.freeze({ status, date, price, next: later[0] || null, later: Object.freeze(later), ends, mfp });
+  const out = (status, price = null, later = [], leaves = null) =>
+    Object.freeze({ status, date, price, next: later[0] || null, later: Object.freeze(later), ends: status === 'live' && leaves !== null, leaves, mfp });
   if (!mfp || !Array.isArray(mfp.prices)) return out('none');
   const prices = mfp.prices.filter(priced).sort((a, b) => cmp(a.effective_date, b.effective_date));
   // Selected (a row with a start date) but no price in the file: said as such, whatever the year.
@@ -1202,12 +1259,14 @@ export function mfpStatus(row, date) {
   const later = prices.filter((e) => e.effective_date > date);
   if (live.length) {
     const price = live[live.length - 1];
-    const ends = price.end_date === '2026-12-31' && !prices.some((e) => e.effective_date > price.end_date);
-    return out('live', price, later, ends);
+    return out('live', price, later, leavesAfter(price, prices));
   }
   if (later.length) return out('upcoming', null, later);
   const ended = prices.filter((e) => e.end_date && e.end_date < date);
-  return ended.length ? out('ended', ended[ended.length - 1]) : out('none');
+  if (!ended.length) return out('none');
+  const last = ended[ended.length - 1];
+  const leaves = leavesAfter(last, prices);
+  return leaves ? out('left', last, [], leaves) : out('ended', last);
 }
 
 function mfpReference(row, st) {
@@ -2762,14 +2821,19 @@ function mfpSummary(perNdc, kind, ctx) {
   const unitWord = ctx.unitWord;
   const qv = ctx.quantity.vars;
   const unitPrice = (e) => formatUnitPrice(e.unit_price.value, MFP_DP);
-  // A future price, said the same way whatever its year ("From 2028-01-01: ..."), never as
-  // today's: the first after `date` is note.mfp.next, each one after that note.mfp.later.
+  // A future price, said the same way whatever its year, each naming itself ("Medicare's negotiated
+  // price from 2028-01-01: ..."; decision 82), never as today's: the first after `date` is
+  // note.mfp.next, each one after that note.mfp.later.
   const futureLine = (key, e) => line(key, say(key, { next_start: e.effective_date, next_unit: unitPrice(e), unit_word: unitWord, next_pack: formatMoney(roundMoney(multiplyMoney(e.unit_price.value, ctx.quantity.qty))), qty_phrase: qv.qty_phrase })); // facts: mfp-02, mfp-36, mfp-49
   let status = 'none';
   if (kind === 'mfp') {
     status = 'live';
     if (live.every((s) => s.ends)) {
-      notes.push(line('note.mfp.ends', say('note.mfp.ends'))); // facts: mfp-12
+      // The drug's last price, said with its own dates in any year (decision 82): the latest end
+      // and the 1 January after it, so a drug whose 2027 price is its last says 2027-12-31 and 2028-01-01.
+      const last = live.map((s) => s.price.end_date).sort(cmp).pop();
+      const leave = live.map((s) => s.leaves).sort(cmp).pop();
+      notes.push(line('note.mfp.ends', say('note.mfp.ends', { mfp_leave: leave, mfp_end: last }))); // facts: mfp-09, mfp-12, mfp-52
     } else {
       const lead = live.find((s) => s.next);
       if (lead && qv) lead.later.forEach((e, i) => notes.push(futureLine(i ? 'note.mfp.later' : 'note.mfp.next', e)));
@@ -2799,10 +2863,18 @@ function mfpSummary(perNdc, kind, ctx) {
       notes.push(line('note.mfp.unpriced', say('note.mfp.unpriced', { mfp_start: start }))); // facts: mfp-13, mfp-14
     } else {
       const ended = st.filter((s) => s.status === 'ended').map((s) => s.price.end_date).sort(cmp);
+      const left = st.filter((s) => s.status === 'left');
       if (ended.length) {
         status = 'ended';
         chip = say('chip.out_of_date.label');
         notes.push(line('fresh.mfp.ended', say('fresh.mfp.ended', { end: ended[ended.length - 1] })));
+      } else if (left.length) {
+        // A drug that left the program is not out of date: its last price ended on a 31 December
+        // with none after it (decision 82). Said as such, with no chip.
+        status = 'left';
+        const last = left.map((s) => s.price.end_date).sort(cmp).pop();
+        const leave = left.map((s) => s.leaves).sort(cmp).pop();
+        notes.push(line('note.mfp.left', say('note.mfp.left', { mfp_leave: leave, mfp_end: last }))); // facts: mfp-09, mfp-12, mfp-52
       }
     }
   }
@@ -3044,11 +3116,12 @@ function medicareReason(perNdc, ctx) {
  *   alternate when the card's figure is Part D (else null) }. The kind is 'mfp' only when every
  *   NDC has a negotiated price in force on `date`; else 'part_d' when any NDC has a usable Part D
  *   figure; else 'part_b'.
- * - mfp: { status: 'live'|'partial'|'upcoming'|'unpriced'|'ended'|'none', date, live, ndcs,
+ * - mfp: { status: 'live'|'partial'|'upcoming'|'unpriced'|'left'|'ended'|'none', date, live, ndcs,
  *   price (Range or null), next, ends, chip (null or 'out of date'), notes [{ key, text }] }:
  *   note.mfp.next (the first future price) and note.mfp.later (each one after it, such as a 2028
  *   price after the 2027 one) / .ends / .partd_moved, note.mfp.partial(.none)(.many),
- *   note.mfp.upcoming(.none) with note.mfp.later, note.mfp.unpriced, fresh.mfp.ended
+ *   note.mfp.upcoming(.none) with note.mfp.later, note.mfp.unpriced, note.mfp.left (a drug that
+ *   left the program: no chip), fresh.mfp.ended
  * - compare: CompareSummary ("How the two compare")
  * - spread: Missing, or { kind, tense, range, state, extreme, headline, sentence, suppressed,
  *   name_outliers, inputs } over the NDCs with a comparison (never against a negotiated price);

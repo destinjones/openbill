@@ -245,7 +245,14 @@
   "next_pack": "$264.03",
   "qty_phrase": "the 60 tablets you set"
  },
- "note.mfp.ends": {},
+ "note.mfp.ends": {
+  "mfp_leave": "2029-01-01",
+  "mfp_end": "2028-12-31"
+ },
+ "note.mfp.left": {
+  "mfp_leave": "2027-01-01",
+  "mfp_end": "2026-12-31"
+ },
  "note.mfp.partial": {
   "k": "1",
   "n": "21"

@@ -201,12 +201,14 @@ export const SLOTS = Object.freeze({
   "arith.mfp": slot("{qty} × {mfp_unit} per {unit_word}", 60),
   // F3; facts: mfp-15
   "note.mfp.hero": slot("A Part D plan's price cannot be more than this, plus any dispensing fee.", 76),
-  // F3; facts: mfp-07, mfp-36
-  "note.mfp.next": slot("From {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 88),
+  // F3: the first future price, said as note.mfp.later says each one after it, so a 2027 line and a 2028 line read alike (decision 82); facts: mfp-07, mfp-36
+  "note.mfp.next": slot("Medicare's negotiated price from {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 116),
   // variant: each future price after note.mfp.next's (a 2028 price after the 2027 one), said the same way; facts: mfp-07, mfp-49
   "note.mfp.later": slot("Medicare's negotiated price from {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 116),
-  // F3; facts: mfp-09, mfp-28
-  "note.mfp.ends": slot("This drug leaves Medicare's negotiation program on 2027-01-01, so this price applies only through 2026-12-31.", 140),
+  // F3: the drug's last price ends on a 31 December with none after it, in any year (decision 82); facts: mfp-09, mfp-28, mfp-51, mfp-52
+  "note.mfp.ends": slot("This drug leaves Medicare's negotiation program on {mfp_leave}, so this price applies only through {mfp_end}.", 140),
+  // F3: the drug left the program (its last price ended on a 31 December with none after it): not out of date, no chip (decision 82); facts: mfp-09, mfp-51, mfp-52
+  "note.mfp.left": slot("This drug left Medicare's negotiation program on {mfp_leave}. Its negotiated price applied through {mfp_end}.", 140),
   // F3; facts: mfp-25, mfp-33
   "note.mfp.partial": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price, so the card shows Part D's figure.", 140),
   // variant: note.mfp.partial when k > 1; facts: mfp-25, mfp-33

@@ -414,6 +414,7 @@ export function notLiveWhy(m) {
   const n = m.notLive || {};
   const said = [
     ['upcoming', 'it starts later', 'start later'],
+    ['left', 'the drug has left the negotiation program', 'are for drugs that have left the negotiation program'],
     ['ended', 'it has ended', 'have ended'],
     ['unpriced', 'CMS’s file gives a start date but no price', 'have a start date in CMS’s file but no price'],
   ].filter(([k]) => n[k] > 0);

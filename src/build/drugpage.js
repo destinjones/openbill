@@ -10,7 +10,7 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, mfpVsPartDText, RULES } from '../core/rules.js';
 import { say, fill, swap, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText, unitWords } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
@@ -1049,16 +1049,10 @@ function mfpVsPartD(f) {
   if (!alt || isMissing(alt.pack) || !s.quantity.vars) return null;
   const year = recordYear(alt.range.min);
   const live = s.per_ndc.map((x) => x.mfp).filter((x) => x && x.status === 'live');
-  const cycle = live.length ? MFP_CYCLES[live[0].mfp.ipay] : null;
-  if (!year || !cycle) return null;
+  if (!year || !live.length) return null;
   const start = live.map((x) => x.price.effective_date).sort()[0];
-  return say('panel.mfp_vs_partd', { pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start, mfp_year: String(live[0].mfp.ipay), ...cycle });
+  return mfpVsPartDText({ pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start }, live[0].mfp.ipay);
 }
-
-// Each negotiation cycle's count of prices and CMS's estimate of their effect on net spending, for
-// panel.mfp_vs_partd. facts: mfp-05 (the ten 2026 prices, 22% lower net spending), mfp-12 (the 15
-// second-cycle prices, 44%).
-const MFP_CYCLES = Object.freeze({ 2026: { n_cycle: 'ten', cms_net: '22' }, 2027: { n_cycle: 'fifteen', cms_net: '44' } });
 
 /**
  * The Medicare figure in one sentence: static.partd_sentence (pd-01 to pd-04, pd-14, pd-20),

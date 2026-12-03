@@ -474,13 +474,14 @@ test('pct and plural never show a real count as nothing', () => {
 test('negotiated prices not in force: methodology names only the reasons this build has', () => {
   const m = analyzeDoc(DOC).mfp;
   const n = m.notLive;
-  assert.equal(n.upcoming + n.ended + n.unpriced + n.none, m.rows - m.live, 'every joined row that is not live has one reason');
+  assert.equal(n.upcoming + n.left + n.ended + n.unpriced + n.none, m.rows - m.live, 'every joined row that is not live has one reason');
   const { bodyHtml: html } = renderMethodology({ doc: DOC });
   const text = html.replace(/<[^>]+>/g, '');
   const sentence = text.match(/more NDCs join CMS’s file by NDC-9 with a price that is not in force on that date[^.]*\./);
   assert.ok(sentence, 'the sentence is on the page');
   assert.equal(sentence[0].includes('not published'), n.unpriced > 0, sentence[0]);
   assert.equal(sentence[0].includes('ended'), n.ended > 0, sentence[0]);
+  assert.equal(sentence[0].includes('left the negotiation program'), n.left > 0, sentence[0]);
   assert.equal(sentence[0].includes('start'), n.upcoming > 0 || n.unpriced > 0, sentence[0]);
   // The sentence for each mix of reasons.
   assert.equal(notLiveWhy({ rows: 186, live: 76, notLive: { upcoming: 110, ended: 0, unpriced: 0, none: 0 } }), ': it starts later');
@@ -490,4 +491,10 @@ test('negotiated prices not in force: methodology names only the reasons this bu
     ': 10 start later, 5 have ended and 3 have a start date in CMS’s file but no price',
   );
   assert.equal(notLiveWhy({ rows: 5, live: 5, notLive: { upcoming: 0, ended: 0, unpriced: 0, none: 0 } }), '');
+  // Decision 82: a drug whose last price ended on a 31 December left the program; it is not "ended".
+  assert.equal(notLiveWhy({ rows: 9, live: 4, notLive: { upcoming: 0, left: 5, ended: 0, unpriced: 0, none: 0 } }), ': the drug has left the negotiation program');
+  assert.equal(
+    notLiveWhy({ rows: 20, live: 5, notLive: { upcoming: 10, left: 5, ended: 0, unpriced: 0, none: 0 } }),
+    ': 10 start later and 5 are for drugs that have left the negotiation program',
+  );
 });

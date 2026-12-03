@@ -4,7 +4,7 @@
 import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, RULES } from '../core/rules.js';
 import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
@@ -830,11 +830,6 @@ function dataYear(range) {
 // for any other, the sentence that needs it is left out rather than guessed.
 const ASP_DATA_QUARTER = Object.freeze({ '2026-10-01': 'the second quarter of 2026' });
 
-// Each negotiation cycle's count of prices and CMS's estimate of their effect on net spending, for
-// panel.mfp_vs_partd. facts: mfp-05 (the ten 2026 prices, 22% lower net spending), mfp-12 (the 15
-// second-cycle prices, 44%).
-const MFP_CYCLES = Object.freeze({ 2026: { n_cycle: 'ten', cms_net: '22' }, 2027: { n_cycle: 'fifteen', cms_net: '44' } });
-
 /** panel.partb, filled from the card's Part B rows and the limit file's dates. */
 function partBAbout(s, ref) {
   const r = ref.range.min;
@@ -883,10 +878,9 @@ function medicareRecords(s, m, inputsOf) {
 function mfpVsPartD(s, alt) {
   const year = dataYear(alt.range);
   const live = s.per_ndc.map((x) => x.mfp).filter((m) => m && m.status === 'live');
-  const cycle = live.length ? MFP_CYCLES[live[0].mfp.ipay] : null;
-  if (!year || isMissing(alt.pack) || !cycle || !s.quantity.vars) return '';
+  if (!year || isMissing(alt.pack) || !live.length || !s.quantity.vars) return '';
   const start = live.map((m) => m.price.effective_date).sort()[0];
-  return aboutHtml(say('panel.mfp_vs_partd', { pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start, mfp_year: String(live[0].mfp.ipay), ...cycle }));
+  return aboutHtml(mfpVsPartDText({ pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start }, live[0].mfp.ipay));
 }
 
 function panelHtml(s, refPack) {
