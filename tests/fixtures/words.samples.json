@@ -1413,8 +1413,10 @@
  "list.add.label": {},
  "list.add.hint": {},
  "list.add.result": {},
- "list.add.aria": {
-  "name": "ARIPIPRAZOLE 10 MG TABLET"
+ "list.add.found": {
+  "n": "12",
+  "query": "eliquis",
+  "name": "ELIQUIS 5 MG TABLET"
  },
  "list.added": {
   "name": "ARIPIPRAZOLE 10 MG TABLET",
@@ -1480,6 +1482,7 @@
  "list.copy_text": {},
  "list.print": {},
  "list.copied": {},
+ "list.copy_failed": {},
  "list.sheet.cols": {},
  "list.sheet.note": {},
  "list.sheet.build": {

@@ -1081,8 +1081,9 @@ export const SLOTS = Object.freeze({
   "list.add.hint": slot("Type a name or the NDC on the label. Each one you choose is added at its card's starting amount, which you can change.", 140),
   // N3: the tag on each result of the list's own search; facts: none (no factual claim)
   "list.add.result": slot("Add", 10),
-  // N3: a result's name for a screen reader; facts: none (no factual claim)
-  "list.add.aria": slot("Add {name} to my list", 260),
+  // N3: the list search's status: several, one (Enter adds it), several with one Enter adds, and the
+  // search's cap reached; facts: none (no factual claim)
+  "list.add.found": slot("{n} drugs match “{query}”. Choose one to add it. | 1 drug matches “{query}”. Press Enter to add it, or choose it. | {n} drugs match “{query}”. Press Enter to add {name}, or choose another. | At least {n} drugs match “{query}”. Choose one to add it, or type more.", 320),
   // N3: the status after an addition; {count} is list.count; facts: none (no factual claim)
   "list.added": slot("Added {name}. {count}", 300),
   // N3; facts: none (no factual claim)
@@ -1116,7 +1117,7 @@ export const SLOTS = Object.freeze({
   // N3; facts: none (no factual claim)
   "list.gone.search": slot("Search for it", 34),
   // N3; facts: none (no factual claim)
-  "list.gone.search.aria": slot("Search for {name}", 260),
+  "list.gone.search.aria": slot("Search for it: {name}", 260),
   // N3, F1: beside each average invoice price on the list; facts: nadac-25
   "list.nadac.when": slot("NADAC file of {nadac_asof}", 40),
   // N3, FX-06: a Part B figure's name on the list, with its quarter as the others carry their year; facts: pb-01, pb-16, pb-17
@@ -1139,6 +1140,8 @@ export const SLOTS = Object.freeze({
   "list.print": slot("Print", 34),
   // N3: the status after each copy, link then text; facts: none (no factual claim)
   "list.copied": slot("Copied the link. Anyone who opens it sees these medicines. | Copied the list as text.", 80),
+  // N3: a browser that refused to copy, link then text; facts: none (no factual claim)
+  "list.copy_failed": slot("This browser did not let the page copy. The link is the address in the address bar. | This browser did not let the page copy. Print the list, or select it above and copy it.", 100),
   // N3: the printed sheet's columns; the last two are left blank (decision 88); facts: none (no factual claim)
   "list.sheet.cols": slot("Medicine | Amount | Average invoice price (NADAC) | Medicare figure | Cash price they quote | My plan's copay", 34),
   // N3: under the printed sheet; facts: none (no factual claim)
