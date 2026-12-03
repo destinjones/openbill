@@ -395,9 +395,13 @@ test('the generic row, class A: one link of 44px or more under the title, to the
   expect(lay.beforeFigures, 'before the first figure').toBe(true);
   expect(lay.sideways, 'no sideways scroll').toBe(false);
   expect(lay.rowRight).toBeLessThanOrEqual(lay.card + 0.5);
-  // The do-not-switch line and the figure's source line, first in the notes below the figures.
+  // The do-not-switch line in the row, right after the link and outside it, so a reader who follows
+  // the link has passed it (decision 89, H7); the figure's source line first in the notes.
+  const ask = row.locator('.generic-ask');
+  await expect(ask).toHaveText(say('generic.ask'));
+  await expect(link.locator('.generic-ask')).toHaveCount(0);
   const notes = page.locator('#after .generic-source');
-  await expect(notes.locator('.generic-ask')).toHaveText(say('generic.ask'));
+  await expect(notes.locator('.generic-ask')).toHaveCount(0);
   await expect(notes).toContainText(say('generic.source'));
   await expect(notes.locator('.prov').first()).toContainText(g.range.min.source_file);
   if (g.gap) await expect(notes.locator('.generic-gap')).toHaveText(`${g.gap_line} derived`);
@@ -412,6 +416,60 @@ test('the generic row, class A: one link of 44px or more under the title, to the
   await expect(page.locator('#qty')).toHaveValue('90');
   expect((await hashParams(page)).get('qty')).toBe('90');
   await expect(page.locator('#generic')).toBeHidden();
+  await seen.check();
+});
+
+// H7 (decision 89): the do-not-switch line leaves a class A row only where it would push "Medicare's
+// price is not your price." off the first screen; there it waits first in the notes, where decision
+// 84 put it. At 360×780 that is SPIRIVA HANDIHALER 18 MCG CAP (tools/fold_sweep.mjs, decision 89).
+test('the generic row, class A: the do-not-switch line leaves the row only where it would push "Medicare’s price is not your price." off the first screen', async ({ page }, info) => {
+  const name = 'SPIRIVA HANDIHALER 18 MCG CAP';
+  skipIfGone(name);
+  const g = genericRow(name);
+  test.skip(!g || g.kind !== 'linked', `${name} links no generic in this data`);
+  const seen = await open(page, `${PAGE}${hashFor(name)}`);
+  await expect(page.locator('#card-title')).toHaveText(name);
+  const box = await page.evaluate(() => ({
+    h: window.innerHeight,
+    notYours: document.querySelector('.fig-medicare .not-yours').getBoundingClientRect().bottom + window.scrollY,
+    inRow: document.querySelectorAll('#generic .generic-ask').length,
+    inNotes: document.querySelectorAll('#after .generic-source > .generic-ask:first-child').length,
+  }));
+  expect(box.inRow + box.inNotes, 'on the card once').toBe(1);
+  expect(box.notYours, `"Medicare's price is not your price." ends at ${box.notYours}`).toBeLessThanOrEqual(box.h);
+  if (info.project.name.includes('mobile')) expect(box.inNotes, 'at 360×780, first in the notes').toBe(1);
+  else expect(box.inRow, 'on a desktop screen, in the row').toBe(1);
+  await expect(page.locator('.generic-ask')).toHaveText(say('generic.ask'));
+  await seen.check();
+});
+
+// BLL-4 (decision 89): "Told a price?" gets its 44px target from padding that reaches down, over the
+// first figure's label, never up over the generic row's link.
+test('a tap anywhere along the bottom of a class A row’s link opens the generic, not the paid box', async ({ page }) => {
+  const name = 'LIPITOR 20 MG TABLET';
+  skipIfGone(name);
+  const g = genericRow(name);
+  test.skip(!g || g.kind !== 'linked', `${name} links no generic in this data`);
+  const seen = await open(page, `${PAGE}${hashFor(name)}`);
+  const box = await page.evaluate(() => {
+    const row = document.getElementById('generic').getBoundingClientRect();
+    const told = document.getElementById('told').getBoundingClientRect();
+    const a = document.querySelector('#generic a.generic-link').getBoundingClientRect();
+    // Along the link's bottom edge, where "Told a price?" sits below it.
+    const xs = [told.left + 2, (told.left + told.right) / 2, told.right - 2, a.left + 2, a.right - 2].filter((x) => x > a.left && x < a.right);
+    return {
+      rowBottom: row.bottom,
+      toldTop: told.top,
+      hits: xs.map((x) => {
+        const el = document.elementFromPoint(x, a.bottom - 1);
+        return el && el.closest('a') ? el.closest('a').className : null;
+      }),
+    };
+  });
+  expect(box.toldTop, `"Told a price?" reaches up to ${box.toldTop}, the row ends at ${box.rowBottom}`).toBeGreaterThanOrEqual(box.rowBottom - 0.5);
+  expect(box.hits.length).toBeGreaterThan(0);
+  for (const h of box.hits) expect(h).toBe('generic-link');
+  expect((await page.locator('#told').boundingBox()).height).toBeGreaterThanOrEqual(44);
   await seen.check();
 });
 
@@ -1999,6 +2057,25 @@ test('Told a price: LIPITOR 20 MG at 30 and $587.00, the generic’s figure firs
   expect(await page.locator('#ladder .ladder-row').evaluateAll((els) => els.map((e) => e.dataset.row))).toEqual(r.rows.map((x) => x.id));
   await expect(page.locator('#ladder .ladder-row').first()).toHaveAttribute('data-row', 'generic');
   await expect(page.locator('#ladder [data-row="yours"] .ladder-value')).toHaveText('$587.00');
+  // Insurance, coupons and discounts: right under the rows, outside the live region, and within one
+  // screen of the sentence, so the ladder never reads as a verdict (decision 89, H3).
+  expect(r.context.text).toBe(say('n2.context'));
+  const context = page.locator('#ladder .paid-context');
+  await expect(context).toHaveText(r.context.text);
+  await expect(page.locator('#paid-result')).not.toContainText(r.context.text);
+  const at = await page.evaluate(() => {
+    const sentence = document.querySelector('#paid-result .paid-sentence').getBoundingClientRect();
+    const line = document.querySelector('#ladder .paid-context');
+    return {
+      span: line.getBoundingClientRect().bottom - sentence.top,
+      h: window.innerHeight,
+      afterRows: line.previousElementSibling.classList.contains('ladder-rows'),
+      live: Boolean(line.closest('[aria-live]')),
+    };
+  });
+  expect(at.afterRows, 'right under the rows').toBe(true);
+  expect(at.live, 'not read out on each change').toBe(false);
+  expect(at.span, `from the sentence to the line: ${at.span}px`).toBeLessThanOrEqual(at.h);
   await seen.check();
 });
 
@@ -2248,7 +2325,30 @@ test('Use this number: a clipboard that refuses falls back to the older copy com
   await seen.check();
 });
 
-test('a dated link naming the file this page holds: it says so above the figures, which are the ones cited; the address keeps the date', async ({ page }) => {
+/**
+ * BLL-2 (decision 89): a dated link's note comes after the figures, so on a phone the first figure,
+ * the Medicare figure and "Medicare's price is not your price." keep the first screen (decision 70).
+ */
+async function foldWithNote(page, info) {
+  const box = await page.evaluate(() => {
+    const bottom = (sel) => {
+      const el = document.querySelector(sel);
+      return el ? el.getBoundingClientRect().bottom + window.scrollY : null;
+    };
+    return {
+      h: window.innerHeight,
+      hero: bottom('[data-figure="pharmacy"]') ?? bottom('[data-figure="pharmacy-unit"]'),
+      medicare: bottom('[data-figure="medicare"]') ?? bottom('.fig-medicare .unknown'),
+      notYours: bottom('.fig-medicare .not-yours'),
+      after: Boolean(document.getElementById('figures').compareDocumentPosition(document.getElementById('asof')) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
+  });
+  expect(box.after, 'the note comes after the figures').toBe(true);
+  if (!info.project.name.includes('mobile')) return;
+  for (const k of ['hero', 'medicare', 'notYours']) expect(box[k], `${k} ends at ${box[k]}`).toBeLessThanOrEqual(box.h);
+}
+
+test('a dated link naming the file this page holds: it says so after the figures, which are the ones cited; the address keeps the date', async ({ page }, info) => {
   const s = expected(DEFAULT, DEFAULT_QTY).s;
   const held = nadacFileDate(s);
   const v = asofView(s, held);
@@ -2258,8 +2358,7 @@ test('a dated link naming the file this page holds: it says so above the figures
   await expect(note).toHaveAttribute('role', 'note');
   await expect(note.locator('p')).toHaveText(v.lines.map((l) => l.text));
   await expect(note.locator('a')).toHaveCount(0);
-  const order = await page.evaluate(() => Boolean(document.getElementById('asof').compareDocumentPosition(document.getElementById('figures')) & Node.DOCUMENT_POSITION_FOLLOWING));
-  expect(order, 'above the figures').toBe(true);
+  await foldWithNote(page, info);
   await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(expected(DEFAULT, DEFAULT_QTY).pharmacy);
   expect((await hashParams(page)).get('asof')).toBe(held);
   // The card's own dated link is this address.
@@ -2268,7 +2367,7 @@ test('a dated link naming the file this page holds: it says so above the figures
   await seen.check();
 });
 
-test('a dated link naming another NADAC file: both dates, "We don’t know yet what this file said." and that file’s record; setting a quantity takes it away', async ({ page }) => {
+test('a dated link naming another NADAC file: both dates, "We don’t know yet what this file said." and that file’s record; setting a quantity takes it away', async ({ page }, info) => {
   const s = expected(DEFAULT, DEFAULT_QTY).s;
   const held = nadacFileDate(s);
   const older = dayAfter(held, -7);
@@ -2286,6 +2385,7 @@ test('a dated link naming another NADAC file: both dates, "We don’t know yet w
   expect(new URL(v.link.href).searchParams.get('conditions[1][value]')).toBe(older);
   await expect(a).toHaveAttribute('target', '_blank');
   await expect(a).toHaveAttribute('rel', /noopener/);
+  await foldWithNote(page, info);
   // The figures are this page's file's, never a figure worked out for the other.
   await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(expected(DEFAULT, DEFAULT_QTY).pharmacy);
   expect((await hashParams(page)).get('asof')).toBe(older);
@@ -2313,9 +2413,11 @@ test('a dated link whose date is not a date: left out of the address, said back 
 });
 
 // J17 (decision 86): other strengths, forms and brands on the card, closed after the quantity, in
-// the drug pages' order (siblings() in core). A link keeps a quantity and an amount the reader set,
-// and only to a product priced in the same unit; a starting quantity is never carried.
-test('Other strengths, forms and brands: closed after the quantity, core’s list, and a quantity and amount you set carried within one unit', async ({ page }) => {
+// the drug pages' order (siblings() in core). A link keeps a quantity the reader set, and only to a
+// product priced in the same unit; a starting quantity is never carried. An amount the reader typed
+// is never carried: it was quoted for this product (decision 89, H4), and the other card calls the
+// carried quantity the reader's, not "our starting number".
+test('Other strengths, forms and brands: closed after the quantity, core’s list, and a quantity you set carried within one unit, never an amount', async ({ page }) => {
   const NAME = 'METFORMIN HCL 500 MG TABLET';
   const OTHER = 'METFORMIN HCL 1,000 MG TABLET';
   test.skip(!byName.has(NAME) || !byName.has(OTHER), 'metformin 500 or 1,000 mg is not in this data');
@@ -2337,16 +2439,57 @@ test('Other strengths, forms and brands: closed after the quantity, core’s lis
   await expect(others.locator('.others-list a')).toHaveText(shown.map((p) => p.name));
   await expect(others.locator('.others-intro')).toHaveText(`${say('others.intro')} ${say('others.keeps', { unit_word: 'tablet' })}`);
   for (const h of await others.locator('.others-list a').evaluateAll((els) => els.map((a) => a.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44);
-  // A quantity and an amount the reader sets follow into the links, and the list stays open.
+  // A quantity the reader sets follows into the links, and the list stays open; an amount does not.
   await page.locator('#qty').fill('90');
-  await expect.poll(hrefs).toEqual(shown.map((p) => [p.name, unitOf(p) === 'EA' ? hashFor(p.name, '90') : hashFor(p.name)]));
+  const want = shown.map((p) => [p.name, unitOf(p) === 'EA' ? hashFor(p.name, '90') : hashFor(p.name)]);
+  await expect.poll(hrefs).toEqual(want);
   await page.locator('#paid').fill('87');
-  await expect.poll(hrefs).toEqual(shown.map((p) => [p.name, unitOf(p) === 'EA' ? hashFor(p.name, '90', '87.00') : hashFor(p.name)]));
+  await expect.poll(async () => (await hashParams(page)).get('paid')).toBe('87.00');
+  expect(await hrefs()).toEqual(want);
   expect(await others.evaluate((el) => el.open)).toBe(true);
   await others.locator(`a[data-other="${OTHER}"]`).click();
   await expect(page.locator('#card-title')).toHaveText(OTHER);
   await expect(page.locator('#qty')).toHaveValue('90');
-  await expect(page.locator('#paid')).toHaveValue('87.00');
+  await expect(page.locator('#paid')).toHaveValue('');
+  await expect(page.locator('.paid-sentence')).toHaveCount(0);
+  expect((await hashParams(page)).has('paid')).toBe(false);
+  await seen.check();
+});
+
+// H4 (decision 89): the finding's case. The reader taps 30 on the showcase and types $12; the link to
+// ABILIFY carries the 30 and not the $12, and ABILIFY's card says "For the 30 tablets you set", not
+// "our starting number" with a check on the 30 the reader chose. The same address opened anew is the
+// card's own start.
+test('Other strengths: a starting number the reader chose stays theirs on the card the link opens; their amount stays behind', async ({ page }) => {
+  const OTHER = 'ABILIFY 10 MG TABLET';
+  skipIfGone(DEFAULT, OTHER);
+  test.skip(!siblings(byName.get(DEFAULT), products).slice(0, SIBLING_LIMIT - 1).some((p) => p.name === OTHER), `${OTHER} is not among the showcase's other strengths in this data`);
+  const mine = expected(OTHER, String(DEFAULT_QTY), { set: true }).s.quantity;
+  const start = expected(OTHER, String(DEFAULT_QTY)).s.quantity;
+  expect(mine.start).toBe('reader');
+  expect(start.start).not.toBe('reader');
+  const seen = await open(page, PAGE + hashFor(DEFAULT));
+  await page.locator(`.qty-chip[data-qty="${DEFAULT_QTY}"]`).click();
+  await page.locator('#paid').fill('12');
+  await expect.poll(async () => (await hashParams(page)).get('paid')).toBe('12.00');
+  await page.locator('#others summary').click();
+  const link = page.locator(`#others a[data-other="${OTHER}"]`);
+  await expect(link).toHaveAttribute('href', hashFor(OTHER, DEFAULT_QTY));
+  await link.click();
+  await expect(page.locator('#card-title')).toHaveText(OTHER);
+  await expect(page.locator('#qty-kicker')).toHaveText(mine.kicker);
+  await expect(page.locator('#paid')).toHaveValue('');
+  await expect(page.locator('#ladder')).toBeEmpty();
+  await page.locator('#paid').fill('12');
+  const L = paidLadder('12', expected(OTHER, String(DEFAULT_QTY), { set: true }).s, genericRow(OTHER, String(DEFAULT_QTY), true));
+  expect(L.check_rule).toBeNull();
+  await expect(page.locator('#paid-result [data-line="paid.check_rule"]')).toHaveCount(0);
+  // The same card by its own address: nobody set the 30 there.
+  await page.evaluate((h) => { location.hash = h; }, hashFor(DEFAULT));
+  await expect(page.locator('#card-title')).toHaveText(DEFAULT);
+  await page.evaluate((h) => { location.hash = h; }, hashFor(OTHER, DEFAULT_QTY));
+  await expect(page.locator('#card-title')).toHaveText(OTHER);
+  await expect(page.locator('#qty-kicker')).toHaveText(start.kicker);
   await seen.check();
 });
 
@@ -4062,4 +4205,44 @@ test('printing opens the panel’s nested details and puts them back', async ({ 
   await expect(nested).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   await expect(page.locator('#panel-body details.ndc-more[open]')).toHaveCount(0);
+});
+
+// BLL-3 and BLL-1 (decision 89): on paper, the controls that do nothing there are gone, and the ink is
+// dark whatever the screen's colour scheme.
+test('on paper the card leaves out Told a price?, Add to my list and Other strengths, and prints dark ink in either scheme', async ({ page }) => {
+  const seen = await open(page, PAGE + hashFor(METFORMIN, 30));
+  for (const sel of ['#told', '#list-add-card', '#others']) await expect(page.locator(sel), sel).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  for (const sel of ['#told', '#list-add-card', '#others']) await expect(page.locator(sel), `${sel} on paper`).toBeHidden();
+  const ink = await page.evaluate(() =>
+    ['#card-title', '[data-figure="pharmacy"]', '.fig-medicare .not-yours', '.fig-note', '.prov'].map((sel) => {
+      const rgb = getComputedStyle(document.querySelector(sel)).color.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
+      return [sel, Math.max(...rgb)];
+    }),
+  );
+  for (const [sel, max] of ink) expect(max, `${sel} on paper`).toBeLessThanOrEqual(80);
+  await page.emulateMedia({ media: null });
+  await expect(page.locator('#told')).toBeVisible();
+  await seen.check();
+});
+
+// BLL-8 (decision 89): the + and − beside a summary are decoration, so a screen reader hears each
+// disclosure by its words alone.
+test('every disclosure on the card is named by its words alone, with no + or −', async ({ page }) => {
+  const seen = await open(page, PAGE + hashFor(METFORMIN, 30));
+  const names = await page.evaluate(() =>
+    ['#others', '#help-panel', '#cite', '#panel'].filter((sel) => document.querySelector(sel)).map((sel) => [sel, document.querySelector(`${sel} > summary`).textContent.trim()]),
+  );
+  expect(names.length).toBeGreaterThanOrEqual(3);
+  for (const [sel, words] of names) {
+    expect(words, sel).not.toMatch(/[+−]$/);
+    await expect(page.locator(`${sel} > summary`), sel).toHaveAccessibleName(words);
+    // As an ARIA snapshot gives the group, in both engines: its name ends with the words.
+    const snap = (await page.locator(sel).ariaSnapshot()).split('\n')[0];
+    expect(snap, sel).toContain(words);
+    expect(snap, sel).not.toMatch(/[+−]"?:?$/);
+  }
+  await page.locator('#others > summary').click();
+  await expect(page.locator('#others > summary')).toHaveAccessibleName(names.find(([s]) => s === '#others')[1]);
+  await seen.check();
 });

@@ -52,7 +52,7 @@ const skipIfGone = (...names) => test.skip(!names.every((n) => byName.has(n)), `
 const LONGEST = [...products].sort((a, b) => b.name.length - a.name.length || (a.name < b.name ? -1 : 1)).map((p) => p.name);
 
 /** Open a page with listeners for network requests, console errors and CSP violations (as tests/browser/openbill.spec.js does). */
-async function open(page, url, { clipboard = false } = {}) {
+async function open(page, url, { clipboard = false, ready = true } = {}) {
   const seen = { requests: [], errors: [] };
   page.on('request', (r) => {
     if (!/^(file|data):/.test(r.url())) seen.requests.push(r.url());
@@ -69,7 +69,9 @@ async function open(page, url, { clipboard = false } = {}) {
   }, clipboard);
   await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00Z`));
   await page.goto(url);
-  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  // With the search index held back (holdIndexOnList), the list screen is there before the page is ready.
+  if (ready) await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  else await expect(page.locator('#list-q')).toBeVisible({ timeout: 30_000 });
   seen.check = async () => {
     const csp = await page.evaluate(() => window.__csp);
     expect(seen.requests, 'no network requests other than file: and data:').toEqual([]);
@@ -80,7 +82,75 @@ async function open(page, url, { clipboard = false } = {}) {
 }
 
 const hashOf = (page) => page.evaluate(() => location.hash);
+
+/**
+ * BLL-1 (decision 89): on paper the ink is dark whatever the screen's colour scheme. The brightest
+ * channel of each element's text colour, printed: the light scheme's ink is 27 and its second ink 76;
+ * the dark scheme's, 236 and 182.
+ */
+const printInk = (page, sels) =>
+  page.evaluate((list) => list.map((sel) => {
+    const el = document.querySelector(sel);
+    const rgb = getComputedStyle(el).color.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
+    return [sel, Math.max(...rgb)];
+  }), sels);
+
+/**
+ * The search index held back once the list screen is on the page: every zero-delay timer after
+ * #list-q exists waits for release(), as the index's slices do on a slow phone (BLL-5).
+ */
+async function holdIndexOnList(page) {
+  await page.addInitScript(() => {
+    const real = window.setTimeout.bind(window);
+    const queue = [];
+    let held = null;
+    window.__indexHeld = () => held === true;
+    window.__releaseIndex = () => {
+      held = false;
+      for (const [fn, args] of queue.splice(0)) real(fn, 0, ...args);
+    };
+    window.setTimeout = (fn, delay, ...args) => {
+      if (held !== false && !delay && typeof fn === 'function' && document.getElementById('list-q')) {
+        held = true;
+        queue.push([fn, args]);
+        return 0;
+      }
+      return real(fn, delay, ...args);
+    };
+  });
+}
 const cardText = (page) => page.locator('#card').evaluate((el) => el.innerText);
+
+/** Resolves once the page has kept the same scroll position for three animation frames. */
+async function scrollSettled(page) {
+  await page.waitForFunction(
+    () =>
+      new Promise((resolve) => {
+        let last = null;
+        let same = 0;
+        const tick = () => {
+          const y = window.scrollY;
+          same = y === last ? same + 1 : 0;
+          last = y;
+          if (same >= 3) resolve(true);
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }),
+  );
+}
+
+/**
+ * A real click, once any smooth scroll has finished (openbill.spec.js, settledClick). Each screen
+ * scrolls the card into view smoothly where motion is allowed, and in WebKit under load a click
+ * made during that scroll landed beside the link (decision 89).
+ */
+async function settledClick(page, locator) {
+  await scrollSettled(page);
+  await locator.scrollIntoViewIfNeeded();
+  await scrollSettled(page);
+  await locator.click();
+}
 
 test('the list screen: each row as its card shows it, a name not in the file said and left out of the sum, one Medicare line', async ({ page }) => {
   skipIfGone(DEFAULT, ELIQUIS);
@@ -242,13 +312,13 @@ test('the card’s "Add to my list": to the list at the card’s amount; Back to
   // Another card adds to the same list, and its link leads back to the card at the row's amount.
   await page.goto(`${PAGE}${hashFor(DEFAULT, '30')}`);
   await expect(page.locator('#card-title')).toHaveText(DEFAULT);
-  await page.locator('#list-add-card').click();
+  await settledClick(page, page.locator('#list-add-card'));
   await expect(page.locator('.list-rows > li')).toHaveCount(2);
   expect(await hashOf(page)).toBe(listHash([{ name: ELIQUIS, qty: '60' }, { name: DEFAULT, qty: '30' }]));
-  await page.locator('#list-row-0 h2 a').click();
+  await settledClick(page, page.locator('#list-row-0 h2 a'));
   await expect(page.locator('#card-title')).toHaveText(ELIQUIS);
   await expect(page.locator('#qty')).toHaveValue('60');
-  await page.locator('#my-list').click();
+  await settledClick(page, page.locator('#my-list'));
   await expect(page.locator('#card-title')).toHaveText('My list');
   await expect(page.locator('#my-list')).toHaveAttribute('aria-current', 'page');
   // Added again from its card at another amount: one row, at the new amount.
@@ -319,6 +389,67 @@ test('Copy link and Copy text copy the list’s address and the list in words, t
   await seen.check();
 });
 
+// BLL-5 (decision 89): the list's own search box keeps an Enter pressed before the index is ready, as
+// the main search box does, and adds what Enter would have added once it is.
+test('Enter in the list’s search box before the search is ready adds the drug once it is', async ({ page }) => {
+  const NAME = 'ZOLOFT 50 MG TABLET';
+  skipIfGone(NAME);
+  await holdIndexOnList(page);
+  const seen = await open(page, `${PAGE}#list=`, { ready: false });
+  expect(await page.evaluate(() => window.__indexHeld())).toBe(true);
+  await expect(page.locator('html')).not.toHaveAttribute('data-ready', 'true');
+  const box = page.locator('#list-q');
+  await box.fill('zoloft 50');
+  await box.press('Enter');
+  await expect(page.locator('#list-add-status')).toHaveText('Search starts when the data has loaded; keep typing.');
+  await expect(page.locator('.list-rows > li')).toHaveCount(0);
+  await page.evaluate(() => window.__releaseIndex());
+  await expect(page.locator('.list-rows > li')).toHaveCount(1);
+  await expect(page.locator('#list-row-0 h2')).toHaveText(NAME);
+  // What was added is said first, then that search is ready (as a drug page's #add= is).
+  await expect(page.locator('#card-status')).toHaveText(`${say('list.added', { name: NAME, count: listCount(1) })} Search is ready.`);
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
+  expect(await hashOf(page)).toBe(listHash([{ name: NAME, qty: null }]));
+  await seen.check();
+});
+
+test('the same with more typing after Enter: the Enter is taken back, and the search just runs', async ({ page }) => {
+  skipIfGone('ZOLOFT 50 MG TABLET');
+  await holdIndexOnList(page);
+  const seen = await open(page, `${PAGE}#list=`, { ready: false });
+  expect(await page.evaluate(() => window.__indexHeld())).toBe(true);
+  const box = page.locator('#list-q');
+  await box.fill('zoloft');
+  await box.press('Enter');
+  await box.pressSequentially(' 50');
+  await page.evaluate(() => window.__releaseIndex());
+  await expect(page.locator('#list-add-status')).toHaveText(/^1 drug matches “zoloft 50”/);
+  await expect(page.locator('.list-rows > li')).toHaveCount(0);
+  await seen.check();
+});
+
+// H1 (decision 89): a medicine whose amount is a stand-in (no package size to read) keeps its
+// figures, says so on the screen and on paper, and is left out of the sum.
+test('a stand-in amount: said on the row and on the sheet, and left out of the sum', async ({ page }) => {
+  const atStart = (x) => summarize(x, defaultQuantity(x).qty);
+  const p = products.find((x) => /^[A-Z]/.test(x.name) && atStart(x).quantity.placeholder && atStart(x).pack && !atStart(x).pack.missing);
+  test.skip(!p, 'no product with a stand-in amount in this data');
+  skipIfGone(DEFAULT);
+  const entries = [{ name: DEFAULT, qty: '30' }, { name: p.name, qty: null }];
+  const v = view(entries);
+  const row = v.rows.find((r) => r.name === p.name);
+  expect(row.placeholder).toBe(true);
+  expect(row.standin.text).toBe(say('list.qty.standin'));
+  const seen = await open(page, `${PAGE}${listHash(entries)}`);
+  await expect(page.locator('.list-total-amount')).toHaveText(v.sum.text);
+  expect(v.sum.text).toBe(view([entries[0]]).sum.text);
+  await expect(page.locator('#list-row-1')).toContainText(say('list.qty.placeholder'));
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.list-table tbody tr').nth(1)).toContainText(say('list.qty.standin'));
+  await page.emulateMedia({ media: null });
+  await seen.check();
+});
+
 test('print: the sheet with two blank columns in place of the rows; 8 rows fit one letter page, 14 fit two', async ({ page, browserName }) => {
   const sheet = (n) => [{ name: DEFAULT, qty: '30' }, { name: ELIQUIS, qty: '60' }, { name: GONE, qty: '30' }, ...LONGEST.map((name) => ({ name, qty: '30' }))].slice(0, n);
   const seen = await open(page, `${PAGE}${listHash(sheet(8))}`);
@@ -335,6 +466,7 @@ test('print: the sheet with two blank columns in place of the rows; 8 rows fit o
   await expect(page.locator('.list-sheet-note')).toHaveText(say('list.sheet.note'));
   await expect(page.locator('.list-build')).toHaveText(`OpenBill build ${BUILD}. NADAC file of ${AS_OF}.`);
   expect((await page.locator('#card').innerText()).split(NOT_YOUR_PRICE).length - 1).toBe(1);
+  for (const [sel, ink] of await printInk(page, ['#card-title', '.list-table th', '.list-table td', '.list-total-amount', '.list-sheet-note'])) expect(ink, `${sel} on paper`).toBeLessThanOrEqual(80);
   await page.emulateMedia({ media: null });
   test.skip(browserName !== 'chromium', 'page counts come from Chromium’s PDF printing');
   const pages = async () => ((await page.pdf({ format: 'Letter', preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
@@ -397,6 +529,7 @@ test.describe('a drug page', () => {
     for (const sel of ['#h-what', '.card', '.crumbs', '.footer-links']) await expect(page.locator(sel).first()).toBeHidden();
     await expect(page.locator('.page-title')).toBeVisible();
     await expect(page.locator('.disclaimer')).toBeVisible();
+    for (const [sel, ink] of await printInk(page, ['.page-title', '.print-sheet th', '.print-sheet td', '.disclaimer'])) expect(ink, `${sel} on paper`).toBeLessThanOrEqual(80);
     await page.emulateMedia({ media: null });
     test.skip(browserName !== 'chromium', 'page counts come from Chromium’s PDF printing');
     const pdf = await page.pdf({ format: 'Letter', preferCSSPageSize: true });

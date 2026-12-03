@@ -4,7 +4,7 @@
 import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, unitRangeWords, unitGroupsWords, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
 import { say, fill, swap, choices, strongParts, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
@@ -65,6 +65,8 @@ const app = {
   shownHash: null, // the address the card or message now showing came from
   stampPressed: false, // the stamp was clicked, so the browser is already going to the page's top
   enterWaiting: false, // Enter was pressed in #q before the search index was ready
+  listEnterWaiting: false, // Enter was pressed in #list-q before the search index was ready (BLL-5)
+  setNext: null, // { name, qty }: a quantity carried by an "Other strengths" link, still the reader's
   searchEscaped: false, // Escape was pressed in #q before the search index was ready
   allResults: [], // everything the current search found, not only the rows shown
   pickedQuery: null, // the text in #q when a result was opened from it; typing clears it
@@ -322,24 +324,6 @@ function notYoursHtml() {
   return `<p class="not-yours"><strong>${esc(NOT_YOUR_PRICE)}</strong></p>`;
 }
 
-/** The card's word for a unit: its own unit word for its own unit, else core's word for that unit. */
-function unitWordFor(s, unit) {
-  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
-  return unitWords(unit).word;
-}
-
-/** Per-unit prices as the card writes them: "$0.11861 per tablet"; a negotiated price keeps 6 places. */
-function unitRangeWords(s, range, dp = 5) {
-  const a = formatUnitPrice(range.min.value, dp);
-  const b = formatUnitPrice(range.max.value, dp);
-  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
-  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-
-function unitGroupsWords(s, groups) {
-  return groups.map((g) => unitRangeWords(s, g.range)).join('; ');
-}
-
 /**
  * Whether each figure's one-line note sits under it in the hero (wording spec, note.nadac.hero,
  * note.partd.hero and note.f4.hero). The spec's fold fallback (its open question 1) is false: the
@@ -500,11 +484,13 @@ function genericFor(product, s, qty) {
 
 /**
  * The row itself, kept short so the figures stay on a phone's first screen (decision 70): class A
- * is one link to the generic's card at the same quantity; class B the same figure, unlinked, and
- * why; class C one line. The brand-lower line stays in the row, by the figure it qualifies. The
- * do-not-switch line, the figure's source line and the multiple wait at the top of the notes below
- * the figures (genericNotesHtml): in the row they pushed "Medicare's price is not your price." past
- * a 360×780 screen on cards that kept it there before (decision 84).
+ * is one link to the generic's card at the same quantity, with the do-not-switch line right after
+ * it, outside the link, so a reader who follows the link has passed it (decision 89, H7); class B
+ * the same figure, unlinked, and why; class C one line. The brand-lower line stays in the row, by
+ * the figure it qualifies. Class B's do-not-switch line, the figure's source line and the multiple
+ * wait at the top of the notes below the figures (genericNotesHtml): in the row they pushed
+ * "Medicare's price is not your price." past a 360×780 screen on cards that kept it there before
+ * (decision 84).
  */
 function genericHtml(g, qty) {
   if (!g) return '<div id="generic" hidden></div>';
@@ -513,19 +499,37 @@ function genericHtml(g, qty) {
   const lower = g.lower_line ? `<p class="generic-lower">${esc(g.lower_line)}</p>` : '';
   if (g.kind === 'linked') {
     const href = hashFor(g.sibling.name, qty === QTY_UNREADABLE ? '' : qty);
-    return `<div id="generic" class="generic generic-linked" data-generic="linked"><a class="generic-link" href="${esc(href)}"><span class="generic-lead">${esc(g.lead)}</span> ${figure}</a>${lower}</div>`;
+    return `<div id="generic" class="generic generic-linked" data-generic="linked"><a class="generic-link" href="${esc(href)}"><span class="generic-lead">${esc(g.lead)}</span> ${figure}</a>${lower}<p class="generic-ask">${esc(g.ask)}</p></div>`;
   }
   return `<div id="generic" class="generic generic-filed" data-generic="filed"><p><span class="generic-lead">${esc(g.lead)}</span> ${figure}</p><p class="generic-why">${esc(g.why)}</p>${lower}</div>`;
 }
 
 /**
- * First in the notes below the figures: the generic row's do-not-switch line, where its figure
- * comes from (with the source line), and the generic-gap multiple with its own.
+ * The class A row's do-not-switch line (decision 89, H7): it stays in the row, after the link, unless
+ * there it would push "Medicare's price is not your price." below the first screen (decisions 70
+ * and 86); then it goes first in the notes, where decision 84 put it. Run once the card is in the
+ * page and before it is painted, so nothing moves on screen. At 360×780 that is 2 of 452 class A
+ * cards (SPIRIVA HANDIHALER 18 MCG CAP, TRUVADA 200 MG-300 MG TABLET).
+ */
+function placeGenericAsk() {
+  const ask = document.querySelector('#generic .generic-ask');
+  const line = document.querySelector('.fig-medicare .not-yours');
+  const notes = document.querySelector('#after .generic-source');
+  if (!ask || !line || !notes) return;
+  if (line.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight) return;
+  notes.prepend(ask);
+}
+
+/**
+ * First in the notes below the figures: class B's do-not-switch line (class A has it in the row),
+ * where the generic's figure comes from (with the source line), and the generic-gap multiple with
+ * its own.
  */
 function genericNotesHtml(g) {
   if (!g || g.kind === 'none') return '';
   const gap = g.gap ? `\n<p class="generic-gap">${esc(g.gap_line)} ${chip(g.gap.state)}</p>\n${provLines([g.gap], g.gap_inputs)}` : '';
-  return `<div class="generic-source" data-generic-notes="${esc(g.kind)}"><p class="generic-ask">${esc(g.ask)}</p>
+  const ask = g.kind === 'linked' ? '' : `<p class="generic-ask">${esc(g.ask)}</p>`;
+  return `<div class="generic-source" data-generic-notes="${esc(g.kind)}">${ask}
 <p class="about">${esc(say('generic.source'))}</p>
 ${provLines(g.range.records)}${gap}</div>`;
 }
@@ -1151,8 +1155,10 @@ function paidParts(s) {
 
 /**
  * The ladder (paidLadder() in rules.js): the card's figures for its quantity, lowest first, with the
- * reader's number among them as "your number", each figure's source keyed under the rows, and what
- * we don't know yet last. No row is coloured or ranked by its place.
+ * reader's number among them as "your number", the line on insurance and coupons right under the
+ * rows (n2.context: a ladder must not read as a verdict, decision 89), each figure's source keyed
+ * under them, and what we don't know yet last. No row is coloured or ranked by its place. The
+ * ladder is outside the live region, so the context line is not read out on each change.
  */
 function ladderHtml(L) {
   const rows = L.rows.map((r) => {
@@ -1166,6 +1172,7 @@ function ladderHtml(L) {
   const missing = L.missing.map((m) => `<li data-missing="${esc(m.id)}"><span class="ladder-label">${esc(m.label)}</span> ${esc(m.text)}</li>`);
   return `<h3 class="ladder-title">${esc(L.title.text)}</h3>
 <ol class="ladder-rows">${rows.join('')}</ol>
+<p class="paid-context" data-line="${esc(L.context.key)}">${esc(L.context.text)}</p>
 <div class="ladder-prov">${sources.join('')}</div>${missing.length ? `\n<ul class="ladder-missing">${missing.join('')}</ul>` : ''}`;
 }
 
@@ -1215,14 +1222,15 @@ function oneUnit(product) {
 }
 
 /**
- * Where a link to another strength goes: its card at the quantity the reader set, with any amount
- * they typed, when it is priced in the same unit as this card; otherwise its card at its own start.
- * A starting quantity is not carried: the other card has its own (decision 86).
+ * Where a link to another strength goes: its card at the quantity the reader set, when it is priced
+ * in the same unit as this card; otherwise its card at its own start. A starting quantity is not
+ * carried: the other card has its own (decision 86). An amount the reader typed is never carried:
+ * it was quoted for this product, not that one (decision 89, owner call 86.3 changed).
  */
 function otherHash(other, s) {
   const c = app.current;
   const keep = s.quantity.start === 'reader' && s.unit !== null && oneUnit(other) === s.unit;
-  return keep ? hashFor(other.name, c.qty, paidForHash(c.paid)) : hashFor(other.name);
+  return keep ? hashFor(other.name, c.qty) : hashFor(other.name);
 }
 
 function othersHtml(product, s) {
@@ -1240,7 +1248,7 @@ function othersHtml(product, s) {
 </details>`;
 }
 
-/** The links follow the quantity and the amount as they change, without closing the list. */
+/** The links follow the quantity as it changes, without closing the list. */
 function syncOthers() {
   const s = app.current && app.current.summary;
   if (!s) return;
@@ -1409,7 +1417,9 @@ async function copyCite(which) {
 }
 
 /**
- * A dated link's &asof= (decision 87), above the figures as "Your NDC" is: whether this page holds
+ * A dated link's &asof= (decision 87), right after the figures, so the first figure, the Medicare
+ * figure and "Medicare's price is not your price." keep the first screen (decision 89, BLL-2;
+ * cite.asof.* say "the figures above"): whether this page holds
  * the NADAC file it names, and when not, both dates, "We don't know yet what this file said." and
  * that file's record on data.medicaid.gov. Never an old figure worked out.
  */
@@ -1674,8 +1684,8 @@ function renderCard({ focus = false, scroll = true } = {}) {
   card.innerHTML = `${headHtml(s)}
 ${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
-${asofHtml(s)}
 <div id="figures" class="figures">${f.html}</div>
+${asofHtml(s)}
 ${qtyControls(s, qty)}
 ${othersHtml(product, s)}
 <p class="list-add-card"><button type="button" id="list-add-card" class="ask-button">${esc(say('list.add'))}</button></p>
@@ -1692,6 +1702,7 @@ ${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel=
   app.citeFor = null;
   app.citeCopy = null;
   syncQtyField(qty, quantityFault(s, qty));
+  placeGenericAsk();
   markCardShown();
   document.title = `${s.name}: OpenBill`;
   if (focus) focusTitle({ scroll });
@@ -1709,6 +1720,7 @@ function renderFigures() {
   $('figures').innerHTML = f.html;
   $('ask').outerHTML = askHtml(s, app.current.generic, product);
   $('after').innerHTML = f.after;
+  placeGenericAsk();
   syncOthers();
   // A closed panel is built when it opens: writing it here cost more than the figures themselves
   // on a product with many NDCs.
@@ -1854,7 +1866,10 @@ function routeHash(focus, scroll) {
     if (focus && document.activeElement !== input && document.activeElement !== box) focusTitle({ scroll });
     return;
   }
-  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, asof, asofRaw, summary: null, set: false, example: Boolean(h.example) };
+  // A quantity carried from another strength's card (J17) is one the reader set there: once.
+  const carried = Boolean(app.setNext && app.setNext.name === product.name && app.setNext.qty === qty && h.qty !== null);
+  app.setNext = null;
+  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, asof, asofRaw, summary: null, set: carried, example: Boolean(h.example) };
   renderCard({ focus, scroll });
 }
 
@@ -1982,7 +1997,7 @@ function listFigsHtml(r) {
   const medicare = m.unknown
     ? `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount">${esc(m.text)}</span></p>`
     : `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount mono">${esc(m.text)}</span> ${chip(m.state)}${fresh(m.fresh)}</p>`;
-  const placeholder = r.placeholder && n.total ? `<p class="why">${esc(say('list.qty.placeholder'))}</p>` : '';
+  const placeholder = r.standin ? `<p class="why">${esc(say('list.qty.placeholder'))}</p>` : '';
   return nadac + medicare + placeholder;
 }
 
@@ -2016,11 +2031,12 @@ function listSheetHtml(v) {
     if (r.kind === 'gone') return `<tr><th scope="row">${esc(clipText(r.name))}</th><td colspan="3">${esc(r.line.text)}</td>${blanks}</tr>`;
     const n = r.nadac;
     const m = r.medicare;
-    const amount = r.qty_phrase || `${r.qty_text} ${r.unit_plural}`;
+    // A stand-in amount says so on paper too, as the row on screen does (decision 89).
+    const amount = `${esc(r.qty_phrase || `${r.qty_text} ${r.unit_plural}`)}${r.standin ? `<br><span class="why">${esc(r.standin.text)}</span>` : ''}`;
     // The file's date is the sheet's, in its sources and build line, not repeated on every row.
     const nadac = `<span class="mono">${esc(n.text)}</span> ${chip(n.state)}${n.reason ? `<br><span class="why">${esc(n.reason)}</span>` : ''}`;
     const medicare = m.unknown ? `${esc(m.label)}: ${esc(m.text)}` : `${esc(m.label)}: <span class="mono">${esc(m.text)}</span> ${chip(m.state)}`;
-    return `<tr><th scope="row">${esc(r.name)}</th><td>${esc(amount)}</td><td>${nadac}</td><td>${medicare}</td>${blanks}</tr>`;
+    return `<tr><th scope="row">${esc(r.name)}</th><td>${amount}</td><td>${nadac}</td><td>${medicare}</td>${blanks}</tr>`;
   });
   return `<div class="list-sheet"><table class="list-table"><thead><tr>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>
 <p class="list-sheet-note">${esc(say('list.sheet.note'))}</p></div>`;
@@ -2307,24 +2323,27 @@ function addFromSearch(name) {
     input.focus();
   }
   clearTimeout(app.announce);
-  writeStatus(listChangeText({ name, full: r.full, updated: r.updated }));
+  const said = listChangeText({ name, full: r.full, updated: r.updated });
+  writeStatus(said);
+  return said;
 }
 
-/** Enter in the list's search: adds only what enterChoice() allows, as Enter in the search box above opens it. */
+/**
+ * Enter in the list's search: adds only what enterChoice() allows, as Enter in the search box above
+ * opens it. Returns what it said about an addition, or null.
+ */
 function enterInListSearch() {
   const input = $('list-q');
-  if (!input) return;
+  if (!input) return null;
   runListSearch(input.value);
-  if (!app.index) return;
+  if (!app.index) return null;
   const choice = enterChoice(app.listResults);
-  if (choice) {
-    addFromSearch(choice.product.name);
-    return;
-  }
+  if (choice) return addFromSearch(choice.product.name);
   const top = app.listResults[0];
   if (!top || top.match === 'partial' || top.match === 'ndc-package' || top.guess || (top.match === 'ndc' && top.ambiguous)) return;
   const b = $('list-results').querySelector('button.list-result');
   if (b) b.focus();
+  return null;
 }
 
 /** "Search for it" on a name no longer in the file: the name goes in the list's search box. */
@@ -2626,6 +2645,12 @@ function bind() {
         box.focus({ preventScroll: true });
       }
     }
+    // J17: a quantity carried to another strength stays the reader's there (decision 89).
+    const other = e.target.closest('#others a[data-other]');
+    if (other && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      const q = new URLSearchParams((other.getAttribute('href') || '').replace(/^#/, '')).get('qty');
+      app.setNext = q === null ? null : { name: other.dataset.other, qty: q.trim() };
+    }
     if (e.target.closest('button#ask-copy')) copyQuestions();
     if (e.target.closest('button#ask-share')) shareQuestions();
     if (e.target.closest('#cite > summary')) fillCite();
@@ -2658,8 +2683,12 @@ function bind() {
       if (e.key === 'Enter') {
         e.preventDefault();
         clearTimeout(app.listTimer);
+        // Before the index is ready, an Enter on words the reader typed is kept, as the main box
+        // keeps one (app.enterWaiting), and acted on once the index is built (decision 89, BLL-5).
+        if (!app.index) app.listEnterWaiting = t.value.trim() !== '';
         enterInListSearch();
       } else if (e.key === 'Escape') {
+        app.listEnterWaiting = false;
         clearListResults();
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const buttons = $('list-results').querySelectorAll('button.list-result');
@@ -2721,6 +2750,8 @@ function bind() {
     else if (e.target && e.target.id === 'paid') setPaid(e.target.value);
     else if (e.target && e.target.classList.contains('list-qty-input')) setListQty(Number(e.target.dataset.i), e.target.validity.badInput ? QTY_UNREADABLE : e.target.value);
     else if (e.target && e.target.id === 'list-q') {
+      // More typing takes back an Enter pressed before the index was ready.
+      app.listEnterWaiting = false;
       clearTimeout(app.listTimer);
       const wait = e.target.value.trim().length <= 2 ? 200 : 60;
       app.listTimer = setTimeout(() => runListSearch($('list-q') ? $('list-q').value : ''), wait);
@@ -3095,13 +3126,19 @@ async function start() {
     }
     app.enterWaiting = false;
     app.searchEscaped = false;
-    // The list screen's own search box, typed in while the index was built.
+    // The list screen's own search box, typed in while the index was built: an Enter pressed in it
+    // meanwhile adds what Enter would have added, if the reader is still there.
     const listBox = $('list-q');
-    if (listBox && listBox.value.trim()) runListSearch(listBox.value);
-    else if ($('list-add-status')) $('list-add-status').textContent = '';
+    let added = null;
+    if (listBox && listBox.value.trim()) {
+      if (app.listEnterWaiting && document.activeElement === listBox) added = enterInListSearch();
+      else runListSearch(listBox.value);
+    } else if ($('list-add-status')) $('list-add-status').textContent = '';
+    app.listEnterWaiting = false;
     // WCAG 4.1.3: the wait is over, and said once, not again in the search status. A list opened
-    // from a drug page's "Add to my list" says what was added first.
-    const pending = app.listPending;
+    // from a drug page's "Add to my list", or added to by an Enter that waited, says what was added
+    // first.
+    const pending = app.listPending || added;
     app.listPending = null;
     writeStatus(pending ? `${pending} ${SEARCH_READY}` : `${$('card-title').textContent}. ${SEARCH_READY}`);
     const t5 = performance.now();

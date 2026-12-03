@@ -992,6 +992,22 @@ pre.cite-bibtex {
 }
 
 @media print {
+  /* Paper is white whatever the screen's scheme: without this, a phone in dark mode prints the dark
+     scheme's near-white ink on white paper (decision 89, BLL-1). The light scheme's values, after
+     the dark block in the cascade. */
+  :root {
+    --paper: #fff;
+    --surface: #fff;
+    --ink: #1b1b19;
+    --ink-2: #4c4a44;
+    --rule: #cdc8bd;
+    --rule-strong: #1b1b19;
+    --accent: #b3261e;
+    --chip-ink: #1b1b19;
+    --inverse-ink: #fbfaf6;
+    color-scheme: light;
+  }
+
   body:has(> .print-sheet) {
     page: list-sheet;
   }
