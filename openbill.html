@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-glOCKGc8MwSMqdpPeeYPBVi/T3Jyyv25DRxhVOT9Xzk=&#39;; style-src &#39;sha256-q+gThQPp98HzzlNhzla7+TRkv7mgcOA/RrbWHQ2SZvU=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-fY33dnA1zWpft/6aiytRVY7oW5hpmI7RxbtNA8qWoVI=&#39;; style-src &#39;sha256-eql6eXl9iqYTs3fGT39gFmYFopn66HGgMwiEvf98VOU=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -362,6 +362,56 @@ button.suggest {
   background: var(--surface);
   border: 1px solid var(--rule-strong);
   cursor: pointer;
+}
+
+/* ---- A brand's generic on file (N1, decision 84): a bordered row under the card's title. Class A
+   is one link, at least 44px tall, to the generic's card; the row is kept short so the figures keep
+   the phone's first screen (decision 70). Its do-not-switch and source lines wait below the
+   figures. ---- */
+
+.generic {
+  margin: 6px 0 0;
+  padding: 3px 10px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.generic p {
+  margin: 0;
+}
+
+.generic-link {
+  display: block;
+  min-height: 44px;
+  padding: 1px 0;
+}
+
+.generic-lead {
+  font-weight: 600;
+}
+
+.generic-figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.generic-why,
+.generic-lower,
+.generic-none {
+  color: var(--ink-2);
+}
+
+/* The row's do-not-switch line, first in the notes. */
+.generic-ask {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.result-generic {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
 }
 
 /* ---- The NDC the reader came with ---- */
@@ -1655,9 +1705,9 @@ html[data-ready="error"] .try {
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build 132cae25e625</p>
+<p class="mono build-line">build bcdb089ef01c</p>
 </footer>
-<script type="application/json" id="openbill-build">{"build_id":"132cae25e625","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
+<script type="application/json" id="openbill-build">{"build_id":"bcdb089ef01c","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
 <script>(function () {
 'use strict';
 const __m0 = (function () {
@@ -2959,6 +3009,8 @@ const SLOTS = Object.freeze({
 "fresh.loading": slot("Loading the NADAC file of {nadac_asof}…", 60),
 "result.pack": slot("{nadac_pack} for {qty_phrase}", 80),
 "result.unit": slot("NADAC {nadac_units}", 120),
+"result.generic": slot("Generic, a different product: {generic_pack} for {qty_phrase}", 100),
+"result.generic.unit": slot("Generic, a different product: NADAC {generic_unit}", 100),
 "footer.who": slot("OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.", 200),
 "fresh.nadac.ok": slot("NADAC file of {nadac_asof}: {age} days old. CMS posts a new file every week.", 140),
 "fresh.nadac.ok.one": slot("NADAC file of {nadac_asof}: 1 day old. CMS posts a new file every week.", 140),
@@ -3008,6 +3060,17 @@ const SLOTS = Object.freeze({
 "panel.group.nadac_unit": slot("Average invoice price (NADAC) per unit", 60),
 "panel.group.f4": slot("NADAC + median Medicaid fee: total", 60),
 "panel.group.generic": slot("Corresponding generic's NADAC per unit (a different product)", 70),
+"panel.group.generic_gap": slot("The brand's lowest NADAC over the generic's highest", 70),
+"generic.lead": slot("Generic, a different product: {generic_name}.", 120),
+"generic.lead.filed": slot("Generic, a different product.", 40),
+"generic.figure": slot("{nadac_label} {generic_pack} for {qty_phrase}", 120),
+"generic.figure.unit": slot("{nadac_label} {generic_unit}", 120),
+"generic.filed.why": slot("CMS lists a corresponding generic on this product's row. We could not match it to one product in the file.", 140),
+"generic.none": slot("The NADAC file of {nadac_asof} lists no corresponding generic for this product. That does not prove none exists.", 140),
+"generic.ask": slot("Ask your pharmacist or prescriber; do not switch on your own.", 70),
+"generic.brand_lower": slot("In this file the brand's average invoice price is lower than the generic's.", 100),
+"generic.gap": slot("In this file the brand's lowest average invoice price is {multiple} times the generic's highest.", 120),
+"generic.source": slot("The generic's figure under the name is CMS's: the NADAC file lists it on this brand's own row, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date.", 200),
 "panel.group.compare": slot("How the two compare", 34),
 "panel.code2": slot("code 2: CMS's methodology says this code is not currently used, but the file still carries it, so we show it as filed", null),
 "panel.code1": slot("code 1: calculated from the most recent monthly survey", null),
@@ -3064,6 +3127,10 @@ const SLOTS = Object.freeze({
 "method.rule.time_gap": slot("When NADAC moved a lot. A Part D figure is a past year's. When any NDC of a product, or the product's weekly middle NADAC, moved threefold or more across the weekly files of the current NADAC year, the card shows both figures and no multiple, with the lowest and highest weekly values and their dates. It never says why a price moved. This test sees only the current year's files, so every Part D sentence also names both years.", null),
 "method.rule.paid.summary": slot("What you were charged. The amount you type, set beside the average invoice price (NADAC) for the same amount as a dollar difference; withheld while the quantity is a placeholder.", null),
 "method.rule.paid": slot("Type the amount, and the card sets it against the average invoice price for the same quantity, as a difference in dollars worked out from unrounded totals. It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, and no comparison with the NADAC + median Medicaid fee estimate. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.", null),
+"method.rule.generic.title": slot("A brand's generic on file", 60),
+"method.rule.generic.summary": slot("A brand's lowest average invoice price (NADAC) per unit divided by the highest NADAC that CMS lists for its corresponding generic on the brand's own rows; both are filed in the same NADAC file, per the same unit, so the multiple is derived.", null),
+"method.rule.generic.formula": slot("multiple = the brand's lowest NADAC per unit ÷ the highest Corresponding Generic Drug NADAC Per Unit on its rows, in the same unit; shown only when the brand's lowest is above it, and never on a placeholder quantity", null),
+"method.rule.generic": slot("On many brand rows, the NADAC file also lists the average invoice price of a corresponding generic, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date. A brand's card shows that figure in a row under its name, as a different product, for the card's quantity, with its own chip and source line, and with the line “Ask your pharmacist or prescriber; do not switch on your own.” The row links to a generic's card only when one product in the file fits exactly: NADAC classes all its package codes generic; FDA lists the same dosage forms, routes and strengths for it as for the brand; its name marks the same release (such as extended or delayed) and device (pen, vial, cartridge or syringe) and carries every number in the brand's name; it is priced per the same unit; and its own NADAC prices span every value CMS lists on the brand's rows. When several fit, the one with the most package codes is linked. When none fits, the row gives CMS's figure without a link and says so. A product that only shares FDA's generic name with the brand, with no value from CMS, is never named as its generic. When no row of the brand carries a value, the row says the NADAC file lists no corresponding generic, which does not prove none exists. A product NADAC classes generic gets no row, and neither does a biologic. When the brand's lowest average invoice price is above the generic's highest, the card says how many times; when the brand's highest is below the generic's lowest, it says the brand is lower in this file. No pharmacist has yet read the pairs this rule links.", null),
 "method.rule.freshness": slot("A NADAC figure is stale after 14 days, because CMS posts a new file every week, and out of date after 60 days, when the card says not to rely on it. Part B limits are stale 100 days after their quarter starts; a Part D data year is stale 913 days after it ends. A negotiated price is shown only on the dates its file row covers.", null),
 "method.qty.summary": slot("Starting quantity: for an oral tablet or capsule priced per EA, the count in one package when every FDA-listed NDC gives the same count under 30, otherwise 30; for a product priced per ML or GM, the amount in one package when every FDA package description agrees; anything else starts at 1 unit, a placeholder: the card then asks for the amount on your label and shows no comparison until you set it.", null),
 "method.qty.nadac_gloss": slot("NADAC (National Average Drug Acquisition Cost, CMS's survey average of retail pharmacies' invoice prices, posted weekly)", null),
@@ -4473,6 +4540,13 @@ title: PAID_RULE.title,
 summary: PAID_RULE.rest,
 formula: 'difference = what you were charged − quantity × NADAC per unit (unrounded), shown to the cent; no multiple',
 description: say('method.rule.paid'),
+}),
+Object.freeze({
+id: 'generic-gap',
+title: say('method.rule.generic.title'),
+summary: say('method.rule.generic.summary'),
+formula: say('method.rule.generic.formula'),
+description: say('method.rule.generic'),
 }),
 Object.freeze({
 id: 'freshness',
@@ -6336,6 +6410,97 @@ const vars = qtyWords(dq.start, dq.qty, dq.unit_words, dq.start === 'package' ? 
 const state = min.state === max.state ? min.state : nadac.state;
 return Object.freeze({ pack: say('result.pack', { nadac_pack: lo === hi ? lo : `${lo} – ${hi}`, qty_phrase: vars.qty_phrase }), unit, state });
 }
+function startingGeneric(rows) {
+if (!Array.isArray(rows) || rows.length === 0) throw new Error('startingGeneric needs at least one row');
+if (!rows.some((r) => r.generic_nadac)) return null;
+const dq = defaultQuantity([...rows].sort((a, b) => cmp(a.ndc, b.ndc)));
+const usable = dq.qty !== null && !quantityProblem(dq.qty);
+const vars = usable ? qtyWords(dq.start, dq.qty, dq.unit_words, dq.start === 'package' ? dq.inner : null) : null;
+const g = genericOnFile(rows, usable ? dq.qty : undefined, { vars, words: dq.unit_words, placeholder: dq.start === 'placeholder' });
+if (!g || g.kind !== 'filed') return null;
+const text = g.pack.missing ? say('result.generic.unit', { generic_unit: g.amount }) : say('result.generic', { generic_pack: g.amount, qty_phrase: vars.qty_phrase });
+return Object.freeze({ text, state: g.state });
+}
+function genericGap(brandRec, genericRec) {
+assertRecord(brandRec, 'usd', 'genericGap brand record');
+assertRecord(genericRec, 'usd', 'genericGap generic record');
+if (brandRec.per !== genericRec.per) return missing(`The brand is priced per ${brandRec.per} and the generic per ${genericRec.per}, so they are not divided.`);
+const value = divideMoney(brandRec.value, genericRec.value, 10);
+if (!(value > 0)) return missing('The brand’s price is too small next to the generic’s to state as a multiple.');
+return deriveRecord({
+value,
+kind: 'ratio',
+rule: ruleFor('generic-gap'),
+inputs: [brandRec, genericRec],
+labels: ['the brand’s lowest average invoice price (NADAC)', 'the corresponding generic’s highest NADAC on the brand’s rows'],
+comparable: true,
+detail: `${formatUnitPrice(brandRec.value)} ÷ ${formatUnitPrice(genericRec.value)} = ${formatSpreadMultiple(value)}`,
+});
+}
+function genericOnFile(rows, qty, opts = {}) {
+if (!Array.isArray(rows) || rows.length === 0) throw new Error('genericOnFile needs at least one row');
+if (rows.some((r) => r.rate_class === 'G' || r.rate_class === 'B-BIO')) return null;
+const o = opts || {};
+const sorted = [...rows].sort((a, b) => cmp(a.ndc, b.ndc));
+const asOf = sorted.map((r) => r.nadac && (r.nadac.as_of_date || r.nadac.effective_date)).filter(isIsoDate).sort(cmp).pop() || null;
+const listed = sorted.map((r) => r.generic_nadac).filter(Boolean);
+if (!listed.length) return Object.freeze({ kind: 'none', as_of: asOf, text: say('generic.none', { nadac_asof: asOf || 'this build' }) });
+const filed = listed.filter((rec) => usable(rec, 'usd'));
+if (!filed.length) return null;
+const range = rangeOf(filed);
+const unit = range.units.length === 1 ? range.units[0] : null;
+const words = o.words && typeof o.words.word === 'string' ? o.words : unitWords(unit);
+const vars = o.vars && typeof o.vars.qty_phrase === 'string' ? o.vars : null;
+const label = say('label.nadac');
+let pack;
+if (!unit) pack = missing(`The generic’s figures are per different units (${range.units.join(', ')}), so there is no single total.`);
+else if (qty === undefined || qty === null || qty === '' || !vars) pack = missing('No quantity entered.');
+else {
+const problem = quantityProblem(qty);
+pack = problem ? missing(problem) : Object.freeze({ qty: Number(decimalString(qty)), min: unitTotal(range.min, qty), max: unitTotal(range.max, qty), same: range.same });
+}
+let amount;
+let figure;
+let state;
+if (pack.missing) {
+const spanOf = (sub, word) => `${sub.same ? '' : `${formatUnitPrice(sub.min.value)} to `}${formatUnitPrice(sub.max.value)} per ${word}`;
+amount = unit ? spanOf(range, words.word) : range.units.map((u) => spanOf(rangeOf(filed.filter((r) => r.per === u)), unitWords(u).word)).join('; ');
+figure = say('generic.figure.unit', { nadac_label: label, generic_unit: amount });
+state = range.state;
+} else {
+const lo = formatMoney(pack.min.value);
+const hi = formatMoney(pack.max.value);
+amount = lo === hi ? lo : `${lo} – ${hi}`;
+figure = say('generic.figure', { nadac_label: label, generic_pack: amount, qty_phrase: vars.qty_phrase });
+state = pack.min.state === pack.max.state ? pack.min.state : range.state;
+}
+const brandRecs = sorted.map((r) => r.nadac).filter((r) => usable(r, 'usd'));
+const brand = brandRecs.length ? rangeOf(brandRecs) : null;
+const sameUnit = brand !== null && unit !== null && brand.units.length === 1 && brand.units[0] === unit;
+const brandLower = sameUnit && brand.max.value < range.min.value;
+let gap = null;
+if (sameUnit && !o.placeholder && brand.min.value > range.max.value) {
+const g = genericGap(brand.min, range.max);
+if (!g.missing) gap = g;
+}
+return Object.freeze({
+kind: 'filed',
+as_of: asOf,
+range,
+unit,
+pack,
+amount,
+figure,
+state,
+brand_lower: brandLower,
+lower_line: brandLower ? say('generic.brand_lower') : null,
+gap,
+gap_line: gap ? say('generic.gap', { multiple: multipleNumber(gap.value) }) : null,
+gap_words: gap ? multipleWords(gap.value) : null,
+gap_inputs: gap ? inputDates([{ label: 'NADAC', record: brand.min }, { label: 'Corresponding generic NADAC', record: range.max }]) : null,
+ask: say('generic.ask'),
+});
+}
 function summarizeProduct(rows, qty, opts = {}) {
 const o = opts || {};
 const context = o.partDContext;
@@ -6545,7 +6710,7 @@ part_d_outlier_flag_blank: sorted.filter((r) => r.part_d && r.part_d.outlier ===
 }),
 });
 }
-return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, MFP_CYCLES, mfpVsPartDText, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, workingUnitPrice, startingPrice, summarizeProduct };
+return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, MFP_CYCLES, mfpVsPartDText, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, workingUnitPrice, startingPrice, startingGeneric, genericGap, genericOnFile, summarizeProduct };
 })();
 const __m13 = (function () {
 const K = new Uint32Array([
@@ -6951,10 +7116,193 @@ return out.filter(Boolean);
 return { HELP_HOSTS, HELP_RETRIEVED, INSULIN_CLASSES, INSULIN_LINE, HELP_SUMMARY, HELP_INTRO, HELP_PAGES, HELP_FIGURES, HELP_ROUTES, HELP_ALSO_READ, isHelpHost, insulinNames, isInsulin, helpAmount, helpStale, helpView, insulinView, helpTexts };
 })();
 const __m16 = (function () {
+const { genericOnFile } = __m12;
+const { say } = __m8;
+const { validateRecord } = __m10;
+const EPC_TAG = /\s*\[EPC\]$/;
+function cmp(a, b) {
+return a < b ? -1 : a > b ? 1 : 0;
+}
+function cmpNatural(a, b) {
+const pa = String(a).split(/(\d+(?:\.\d+)?)/);
+const pb = String(b).split(/(\d+(?:\.\d+)?)/);
+for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+const d = i % 2 ? Number(pa[i]) - Number(pb[i]) : cmp(pa[i], pb[i]);
+if (d) return d;
+}
+return pa.length - pb.length || cmp(a, b);
+}
+const cmpName = (a, b) => cmp(a.toLowerCase(), b.toLowerCase()) || cmp(a, b);
+function rowsOf(product) {
+const rows = Array.isArray(product) ? product : product && Array.isArray(product.rows) ? product.rows : null;
+if (!rows) throw new TypeError('expected a product ({ name, rows }) or its rows');
+return rows;
+}
+function nameOf(product) {
+if (product && typeof product.name === 'string') return product.name;
+const rows = rowsOf(product);
+return rows.length ? rows[0].name : '';
+}
+function epcName(key) {
+return String(key).replace(EPC_TAG, '').trim();
+}
+const norm = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+function distinctNorm(rows, field) {
+const out = new Set();
+for (const r of rows) {
+const v = r && r.identity && r.identity[field];
+if (typeof v === 'string' && v.trim()) out.add(norm(v));
+}
+return Object.freeze([...out].sort(cmp));
+}
+function readClasses(rows) {
+const byKey = new Map();
+for (const row of rows) {
+const list = row && row.identity && row.identity.pharm_classes;
+if (!Array.isArray(list)) continue;
+for (const entry of list) {
+if (typeof entry !== 'string') continue;
+const key = entry.trim();
+if (!EPC_TAG.test(key)) continue;
+const name = epcName(key);
+if (name && !byKey.has(key)) byKey.set(key, Object.freeze({ key, name }));
+}
+}
+return Object.freeze([...byKey.values()].sort((a, b) => cmpName(a.name, b.name) || cmp(a.key, b.key)));
+}
+function readClaims(rows) {
+let best = null;
+for (const r of rows) {
+const c = r && r.part_d && r.part_d.claims;
+if (c && c.kind === 'count' && typeof c.value === 'number' && Number.isFinite(c.value) && (best === null || c.value > best)) best = c.value;
+}
+return best;
+}
+const facts = new WeakMap();
+function factsOf(product) {
+const memo = product !== null && typeof product === 'object';
+if (memo && facts.has(product)) return facts.get(product);
+const rows = rowsOf(product);
+const f = Object.freeze({
+name: nameOf(product),
+classes: readClasses(rows),
+names: distinctNorm(rows, 'nonproprietary_name'),
+strengths: distinctNorm(rows, 'strength'),
+forms: distinctNorm(rows, 'dosage_form'),
+claims: readClaims(rows),
+});
+if (memo) facts.set(product, f);
+return f;
+}
+const byNameIndex = new WeakMap();
+function namesIndex(products) {
+if (byNameIndex.has(products)) return byNameIndex.get(products);
+const m = new Map();
+for (const p of products) {
+for (const n of factsOf(p).names) {
+if (!m.has(n)) m.set(n, []);
+m.get(n).push(p);
+}
+}
+byNameIndex.set(products, m);
+return m;
+}
+const shares = (a, b) => a.some((x) => b.includes(x));
+function siblings(product, products) {
+if (!Array.isArray(products)) throw new TypeError('siblings needs an array of products');
+const mine = factsOf(product);
+if (!mine.names.length) return Object.freeze([]);
+const index = namesIndex(products);
+const found = new Set();
+for (const n of mine.names) for (const p of index.get(n) || []) if (p !== product && nameOf(p) !== mine.name) found.add(p);
+const rank = (p) => {
+const f = factsOf(p);
+return (shares(f.strengths, mine.strengths) ? 0 : 2) + (shares(f.forms, mine.forms) ? 0 : 1);
+};
+return Object.freeze([...found].sort((a, b) => rank(a) - rank(b) || cmp(nameOf(a), nameOf(b))));
+}
+const MATCH_KEYS = ['dosage_form', 'route', 'strength'];
+function matchValue(key, v) {
+const t = v.replace(/\s+/g, ' ').trim().toUpperCase();
+return key === 'dosage_form' ? t.replace(/, (FILM |SUGAR )?COATED\b/g, '') : t;
+}
+function identitySet(p, key) {
+const listed = rowsOf(p).filter((r) => r.identity);
+if (!listed.length) return null;
+const vals = listed.map((r) => r.identity[key]);
+if (vals.some((v) => typeof v !== 'string' || !v.trim())) return null;
+return [...new Set(vals.map((v) => matchValue(key, v)))].sort().join(' | ');
+}
+const RELEASE_RE = /\b(ER|XR|SR|CR|XL|DR|LA|CD|ODT|\d+ ?HRS?)\b/;
+function nameNumbers(name) {
+return new Set(String(name).match(/\d+(?:\.\d+)?/g) || []);
+}
+function presentation(name) {
+const n = String(name).toUpperCase();
+if (/\b(KWIKPEN|KWKPN|PEN|PENS|FLEXPEN|FLEXTOUCH|SOLOSTAR|AUTOINJECTOR|AUTO-INJECTOR)\b/.test(n)) return 'pen';
+if (/\b(VIAL|VL)\b/.test(n)) return 'vial';
+if (/\b(CARTRIDGE|CART)\b/.test(n)) return 'cartridge';
+if (/\b(SYRINGE|SYRG|SYR)\b/.test(n)) return 'syringe';
+return null;
+}
+function exactGenericSiblings(product, sibs) {
+const want = MATCH_KEYS.map((k) => identitySet(product, k));
+if (want.some((x) => x === null)) return [];
+const name = nameOf(product);
+const release = RELEASE_RE.test(name);
+const numbers = nameNumbers(name);
+const device = presentation(name);
+return sibs.filter((p) => {
+if (p === product) return false;
+const rows = rowsOf(p);
+const other = nameOf(p);
+return (
+rows.length > 0 &&
+rows.every((r) => r.rate_class === 'G') &&
+MATCH_KEYS.every((k, i) => identitySet(p, k) === want[i]) &&
+RELEASE_RE.test(other) === release &&
+presentation(other) === device &&
+[...numbers].every((n) => nameNumbers(other).has(n))
+);
+});
+}
+function nadacSpan(product) {
+const recs = rowsOf(product)
+.map((r) => r && r.nadac)
+.filter((n) => n && n.kind === 'usd' && validateRecord(n).length === 0);
+if (!recs.length) return null;
+const units = new Set(recs.map((n) => (n.per === undefined ? null : n.per)));
+let min = recs[0];
+let max = recs[0];
+for (const n of recs) {
+if (n.value < min.value) min = n;
+if (n.value > max.value) max = n;
+}
+return Object.freeze({ min, max, unit: units.size === 1 ? [...units][0] : null, ndcs: rowsOf(product).length });
+}
+function genericOption(product, sibs, qty, opts) {
+const filed = genericOnFile(rowsOf(product), qty, opts);
+if (!filed || filed.kind !== 'filed') return filed;
+const list = typeof sibs === 'function' ? sibs() : sibs;
+if (!Array.isArray(list)) throw new TypeError('genericOption needs the product’s siblings, or a function that returns them');
+const values = filed.range.records.map((r) => r.value);
+const fits = [];
+for (const p of exactGenericSiblings(product, list)) {
+const span = nadacSpan(p);
+if (span && filed.unit !== null && span.unit === filed.unit && values.every((v) => v >= span.min.value && v <= span.max.value)) fits.push({ p, span });
+}
+fits.sort((a, b) => b.span.ndcs - a.span.ndcs || cmpNatural(nameOf(a.p), nameOf(b.p)));
+if (!fits.length) return Object.freeze({ ...filed, kind: 'filed', sibling: null, sibling_span: null, lead: say('generic.lead.filed'), why: say('generic.filed.why') });
+const best = fits[0];
+return Object.freeze({ ...filed, kind: 'linked', sibling: best.p, sibling_span: best.span, lead: say('generic.lead', { generic_name: nameOf(best.p) }), why: null });
+}
+return { cmpNatural, epcName, siblings, exactGenericSiblings, genericOption };
+})();
+const __m17 = (function () {
 const { esc, safeHref } = __m0;
 const { createUnpacker, packedTextReader, linkRows } = __m1;
 const { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } = __m9;
-const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, RULES } = __m12;
+const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } = __m12;
 const { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } = __m8;
 const { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } = __m6;
 const { formatValue, formatRecordPrice, validateRecord, STATE_INFO } = __m10;
@@ -6967,6 +7315,7 @@ const { isoDate, localIsoDate, parsePeriod } = __m7;
 const { sha256Hex } = __m13;
 const { parseHash, hashFor, nameKey, caselessNames, clipText } = __m3;
 const { helpView, insulinView, isInsulin, insulinNames, isHelpHost } = __m15;
+const { siblings, genericOption } = __m16;
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
 const COUNT_LIMIT = 1000;
@@ -6991,6 +7340,7 @@ insulinNames: null,
 current: null,
 cache: new Map(),
 priceCache: new Map(),
+genericCache: new Map(),
 announce: null,
 paidTimer: null,
 paidShown: '',
@@ -7287,10 +7637,36 @@ ${prov}</section>`;
 function datesWords(dates) {
 return andList([...new Set(dates)].sort());
 }
+function genericFor(product, s, qty) {
+return genericOption(product, () => siblings(product, app.products), qty === '' ? undefined : qty, {
+vars: s.quantity.vars,
+words: s.unit_words,
+placeholder: s.quantity.placeholder,
+});
+}
+function genericHtml(g, qty) {
+if (!g) return '<div id="generic" hidden></div>';
+if (g.kind === 'none') return `<div id="generic" class="generic generic-none" data-generic="none"><p>${esc(g.text)}</p></div>`;
+const figure = `<span class="generic-figure">${esc(g.figure)}</span> ${chip(g.state)}`;
+const lower = g.lower_line ? `<p class="generic-lower">${esc(g.lower_line)}</p>` : '';
+if (g.kind === 'linked') {
+const href = hashFor(g.sibling.name, qty === QTY_UNREADABLE ? '' : qty);
+return `<div id="generic" class="generic generic-linked" data-generic="linked"><a class="generic-link" href="${esc(href)}"><span class="generic-lead">${esc(g.lead)}</span> ${figure}</a>${lower}</div>`;
+}
+return `<div id="generic" class="generic generic-filed" data-generic="filed"><p><span class="generic-lead">${esc(g.lead)}</span> ${figure}</p><p class="generic-why">${esc(g.why)}</p>${lower}</div>`;
+}
+function genericNotesHtml(g) {
+if (!g || g.kind === 'none') return '';
+const gap = g.gap ? `\n<p class="generic-gap">${esc(g.gap_line)} ${chip(g.gap.state)}</p>\n${provLines([g.gap], g.gap_inputs)}` : '';
+return `<div class="generic-source" data-generic-notes="${esc(g.kind)}"><p class="generic-ask">${esc(g.ask)}</p>
+<p class="about">${esc(say('generic.source'))}</p>
+${provLines(g.range.records)}${gap}</div>`;
+}
 function notesHtml(s) {
 const out = [];
 const why = (text, cls = 'why') => `<p class="${cls}">${esc(text)}</p>`;
 const ref = s.reference;
+out.push(genericNotesHtml(app.current && app.current.summary === s ? app.current.generic : null));
 if (!isMissing(s.pack)) {
 for (const n of s.pack.notes) if (n.key !== 'note.nadac.hero' || !HERO_NOTES) out.push(why(n.text, 'about'));
 } else {
@@ -7505,6 +7881,8 @@ for (const x of s.per_ndc) {
 if (!isMissing(x.reference) && (x.reference.kind === 'part_b' || x.reference.alternate)) used.add('part-b-per-nadac-unit');
 if (!isMissing(x.coinsurance)) used.add('part-b-coinsurance');
 }
+const g = app.current && app.current.summary === s ? app.current.generic : null;
+if (g) used.add('generic-gap');
 return RULES.filter((r) => used.has(r.id));
 }
 function andList(xs) {
@@ -7629,6 +8007,8 @@ parts.push(recordGroup(say('panel.group.f4'), m.same ? [m.min] : [m.min, m.max],
 parts.push(...m.panel.map((l) => aboutHtml(l.text)));
 }
 if (s.generic_nadac) parts.push(recordGroup(say('panel.group.generic'), s.generic_nadac.records));
+const gen = app.current && app.current.summary === s ? app.current.generic : null;
+if (gen && gen.gap) parts.push(recordGroup(say('panel.group.generic_gap'), [gen.gap], () => gen.gap_inputs));
 const ref = s.reference;
 if (isMissing(ref)) {
 parts.push(missingHtml(say('label.medicare_missing'), s.medicare_reason ? s.medicare_reason.text : ref.reason));
@@ -7948,10 +8328,12 @@ const card = $('card');
 const { product, qty } = app.current;
 const s = summaryFor(product, qty, app.current.set);
 app.current.summary = s;
+app.current.generic = genericFor(product, s, qty);
 const f = figuresHtml(s);
 const share = pageUrl(product.name);
 dropAnnouncements();
 card.innerHTML = `${headHtml(s)}
+${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
@@ -7972,8 +8354,10 @@ function renderFigures() {
 const { product, qty } = app.current;
 const s = summaryFor(product, qty, app.current.set);
 app.current.summary = s;
+app.current.generic = genericFor(product, s, qty);
 const f = figuresHtml(s);
 const fault = quantityFault(s, qty);
+$('generic').outerHTML = genericHtml(app.current.generic, qty);
 $('figures').innerHTML = f.html;
 $('after').innerHTML = f.after;
 if ($('panel').open) fillPanel();
@@ -8096,6 +8480,10 @@ app.cache.set(product.name, s);
 }
 return s;
 }
+function resultGeneric(product) {
+if (!app.genericCache.has(product.name)) app.genericCache.set(product.name, startingGeneric(product.rows));
+return app.genericCache.get(product.name);
+}
 function resultPrices(product) {
 let p = app.priceCache.get(product.name);
 if (!p) {
@@ -8148,10 +8536,11 @@ return r.matched && r.matched !== r.product.name && !(q && own.includes(q)) ? `<
 }
 function resultItem(r, query) {
 const p = resultPrices(r.product);
+const g = resultGeneric(r.product);
 return `<li><button type="button" class="result" data-name="${esc(r.product.name)}"${r.entered && !r.guess ? ` data-ndc="${esc(r.entered)}"` : ''}>
 <span class="result-name">${esc(r.product.name)}</span>
 <span class="result-meta">${p.pack ? `<span class="result-pack">${esc(p.pack)}</span> ` : ''}${chip(p.state)} <span class="result-price mono">${esc(p.unit)}</span></span>
-${resultNote(r, query)}
+${g ? `<span class="result-generic">${esc(g.text)} ${chip(g.state)}</span>\n` : ''}${resultNote(r, query)}
 </button></li>`;
 }
 function showSearchWait() {
