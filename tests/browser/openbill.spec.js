@@ -20,6 +20,7 @@ import { SOURCE_INFO } from '../../src/core/sources.js';
 import { REPO_URL, SITE_URL } from '../../src/core/config.js';
 import { slugify, siteSlugs } from '../../src/core/slug.js';
 import { parseHash, clipText } from '../../src/core/hash.js';
+import { helpView, insulinView, INSULIN_LINE } from '../../src/core/help.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const PAGE = pathToFileURL(path.join(ROOT, 'openbill.html')).href;
@@ -632,9 +633,129 @@ test('a product with no Medicare figure says "we don\'t know yet", never a zero'
   await expect(page.locator('.spread')).toContainText(say('compare.none'));
   await expect(page.locator('[data-figure="medicare"]')).toHaveCount(0);
   await expect(page.locator('#card')).not.toContainText('$0.00');
-  // No Medicare figure anywhere on the card or in its panel, so no Medicare line either.
-  await expect(page.locator('#card')).not.toContainText(NOT_YOURS);
+  // No Medicare figure for this drug anywhere on the card or in its panel, so no Medicare line
+  // either. The help block (decision 79) is the exception: it shows Medicare's Part D limits, so it
+  // carries the line itself, on every card.
+  const outsideHelp = await page.locator('#card').evaluate((el) => {
+    const c = el.cloneNode(true);
+    c.querySelector('#help').remove();
+    return c.textContent;
+  });
+  expect(outsideHelp).not.toContain(NOT_YOURS);
+  await expect(page.locator('#help [data-route="part-d-limits"] .not-yours')).toHaveText(NOT_YOURS);
   await seen.check();
+});
+
+// N6, decision 79: help paying, official routes only. Expected text comes from core's helpView on
+// the test's own date, so a yearly update of the routes does not need these tests rewritten.
+const LANTUS = 'LANTUS SOLOSTAR 100 UNIT/ML';
+const MOUNJARO = 'MOUNJARO 5 MG/0.5 ML PEN';
+
+/** Controls in the help block smaller than 44×44 CSS px (hidden ones are skipped). */
+const smallHelpTargets = (page) =>
+  page.evaluate(() => {
+    const out = [];
+    let n = 0;
+    for (const el of document.querySelectorAll('#help a, #help summary, #help button')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      n++;
+      if (r.width < 44 - 0.01 || r.height < 44 - 0.01) out.push(`${el.tagName} "${el.textContent.trim().slice(0, 30)}" ${r.width.toFixed(1)}×${r.height.toFixed(1)}`);
+    }
+    return { n, out };
+  });
+
+test('help paying (decision 79): closed after the figures, a 44px summary, the routes with their figures, states and sources, no field', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const seen = await open(page, PAGE);
+  const v = helpView(TODAY);
+  const help = page.locator('#help');
+  const panel = page.locator('#help-panel');
+  const summaryEl = panel.locator('> summary');
+  await expect(panel).toHaveJSProperty('open', false);
+  await expect(summaryEl).toHaveText(v.summary);
+  await expect(help.locator('.help-route').first()).toBeHidden();
+  // After the figures and the lines that follow them, before the card's foot.
+  const order = await page.evaluate(() => {
+    const [after, h, foot] = [document.getElementById('after'), document.getElementById('help'), document.querySelector('#card .card-foot')];
+    return Boolean(after.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(h.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(order, 'after #after, before the card foot').toBe(true);
+  expect((await summaryEl.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await settledClick(page, summaryEl);
+  await expect(panel).toHaveJSProperty('open', true);
+  await expect(help.locator('.help-intro')).toHaveText(v.intro);
+  await expect(help.locator('.help-route')).toHaveCount(v.routes.length);
+  for (const r of v.routes) {
+    const sec = help.locator(`.help-route[data-route="${r.id}"]`);
+    await expect(sec.locator('h3')).toHaveText(r.name);
+    for (const l of r.lines) await expect(sec).toContainText(l);
+    for (const n of r.notes) await expect(sec).toContainText(n);
+    if (r.table) {
+      for (const row of r.table.rows) for (const c of row.cells) await expect(sec.locator(`[data-help="${c.id}"]`)).toHaveText(c.text);
+      await expect(sec.locator('caption .chip-published')).toBeVisible();
+      await expect(sec.locator('.prov').first()).toBeVisible();
+    }
+    for (const l of r.links) {
+      const a = sec.locator(`a[href="${l.url}"]`);
+      await expect(a).toHaveText(l.text);
+      await expect(a).toHaveAttribute('rel', 'noopener');
+    }
+  }
+  // "You may qualify", the limits, the territories; no field, no checker, no result.
+  await expect(help).toContainText('You may qualify');
+  await expect(help).toContainText('American Samoa');
+  await expect(help.locator('input, select, textarea, form, button, output')).toHaveCount(0);
+  await expect(help.locator('[data-route="part-d-limits"] .not-yours')).toHaveText(NOT_YOURS);
+  // Phone links: only the numbers read on the routes' own pages, dialled as core gives them.
+  const tels = await help.locator('a[href^="tel:"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  expect(tels).toEqual(v.routes.flatMap((r) => r.phones.flatMap((p) => [`tel:${p.tel}`, ...(p.ttyTel ? [`tel:${p.ttyTel}`] : [])])));
+  // Every link, phone link and the summary: 44×44 CSS px; nothing wider than the 360px screen.
+  const small = await smallHelpTargets(page);
+  expect(small.n).toBeGreaterThan(8);
+  expect(small.out).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  const helpBox = await help.boundingBox();
+  const cardBox = await page.locator('#card').boundingBox();
+  expect(helpBox.x + helpBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5);
+  // Its text is readable on its background in this colour scheme.
+  const contrast = await help.locator('.help-route p').first().evaluate((el) => {
+    const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i], 0);
+    let bgEl = el;
+    let bg = getComputedStyle(bgEl).backgroundColor;
+    while (bgEl && (/rgba\(.*, 0\)$/.test(bg) || bg === 'transparent')) {
+      bgEl = bgEl.parentElement;
+      bg = bgEl ? getComputedStyle(bgEl).backgroundColor : 'rgb(255, 255, 255)';
+    }
+    const [a, b] = [lum(rgb(getComputedStyle(el).color)), lum(rgb(bg))].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+  await seen.check();
+});
+
+test('help paying: an insulin card shows Medicare’s $35 line with its state, source and Medicare’s line; a GIP agonist does not', async ({ page }) => {
+  skipIfGone(LANTUS, MOUNJARO);
+  await page.setViewportSize({ width: 360, height: 780 });
+  const seen = await open(page, PAGE + hashFor(LANTUS));
+  await expect(page.locator('#card-title')).toHaveText(LANTUS);
+  const iv = insulinView(TODAY);
+  const line = page.locator('#help .help-insulin');
+  await expect(line).toBeVisible();
+  await expect(line).toContainText(INSULIN_LINE);
+  await expect(line.locator('.chip-published')).toBeVisible();
+  await expect(page.locator('#help > .not-yours')).toHaveText(NOT_YOURS);
+  await expect(page.locator('#help > .prov')).toContainText(iv.record.source_name);
+  await expect(page.locator('#help > .prov')).toContainText(iv.record.retrieved_date);
+  // Outside the closed block: seen without opening it.
+  await expect(page.locator('#help-panel')).toHaveJSProperty('open', false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await seen.check();
+  await load(page, PAGE + hashFor(MOUNJARO));
+  await expect(page.locator('#card-title')).toHaveText(MOUNJARO);
+  await expect(page.locator('#help .help-insulin')).toHaveCount(0);
+  await expect(page.locator('#help-panel')).toHaveCount(1);
 });
 
 // Review NUM-4: the panel showed Part B coinsurance (a Medicare figure) with no "Medicare's
@@ -1087,7 +1208,14 @@ test('a hostile source_url in the data is never rendered as a link', async ({ pa
       document.querySelector('#panel').open = true;
     });
     await expect(page.locator('#panel-body li.ndc').first(), hash).toBeAttached();
-    const r = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => !/^(https:\/\/|methodology\.html#|#|openbill\.html$|methodology\.html$|data\/drugs\.json$)/.test(h)));
+    // The help block's phone links (decision 79) come from core's table, not the data: only those,
+    // inside #help and dialled as core gives them, are let through.
+    const r = await page.evaluate(() =>
+      [...document.querySelectorAll('a[href]')]
+        .filter((a) => !(a.closest('#help') && /^tel:(?:\+1\d{10}|711)$/.test(a.getAttribute('href'))))
+        .map((a) => a.getAttribute('href'))
+        .filter((h) => !/^(https:\/\/|methodology\.html#|#|openbill\.html$|methodology\.html$|data\/drugs\.json$)/.test(h)),
+    );
     expect(r, hash).toEqual([]);
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   }
@@ -2568,7 +2696,8 @@ test('a saved copy, alone in a folder, has no link that needs a file beside it',
   await pageReady(page);
   await openPanel(page);
   await expect(page.locator('#panel-body li.ndc').first()).toBeVisible();
-  const relative = (hrefs) => hrefs.filter((h) => !/^(https:\/\/|#)/.test(h));
+  // A phone link (the help block's verified numbers, decision 79) needs no file beside it either.
+  const relative = (hrefs) => hrefs.filter((h) => !/^(?:https:\/\/|#|tel:(?:\+1\d{10}|711)$)/.test(h));
   const hrefs = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')));
   expect(relative(hrefs)).toEqual([]);
   expect(hrefs.some((h) => h.startsWith(`${SITE_URL}methodology.html#`))).toBe(true);

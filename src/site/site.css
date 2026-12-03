@@ -671,6 +671,40 @@ details.ndcs > summary {
   cursor: pointer;
 }
 
+/* ---- Help paying for a drug (help/index.html, and the insulin line on insulin pages; decision 79) ---- */
+
+.help-insulin-box {
+  margin: 14px 0 0;
+}
+
+.help-insulin {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.help-insulin-box a,
+.help-phone a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.help-table caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.help-table tbody th {
+  font-weight: 400;
+}
+
+.help-table thead th {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 /* ---- Footer ---- */
 
 .site-footer {

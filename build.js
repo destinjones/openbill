@@ -693,6 +693,7 @@ ${sourceLines(doc)}
 ${home ? '' : '<li><a href="methodology.html">Methodology</a></li>\n'}<li><a href="${esc(REPO_URL)}" rel="noopener">Source code on GitHub</a></li>
 <li><a href="data/drugs.json">data/drugs.json</a></li>
 <li><a href="${esc(`${SITE_URL}drugs/a/`)}">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
+<li><a href="${esc(`${SITE_URL}help/`)}">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
 <p class="mono build-line">build ${esc(buildId)}</p>
 </footer>`;

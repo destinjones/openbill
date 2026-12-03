@@ -2561,3 +2561,72 @@ building the search index after the first card paints.
 
 **Consequences.** The load-time regression is recorded but not fixed. A budget, when the owner sets
 one, needs a test that measures it.
+
+## 79. Help paying: official routes only, read on government pages (N6)
+
+**Context.** A card says what a drug costs Medicaid and Medicare, but not where a person can get help
+paying for it. Commercial routes (coupons, discount cards, pharmacy and maker programs) are left out
+by the house rules. Government programs have limits and phone numbers that change each year, and a
+wrong one would send a person to the wrong place.
+
+**Decision.** Each card has a closed "Help paying for this" block after the figures, and the site has
+one page, `/help/`, linked from every drug page and the footer. Both are built from one table,
+`src/core/help.js`. It holds seven routes: Extra Help, the Part D limits, the Medicare Prescription
+Payment Plan, insulin with Medicare (the page and insulin cards), SHIP counseling, Medicaid, and
+asking for a generic or a lower-cost drug. Every sentence says what these pages say, and every figure and
+phone number was read on them on 2026-12-02. Each figure keeps the sentence it was read from:
+
+| Route | Page |
+|---|---|
+| Extra Help | https://www.medicare.gov/basics/costs/help/drug-costs |
+| Part D limits | https://www.medicare.gov/health-drug-plans/part-d/basics/costs |
+| Payment Plan | https://www.medicare.gov/prescription-payment-plan |
+| Insulin | https://www.medicare.gov/coverage/insulin |
+| SHIP | https://www.shiphelp.org/ |
+| Medicaid | https://www.medicaid.gov/about-us/where-can-people-get-help-medicaid-chip |
+| Generics | https://www.fda.gov/drugs/generic-drugs/generic-drugs-questions-answers |
+| Orange Book | https://www.fda.gov/drugs/drug-approvals-and-databases/approved-drug-products-therapeutic-equivalence-evaluations-orange-book |
+
+The figures as read: Extra Help limits in 2026, $23,940 income and $18,090 resources for one person,
+$32,460 and $36,100 for a married couple; the Part D out-of-pocket limit, $2,100 in 2026 and $2,400
+in 2027; the highest Part D deductible, $615 in 2026 and $700 in 2027; covered insulin, no more than
+$35 for a one-month supply of each product. Each is a published price record (`validateRecord`) with
+its page, its year and the date it was read. The phone numbers are the two on the Extra Help page:
+1-800-MEDICARE (1-800-633-4227, TTY 1-877-486-2048) for people who think they pay the wrong amount,
+and LI NET (1-800-783-1307, TTY 711) for temporary coverage.
+
+The rules:
+
+- No checker. Nothing asks for income or says who qualifies. The block says "You may qualify", gives
+  the limits, says Alaska and Hawaii have higher income limits, and names the territories where Extra
+  Help is not available.
+- A figure whose year has passed carries the stale chip from January 1 of the next year and stays
+  shown. The card judges this on the reader's date, the static pages on the data's date.
+- A route that shows a Medicare limit says "Medicare's price is not your price."
+- The insulin line is on cards and drug pages whose FDA class is exactly `Insulin [EPC]` or
+  `Insulin Analog [EPC]`: 72 products when this was written. Never by name, and never a GIP agonist
+  (Mounjaro and Zepbound, 18 products). The three Afrezza kits have no FDA class and get no line.
+- Links go only to medicare.gov, cms.gov, medicaid.gov, ssa.gov, hrsa.gov, fda.gov, acl.gov and
+  shiphelp.org, over https. A phone link is shown only for a number read on the route's own page.
+
+Left out: the SSA application route (ssa.gov refused the automated reads, so its wording could not be
+checked; the Extra Help page links it itself); the HRSA health center finder (a script-driven page
+that could not be read); the SHIP technical assistance line (it is not a counseling line); the Alaska
+and Hawaii figures (the line says they are higher instead); the 2027 Extra Help copays and limits (not
+in this route, and the limits were not published yet); maker and pharmacy programs and TrumpRx (house
+rules).
+
+The yearly review: `tests/help.test.js` fails when the data's NADAC file is from a later year than the
+date the pages were read. A data refresh in January then needs every page above read again, with the
+figures, quotes and `HELP_RETRIEVED` updated.
+
+Two stage 2 leftovers go with this. The negotiated price's freshness line said "New CMS Medicare
+negotiated price files come out as CMS updates it". It now says they "come out when CMS adds, changes
+or ends a price", and a test holds every source's line to agree in number. The wrong-price issue
+template named the figures with a retired label; it now uses the card's stage 2 labels.
+
+**Sources.** The eight pages above, read on 2026-12-02.
+
+**Consequences.** `openbill.html` grows by the table and its renderer. The site gains one page and a
+sitemap entry. A change to a program's figures shows as stale until someone reads the pages again;
+the figures are never updated from memory.

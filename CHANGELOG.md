@@ -82,6 +82,16 @@ Data refreshes are listed too, with the source dates they bring in.
   `404.html`.
 - An OTC product's fee estimate says the $10.50 median leaves out over-the-counter fees, which can
   be lower (Minnesota's is $3.65): 962 cards (decision 77).
+- Each card has a "Help paying for this" block after the figures, closed until opened: Extra Help
+  with its 2026 limits, the Part D out-of-pocket limit and highest deductible for 2026 and 2027, the
+  Medicare Prescription Payment Plan, free SHIP counseling, Medicaid and asking for a generic. Each
+  route links the government page it was read on, on 2026-12-02. It asks nothing and decides nothing
+  about who qualifies (decision 79).
+- Insulin cards and drug pages say Medicare limits covered insulin to no more than $35 for a
+  one-month supply of each product, with "Medicare's price is not your price.": 72 products, by
+  FDA class, never a GIP agonist (decision 79).
+- The site has a help page, `/help/`, with the same routes. Every drug page and the footer link it,
+  and it is in the sitemap (decision 79).
 
 ### Changed
 
@@ -180,6 +190,7 @@ Data refreshes are listed too, with the source dates they bring in.
 - The page works out each Part D name's name-wide test when a card first needs it, not every name
   at start (decision 78).
 - The archive descriptions in `.zenodo.json` and `CITATION.cff` use the stage 2 wording.
+- The wrong-price issue template names the figures with the card's own labels.
 
 ### Fixed
 
@@ -273,6 +284,8 @@ Data refreshes are listed too, with the source dates they bring in.
 - Drug pages say "(the N NDCs differ)" once, and the questions to ask use the card's own words
   ("with my insurance").
 - Old comments with retired phrases are gone from the page's inline script.
+- The negotiated price's freshness line says new files "come out when CMS adds, changes or ends a
+  price"; it said "files come out as CMS updates it".
 
 ## [0.1.0] - 2026-10-18
 

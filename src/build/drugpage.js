@@ -22,6 +22,7 @@ import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
+import { isInsulin, insulinView } from '../core/help.js';
 
 /**
  * The date a person last rewrote what the static pages say. A page's sitemap lastmod is the later of
@@ -29,7 +30,7 @@ import { SECTIONS } from './methodology.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-10-19';
+export const PAGES_REWRITTEN = '2026-12-02'; // the help links and the insulin line (decision 79)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -1348,6 +1349,7 @@ ${sourceList(model)}
 <li>${link(`${up}${letterPath(model.letterOrder.includes('a') ? 'a' : model.letterOrder[0])}`, 'Drugs A–Z')}</li>
 <li>${link(`${up}methodology.html`, 'Methodology')}</li>
 <li>${link(`${up}press/`, 'Press kit')}</li>
+<li>${link(`${up}help/`, 'Help paying for a drug')}</li>
 <li>${link(REPO_URL, 'Source code on GitHub', ' rel="noopener"')}</li>
 <li>${link(`${up}data/drugs.json`, 'data/drugs.json', ' rel="nofollow"')}</li>
 </ul>
@@ -1516,12 +1518,29 @@ function linksSection(model, f, rel) {
 <li>${link(`${UP}${letterPath(letterOf(f.name))}`, `Drugs A–Z: ${letterLabel(letterOf(f.name))}`)}</li>
 <li>${link(`${UP}methodology.html`, 'How OpenBill works out every number')}</li>
 <li>${link(`${UP}methodology.html#honesty`, 'The rules every price on this page follows')}</li>
+<li>${link(`${UP}help/`, 'Help paying for a drug: official routes')}</li>
 <li>${link(reportUrl(f), 'Wrong? Tell us', ' rel="nofollow noopener"')}</li>
 </ul>`);
   return html`<section class="prose links" aria-labelledby="h-links">
 <h2 id="h-links">Related pages</h2>
 ${joinHtml(blocks, '\n')}
 </section>`;
+}
+
+/**
+ * On an insulin page (an FDA EPC class of Insulin or Insulin Analog, exactly: help.js isInsulin),
+ * the $35 line under the card (N6, decision 79): its state, stale once its year has passed by the
+ * data's date, its source, "Medicare's price is not your price." and a link to the help page.
+ */
+function insulinLine(model, product) {
+  if (!isInsulin(product)) return '';
+  const v = insulinView(model.dataDate);
+  return html`<div class="help-insulin-box">
+<p class="help-insulin" data-help="insulin_35">${v.text} ${chip(v.record.state)}${v.stale ? html` <span class="chip chip-stale">stale</span>` : ''}</p>
+<p class="not-yours"><strong>${v.notYours}</strong></p>
+${provLines('help', [v.record])}
+<p>${link(`${UP}help/#insulin`, 'Help paying for insulin and other drugs')}</p>
+</div>`;
 }
 
 /** What the page shows, for the "Wrong? Tell us" link (wrong.shown_value, as the card words it). */
@@ -1674,6 +1693,7 @@ ${crumbs(crumbList)}
 <h1 class="page-title">${f.name}</h1>
 ${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
 ${cardHtml(f)}
+${insulinLine(model, product)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
 <h2 id="h-what">What it is</h2>

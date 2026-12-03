@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, ROOT, MARKER } from '../tools/site.mjs';
-import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors } from '../src/build/drugpage.js';
+import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts } from '../src/build/drugpage.js';
 import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
 import { linkRows } from '../src/core/pack.js';
@@ -23,6 +23,7 @@ import { formatMoney, formatUnitPrice } from '../src/core/money.js';
 import { siblings, classStanding, SIBLING_LIMIT } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
 import { SITE_URL } from '../src/core/config.js';
+import { isInsulin, insulinView, INSULIN_LINE } from '../src/core/help.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, 'fixtures', 'drugs.v3.sample.json');
@@ -107,7 +108,7 @@ const PINNED = {
   'MICONAZOLE-7 CREAM': 'shares a slug with MICONAZOLE 7 CREAM (decision 46)',
   'AMBIEN CR 12.5 MG TABLET': 'H1: no immediate-release generic named',
   'GRALISE ER 600 MG TABLET': 'H1: only the extended-release generic named',
-  'BASAGLAR 100 UNIT/ML KWIKPEN': 'H1: no other-concentration insulin named',
+  'BASAGLAR 100 UNIT/ML KWIKPEN': 'H1: no other-concentration insulin named; decision 79: an insulin glargine (LANTUS’s class) carries Medicare’s insulin line',
   'ABILIFY 10 MG TABLET': 'H1: the exact generic is named',
   'AMOXICILLIN 500 MG CAPSULE': 'H2: Part D has a row with its name',
   'AVONEX 30 MCG/0.5 ML SYRINGE KIT (4 PACK)': 'H8/SEO-4: a kit priced per EA',
@@ -115,6 +116,7 @@ const PINNED = {
   'TACLONEX 0.005%-0.064% SUSPENSION': 'decision 49: a shipping case starts at one inner unit',
   'ALL DAY RELIEF 220 MG CAPLET': 'SEO-7: the NADAC name lacks the generic name',
   'PNV-SELECT TABLET': 'SEO-7: a twenty-ingredient generic name stays out of the title',
+  'MOUNJARO 5 MG/0.5 ML PEN': 'decision 79: a GIP agonist is not an insulin and has no insulin line',
 };
 for (const [n, why] of Object.entries(PINNED)) add(n, why);
 const collisions = slugCollisions(products.map((p) => p.name));
@@ -248,6 +250,12 @@ const knownClassSlugs = () => new Set(site.model.classSlugs.values());
 /** A link resolves to a file in the built site, or is a well-formed link to a page of the full site. */
 function checkLink(fromRel, href) {
   if (href === 'data:,') return; // <link rel="icon" href="data:,">: no favicon request
+  // The help page's phone numbers (decision 79): a US number or the 711 relay, nothing else.
+  if (href.startsWith('tel:')) {
+    assert.equal(fromRel, 'help/index.html', `${fromRel}: a phone link off the help page`);
+    assert.match(href, /^tel:(?:\+1\d{10}|711)$/, `${fromRel}: phone link ${href}`);
+    return;
+  }
   if (/^https:\/\//.test(href)) {
     assert.doesNotThrow(() => new URL(href), `${fromRel}: bad URL ${href}`);
     return;
@@ -721,6 +729,7 @@ test('every link on every page resolves in the built site or is a well-formed li
   for (const dir of ['class', 'drugs']) {
     for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
   }
+  all.push(['help/index.html', fs.readFileSync(path.join(site.out, 'help', 'index.html'), 'utf8')]);
   let n = 0;
   for (const [rel, html] of all) {
     for (const href of hrefs(html)) {
@@ -769,8 +778,10 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
   const listedClasses = [...site.model.classes.values()].filter((l) => l.length >= SITEMAP_CLASS_MIN).length;
   assert.equal(site.pages.class - site.pages.classUnlisted, listedClasses);
   assert.ok(site.pages.classUnlisted > 0, 'some classes are too small to list');
-  // The home page, methodology.html and the press kit (decision 51), then the data pages.
-  assert.equal(locs.length, 3 + site.pages.drug + listedClasses + site.pages.letter);
+  // The home page, methodology.html, the press kit (decision 51) and the help page (decision 79),
+  // then the data pages.
+  assert.equal(locs.length, 4 + site.pages.drug + listedClasses + site.pages.letter);
+  assert.ok(xml.includes(`<loc>${SITE_URL}help/</loc>`), 'the sitemap lists the help page');
   for (const [key, list] of site.model.classes) {
     const loc = `<loc>${SITE_URL}class/${site.model.classSlugs.get(key)}/</loc>`;
     assert.equal(xml.includes(loc), list.length >= SITEMAP_CLASS_MIN, loc);
@@ -793,13 +804,14 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
 test('"Data changed" and lastmod follow the data and PAGES_REWRITTEN, never a code commit', () => {
   const asked = [];
   const code = '2099-01-01';
-  const at = { 'data/drugs.json': '2026-11-04', 'CITATION.cff': '2026-01-01' };
+  // A data commit later than PAGES_REWRITTEN (2026-12-02 since decision 79), so the data date leads.
+  const at = { 'data/drugs.json': '2026-12-16', 'CITATION.cff': '2026-01-01' };
   const dates = siteDates((rel) => {
     asked.push(rel);
     return at[rel] ?? code;
   });
   assert.deepEqual(asked.sort(), ['CITATION.cff', 'data/drugs.json'], 'no code path is asked for its date');
-  assert.deepEqual(dates, { data: '2026-11-04', pages: '2026-11-04', press: '2026-11-04' });
+  assert.deepEqual(dates, { data: '2026-12-16', pages: '2026-12-16', press: '2026-12-16' });
   // A person's rewrite of the pages moves lastmod, and not "Data changed".
   const older = siteDates((rel) => (rel === 'data/drugs.json' ? '2001-01-01' : '2001-01-02'));
   assert.deepEqual(older, { data: '2001-01-01', pages: PAGES_REWRITTEN, press: PAGES_REWRITTEN });
@@ -1024,6 +1036,37 @@ test('decision 49: a sublingual tablet starts at 30 and its page gives the reaso
   const tacPack = formatMoney(sum(site.model.byName.get('TACLONEX 0.005%-0.064% SUSPENSION')).pack.min.value);
   assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(tac)[1]).includes(`: ${tacPack} average invoice price for 60 grams`), 'the title quotes the pack, from the core');
   assert.match(sectionText(tac, 'h-faq'), /is a shipping case of 40 cartons, 2,400 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it\. So the card starts at one carton: 60 GM\./);
+});
+
+test('decision 79: every drug page links the help page; an insulin page carries Medicare’s insulin line, no other page does', (t) => {
+  let insulin = 0;
+  for (const [name, { rel, html }] of pages) {
+    const links = html.slice(html.indexOf('aria-labelledby="h-links"'), html.indexOf('</section>', html.indexOf('aria-labelledby="h-links"')));
+    assert.ok(links.includes('href="../../help/"'), `${rel}: the links section links the help page`);
+    assert.ok(html.slice(html.indexOf('<footer')).includes('href="../../help/"'), `${rel}: the footer links the help page`);
+    const has = html.includes('data-help="insulin_35"');
+    assert.equal(has, isInsulin(site.model.byName.get(name)), `${rel}: the insulin line follows FDA's class`);
+    if (!has) continue;
+    insulin += 1;
+    const box = html.slice(html.indexOf('<div class="help-insulin-box">'), html.indexOf('</div>', html.indexOf('<div class="help-insulin-box">')));
+    assert.ok(textOf(box).includes(INSULIN_LINE), `${rel}: the line in the spec's words`);
+    assert.ok(textOf(box).includes(NOT_YOUR_PRICE), `${rel}: Medicare's price is not your price`);
+    assert.match(box, /<span class="chip chip-published">/, `${rel}: the figure's state`);
+    assert.ok(textOf(box).includes(provTexts([insulinView(site.model.dataDate).record])[0]), `${rel}: its source line: Medicare.gov, the page, its year, the date read`);
+    assert.ok(box.includes('href="../../help/#insulin"'), `${rel}: the help page's insulin route`);
+    assert.ok(bannedIn(textOf(box)).length === 0, rel);
+  }
+  // BASAGLAR is insulin glargine, LANTUS’s class (the browser test opens LANTUS itself); one pin
+  // fewer keeps the sample inside its bound.
+  if (stillHere(t, 'BASAGLAR 100 UNIT/ML KWIKPEN')) assert.ok(pages.get('BASAGLAR 100 UNIT/ML KWIKPEN').html.includes('data-help="insulin_35"'), 'an insulin glargine has the line');
+  if (stillHere(t, 'MOUNJARO 5 MG/0.5 ML PEN')) assert.ok(!pages.get('MOUNJARO 5 MG/0.5 ML PEN').html.includes('data-help="insulin_35"'), 'a GIP agonist does not');
+  assert.ok(insulin >= 1, 'the sample has an insulin page');
+  // The help page itself: built, no script, the site CSP, and in the sitemap (above).
+  const help = fs.readFileSync(path.join(site.out, 'help', 'index.html'), 'utf8');
+  assert.equal(meta(help, 'http-equiv', 'Content-Security-Policy'), SITE_CSP);
+  assert.ok(!/<script/i.test(help), 'no script on the help page');
+  assert.equal(meta(help, 'name', 'robots'), null, 'the help page is indexed');
+  assert.deepEqual(bannedIn(textOf(help)), []);
 });
 
 test('every sampled page: its preview card opens with the same quantity line as the page’s card', () => {

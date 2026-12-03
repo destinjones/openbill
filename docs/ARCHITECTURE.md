@@ -65,7 +65,7 @@ macOS and Linux systems. Node 20+ with no runtime dependencies; the only dev dep
 | `partd` | Medicare Part D Spending by Drug (latest data year), data.cms.gov | brand + generic name | annual |
 | `asp_limits` | Medicare Part B payment limit file (current quarter), cms.gov | HCPCS | quarterly |
 | `asp_crosswalk` | ASP NDC-HCPCS crosswalk (current quarter), cms.gov | NDC-11 → HCPCS | quarterly |
-| `mfp` | Medicare Drug Price Negotiation Program: selected drug list and negotiated prices (zip), cms.gov | NDC-9 | as CMS updates it |
+| `mfp` | Medicare Drug Price Negotiation Program: selected drug list and negotiated prices (zip), cms.gov | NDC-9 | when CMS adds, changes or ends a price |
 | `medicaid_fees` | Medicaid Prescription Reimbursement Information by State (PDF, by quarter), medicaid.gov; transcribed by hand into `tools/sources/medicaid_dispensing_fees.csv` | jurisdiction | quarterly |
 
 `openfda_ndc` (openFDA NDC bulk file, for RxCUI) is optional; if used it is a source like the others.
@@ -354,6 +354,7 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 | `hash.js` | `parseHash(hash, { isName })` → `{ kind: 'default' \| 'card' \| 'anchor' \| 'bad', ... }`, the one reader of the address after `#`; `hashFor(name, qty, paid, ndc)`, `HASH_KEYS`, `clipText`, `nameKey`, `caselessNames` |
 | `pack.js` | `packDrugs(doc) → compact`, `unpackDrugs(compact) → doc` — lossless: `unpackDrugs(packDrugs(doc))` deep-equals `doc`; `linkRows(doc) → rows` with `part_d`/`part_b` expanded from the tables |
 | `report.js` | `issueUrl({ template, title, fields })` → prefilled GitHub issue-form URL |
+| `help.js` | `HELP_ROUTES`, `HELP_PAGES`, `HELP_FIGURES` (the help-paying routes: each figure a published price record with the sentence it was read from), `HELP_RETRIEVED`, `HELP_HOSTS`, `isHelpHost(url)`, `isInsulin(product)` (FDA class `Insulin [EPC]` or `Insulin Analog [EPC]`, exactly), `helpView(today)`, `insulinView(today)` ([decision 79](DECISIONS.md#79-help-paying-official-routes-only-read-on-government-pages-n6)) |
 | `esc.js` | `esc(value)` — HTML-escapes `& < > " '` and backtick; everything rendered goes through it |
 | `sha256.js` | `sha256Hex(bytes)` → 64 lowercase hex digits; the page's check of the inline data where `crypto.subtle` is unavailable |
 | `config.js` | `REPO_URL = 'https://github.com/destinjones/openbill'`, `APP_NAME = 'OpenBill'` |
@@ -648,6 +649,7 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
 | `og/site.png` | the site's preview card (the showcase product); `openbill.html` and `methodology.html` point at it |
 | `press/index.html` | the press kit: the showcase's figures, the build's counts and source dates, a paragraph to paste, the DOIs, contact, the honesty lines ([Press kit and reveal clip](#press-kit-and-reveal-clip)) |
 | `press/*.png`, `press/*.gif` | its pictures: the wordmark, the three card screenshots, the reveal clips and a still; skipped by `--no-og` |
+| `help/index.html` | help paying for a drug: the official routes of `src/core/help.js` with their figures, states and sources (`src/build/helppage.js`; [decision 79](DECISIONS.md#79-help-paying-official-routes-only-read-on-government-pages-n6)) |
 | `assets/site.css`, `assets/fonts/*.woff2` | shared by the static pages (same origin) |
 | `sitemap.xml` | every page; `lastmod` from the data's last commit and `PAGES_REWRITTEN` ([decision 55](DECISIONS.md#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening)) |
 

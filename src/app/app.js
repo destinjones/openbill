@@ -16,6 +16,7 @@ import { siteSlugs } from '../core/slug.js';
 import { isoDate, parsePeriod } from '../core/dates.js';
 import { sha256Hex } from '../core/sha256.js';
 import { parseHash, hashFor, nameKey, caselessNames, clipText } from '../core/hash.js';
+import { helpView, insulinView, isInsulin, isHelpHost } from '../core/help.js';
 
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
@@ -1256,6 +1257,62 @@ function yourNdcHtml(entered) {
   }<button type="button" class="your-ndc-more" data-ndc="${esc(nearest.ndc)}">Show that NDC in Sources and method</button></div>`;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Help paying for this (N6, decision 79): official routes only, in a closed block after the figures.
+// No income field, no checker, no result: the routes, their published limits with the year, and
+// the links. Every link is checked against core's host list, and a phone number becomes a tel:
+// link only as core gives it (read on the route's own page).
+
+function helpLink(url, text) {
+  const href = isHelpHost(url) ? safeHref(url) : null;
+  return href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text);
+}
+
+function telLink(tel, text) {
+  return /^(?:\+1\d{10}|\d{3})$/.test(String(tel)) ? `<a class="tel" href="tel:${esc(tel)}">${esc(text)}</a>` : esc(text);
+}
+
+/** "stale" beside a year that has passed (chip.stale); the figure stays shown. */
+function helpStaleChip(stale) {
+  return stale ? ' <span class="chip chip-stale" aria-describedby="legend-stale">stale</span>' : '';
+}
+
+function helpTableHtml(t) {
+  const records = t.rows.flatMap((r) => r.cells.map((c) => c.record));
+  const head = t.cols.map((c) => `<th scope="col">${esc(c.label)}${helpStaleChip(c.stale)}</th>`).join('');
+  const rows = t.rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th>${r.cells.map((c) => `<td class="mono" data-help="${esc(c.id)}">${esc(c.text)}</td>`).join('')}</tr>`).join('');
+  return `<table class="help-table"><caption>${esc(t.caption)} ${chip(t.state)}${helpStaleChip(t.stale)}</caption><thead><tr><td></td>${head}</tr></thead><tbody>${rows}</tbody></table>${provLines(records)}`;
+}
+
+function helpRouteHtml(r) {
+  const notes = r.notes.map((n) => (n === NOT_YOUR_PRICE ? notYoursHtml() : `<p class="why">${esc(n)}</p>`)).join('');
+  const phones = r.phones
+    .map((p) => `<p class="help-phone">${esc(p.lead)} ${telLink(p.tel, p.number)}${p.tty ? `, TTY ${telLink(p.ttyTel, p.tty)}` : ''}.</p>`)
+    .join('');
+  const links = r.links.map((l) => `<li>${helpLink(l.url, l.text)}</li>`).join('');
+  return `<section class="help-route" data-route="${esc(r.id)}">
+<h3>${esc(r.name)}</h3>
+${r.lines.map((l) => `<p>${esc(l)}</p>`).join('')}${r.table ? helpTableHtml(r.table) : ''}${notes}${phones}
+<ul class="help-links">${links}</ul>
+</section>`;
+}
+
+/** The insulin line (outside the closed block), its figure's state and source, and the Medicare line. */
+function helpInsulinHtml(v) {
+  return `<p class="help-insulin" data-help="insulin_35">${esc(v.text)} ${chip(v.record.state)}${helpStaleChip(v.stale)}</p>
+${notYoursHtml()}${provLines([v.record])}`;
+}
+
+function helpHtml(product) {
+  const v = helpView(app.today);
+  return `<div id="help" class="help">
+${isInsulin(product) ? helpInsulinHtml(insulinView(app.today)) : ''}<details id="help-panel" class="help-panel"><summary>${esc(v.summary)}</summary><div class="help-body">
+<p class="help-intro">${esc(v.intro)}</p>
+${v.routes.map(helpRouteHtml).join('\n')}
+</div></details>
+</div>`;
+}
+
 /**
  * summarizeProduct()'s options on the card: today's date for the negotiated price, the fee table
  * for F4, the sources for the years its sentences name, and whether the reader set the quantity
@@ -1283,6 +1340,7 @@ ${yourNdcHtml(app.current.ndc)}
 ${qtyControls(s, qty)}
 ${paidControls(s)}
 <div id="after" class="after">${f.after}</div>
+${helpHtml(product)}
 <div class="card-foot">
 ${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener">Wrong? Tell us</a>
 <details id="panel" class="panel"><summary>Sources and method</summary><div id="panel-body" class="panel-body"></div></details>
