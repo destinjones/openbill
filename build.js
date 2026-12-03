@@ -1189,6 +1189,7 @@ function sourceLines(doc) {
 function footerHtml(doc, buildId, { home }) {
   return `<footer class="site-footer">
 <p class="disclaimer">${esc(disclaimerText())}</p>
+<p class="footer-who">${esc(say('footer.who'))}</p>
 <p>${honestyHtml('range')}</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">

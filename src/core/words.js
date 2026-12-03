@@ -402,6 +402,8 @@ export const SLOTS = Object.freeze({
   "fresh.masthead": slot("NADAC file of {nadac_asof}", 40),
   // FX-03; facts: nadac-26
   "fresh.loading": slot("Loading the NADAC file of {nadac_asof}…", 60),
+  // FX-12 (W20, SITE-17): who runs OpenBill, in every page's footer; naming the owner is owner call 1 of decision 83; facts: none (about OpenBill itself: CITATION.cff, GOVERNANCE.md)
+  "footer.who": slot("OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.", 200),
   // FX-03; facts: nadac-14, nadac-31
   "fresh.nadac.ok": slot("NADAC file of {nadac_asof}: {age} days old. CMS posts a new file every week.", 140),
   // variant: fresh.nadac.ok's singular, age 1; facts: nadac-14, nadac-31

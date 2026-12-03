@@ -1340,6 +1340,7 @@ export function sourceList(model) {
 export function footer(model, up = UP) {
   return html`<footer class="site-footer">
 <p class="disclaimer">${disclaimerText()}</p>
+<p class="footer-who">${say('footer.who')}</p>
 <p>${honestyLine('range')}</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">

@@ -755,6 +755,26 @@ test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPa
   }
 });
 
+// FX-12 (W20, SITE-17): every page says who runs OpenBill, that it is not a government site, and
+// that it has no account, ads, tracking or paywall and sells no leads, in its footer.
+test('every static page’s footer says who runs OpenBill (W20, SITE-17)', () => {
+  const all = [];
+  for (const { rel, html } of pages.values()) all.push([rel, html]);
+  for (const dir of ['class', 'drugs']) {
+    for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
+  }
+  for (const rel of ['help/index.html', 'press/index.html']) {
+    if (fs.existsSync(path.join(site.out, rel))) all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
+  }
+  const who = esc(say('footer.who'));
+  assert.ok(who.includes('an independent open-source project by Destin Jones, not a government site'));
+  for (const [rel, html] of all) {
+    const foot = html.slice(html.indexOf('<footer'));
+    assert.ok(foot.includes(`<p class="footer-who">${who}</p>`), `${rel}: the footer says who runs OpenBill`);
+  }
+  assert.ok(all.length > 50, `${all.length} pages`);
+});
+
 test('every link on every page resolves in the built site or is a well-formed link to a page of the full site', () => {
   const all = [];
   for (const { rel, html } of pages.values()) all.push([rel, html]);

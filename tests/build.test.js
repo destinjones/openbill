@@ -32,6 +32,7 @@ import { unpackDrugs, linkRows } from '../src/core/pack.js';
 import { RULES, summarizeProduct, partDNameContext } from '../src/core/rules.js';
 import { formatMoney } from '../src/core/money.js';
 import { SITE_URL } from '../src/core/config.js';
+import { say } from '../src/core/words.js';
 
 const root = new URL('../', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
@@ -186,6 +187,11 @@ test('the build block carries the build id, the source dates, the default card a
   assert.equal(info.try.length, 4);
   for (const n of info.try) assert.ok(names.has(n), `${n} is a product in the data`);
   assert.ok(html.includes(`build ${built.buildId}`), 'the footer shows the build id');
+  // FX-12 (W20, SITE-17): both pages say who runs OpenBill and what it does not do, in the footer.
+  for (const rel of PAGES) {
+    const foot = built.files[rel].slice(built.files[rel].indexOf('<footer'));
+    assert.ok(foot.includes(`<p class="footer-who">${say('footer.who')}</p>`), `${rel}: the footer says who runs OpenBill`);
+  }
 });
 
 // docs/ARCHITECTURE.md, "Showcase", and the owner's decision of 2026-10-18.
