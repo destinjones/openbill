@@ -16,7 +16,7 @@ import { PRESS_PATH, PRESS_SHOTS, PRESS_WORDMARKS, pressMediaFiles, citationDois
 import { REVEAL_LAYOUTS, REVEAL_DURATION_CS, REVEAL_FRAME_CS, revealFacts, revealTimeline, revealQuery, renderRevealHtml } from '../src/build/reveal.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple } from '../src/core/rules.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, multipleWords, multipleBaseRate } from '../src/core/rules.js';
 import { HONESTY, NOT_YOUR_PRICE, say } from '../src/core/words.js';
 import { formatMoney, formatCount } from '../src/core/money.js';
 import { esc } from '../src/core/esc.js';
@@ -214,14 +214,20 @@ test('the counts are the build’s: products, NDCs and products with a Medicare 
   const all = products.map((p) => summarizeProduct(p.rows, defaultQuantity(p).qty, OPTS));
   const withMedicare = all.filter((x) => !miss(x.reference)).length;
   assert.equal(count(html, 'medicare'), formatCount(withMedicare));
-  // press.base_rate, worked out here: every product whose card shows a Part D multiple, its middle
-  // multiple, and where the showcase ranks among them.
+  // press.base_rate (W06, decision 86), worked out here: every product whose card shows a Part D
+  // multiple, its middle multiple, the share at or above the showcase's, and how many are below 0.95.
   const values = all.filter((x) => x.compare.shown && x.compare.kind === 'part_d').map((x) => x.compare.multiple.min.value);
   const sorted = [...values].sort((a, b) => a - b);
   const mid = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
-  const top = Math.ceil((100 * (values.filter((v) => v > s.compare.multiple.min.value).length + 1)) / values.length);
-  const rate = say('press.base_rate', { n_partd: formatCount(values.length), median_multiple: formatSpreadMultiple(mid), top_pct: `${top}%` });
+  const mine = s.compare.multiple.min.value;
+  const atOrAbove = Math.ceil((100 * values.filter((v) => v >= mine).length) / values.length);
+  const below = values.filter((v) => v < 0.95).length;
+  const rate = say('press.base_rate', { n_partd: formatCount(values.length), median_multiple: multipleWords(mid), at_or_above_pct: `${atOrAbove}%`, showcase_multiple: multipleWords(mine), n_below: formatCount(below) });
   assert.ok(html.includes(`<p data-line="press.base_rate">${esc(rate)}</p>`), rate);
+  const core = multipleBaseRate(all, s);
+  assert.deepEqual([core.n, core.median, core.mine, core.at_or_above_pct, core.below], [values.length, mid, mine, atOrAbove, below], 'the core works it out the same way');
+  assert.ok(below > 0 && below < values.length, `some cards are below 0.95 times, not all: ${below}`);
+  assert.doesNotMatch(html, /not so large that the two may not measure the same thing/, 'W06: the line is gone');
   // Source dates: every source in the build with its file and dates.
   for (const src of Object.values(doc.sources)) {
     assert.ok(html.includes(esc(src.source_file)), `${src.source_file} is listed`);
