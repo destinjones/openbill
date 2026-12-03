@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-CucuJuy10wTrsGXw1+cFTSzdiyxdWvxhQrL/IAPrxPw=&#39;; style-src &#39;sha256-6U/s35jl56tWhJLnrXnp9ET7FvHfQ25J0HZixykUvnI=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-yap/uPj4YUkV1HAExDiRcTkjbKkM2BhxcbDKSyHvp7A=&#39;; style-src &#39;sha256-XkBI9eKrwQSpJdNUWwaewHcNzH/GQsgI62CFqG2oCjc=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -366,8 +366,8 @@ button.suggest {
 
 /* ---- A brand's generic on file (N1, decision 84): a bordered row under the card's title. Class A
    is one link, at least 44px tall, to the generic's card; the row is kept short so the figures keep
-   the phone's first screen (decision 70). Its do-not-switch and source lines wait below the
-   figures. ---- */
+   the phone's first screen (decision 70). Its do-not-switch line follows the link in the row
+   (decision 89); class B's, and the source lines, wait below the figures. ---- */
 
 .generic {
   margin: 6px 0 0;
@@ -402,11 +402,17 @@ button.suggest {
   color: var(--ink-2);
 }
 
-/* The row's do-not-switch line, first in the notes. */
+/* The row's do-not-switch line: in a class A row, right after its link (decision 89); class B's
+   first in the notes. */
 .generic-ask {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+.generic .generic-ask {
+  padding-bottom: 2px;
+  font-size: 0.75rem;
 }
 
 .result-generic {
@@ -622,12 +628,14 @@ html[data-ready="error"] .try {
 
 /* Padding gives the link a 44 px target without growing the line it is on (as .card-loading a).
    At 12 px it shares the line with the longest common kicker, "For 30 capsules, our starting
-   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. */
+   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. The extra
+   height goes down, over the first figure's label, which takes no taps: reaching up, it covered the
+   bottom of a class A generic row's link (decision 89, BLL-4). */
 .card a.told {
   display: inline;
   min-height: 0;
   min-width: 0;
-  padding-block: calc((44px - 1em) / 2);
+  padding-block: 2px calc(44px - 1em - 2px);
   font-size: 0.75rem;
   white-space: nowrap;
   color: var(--ink);
@@ -1200,9 +1208,12 @@ html[data-ready="error"] .try {
   display: none;
 }
 
+/* The + and − are decoration: the empty alternative text keeps them out of the summary's name
+   (decision 89, BLL-8). A browser without the "/ ''" form keeps the first declaration. */
 .help-panel > summary::after,
 .others > summary::after {
   content: '+';
+  content: '+' / '';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
@@ -1210,6 +1221,7 @@ html[data-ready="error"] .try {
 .help-panel[open] > summary::after,
 .others[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 .help-body {
@@ -1304,6 +1316,7 @@ html[data-ready="error"] .try {
 .panel > summary::after,
 .cite > summary::after {
   content: '+';
+  content: '+' / '';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
@@ -1311,6 +1324,7 @@ html[data-ready="error"] .try {
 .panel[open] > summary::after,
 .cite[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 /* Use this number (N8): sentences, citations and links that run long; every line wraps at 360px. */
@@ -1373,7 +1387,7 @@ pre.cite-bibtex {
   color: var(--ink-2);
 }
 
-/* A dated link's file date, above the figures as "Your NDC" is. */
+/* A dated link's file date, right after the figures (decision 89). */
 .asof {
   margin: 8px 0;
   padding: 8px 10px;
@@ -1536,6 +1550,7 @@ pre.cite-bibtex {
 .rec-more > summary::after,
 .ndc-more > summary::after {
   content: '+';
+  content: '+' / '';
   position: absolute;
   right: 4px;
   top: 8px;
@@ -1545,6 +1560,7 @@ pre.cite-bibtex {
 .rec-more[open] > summary::after,
 .ndc-more[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 .ndc-labeler {
@@ -2063,12 +2079,33 @@ pre.cite-bibtex {
 }
 
 @media print {
+  /* Paper is white whatever the screen's scheme: without this, a phone in dark mode prints the dark
+     scheme's near-white ink on white paper (decision 89, BLL-1). The light scheme's values, after
+     the dark block in the cascade. */
+  :root {
+    --paper: #fff;
+    --surface: #fff;
+    --ink: #1b1b19;
+    --ink-2: #4c4a44;
+    --rule: #cdc8bd;
+    --rule-strong: #1b1b19;
+    --accent: #b3261e;
+    --chip-ink: #1b1b19;
+    --inverse-ink: #fbfaf6;
+    color-scheme: light;
+  }
+
+  /* Controls that do nothing on paper. "Told a price?" is named as the screen rule names it
+     (.card a.told), so this rule wins; Add to my list and Other strengths, forms and brands are
+     links and buttons for the screen (decision 89, BLL-3). */
   .search,
   .try,
   .report,
   .share,
   .paid,
-  .told,
+  .card a.told,
+  .list-add-card,
+  .others,
   .ask-actions,
   .skip,
   .cite:not([open]) {
@@ -2316,9 +2353,9 @@ pre.cite-bibtex {
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build b53f26f885ef</p>
+<p class="mono build-line">build d405ed60ec37</p>
 </footer>
-<script type="application/json" id="openbill-build">{"build_id":"b53f26f885ef","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
+<script type="application/json" id="openbill-build">{"build_id":"d405ed60ec37","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
 <script>(function () {
 'use strict';
 const __m0 = (function () {
@@ -3856,6 +3893,8 @@ const SLOTS = Object.freeze({
 "n2.d.more": slot("{diff} more than", 40),
 "n2.d.less": slot("{diff} less than", 40),
 "n2.d.same": slot("the same, to the cent, as", 40),
+"n2.d.same.low": slot("the same, to the cent, as the low end of", 50),
+"n2.d.same.high": slot("the same, to the cent, as the high end of", 50),
 "n2.d.range": slot("{diff_lo} to {diff_hi} more than", 60),
 "n2.d.range.less": slot("{diff_lo} to {diff_hi} less than", 60),
 "n2.d.span": slot("between {diff_less} less and {diff_more} more than", 80),
@@ -3889,7 +3928,7 @@ const SLOTS = Object.freeze({
 "n2.static.sources": slot("Each figure's source, state and dates are given with it on the card above.", 100),
 "others.summary": slot("Other strengths, forms and brands ({n})", 48),
 "others.intro": slot("Products that share a generic name with this one in FDA's NDC Directory. Each opens its own card.", 120),
-"others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set and an amount you typed.", 120),
+"others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set.", 120),
 "others.more": slot("{n} more share that name; search for them above.", 80),
 "cite.summary": slot("Use this number", 34),
 "cite.intro": slot("To quote or cite this card: its figures in sentences, what they show and do not show, ready-made citations and links to the government's own records.", 180),
@@ -3912,11 +3951,12 @@ const SLOTS = Object.freeze({
 "cite.can.nadac": slot("In CMS's NADAC file of {nadac_asof}, the average invoice price of {name} was {unit_amount}.", 260),
 "cite.can.partd": slot("Medicare Part D's {pd_year} gross cost for {partd_name}, all strengths and forms together, averaged {unit_price} per {unit_word}, before rebates. Medicare's price is not your price.", 300, M),
 "cite.can.mfp": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 300, M),
+"cite.can.mfp.through": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff} through {mfp_end}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 320, M),
 "cite.can.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, is {unit_price} per {unit_word} once converted to its NADAC unit. Medicare's price is not your price.", 300, M),
 "cite.can.compare": slot("By OpenBill's estimate from these two files, Medicare's figure is {compare_words} the average invoice price.", 200),
 "cite.cannot.pay": slot("<strong>“This is what you will pay.”</strong> It is an average of pharmacies' invoice prices. What you pay depends on your pharmacy, your insurance and your plan.", 200),
 "cite.cannot.keep": slot("<strong>“Pharmacies keep the difference.”</strong> No public file says who keeps it: the pharmacy, the plan or its pharmacy benefit manager (PBM).", 200),
-"cite.cannot.cash": slot("<strong>“This is a cash price.”</strong> No government file publishes cash prices, and none of these figures is one.", 160),
+"cite.cannot.cash": slot("<strong>“This is a cash price.”</strong> None of these figures is one: none of the files OpenBill uses publishes cash prices.", 160),
 "cite.cannot.fill.partd": slot("<strong>“This is what Medicare spent on your fill.”</strong> Part D's figure is one year's average over every claim for the name, before rebates.", 200),
 "cite.cannot.fill.mfp": slot("<strong>“This is what Medicare spent on your fill.”</strong> The negotiated price is the most a Part D plan's price can be, plus any dispensing fee. Your share depends on your plan.", 220),
 "cite.cannot.fill.partb": slot("<strong>“This is what Medicare spent on your dose.”</strong> The payment limit is the most Medicare allows for the code, and it includes the patient's coinsurance.", 220),
@@ -3950,12 +3990,12 @@ const SLOTS = Object.freeze({
 "cite.check.mfp.says": slot("In the ZIP file's CSV, find NDC-9 {ndc9} with MFP Effective Date {eff_file}: NDC-9 MFP per Unit Price ${value}. Medicare's price is not your price.", 220, M),
 "cite.check.partb": slot("Medicare Part B payment limit files (cms.gov)", 100),
 "cite.check.partb.says": slot("In {file}, find HCPCS {hcpcs}: Payment Limit {value} per {dosage}. Medicare's price is not your price.", 260, M),
-"cite.asof.same": slot("This link names the NADAC file of {asof}, the file this page holds, so the figures below are the ones it cites.", 160),
-"cite.asof.differs": slot("This link names the NADAC file of {asof}. This page holds the file of {held}, and the figures below are from that one.", 160),
+"cite.asof.same": slot("This link names the NADAC file of {asof}, the file this page holds, so the figures above are the ones it cites.", 160),
+"cite.asof.differs": slot("This link names the NADAC file of {asof}. This page holds the file of {held}, and the figures above are from that one.", 160),
 "cite.asof.unknown": slot("We don't know yet what this file said.", 60),
 "cite.asof.link": slot("NDC {ndc} in the NADAC file of {asof} (data.medicaid.gov)", 100),
 "cite.asof.link.none": slot("NADAC on data.medicaid.gov", 60),
-"cite.asof.bad": slot("This link's date, “{asof}”, is not a date, so it is left out. The figures below are from the NADAC file of {held}.", 200),
+"cite.asof.bad": slot("This link's date, “{asof}”, is not a date, so it is left out. The figures above are from the NADAC file of {held}.", 200),
 "cite.fallback": slot("This part could not be built. Each figure above still gives its source and dates, and Sources and method has the rest.", 160),
 "cite.method": slot("How these are written", 34),
 "cite.cannot.why": slot("Why each of these cannot be said", 40),
@@ -3977,13 +4017,14 @@ const SLOTS = Object.freeze({
 "list.removed": slot("Removed {name}. {count}", 300),
 "list.count": slot("{n} medicines on the list. | 1 medicine on the list. | No medicines on the list.", 40),
 "list.full": slot("Your list holds {max} medicines, the most a list can. Remove one to add another.", 120),
-"list.over": slot("This link had {n} more medicines than the {max} a list can hold, so they were left out. | This link had 1 more medicine than the {max} a list can hold, so it was left out.", 140),
+"list.over": slot("This link had {n} more medicines than the {max} a list can hold, so they were left out. | This link had 1 more medicine than the {max} a list can hold, so it was left out. | This link had more medicines than the {max} a list can hold, so the rest were left out.", 140),
 "list.unreadable": slot("{n} names in this link could not be read, so they were left out. | 1 name in this link could not be read, so it was left out.", 120),
 "list.repeated": slot("{n} medicines were in this link more than once; each is listed once. | 1 medicine was in this link more than once; it is listed once.", 120),
 "list.cut": slot("This link was too long, so only its first part was read.", 80),
 "list.qty.label": slot("Amount", 20),
 "list.qty.aria": slot("Amount of {name}, in {unit_plural}", 300),
 "list.qty.placeholder": slot("A stand-in amount, not read from a package: enter the amount on your label.", 100),
+"list.qty.standin": slot("a stand-in amount, not read from a package", 60),
 "list.remove": slot("Remove", 20),
 "list.remove.aria": slot("Remove {name} from my list", 260),
 "list.gone": slot("We don't know yet: {name} is not in the NADAC file of {nadac_asof}.", 160),
@@ -3993,7 +4034,7 @@ const SLOTS = Object.freeze({
 "list.medicare.partb": slot("Medicare Part B payment limit, {quarter}", 64),
 "list.sum.h": slot("Average invoice prices, added up", 40),
 "list.sum.label": slot("Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of {m} medicines. | Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of 1 medicine.", 120),
-"list.sum.left": slot("Left out of the sum: names not in this NADAC file, and medicines with no total for their amount.", 120),
+"list.sum.left": slot("Left out of the sum: names not in this NADAC file, and medicines with no total, or only a stand-in amount.", 120),
 "list.sum.none": slot("Nothing is added up yet: no medicine on the list has a total for its amount.", 100),
 "list.sum.only": slot("Only average invoice prices are added up. Medicare's figures are not: a total of them would read like a bill. Nothing here is multiplied out to a year.", 170),
 "list.copy_link": slot("Copy link", 34),
@@ -5561,14 +5602,14 @@ inputs: [pack, fee.record],
 labels: ['average invoice price (NADAC) total', 'median Medicaid dispensing fee'],
 comparable: false,
 caveats: [say('note.f4.hero'), say('note.f4.per_fill')],
-detail: `${formatMoney(roundMoney(pack.value))} + ${fee.text} = ${formatMoney(total)}`,
+detail: `${formatMoney(pack.value)} + ${fee.text} = ${formatMoney(total)}`,
 });
 };
 const min = estimate(packRange.min);
 const max = packRange.same ? min : estimate(packRange.max);
 const same = min.value === max.value;
 const otcLine = opts && opts.otc ? Object.freeze({ key: 'note.f4.otc', text: say('note.f4.otc', feeVars) }) : null;
-const nadacText = (r) => formatMoney(roundMoney(r.value));
+const nadacText = (r) => formatMoney(r.value);
 const formula = same
 ? say('f4.formula', { nadac_pack: nadacText(packRange.min), fee: fee.text, f4_total: formatMoney(min.value) })
 : say('f4.formula.range', { nadac_lo: nadacText(packRange.min), nadac_hi: nadacText(packRange.max), fee: fee.text, f4_lo: formatMoney(min.value), f4_hi: formatMoney(max.value) });
@@ -5703,16 +5744,18 @@ const LADDER_ORDER = Object.freeze(['generic', 'nadac', 'f4', 'medicare', 'yours
 const LADDER_MEDICARE_NOTE = Object.freeze({ part_d: 'n2.medicare_note.partd', mfp: 'n2.medicare_note.mfp', part_b: 'n2.medicare_note.partb' });
 function ladderDiff(paid, lo, hi, one) {
 const abs = (x) => formatMoney(Math.abs(x));
+const single = (d) => say(d > 0 ? 'n2.d.more' : 'n2.d.less', { diff: abs(d) });
 if (one) {
 if (roundMoney(paid) === roundMoney(Number(lo))) return say('n2.d.same');
-const d = Number(subtractDecimal(paid, lo));
-return say(d > 0 ? 'n2.d.more' : 'n2.d.less', { diff: abs(d) });
+return single(Number(subtractDecimal(paid, lo)));
 }
 const dLo = Number(subtractDecimal(paid, hi));
 const dHi = Number(subtractDecimal(paid, lo));
 const pc = cents(paid);
-if (pc > cents(Number(hi))) return say('n2.d.range', { diff_lo: abs(dLo), diff_hi: abs(dHi) });
-if (pc < cents(Number(lo))) return say('n2.d.range.less', { diff_lo: abs(dHi), diff_hi: abs(dLo) });
+if (pc === cents(Number(lo))) return say('n2.d.same.low');
+if (pc === cents(Number(hi))) return say('n2.d.same.high');
+if (pc > cents(Number(hi))) return abs(dLo) === abs(dHi) ? single(dLo) : say('n2.d.range', { diff_lo: abs(dLo), diff_hi: abs(dHi) });
+if (pc < cents(Number(lo))) return abs(dLo) === abs(dHi) ? single(dHi) : say('n2.d.range.less', { diff_lo: abs(dHi), diff_hi: abs(dLo) });
 return say('n2.d.span', { diff_less: abs(dLo), diff_more: abs(dHi) });
 }
 function ladderMoney(min, max) {
@@ -5720,9 +5763,9 @@ const a = formatMoney(min.value);
 const b = formatMoney(max.value);
 return a === b ? a : `${a} – ${b}`;
 }
-function paidLadder(paid, summary, generic, qtyState) {
+function paidLadder(paid, summary, generic) {
 if (!summary || !summary.quantity || !summary.nadac) throw new TypeError('paidLadder needs summarizeProduct() of the card');
-const q = qtyState || summary.quantity;
+const q = summary.quantity;
 const given = !(paid === undefined || paid === null || (typeof paid === 'string' && paid.trim() === ''));
 const p = given ? parsePaid(paid) : null;
 const context = line('n2.context', say('n2.context'));
@@ -5785,10 +5828,11 @@ row({ id: 'medicare', label, text: ladderMoney(ref.pack.min, ref.pack.max), lo: 
 if (p) row({ id: 'yours', label: say('n2.row.yours'), text: formatMoney(p.value), lo: p.value, hi: p.value, state: null, chip: 'yours', records: [] });
 const rank = (r) => LADDER_ORDER.indexOf(r.id);
 rows.sort((a, b) => a.lo - b.lo || rank(a) - rank(b));
-gaps.sort((a, b) => LADDER_ORDER.indexOf(a.id) - LADDER_ORDER.indexOf(b.id));
 const title = line('n2.ladder.title', say('n2.ladder.title', { qty_phrase: q.vars.qty_phrase }));
 if (!p) return out({ title, rows: Object.freeze(rows), missing: Object.freeze(gaps) });
-const own = ladderDiff(p.value, multiplyDecimal(summary.nadac.min.value, qty), multiplyDecimal(summary.nadac.max.value, qty), pack.same || pack.min.value === pack.max.value);
+const ownLo = multiplyDecimal(summary.nadac.min.value, qty);
+const ownHi = multiplyDecimal(summary.nadac.max.value, qty);
+const own = ladderDiff(p.value, ownLo, ownHi, pack.same || roundMoney(Number(ownLo)) === roundMoney(Number(ownHi)));
 const paidText = formatMoney(p.value);
 const sentence = genericExact
 ? line('n2.ladder', say('n2.ladder', { qty_phrase: q.vars.qty_phrase, paid: paidText, d_generic: ladderDiff(p.value, genericExact.lo, genericExact.hi, genericExact.same || roundMoney(Number(genericExact.lo)) === roundMoney(Number(genericExact.hi))), d_own: own }))
@@ -7022,6 +7066,19 @@ return Object.freeze(
 .sort((a, b) => b.ndcs - a.ndcs || cmp(String(a.unit), String(b.unit))),
 );
 }
+function unitWordFor(s, unit) {
+if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
+return unitWords(unit).word;
+}
+function unitRangeWords(s, range, dp = 5) {
+const a = formatUnitPrice(range.min.value, dp);
+const b = formatUnitPrice(range.max.value, dp);
+const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
+return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
+}
+function unitGroupsWords(s, groups) {
+return groups.map((g) => unitRangeWords(s, g.range)).join('; ');
+}
 function referencePack(list, kind, pack) {
 if (pack.missing) return pack;
 const totals = list.map((x) => (kind === 'part_b' ? partBPackTotal(x.row, pack.qty) : unitTotal(x.c[kind].record, pack.qty)));
@@ -7635,7 +7692,7 @@ part_d_outlier_flag_blank: sorted.filter((r) => r.part_d && r.part_d.outlier ===
 }),
 });
 }
-return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, BASE_RATE_BELOW, multipleBaseRate, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, LADDER_ORDER, paidLadder, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, MFP_CYCLES, mfpVsPartDText, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, workingUnitPrice, startingPrice, startingGeneric, genericGap, genericOnFile, summarizeProduct };
+return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, BASE_RATE_BELOW, multipleBaseRate, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, LADDER_ORDER, paidLadder, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, MFP_CYCLES, mfpVsPartDText, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, unitWordFor, unitRangeWords, unitGroupsWords, workingUnitPrice, startingPrice, startingGeneric, genericGap, genericOnFile, summarizeProduct };
 })();
 const __m13 = (function () {
 const K = new Uint32Array([
@@ -8448,7 +8505,10 @@ const pds = entries.map((x) => x.row && x.row.part_d).filter(Boolean);
 const names = [...new Set(pds.map((pd) => partDName(pd)).filter(Boolean))];
 return { ...base, year: p ? p.start.slice(0, 4) : String(min.effective_date || '').slice(0, 4), names, pds };
 }
-if (ref.kind === 'mfp') return { ...base, year: String(min.effective_date || '').slice(0, 4), eff: min.effective_date, entries };
+if (ref.kind === 'mfp') {
+const ends = entries.map((x) => x.c && x.c.status && x.c.status.price && x.c.status.price.end_date).filter((d) => isIsoDate(d)).sort();
+return { ...base, year: String(min.effective_date || '').slice(0, 4), eff: min.effective_date, end: ends.length ? ends[0] : null, entries };
+}
 if (ref.kind === 'part_b') return { ...base, quarter: parsePeriod(min.period) ? quarterText(min.period) : null, entries };
 return null;
 }
@@ -8459,6 +8519,7 @@ return line('cite.quote.partb', say('cite.quote.partb', { name: s.name, quarter:
 }
 function medicareCan(m, s) {
 if (m.kind === 'part_d') return line('cite.can.partd', say('cite.can.partd', { pd_year: m.year, partd_name: m.names.join(' / ') || s.name, unit_price: m.unitPrice, unit_word: m.unitWord }));
+if (m.kind === 'mfp' && m.end) return line('cite.can.mfp.through', say('cite.can.mfp.through', { name: s.name, unit_price: m.unitPrice, unit_word: m.unitWord, mfp_eff: m.eff, mfp_end: m.end }));
 if (m.kind === 'mfp') return line('cite.can.mfp', say('cite.can.mfp', { name: s.name, unit_price: m.unitPrice, unit_word: m.unitWord, mfp_eff: m.eff }));
 return line('cite.can.partb', say('cite.can.partb', { name: s.name, quarter: m.quarter, unit_price: m.unitPrice, unit_word: m.unitWord }));
 }
@@ -8655,9 +8716,9 @@ return { queryValue, nadacQueryUrl, fdaNdcUrl, partDRowUrl, bibtexEscape, bibtex
 const __m19 = (function () {
 const { say, NOT_YOUR_PRICE, HONESTY, qtyWords, unitWords } = __m8;
 const { cleanName, nameKey, clipText, hashFor, QUERY_MAX_CHARS } = __m3;
-const { formatMoney, formatUnitPrice, formatCount, sumDecimal, QTY_MAX_CHARS } = __m6;
+const { formatMoney, formatCount, sumDecimal, QTY_MAX_CHARS } = __m6;
 const { deriveRecord, STATE_INFO } = __m10;
-const { RULES, freshness, rangesByUnit, inputDates } = __m12;
+const { RULES, freshness, rangesByUnit, inputDates, unitRangeWords, unitGroupsWords } = __m12;
 const { SOURCE_INFO } = __m11;
 const { SITE_URL } = __m4;
 const { nadacFileDate } = __m17;
@@ -8698,6 +8759,7 @@ const seen = new Set();
 let over = 0;
 let unreadable = 0;
 let repeated = 0;
+let written = -1;
 for (const part of text === '' ? [] : text.split('~')) {
 if (part === '') continue;
 const star = part.indexOf('*');
@@ -8716,10 +8778,17 @@ if (entries.length >= LIST_MAX_ROWS) {
 over += 1;
 continue;
 }
-seen.add(key);
 const q = star < 0 ? '' : decodePart(part.slice(star + 1));
-const qty = q === null ? '' : q.trim();
-entries.push(freeze({ name, qty: qty === '' || qty.length > QTY_MAX_CHARS ? null : qty }));
+const trimmed = q === null ? '' : q.trim();
+const qty = trimmed === '' || trimmed.length > QTY_MAX_CHARS ? null : trimmed;
+const size = 1 + listPart(name).length + (qty === null ? 0 : 1 + listPart(qty).length);
+if (written + size > LIST_MAX_CHARS) {
+cut = true;
+break;
+}
+written += size;
+seen.add(key);
+entries.push(freeze({ name, qty }));
 }
 return freeze({ entries: freeze(entries), over, unreadable, repeated, cut });
 }
@@ -8727,7 +8796,8 @@ function listNotes(parsed) {
 const out = [];
 const counted = (key, n, vars = {}) => line(key, say(key, { n: formatCount(n), ...vars }, n === 1 ? 1 : 0));
 if (parsed.cut) out.push(line('list.cut', say('list.cut')));
-if (parsed.over) out.push(counted('list.over', parsed.over, { max: formatCount(LIST_MAX_ROWS) }));
+if (parsed.over && parsed.cut) out.push(line('list.over', say('list.over', { max: formatCount(LIST_MAX_ROWS) }, 2)));
+else if (parsed.over) out.push(counted('list.over', parsed.over, { max: formatCount(LIST_MAX_ROWS) }));
 if (parsed.unreadable) out.push(counted('list.unreadable', parsed.unreadable));
 if (parsed.repeated) out.push(counted('list.repeated', parsed.repeated));
 return freeze(out);
@@ -8798,19 +8868,6 @@ const a = formatMoney(min.value);
 const b = formatMoney(max.value);
 return a === b ? a : `${a} – ${b}`;
 }
-function unitWordFor(s, unit) {
-if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
-return unitWords(unit).word;
-}
-function unitRange(s, range, dp = 5) {
-const a = formatUnitPrice(range.min.value, dp);
-const b = formatUnitPrice(range.max.value, dp);
-const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
-return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-function unitGroups(s, groups) {
-return groups.map((g) => unitRange(s, g.range)).join('; ');
-}
 const REF_SOURCES = freeze({ part_b: ['asp_limits', 'asp_crosswalk'], part_d: ['partd'], mfp: ['mfp'] });
 const TIER_RANK = freeze({ ok: 0, stale: 1, out_of_date: 2 });
 function freshOf(s, sources, today) {
@@ -8829,7 +8886,7 @@ return min.state === max.state ? min.state : fallback;
 function nadacOf(s, asOf, today) {
 const base = { label: say('label.nadac'), when: say('list.nadac.when', { nadac_asof: asOf }), fresh: freshOf(s, ['nadac'], today) };
 if (isMissing(s.pack)) {
-return freeze({ ...base, total: false, text: unitGroups(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: freeze(s.nadac.records) });
+return freeze({ ...base, total: false, text: unitGroupsWords(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: freeze(s.nadac.records) });
 }
 const p = s.pack;
 return freeze({ ...base, total: true, text: moneyRange(p.min, p.max), state: stateOf(p.min, p.max, s.nadac.state), reason: null, records: freeze(p.same ? [p.min] : [p.min, p.max]) });
@@ -8839,7 +8896,7 @@ const ref = s.reference;
 if (isMissing(ref)) return freeze({ unknown: true, kind: null, label: say('label.medicare_missing'), text: say('value.unknown'), state: null, quarter: null, fresh: null, records: freeze([]) });
 const pack = isMissing(ref.pack) ? null : ref.pack;
 const label = ref.kind === 'part_b' && ref.quarter ? say('list.medicare.partb', { quarter: ref.quarter }) : pack ? ref.label : ref.label_unit || ref.label;
-const text = pack ? moneyRange(pack.min, pack.max) : ref.kind === 'mfp' ? unitRange(s, ref.range, 6) : unitGroups(s, rangesByUnit(ref.range.records));
+const text = pack ? moneyRange(pack.min, pack.max) : ref.kind === 'mfp' ? unitRangeWords(s, ref.range, 6) : unitGroupsWords(s, rangesByUnit(ref.range.records));
 const quarter = ref.kind === 'part_b' ? ref.quarter || null : null;
 return freeze({ unknown: false, kind: ref.kind, label, text, state: ref.range.state, quarter, fresh: freshOf(s, REF_SOURCES[ref.kind], today), records: freeze(ref.range.records) });
 }
@@ -8888,6 +8945,8 @@ const qty = e.qty === null || e.qty === undefined ? (start === null || start ===
 const s = summarize(product, qty === '' ? undefined : qty);
 const q = s.quantity;
 const words = s.unit ? s.unit_words : null;
+const nadac = nadacOf(s, asOf, today);
+const placeholder = Boolean(q.placeholder);
 return freeze({
 kind: 'drug',
 i,
@@ -8896,15 +8955,16 @@ qty: e.qty,
 qty_text: qty,
 qty_phrase: words && Number.isFinite(q.qty) ? qtyWords('rule30', q.qty, words).qty_phrase : null,
 unit_plural: words ? words.plural : s.units.map((u) => unitWords(u).plural).join(' or '),
-placeholder: Boolean(q.placeholder),
+placeholder,
+standin: placeholder && nadac.total ? line('list.qty.standin', say('list.qty.standin')) : null,
 href: hashFor(product.name, q.qty === null ? '' : String(q.qty)),
-nadac: nadacOf(s, asOf, today),
+nadac,
 medicare: medicareOf(s, today),
 pack: isMissing(s.pack) ? null : s.pack,
 });
 });
 const drugs = rows.filter((r) => r.kind === 'drug');
-const totals = drugs.filter((r) => r.pack);
+const totals = drugs.filter((r) => r.pack && !r.placeholder);
 const m = rows.length;
 const n = totals.length;
 let sum = null;
@@ -8948,13 +9008,14 @@ if (r.kind === 'gone') {
 out.push(`${i + 1}. ${r.line.text}`);
 return;
 }
-const phrase = r.nadac.total ? r.qty_phrase : null;
+const phrase = r.nadac.total ? (r.standin ? `${r.qty_phrase} (${r.standin.text})` : r.qty_phrase) : null;
 const nadac = say('list.text.nadac', { name: r.name, qty_phrase: phrase, amount: r.nadac.text, state: stateWord(r.nadac.state) }, phrase ? 0 : 1);
 const med = r.medicare.unknown ? `${r.medicare.label}: ${r.medicare.text}` : `${r.medicare.label}: ${r.medicare.text} (${stateWord(r.medicare.state)})`;
 out.push(`${i + 1}. ${nadac}; ${med}.`);
 });
 if (view.medicare) out.push(NOT_YOUR_PRICE);
 if (view.sum && !view.sum.missing) out.push(`${say('list.text.sum', { amount: view.sum.text, state: stateWord(view.sum.state) })} ${view.sum.label}`);
+if (view.sum && !view.sum.missing && view.sum.left) out.push(view.sum.left);
 else if (view.sum) out.push(view.sum.text);
 out.push(HONESTY.find((h) => h.id === 'range').text);
 for (const s of view.sources) out.push(s.text);
@@ -8967,7 +9028,7 @@ const __m20 = (function () {
 const { esc, safeHref } = __m0;
 const { createUnpacker, packedTextReader, linkRows } = __m1;
 const { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } = __m9;
-const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } = __m12;
+const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, unitRangeWords, unitGroupsWords, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } = __m12;
 const { say, fill, swap, choices, strongParts, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } = __m8;
 const { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } = __m6;
 const { formatValue, formatRecordPrice, validateRecord, STATE_INFO } = __m10;
@@ -9020,6 +9081,8 @@ missQuery: null,
 shownHash: null,
 stampPressed: false,
 enterWaiting: false,
+listEnterWaiting: false,
+setNext: null,
 searchEscaped: false,
 allResults: [],
 pickedQuery: null,
@@ -9203,19 +9266,6 @@ return list.map((f) => `<p class="fresh${f.stale ? ' fresh-stale' : ''}">${f.chi
 function notYoursHtml() {
 return `<p class="not-yours"><strong>${esc(NOT_YOUR_PRICE)}</strong></p>`;
 }
-function unitWordFor(s, unit) {
-if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
-return unitWords(unit).word;
-}
-function unitRangeWords(s, range, dp = 5) {
-const a = formatUnitPrice(range.min.value, dp);
-const b = formatUnitPrice(range.max.value, dp);
-const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
-return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-function unitGroupsWords(s, groups) {
-return groups.map((g) => unitRangeWords(s, g.range)).join('; ');
-}
 const HERO_NOTES = true;
 function figurePharmacy(s) {
 const fresh = freshChip(worstFresh(freshnessFor(s, ['nadac'])));
@@ -9328,14 +9378,23 @@ const figure = `<span class="generic-figure">${esc(g.figure)}</span> ${chip(g.st
 const lower = g.lower_line ? `<p class="generic-lower">${esc(g.lower_line)}</p>` : '';
 if (g.kind === 'linked') {
 const href = hashFor(g.sibling.name, qty === QTY_UNREADABLE ? '' : qty);
-return `<div id="generic" class="generic generic-linked" data-generic="linked"><a class="generic-link" href="${esc(href)}"><span class="generic-lead">${esc(g.lead)}</span> ${figure}</a>${lower}</div>`;
+return `<div id="generic" class="generic generic-linked" data-generic="linked"><a class="generic-link" href="${esc(href)}"><span class="generic-lead">${esc(g.lead)}</span> ${figure}</a>${lower}<p class="generic-ask">${esc(g.ask)}</p></div>`;
 }
 return `<div id="generic" class="generic generic-filed" data-generic="filed"><p><span class="generic-lead">${esc(g.lead)}</span> ${figure}</p><p class="generic-why">${esc(g.why)}</p>${lower}</div>`;
+}
+function placeGenericAsk() {
+const ask = document.querySelector('#generic .generic-ask');
+const line = document.querySelector('.fig-medicare .not-yours');
+const notes = document.querySelector('#after .generic-source');
+if (!ask || !line || !notes) return;
+if (line.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight) return;
+notes.prepend(ask);
 }
 function genericNotesHtml(g) {
 if (!g || g.kind === 'none') return '';
 const gap = g.gap ? `\n<p class="generic-gap">${esc(g.gap_line)} ${chip(g.gap.state)}</p>\n${provLines([g.gap], g.gap_inputs)}` : '';
-return `<div class="generic-source" data-generic-notes="${esc(g.kind)}"><p class="generic-ask">${esc(g.ask)}</p>
+const ask = g.kind === 'linked' ? '' : `<p class="generic-ask">${esc(g.ask)}</p>`;
+return `<div class="generic-source" data-generic-notes="${esc(g.kind)}">${ask}
 <p class="about">${esc(say('generic.source'))}</p>
 ${provLines(g.range.records)}${gap}</div>`;
 }
@@ -9829,6 +9888,7 @@ const sources = L.rows
 const missing = L.missing.map((m) => `<li data-missing="${esc(m.id)}"><span class="ladder-label">${esc(m.label)}</span> ${esc(m.text)}</li>`);
 return `<h3 class="ladder-title">${esc(L.title.text)}</h3>
 <ol class="ladder-rows">${rows.join('')}</ol>
+<p class="paid-context" data-line="${esc(L.context.key)}">${esc(L.context.text)}</p>
 <div class="ladder-prov">${sources.join('')}</div>${missing.length ? `\n<ul class="ladder-missing">${missing.join('')}</ul>` : ''}`;
 }
 function paidInvalid(text) {
@@ -9869,7 +9929,7 @@ return u && product.rows.every((r) => r.unit === u) ? u : null;
 function otherHash(other, s) {
 const c = app.current;
 const keep = s.quantity.start === 'reader' && s.unit !== null && oneUnit(other) === s.unit;
-return keep ? hashFor(other.name, c.qty, paidForHash(c.paid)) : hashFor(other.name);
+return keep ? hashFor(other.name, c.qty) : hashFor(other.name);
 }
 function othersHtml(product, s) {
 const all = siblings(product, app.products);
@@ -10216,8 +10276,8 @@ dropAnnouncements();
 card.innerHTML = `${headHtml(s)}
 ${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
-${asofHtml(s)}
 <div id="figures" class="figures">${f.html}</div>
+${asofHtml(s)}
 ${qtyControls(s, qty)}
 ${othersHtml(product, s)}
 <p class="list-add-card"><button type="button" id="list-add-card" class="ask-button">${esc(say('list.add'))}</button></p>
@@ -10234,6 +10294,7 @@ app.panelFor = null;
 app.citeFor = null;
 app.citeCopy = null;
 syncQtyField(qty, quantityFault(s, qty));
+placeGenericAsk();
 markCardShown();
 document.title = `${s.name}: OpenBill`;
 if (focus) focusTitle({ scroll });
@@ -10249,6 +10310,7 @@ $('generic').outerHTML = genericHtml(app.current.generic, qty);
 $('figures').innerHTML = f.html;
 $('ask').outerHTML = askHtml(s, app.current.generic, product);
 $('after').innerHTML = f.after;
+placeGenericAsk();
 syncOthers();
 if ($('panel').open) fillPanel();
 if ($('cite').open) fillCite();
@@ -10364,7 +10426,9 @@ renderFigures();
 if (focus && document.activeElement !== input && document.activeElement !== box) focusTitle({ scroll });
 return;
 }
-app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, asof, asofRaw, summary: null, set: false, example: Boolean(h.example) };
+const carried = Boolean(app.setNext && app.setNext.name === product.name && app.setNext.qty === qty && h.qty !== null);
+app.setNext = null;
+app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, asof, asofRaw, summary: null, set: carried, example: Boolean(h.example) };
 renderCard({ focus, scroll });
 }
 function renderFromHash({ focus = false, scroll = true } = {}) {
@@ -10462,7 +10526,7 @@ const nadac = `<p class="list-fig"><span class="list-fig-label">${esc(n.label)}<
 const medicare = m.unknown
 ? `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount">${esc(m.text)}</span></p>`
 : `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount mono">${esc(m.text)}</span> ${chip(m.state)}${fresh(m.fresh)}</p>`;
-const placeholder = r.placeholder && n.total ? `<p class="why">${esc(say('list.qty.placeholder'))}</p>` : '';
+const placeholder = r.standin ? `<p class="why">${esc(say('list.qty.placeholder'))}</p>` : '';
 return nadac + medicare + placeholder;
 }
 function listRowHtml(r) {
@@ -10489,10 +10553,10 @@ const rows = v.rows.map((r) => {
 if (r.kind === 'gone') return `<tr><th scope="row">${esc(clipText(r.name))}</th><td colspan="3">${esc(r.line.text)}</td>${blanks}</tr>`;
 const n = r.nadac;
 const m = r.medicare;
-const amount = r.qty_phrase || `${r.qty_text} ${r.unit_plural}`;
+const amount = `${esc(r.qty_phrase || `${r.qty_text} ${r.unit_plural}`)}${r.standin ? `<br><span class="why">${esc(r.standin.text)}</span>` : ''}`;
 const nadac = `<span class="mono">${esc(n.text)}</span> ${chip(n.state)}${n.reason ? `<br><span class="why">${esc(n.reason)}</span>` : ''}`;
 const medicare = m.unknown ? `${esc(m.label)}: ${esc(m.text)}` : `${esc(m.label)}: <span class="mono">${esc(m.text)}</span> ${chip(m.state)}`;
-return `<tr><th scope="row">${esc(r.name)}</th><td>${esc(amount)}</td><td>${nadac}</td><td>${medicare}</td>${blanks}</tr>`;
+return `<tr><th scope="row">${esc(r.name)}</th><td>${amount}</td><td>${nadac}</td><td>${medicare}</td>${blanks}</tr>`;
 });
 return `<div class="list-sheet"><table class="list-table"><thead><tr>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>
 <p class="list-sheet-note">${esc(say('list.sheet.note'))}</p></div>`;
@@ -10736,22 +10800,22 @@ if (!r.full) input.value = '';
 input.focus();
 }
 clearTimeout(app.announce);
-writeStatus(listChangeText({ name, full: r.full, updated: r.updated }));
+const said = listChangeText({ name, full: r.full, updated: r.updated });
+writeStatus(said);
+return said;
 }
 function enterInListSearch() {
 const input = $('list-q');
-if (!input) return;
+if (!input) return null;
 runListSearch(input.value);
-if (!app.index) return;
+if (!app.index) return null;
 const choice = enterChoice(app.listResults);
-if (choice) {
-addFromSearch(choice.product.name);
-return;
-}
+if (choice) return addFromSearch(choice.product.name);
 const top = app.listResults[0];
 if (!top || top.match === 'partial' || top.match === 'ndc-package' || top.guess || (top.match === 'ndc' && top.ambiguous)) return;
 const b = $('list-results').querySelector('button.list-result');
 if (b) b.focus();
+return null;
 }
 function searchFromRow(i) {
 const e = app.list[i];
@@ -10989,6 +11053,11 @@ box.scrollIntoView({ block: 'center' });
 box.focus({ preventScroll: true });
 }
 }
+const other = e.target.closest('#others a[data-other]');
+if (other && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+const q = new URLSearchParams((other.getAttribute('href') || '').replace(/^#/, '')).get('qty');
+app.setNext = q === null ? null : { name: other.dataset.other, qty: q.trim() };
+}
 if (e.target.closest('button#ask-copy')) copyQuestions();
 if (e.target.closest('button#ask-share')) shareQuestions();
 if (e.target.closest('#cite > summary')) fillCite();
@@ -11020,8 +11089,10 @@ if (t.id === 'list-q') {
 if (e.key === 'Enter') {
 e.preventDefault();
 clearTimeout(app.listTimer);
+if (!app.index) app.listEnterWaiting = t.value.trim() !== '';
 enterInListSearch();
 } else if (e.key === 'Escape') {
+app.listEnterWaiting = false;
 clearListResults();
 } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 const buttons = $('list-results').querySelectorAll('button.list-result');
@@ -11078,6 +11149,7 @@ if (e.target && e.target.id === 'qty') setQty(e.target.validity.badInput ? QTY_U
 else if (e.target && e.target.id === 'paid') setPaid(e.target.value);
 else if (e.target && e.target.classList.contains('list-qty-input')) setListQty(Number(e.target.dataset.i), e.target.validity.badInput ? QTY_UNREADABLE : e.target.value);
 else if (e.target && e.target.id === 'list-q') {
+app.listEnterWaiting = false;
 clearTimeout(app.listTimer);
 const wait = e.target.value.trim().length <= 2 ? 200 : 60;
 app.listTimer = setTimeout(() => runListSearch($('list-q') ? $('list-q').value : ''), wait);
@@ -11385,9 +11457,13 @@ $('search-status').textContent = '';
 app.enterWaiting = false;
 app.searchEscaped = false;
 const listBox = $('list-q');
-if (listBox && listBox.value.trim()) runListSearch(listBox.value);
-else if ($('list-add-status')) $('list-add-status').textContent = '';
-const pending = app.listPending;
+let added = null;
+if (listBox && listBox.value.trim()) {
+if (app.listEnterWaiting && document.activeElement === listBox) added = enterInListSearch();
+else runListSearch(listBox.value);
+} else if ($('list-add-status')) $('list-add-status').textContent = '';
+app.listEnterWaiting = false;
+const pending = app.listPending || added;
 app.listPending = null;
 writeStatus(pending ? `${pending} ${SEARCH_READY}` : `${$('card-title').textContent}. ${SEARCH_READY}`);
 const t5 = performance.now();

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-6U/s35jl56tWhJLnrXnp9ET7FvHfQ25J0HZixykUvnI=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-XkBI9eKrwQSpJdNUWwaewHcNzH/GQsgI62CFqG2oCjc=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -366,8 +366,8 @@ button.suggest {
 
 /* ---- A brand's generic on file (N1, decision 84): a bordered row under the card's title. Class A
    is one link, at least 44px tall, to the generic's card; the row is kept short so the figures keep
-   the phone's first screen (decision 70). Its do-not-switch and source lines wait below the
-   figures. ---- */
+   the phone's first screen (decision 70). Its do-not-switch line follows the link in the row
+   (decision 89); class B's, and the source lines, wait below the figures. ---- */
 
 .generic {
   margin: 6px 0 0;
@@ -402,11 +402,17 @@ button.suggest {
   color: var(--ink-2);
 }
 
-/* The row's do-not-switch line, first in the notes. */
+/* The row's do-not-switch line: in a class A row, right after its link (decision 89); class B's
+   first in the notes. */
 .generic-ask {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+.generic .generic-ask {
+  padding-bottom: 2px;
+  font-size: 0.75rem;
 }
 
 .result-generic {
@@ -622,12 +628,14 @@ html[data-ready="error"] .try {
 
 /* Padding gives the link a 44 px target without growing the line it is on (as .card-loading a).
    At 12 px it shares the line with the longest common kicker, "For 30 capsules, our starting
-   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. */
+   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. The extra
+   height goes down, over the first figure's label, which takes no taps: reaching up, it covered the
+   bottom of a class A generic row's link (decision 89, BLL-4). */
 .card a.told {
   display: inline;
   min-height: 0;
   min-width: 0;
-  padding-block: calc((44px - 1em) / 2);
+  padding-block: 2px calc(44px - 1em - 2px);
   font-size: 0.75rem;
   white-space: nowrap;
   color: var(--ink);
@@ -1200,9 +1208,12 @@ html[data-ready="error"] .try {
   display: none;
 }
 
+/* The + and − are decoration: the empty alternative text keeps them out of the summary's name
+   (decision 89, BLL-8). A browser without the "/ ''" form keeps the first declaration. */
 .help-panel > summary::after,
 .others > summary::after {
   content: '+';
+  content: '+' / '';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
@@ -1210,6 +1221,7 @@ html[data-ready="error"] .try {
 .help-panel[open] > summary::after,
 .others[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 .help-body {
@@ -1304,6 +1316,7 @@ html[data-ready="error"] .try {
 .panel > summary::after,
 .cite > summary::after {
   content: '+';
+  content: '+' / '';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
@@ -1311,6 +1324,7 @@ html[data-ready="error"] .try {
 .panel[open] > summary::after,
 .cite[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 /* Use this number (N8): sentences, citations and links that run long; every line wraps at 360px. */
@@ -1373,7 +1387,7 @@ pre.cite-bibtex {
   color: var(--ink-2);
 }
 
-/* A dated link's file date, above the figures as "Your NDC" is. */
+/* A dated link's file date, right after the figures (decision 89). */
 .asof {
   margin: 8px 0;
   padding: 8px 10px;
@@ -1536,6 +1550,7 @@ pre.cite-bibtex {
 .rec-more > summary::after,
 .ndc-more > summary::after {
   content: '+';
+  content: '+' / '';
   position: absolute;
   right: 4px;
   top: 8px;
@@ -1545,6 +1560,7 @@ pre.cite-bibtex {
 .rec-more[open] > summary::after,
 .ndc-more[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 .ndc-labeler {
@@ -2063,12 +2079,33 @@ pre.cite-bibtex {
 }
 
 @media print {
+  /* Paper is white whatever the screen's scheme: without this, a phone in dark mode prints the dark
+     scheme's near-white ink on white paper (decision 89, BLL-1). The light scheme's values, after
+     the dark block in the cascade. */
+  :root {
+    --paper: #fff;
+    --surface: #fff;
+    --ink: #1b1b19;
+    --ink-2: #4c4a44;
+    --rule: #cdc8bd;
+    --rule-strong: #1b1b19;
+    --accent: #b3261e;
+    --chip-ink: #1b1b19;
+    --inverse-ink: #fbfaf6;
+    color-scheme: light;
+  }
+
+  /* Controls that do nothing on paper. "Told a price?" is named as the screen rule names it
+     (.card a.told), so this rule wins; Add to my list and Other strengths, forms and brands are
+     links and buttons for the screen (decision 89, BLL-3). */
   .search,
   .try,
   .report,
   .share,
   .paid,
-  .told,
+  .card a.told,
+  .list-add-card,
+  .others,
   .ask-actions,
   .skip,
   .cite:not([open]) {
@@ -2424,7 +2461,7 @@ pre.cite-bibtex {
 <li>The arithmetic runs in your browser. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. It is written there as <code>&amp;paid=12.00</code>; browsers do not send that part to the website. That lets you share your own card. A link you share carries your amount, so share it only if you mean to.</li>
 <li>Only the interactive card has this box. The <a href="#drug-pages">drug pages</a> have no script.</li>
 </ul>
-<p>For example, if you type $12.00 on the card for 30 tablets of ARIPIPRAZOLE 10 MG TABLET, it says: “For 30 tablets, $12.00 is $8.29 more than the average invoice price ($3.71).” and asks: “This compares with 30 tablets, our starting number. Is that how many you got?” The amount is an illustration, not anyone’s price.</p>
+<p>For example, if you type $12.00 on the card for 30 tablets of ARIPIPRAZOLE 10 MG TABLET, it says: “For 30 tablets, $12.00 is $8.29 more than this product&#39;s average invoice price.” and asks: “This compares with 30 tablets, our starting number. Is that how many you got?” The amount is an illustration, not anyone’s price.</p>
 </section>
 <section id="generic-gap" class="rule-entry">
 <h3>A brand&#39;s generic on file</h3>
@@ -2488,7 +2525,7 @@ pre.cite-bibtex {
 <p>“You cannot say” lists the claims that do not fit the card&#39;s figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:</p>
 <ul class="cite-cannot">
 <li><strong>“This is what you will pay.”</strong> It is an average of pharmacies&#39; invoice prices. What you pay depends on your pharmacy, your insurance and your plan.</li>
-<li><strong>“This is a cash price.”</strong> No government file publishes cash prices, and none of these figures is one.</li>
+<li><strong>“This is a cash price.”</strong> None of these figures is one: none of the files OpenBill uses publishes cash prices.</li>
 <li><strong>“This is what Medicare spent on your fill.”</strong> Part D&#39;s figure is one year&#39;s average over every claim for the name, before rebates.</li>
 <li><strong>“This is what Medicare spent on your fill.”</strong> The negotiated price is the most a Part D plan&#39;s price can be, plus any dispensing fee. Your share depends on your plan.</li>
 <li><strong>“This is what Medicare spent on your dose.”</strong> The payment limit is the most Medicare allows for the code, and it includes the patient&#39;s coinsurance.</li>
@@ -2821,7 +2858,7 @@ node --test</code></pre>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build b53f26f885ef</p>
+<p class="mono build-line">build d405ed60ec37</p>
 </footer>
 </body>
 </html>
