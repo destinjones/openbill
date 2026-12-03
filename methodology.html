@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-5Da43nCPfE5DBojUyu8mDWrFkxjnY/JCr85cplem2+k=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-ABcZWICWHa9DoRd2zCk0lemPKDZbV2LOKTEtsvLGm3o=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -1283,7 +1283,8 @@ html[data-ready="error"] .try {
   margin-top: 16px;
 }
 
-.panel > summary {
+.panel > summary,
+.cite > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1295,18 +1296,94 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.panel > summary::-webkit-details-marker {
+.panel > summary::-webkit-details-marker,
+.cite > summary::-webkit-details-marker {
   display: none;
 }
 
-.panel > summary::after {
+.panel > summary::after,
+.cite > summary::after {
   content: '+';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.panel[open] > summary::after {
+.panel[open] > summary::after,
+.cite[open] > summary::after {
   content: '\2212';
+}
+
+/* Use this number (N8): sentences, citations and links that run long; every line wraps at 360px. */
+.cite-body {
+  padding: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.cite-body h3 {
+  margin: 20px 0 8px;
+  padding-top: 12px;
+  font-size: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.cite-body h4 {
+  margin: 14px 0 4px;
+  font-size: 0.9375rem;
+}
+
+.cite-body p,
+.cite-list {
+  margin: 4px 0;
+  font-size: 0.875rem;
+}
+
+.cite-list {
+  padding-left: 1.25rem;
+}
+
+.cite-list li {
+  margin: 6px 0;
+}
+
+.cite-quote {
+  padding: 8px 10px;
+  border-left: 3px solid var(--rule-strong);
+}
+
+.cite-text {
+  margin: 4px 0;
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+pre.cite-bibtex {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-checks a {
+  font-weight: 600;
+}
+
+.cite-says {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+}
+
+/* A dated link's file date, above the figures as "Your NDC" is. */
+.asof {
+  margin: 8px 0;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  border-left: 3px solid var(--rule-strong);
+  overflow-wrap: anywhere;
+}
+
+.asof p {
+  margin: 2px 0;
 }
 
 .report,
@@ -1696,7 +1773,8 @@ html[data-ready="error"] .try {
     align-items: flex-start;
   }
 
-  .card-foot .panel {
+  .card-foot .panel,
+  .card-foot .cite {
     flex: 1 1 100%;
   }
 }
@@ -1725,7 +1803,8 @@ html[data-ready="error"] .try {
   .paid,
   .told,
   .ask-actions,
-  .skip {
+  .skip,
+  .cite:not([open]) {
     display: none;
   }
 
@@ -1838,6 +1917,7 @@ html[data-ready="error"] .try {
 <li><a href="#rules">The rules</a></li>
 <li><a href="#honesty">How prices are presented</a></li>
 <li><a href="#what-to-ask">What to ask at the counter</a></li>
+<li><a href="#use-this-number">Use this number</a></li>
 <li><a href="#drug-pages">The drug pages</a></li>
 <li><a href="#sources">Sources</a></li>
 <li><a href="#joins">How the files are joined</a></li>
@@ -2041,6 +2121,33 @@ html[data-ready="error"] .try {
 </tbody>
 </table>
 <p>After them the card says “Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.”, and that the questions are about price, not medical advice. “Copy these questions” copies the product&#39;s name, the quantity, the questions and the NADAC file&#39;s date, never an amount you typed. Where the browser can share, “Share these questions” shares the same text without the page&#39;s address, which can hold your amount. No question cites a law.</p>
+</section>
+<section id="use-this-number">
+<h2>Use this number</h2>
+<p>Every card has a “Use this number” control beside “Wrong? Tell us”, and every drug page has the same block, as plain text and links. It is built by one rule, in src/core/cite.js, from the records the card shows, and has these parts:</p>
+<table class="source-facts">
+<caption>The parts, in order (citeNumber in src/core/cite.js)</caption>
+<tbody>
+<tr><th scope="row">The figures, in words</th><td>the average invoice price with its state, its NADAC file&#39;s date and its effective date; Medicare&#39;s figure with its year, state and file, and “Medicare&#39;s price is not your price.”; and the card&#39;s comparison, as a multiple only when the card shows one. An extreme comparison gives its headline and no multiple, and nothing is a multiple of a negotiated price or of the NADAC + median Medicaid fee estimate</td></tr>
+<tr><th scope="row">You can say, You cannot say</th><td>what the figures are, and what they are not: what you will pay, a cash price, what Medicare spent on your fill, or who keeps a difference. They describe the data, not what any law allows</td></tr>
+<tr><th scope="row">Cite it</th><td>a dated link, a footnote, an APA reference and a BibTeX entry. Each names the source files with their effective, as-of and retrieved dates, the page&#39;s build and OpenBill&#39;s DOI from CITATION.cff. The BibTeX entry escapes TeX&#39;s special characters</td></tr>
+<tr><th scope="row">Check it yourself</th><td>plain links to the government&#39;s own records: the data.medicaid.gov NADAC datastore for one NDC in one file, the data.cms.gov Part D row for the name with every maker together (Overall), the FDA NDC Directory&#39;s record of the package, and the CMS page with the negotiated price file, each with the field and value to look for</td></tr>
+</tbody>
+</table>
+<p>“You cannot say” lists the claims that do not fit the card&#39;s figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:</p>
+<ul class="cite-cannot">
+<li><strong>“This is what you will pay.”</strong> It is an average of pharmacies&#39; invoice prices. What you pay depends on your pharmacy, your insurance and your plan.</li>
+<li><strong>“This is a cash price.”</strong> No government file publishes cash prices, and none of these figures is one.</li>
+<li><strong>“This is what Medicare spent on your fill.”</strong> Part D&#39;s figure is one year&#39;s average over every claim for the name, before rebates.</li>
+<li><strong>“This is what Medicare spent on your fill.”</strong> The negotiated price is the most a Part D plan&#39;s price can be, plus any dispensing fee. Your share depends on your plan.</li>
+<li><strong>“This is what Medicare spent on your dose.”</strong> The payment limit is the most Medicare allows for the code, and it includes the patient&#39;s coinsurance.</li>
+<li><strong>“This is Medicare&#39;s figure for this strength.”</strong> Part D&#39;s figure averages every strength, form and maker sold under its name.</li>
+<li><strong>“Pharmacies keep the difference.”</strong> No public file says who keeps it: the pharmacy, the plan or its pharmacy benefit manager (PBM).</li>
+<li><strong>“Medicare&#39;s figure is so many times this price.”</strong> OpenBill gives no multiple for this product.</li>
+<li><strong>“The pharmacy loses money on it.”</strong> NADAC leaves out the refund the maker must give the pharmacy, so a negotiated price below it does not show a loss.</li>
+<li><strong>“NADAC + median Medicaid fee is a price.”</strong> It is OpenBill&#39;s estimate for one fill, not a cash price and not a quote.</li>
+</ul>
+<p>A dated link ends in &amp;asof= and the NADAC file&#39;s date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don&#39;t know yet what this file said.”, and links that file&#39;s record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.</p>
 </section>
 <section id="drug-pages">
 <h2>The drug pages</h2>
@@ -2348,7 +2455,7 @@ node --test</code></pre>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build 1dd9031f9303</p>
+<p class="mono build-line">build e98c9adf8b6b</p>
 </footer>
 </body>
 </html>

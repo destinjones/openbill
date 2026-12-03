@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-/dTwx8A0YnSpY4xcjDuZkC1cJBZFbsyr0uhcIH9dOmE=&#39;; style-src &#39;sha256-5Da43nCPfE5DBojUyu8mDWrFkxjnY/JCr85cplem2+k=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-IV2VSrDSiT9U/6m6CzjoK9gv/y3cGPJzDBwK1wFzlH8=&#39;; style-src &#39;sha256-ABcZWICWHa9DoRd2zCk0lemPKDZbV2LOKTEtsvLGm3o=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -1283,7 +1283,8 @@ html[data-ready="error"] .try {
   margin-top: 16px;
 }
 
-.panel > summary {
+.panel > summary,
+.cite > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1295,18 +1296,94 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.panel > summary::-webkit-details-marker {
+.panel > summary::-webkit-details-marker,
+.cite > summary::-webkit-details-marker {
   display: none;
 }
 
-.panel > summary::after {
+.panel > summary::after,
+.cite > summary::after {
   content: '+';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.panel[open] > summary::after {
+.panel[open] > summary::after,
+.cite[open] > summary::after {
   content: '\2212';
+}
+
+/* Use this number (N8): sentences, citations and links that run long; every line wraps at 360px. */
+.cite-body {
+  padding: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.cite-body h3 {
+  margin: 20px 0 8px;
+  padding-top: 12px;
+  font-size: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.cite-body h4 {
+  margin: 14px 0 4px;
+  font-size: 0.9375rem;
+}
+
+.cite-body p,
+.cite-list {
+  margin: 4px 0;
+  font-size: 0.875rem;
+}
+
+.cite-list {
+  padding-left: 1.25rem;
+}
+
+.cite-list li {
+  margin: 6px 0;
+}
+
+.cite-quote {
+  padding: 8px 10px;
+  border-left: 3px solid var(--rule-strong);
+}
+
+.cite-text {
+  margin: 4px 0;
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+pre.cite-bibtex {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-checks a {
+  font-weight: 600;
+}
+
+.cite-says {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+}
+
+/* A dated link's file date, above the figures as "Your NDC" is. */
+.asof {
+  margin: 8px 0;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  border-left: 3px solid var(--rule-strong);
+  overflow-wrap: anywhere;
+}
+
+.asof p {
+  margin: 2px 0;
 }
 
 .report,
@@ -1696,7 +1773,8 @@ html[data-ready="error"] .try {
     align-items: flex-start;
   }
 
-  .card-foot .panel {
+  .card-foot .panel,
+  .card-foot .cite {
     flex: 1 1 100%;
   }
 }
@@ -1725,7 +1803,8 @@ html[data-ready="error"] .try {
   .paid,
   .told,
   .ask-actions,
-  .skip {
+  .skip,
+  .cite:not([open]) {
     display: none;
   }
 
@@ -1889,9 +1968,9 @@ html[data-ready="error"] .try {
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build 1dd9031f9303</p>
+<p class="mono build-line">build e98c9adf8b6b</p>
 </footer>
-<script type="application/json" id="openbill-build">{"build_id":"1dd9031f9303","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
+<script type="application/json" id="openbill-build">{"build_id":"e98c9adf8b6b","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
 <script>(function () {
 'use strict';
 const __m0 = (function () {
@@ -2603,7 +2682,7 @@ return digits === 10 || digits === 11;
 return { isNdc11, normalizeNdc, ndcCandidates, ndcProductCodes, readNdc, formatNdc, formatNdcCode, looksLikeNdc };
 })();
 const __m3 = (function () {
-const HASH_KEYS = Object.freeze(['drug', 'qty', 'paid', 'ndc']);
+const HASH_KEYS = Object.freeze(['drug', 'qty', 'paid', 'ndc', 'asof']);
 const QUERY_MAX_CHARS = 200;
 const REFLECT_MAX_CHARS = 80;
 function clipText(value, max = REFLECT_MAX_CHARS) {
@@ -2613,11 +2692,12 @@ const code = s.charCodeAt(max - 1);
 const cut = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
 return `${s.slice(0, cut)}…`;
 }
-function hashFor(name, qty, paid, ndc) {
+function hashFor(name, qty, paid, ndc, asof) {
 const q = qty === undefined || qty === null || qty === '' ? '' : `&qty=${encodeURIComponent(String(qty))}`;
 const p = paid ? `&paid=${encodeURIComponent(paid)}` : '';
 const n = ndc ? `&ndc=${encodeURIComponent(ndc)}` : '';
-return `#drug=${encodeURIComponent(name)}${q}${p}${n}`;
+const a = asof ? `&asof=${encodeURIComponent(asof)}` : '';
+return `#drug=${encodeURIComponent(name)}${q}${p}${n}${a}`;
 }
 function nameKey(name) {
 return String(name).trim().replace(/\s+/g, ' ').toUpperCase();
@@ -2643,7 +2723,7 @@ return name && (/\s/.test(name) || isName(name)) ? name : '';
 };
 if (!raw.includes('=') && !raw.includes('&')) {
 const drug = bareName([...params.keys()].join(''));
-return drug ? { kind: 'card', drug, qty: null, paid: null, ndc: null, bare: true } : { kind: 'anchor', anchor: raw };
+return drug ? { kind: 'card', drug, qty: null, paid: null, ndc: null, asof: null, bare: true } : { kind: 'anchor', anchor: raw };
 }
 if (!HASH_KEYS.some((k) => params.has(k))) return { kind: 'anchor', anchor: null };
 let drug = cleanName(params.get('drug') || '');
@@ -2665,7 +2745,14 @@ const __m4 = (function () {
 const REPO_URL = 'https://github.com/destinjones/openbill';
 const APP_NAME = 'OpenBill';
 const SITE_URL = 'https://destinjones.github.io/openbill/';
-return { REPO_URL, APP_NAME, SITE_URL };
+const CITATION = Object.freeze({
+title: 'OpenBill',
+authors: Object.freeze([Object.freeze({ given: 'Destin', family: 'Jones' })]),
+version: '0.1.0',
+released: '2026-10-18',
+doi: '10.5281/zenodo.23457871',
+});
+return { REPO_URL, APP_NAME, SITE_URL, CITATION };
 })();
 const __m5 = (function () {
 const { REPO_URL } = __m4;
@@ -3436,6 +3523,78 @@ const SLOTS = Object.freeze({
 "others.intro": slot("Products that share a generic name with this one in FDA's NDC Directory. Each opens its own card.", 120),
 "others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set and an amount you typed.", 120),
 "others.more": slot("{n} more share that name; search for them above.", 80),
+"cite.summary": slot("Use this number", 34),
+"cite.intro": slot("To quote or cite this card: its figures in sentences, what they show and do not show, ready-made citations and links to the government's own records.", 180),
+"cite.h.quote": slot("The figures, in words", 34),
+"cite.h.can": slot("You can say", 34),
+"cite.h.cannot": slot("You cannot say", 34),
+"cite.cannot.intro": slot("Not because a rule forbids it: these figures do not show it.", 80),
+"cite.h.cite": slot("Cite it", 34),
+"cite.h.check": slot("Check it yourself", 34),
+"cite.range": slot("{lo} to {hi}", 60),
+"cite.and": slot("{a} and {b}", 40),
+"cite.amount": slot("{unit_price} per {unit_word}, {total} for {qty_text} | {unit_price} per {unit_word} | {unit_price} per {unit_word}, {total} for {qty_text}, depending on the NDC | {unit_price} per {unit_word}, depending on the NDC", 160),
+"cite.quote.nadac": slot("The average invoice price (NADAC) of {name} is {amount} ({state}; CMS NADAC file of {nadac_asof}, effective {nadac_eff}).", 320),
+"cite.quote.partd": slot("Medicare Part D's gross cost for {partd_name} in {pd_year}, one average over every strength and form, was {amount} ({state}; CMS Part D Spending by Drug, published {pd_asof}). Medicare's price is not your price.", 400, M),
+"cite.quote.mfp": slot("Medicare's negotiated price for {name} in {mfp_year} is {amount} ({state}; CMS negotiated price file of {mfp_asof}, in force from {mfp_eff}). Medicare's price is not your price.", 400, M),
+"cite.quote.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, converted to its NADAC unit, is {amount} ({state}; CMS Part B payment limit file published {pb_asof}). Medicare's price is not your price.", 400, M),
+"cite.quote.compare": slot("{compare_line} That comparison is OpenBill's estimate from two files, not a figure either file gives.", 300),
+"cite.quote.extreme": slot("{headline}. So OpenBill gives no multiple of one over the other to cite.", 140),
+"cite.quote.not_compared": slot("Not compared: {why}", 400),
+"cite.can.nadac": slot("In CMS's NADAC file of {nadac_asof}, the average invoice price of {name} was {unit_amount}.", 260),
+"cite.can.partd": slot("Medicare Part D's {pd_year} gross cost for {partd_name}, all strengths and forms together, averaged {unit_price} per {unit_word}, before rebates. Medicare's price is not your price.", 300, M),
+"cite.can.mfp": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 300, M),
+"cite.can.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, is {unit_price} per {unit_word} once converted to its NADAC unit. Medicare's price is not your price.", 300, M),
+"cite.can.compare": slot("By OpenBill's estimate from these two files, Medicare's figure is {compare_words} the average invoice price.", 200),
+"cite.cannot.pay": slot("<strong>“This is what you will pay.”</strong> It is an average of pharmacies' invoice prices. What you pay depends on your pharmacy, your insurance and your plan.", 200),
+"cite.cannot.keep": slot("<strong>“Pharmacies keep the difference.”</strong> No public file says who keeps it: the pharmacy, the plan or its pharmacy benefit manager (PBM).", 200),
+"cite.cannot.cash": slot("<strong>“This is a cash price.”</strong> No government file publishes cash prices, and none of these figures is one.", 160),
+"cite.cannot.fill.partd": slot("<strong>“This is what Medicare spent on your fill.”</strong> Part D's figure is one year's average over every claim for the name, before rebates.", 200),
+"cite.cannot.fill.mfp": slot("<strong>“This is what Medicare spent on your fill.”</strong> The negotiated price is the most a Part D plan's price can be, plus any dispensing fee. Your share depends on your plan.", 220),
+"cite.cannot.fill.partb": slot("<strong>“This is what Medicare spent on your dose.”</strong> The payment limit is the most Medicare allows for the code, and it includes the patient's coinsurance.", 220),
+"cite.cannot.strength": slot("<strong>“This is Medicare's figure for this strength.”</strong> Part D's figure averages every strength, form and maker sold under its name.", 220),
+"cite.cannot.multiple": slot("<strong>“Medicare's figure is so many times this price.”</strong> OpenBill gives no multiple for this product.", 160),
+"cite.cannot.loss": slot("<strong>“The pharmacy loses money on it.”</strong> NADAC leaves out the refund the maker must give the pharmacy, so a negotiated price below it does not show a loss.", 220),
+"cite.cannot.f4": slot("<strong>“NADAC + median Medicaid fee is a price.”</strong> It is OpenBill's estimate for one fill, not a cash price and not a quote.", 200),
+"cite.title": slot("{name}: average invoice price (NADAC) and Medicare figure | {name}: average invoice price (NADAC)", 260),
+"cite.source.nadac": slot("CMS, NADAC file of {nadac_asof} ({file}), effective {nadac_eff}, retrieved {retrieved}", 260),
+"cite.source.partd": slot("CMS, Medicare Part D Spending by Drug, data year {pd_year} ({file}), published {asof}, retrieved {retrieved}", 260),
+"cite.source.mfp": slot("CMS, Medicare negotiated price file of {asof} ({file}), in force from {eff}, retrieved {retrieved}", 260),
+"cite.source.partb": slot("CMS, Medicare Part B payment limit files for {quarter} ({file}), published {asof}, retrieved {retrieved}", 320),
+"cite.footnote": slot("{author}, “{title},” OpenBill version {version}, build {build_id}, {link}. Data: {sources}. doi:{doi}.", null),
+"cite.apa": slot("{author} ({year}). {title} [Data set]. OpenBill (Version {version}, build {build_id}). {link}. https://doi.org/{doi}. Data: {sources}.", null),
+"cite.bibtex.how": slot("OpenBill, version {version}, build {build_id}", 80),
+"cite.bibtex.note": slot("Data: {sources}. Dated link: {link}", null),
+"cite.build.none": slot("not recorded", 20),
+"cite.label": slot("Dated link | Footnote | APA | BibTeX", 34),
+"cite.copy": slot("Copy the sentences | Copy the dated link | Copy the footnote | Copy the APA reference | Copy the BibTeX entry", 34),
+"cite.link.note": slot("It opens this card at {qty_text} and names the NADAC file of {nadac_asof}, so whoever follows it later can tell whether the figure has changed. | It opens this card and names the NADAC file of {nadac_asof}, so whoever follows it later can tell whether the figure has changed.", 200),
+"cite.copied": slot("Copied the sentences. | Copied the dated link. | Copied the footnote. | Copied the APA reference. | Copied the BibTeX entry.", 34),
+"cite.copy_failed": slot("This browser did not let the page copy. Select the text and copy it.", 100),
+"cite.check.intro": slot("Each link opens the government's own record, live, in a new tab. This page contacts none of them itself.", 140),
+"cite.check.nadac": slot("NADAC for NDC {ndc}, file of {nadac_asof} (data.medicaid.gov)", 100),
+"cite.check.nadac.says": slot("Look for nadac_per_unit {value}, pricing_unit {unit} and effective_date {eff}.", 140),
+"cite.check.fda": slot("FDA NDC Directory, package {package_ndc} (api.fda.gov)", 100),
+"cite.check.fda.says": slot("Look for brand_name {brand}, labeler_name {labeler} and, under packaging, package_ndc {package_ndc}.", 260),
+"cite.check.partd": slot("Medicare Part D {pd_year}, {partd_name}, all makers (data.cms.gov)", 160),
+"cite.check.partd.says": slot("Look for Avg_Spnd_Per_Dsg_Unt_Wghtd_{pd_year} {value}. Medicare's price is not your price.", 140, M),
+"cite.check.mfp": slot("Medicare negotiated price file of {mfp_asof} (cms.gov)", 100),
+"cite.check.mfp.says": slot("In the ZIP file's CSV, find NDC-9 {ndc9} with MFP Effective Date {eff_file}: NDC-9 MFP per Unit Price ${value}. Medicare's price is not your price.", 220, M),
+"cite.check.partb": slot("Medicare Part B payment limit files (cms.gov)", 100),
+"cite.check.partb.says": slot("In {file}, find HCPCS {hcpcs}: Payment Limit {value} per {dosage}. Medicare's price is not your price.", 260, M),
+"cite.asof.same": slot("This link names the NADAC file of {asof}, the file this page holds, so the figures below are the ones it cites.", 160),
+"cite.asof.differs": slot("This link names the NADAC file of {asof}. This page holds the file of {held}, and the figures below are from that one.", 160),
+"cite.asof.unknown": slot("We don't know yet what this file said.", 60),
+"cite.asof.link": slot("NDC {ndc} in the NADAC file of {asof} (data.medicaid.gov)", 100),
+"cite.asof.link.none": slot("NADAC on data.medicaid.gov", 60),
+"cite.asof.bad": slot("This link's date, “{asof}”, is not a date, so it is left out. The figures below are from the NADAC file of {held}.", 200),
+"cite.fallback": slot("This part could not be built. Each figure above still gives its source and dates, and Sources and method has the rest.", 160),
+"cite.method": slot("How these are written", 34),
+"cite.cannot.why": slot("Why each of these cannot be said", 40),
+"method.cite.intro": slot("Every card has a “Use this number” control beside “Wrong? Tell us”, and every drug page has the same block, as plain text and links. It is built by one rule, in src/core/cite.js, from the records the card shows, and has these parts:", null),
+"method.cite.parts": slot("The figures, in words | the average invoice price with its state, its NADAC file's date and its effective date; Medicare's figure with its year, state and file, and “Medicare's price is not your price.”; and the card's comparison, as a multiple only when the card shows one. An extreme comparison gives its headline and no multiple, and nothing is a multiple of a negotiated price or of the NADAC + median Medicaid fee estimate || You can say, You cannot say | what the figures are, and what they are not: what you will pay, a cash price, what Medicare spent on your fill, or who keeps a difference. They describe the data, not what any law allows || Cite it | a dated link, a footnote, an APA reference and a BibTeX entry. Each names the source files with their effective, as-of and retrieved dates, the page's build and OpenBill's DOI from CITATION.cff. The BibTeX entry escapes TeX's special characters || Check it yourself | plain links to the government's own records: the data.medicaid.gov NADAC datastore for one NDC in one file, the data.cms.gov Part D row for the name with every maker together (Overall), the FDA NDC Directory's record of the package, and the CMS page with the negotiated price file, each with the field and value to look for", null),
+"method.cite.cannot": slot("“You cannot say” lists the claims that do not fit the card's figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:", null),
+"method.cite.after": slot("A dated link ends in &asof= and the NADAC file's date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don't know yet what this file said.”, and links that file's record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.", null),
 });
 const EXTREME_HEADLINE = SLOTS['compare.extreme.headline'].text;
 function honestyLine(id, markdown) {
@@ -4612,7 +4771,18 @@ const NADAC_EXPLANATION_CODES = Object.freeze({
 6: 'the CMS Covered Outpatient Drug Product File S/I/N drug category was not applied when grouping drugs for the calculation',
 });
 const NADAC_CARRIED_FORWARD_CODES = Object.freeze(['4']);
-return { NADAC_STALE_AFTER_DAYS, NADAC_OUT_OF_DATE_AFTER_DAYS, SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES };
+const NADAC_DATASETS = Object.freeze({
+2021: 'd5eaf378-dcef-5779-83de-acdd8347d68e',
+2022: 'dfa2ab14-06c2-457a-9e36-5cb6d80f8d93',
+2023: '4a00010a-132b-4e4d-a611-543c9521280f',
+2024: '99315a95-37ac-4eee-946a-3c523b4c481e',
+2025: 'f38d0706-1239-442c-a3cc-40ef1b686ac0',
+2026: 'fbb83258-11c7-47f5-8b18-5f8e79f7e704',
+});
+const PARTD_API_DATASETS = Object.freeze({
+2024: '7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b',
+});
+return { NADAC_STALE_AFTER_DAYS, NADAC_OUT_OF_DATE_AFTER_DAYS, SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES, NADAC_DATASETS, PARTD_API_DATASETS };
 })();
 const __m12 = (function () {
 const { makeRecord, deriveRecord, validateRecord, weakestState, formatRecordPrice, NEGOTIATED_PRICE_DP } = __m10;
@@ -7688,11 +7858,379 @@ copy,
 return { nadacFileDate, counterQuestions, askAtCounter };
 })();
 const __m18 = (function () {
+const { say, qtyWords, quarterText, unitWords, EXTREME_HEADLINE } = __m8;
+const { formatMoney, formatUnitPrice, decimalString } = __m6;
+const { formatNdc, isNdc11 } = __m2;
+const { isIsoDate, parsePeriod } = __m7;
+const { hashFor, clipText } = __m3;
+const { safeHref } = __m0;
+const { partDName } = __m12;
+const { nadacFileDate } = __m17;
+const { NADAC_DATASETS, PARTD_API_DATASETS } = __m11;
+const { CITATION, SITE_URL } = __m4;
+const NADAC_API = 'https://data.medicaid.gov/api/1/datastore/query/';
+const PARTD_API = 'https://data.cms.gov/data-api/v1/dataset/';
+const FDA_NDC_API = 'https://api.fda.gov/drug/ndc.json';
+const DATASET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const NADAC_DATASET_PAGE_RE = /^https:\/\/data\.medicaid\.gov\/dataset\/([0-9a-f-]{36})$/;
+const PACKAGE_NDC_RE = /^(?:\d{4}-\d{4}-\d{2}|\d{5}-\d{3}-\d{2}|\d{5}-\d{4}-\d)$/;
+const NDC9_RE = /^\d{5}-\d{4}$/;
+const DOI_RE = /^10\.\d{4,9}\/[A-Za-z0-9./:-]+$/;
+const BUILD_ID_RE = /^[0-9A-Za-z._-]{1,64}$/;
+const PAGE_URL_RE = /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9./-]*$/;
+const CMS_PAGE_RE = /^https:\/\/www\.cms\.gov\/[A-Za-z0-9./_-]+$/;
+const MULTIPLE_FORMS = new Set(['plain']);
+const NO_MULTIPLE_FORMS = new Set(['extreme', 'mfp', 'name_wide', 'time_gap']);
+const freeze = Object.freeze;
+const line = (key, text) => freeze({ key, text });
+const isMissing = (x) => !x || x.missing === true;
+function queryValue(value) {
+return encodeURIComponent(String(value)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+function nadacQueryUrl(dataset, ndc, asOf) {
+if (!DATASET_ID_RE.test(String(dataset))) throw new TypeError(`nadacQueryUrl: not a dataset id: ${JSON.stringify(dataset)}`);
+if (!isNdc11(ndc)) throw new TypeError(`nadacQueryUrl: not an 11-digit NDC: ${JSON.stringify(ndc)}`);
+if (!isIsoDate(asOf)) throw new TypeError(`nadacQueryUrl: not a date: ${JSON.stringify(asOf)}`);
+const c = (i, k) => `conditions%5B${i}%5D%5B${k}%5D`;
+return `${NADAC_API}${dataset}/0?${c(0, 'property')}=ndc&${c(0, 'value')}=${ndc}&${c(1, 'property')}=as_of_date&${c(1, 'value')}=${asOf}`;
+}
+function fdaNdcUrl(packageNdc) {
+if (!PACKAGE_NDC_RE.test(String(packageNdc))) throw new TypeError(`fdaNdcUrl: not an FDA package NDC: ${JSON.stringify(packageNdc)}`);
+return `${FDA_NDC_API}?search=${queryValue(`packaging.package_ndc:"${packageNdc}"`)}`;
+}
+function partDRowUrl(dataset, brand, generic) {
+if (!DATASET_ID_RE.test(String(dataset))) throw new TypeError(`partDRowUrl: not a dataset id: ${JSON.stringify(dataset)}`);
+for (const n of [brand, generic]) if (typeof n !== 'string' || !n.trim()) throw new TypeError('partDRowUrl needs a brand and a generic name');
+const f = (k) => `filter%5B${k}%5D`;
+return `${PARTD_API}${dataset}/data?${f('Brnd_Name')}=${queryValue(brand)}&${f('Gnrc_Name')}=${queryValue(generic)}&${f('Mftr_Name')}=Overall`;
+}
+const BIBTEX_SPECIAL = Object.freeze({
+'\\': '\\textbackslash{}',
+'{': '\\{',
+'}': '\\}',
+'&': '\\&',
+'%': '\\%',
+$: '\\$',
+'#': '\\#',
+_: '\\_',
+'~': '\\textasciitilde{}',
+'^': '\\textasciicircum{}',
+'"': '{"}',
+});
+function bibtexEscape(text) {
+return String(text)
+.replace(/\s+/g, ' ')
+.trim()
+.replace(/[\\{}&%$#_~^"]/g, (c) => BIBTEX_SPECIAL[c]);
+}
+function bibtexKey(name, asOf) {
+const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+return `openbill-${slug || 'drug'}-${isIsoDate(asOf) ? asOf : 'undated'}`;
+}
+function fileDecimal(value, dp) {
+const [int, frac] = Number(value).toFixed(dp).split('.');
+return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac}`;
+}
+function datasetOf(rec) {
+const m = NADAC_DATASET_PAGE_RE.exec(String((rec && rec.source_url) || ''));
+return m && DATASET_ID_RE.test(m[1]) ? m[1] : null;
+}
+function range(lo, hi) {
+return lo === hi ? lo : say('cite.range', { lo, hi });
+}
+function dates(list) {
+const u = [...new Set(list.filter((d) => isIsoDate(d)))].sort();
+if (u.length === 0) return null;
+return u.length === 1 ? u[0] : say('cite.and', { a: u[0], b: u.at(-1) });
+}
+function stateOf(min, max, fallback) {
+return min && max && min.state === max.state ? min.state : fallback;
+}
+function qtyText(s) {
+const q = s.quantity;
+if (!q || q.placeholder || isMissing(s.pack) || !s.unit_words || !Number.isFinite(Number(q.qty))) return null;
+return qtyWords('rule30', Number(q.qty), s.unit_words).qty_phrase;
+}
+function amount(min, max, pack, qtyPhrase, unitWord, dp) {
+const unit = range(formatUnitPrice(min.value, dp), formatUnitPrice(max.value, dp));
+const differ = unit !== formatUnitPrice(min.value, dp);
+if (qtyPhrase && pack && !isMissing(pack)) {
+const total = range(formatMoney(pack.min.value), formatMoney(pack.max.value));
+return say('cite.amount', { unit_price: unit, unit_word: unitWord, total, qty_text: qtyPhrase }, differ ? 2 : 0);
+}
+return say('cite.amount', { unit_price: unit, unit_word: unitWord }, differ ? 3 : 1);
+}
+function unitWordOf(s, per) {
+if (s.unit && s.unit_words) return s.unit_words.word;
+return unitWords(per).word;
+}
+function nadacFacts(s) {
+const n = s.nadac;
+const recs = n.records || [];
+const groups = s.unit ? [{ range: n }] : (s.nadac_by_unit || []).filter((g) => g && g.range && g.range.min);
+const phrase = s.unit ? qtyText(s) : null;
+const amounts = groups.map((g) => amount(g.range.min, g.range.max, s.unit ? s.pack : null, phrase, unitWordOf(s, g.range.min.per), 5));
+const unitAmounts = groups.map((g) => amount(g.range.min, g.range.max, null, null, unitWordOf(s, g.range.min.per), 5));
+const pack = phrase ? s.pack : null;
+return {
+asOf: nadacFileDate(s),
+eff: dates([n.min.effective_date, n.max.effective_date]),
+retrieved: dates(recs.map((r) => r.retrieved_date)),
+files: [...new Set(recs.map((r) => r.source_file).filter(Boolean))].join(', '),
+state: pack ? stateOf(pack.min, pack.max, n.state) : n.state,
+amount: amounts.join('; '),
+unitAmount: unitAmounts.join('; '),
+phrase,
+};
+}
+function nadacEnds(s) {
+const n = s.nadac;
+const at = (rec) => (s.per_ndc || []).find((x) => x.nadac && x.nadac.value === rec.value && x.nadac.per === rec.per && isNdc11(x.ndc));
+const out = [];
+for (const rec of [n.min, n.max]) {
+const x = rec && at(rec);
+if (x && !out.includes(x)) out.push(x);
+}
+return out;
+}
+function referenceEntries(s, ref) {
+const set = new Set(ref.ndcs || []);
+return (s.per_ndc || []).filter((x) => set.has(x.ndc));
+}
+function medicareFacts(s, phrase) {
+const ref = s.reference;
+if (isMissing(ref) || !ref.range || !ref.range.min) return null;
+const r = ref.range;
+const min = r.min;
+const dp = ref.kind === 'mfp' ? 6 : 5;
+const word = unitWordOf(s, min.per);
+const base = {
+kind: ref.kind,
+state: stateOf(r.min, r.max, r.state),
+amount: amount(r.min, r.max, phrase ? ref.pack : null, phrase, word, dp),
+unitPrice: range(formatUnitPrice(r.min.value, dp), formatUnitPrice(r.max.value, dp)),
+unitWord: word,
+asOf: min.as_of_date,
+retrieved: min.retrieved_date,
+file: min.source_file,
+};
+const entries = referenceEntries(s, ref);
+if (ref.kind === 'part_d') {
+const p = parsePeriod(min.period);
+const pds = entries.map((x) => x.row && x.row.part_d).filter(Boolean);
+const names = [...new Set(pds.map((pd) => partDName(pd)).filter(Boolean))];
+return { ...base, year: p ? p.start.slice(0, 4) : String(min.effective_date || '').slice(0, 4), names, pds };
+}
+if (ref.kind === 'mfp') return { ...base, year: String(min.effective_date || '').slice(0, 4), eff: min.effective_date, entries };
+if (ref.kind === 'part_b') return { ...base, quarter: parsePeriod(min.period) ? quarterText(min.period) : null, entries };
+return null;
+}
+function medicareQuote(m, s) {
+if (m.kind === 'part_d') return line('cite.quote.partd', say('cite.quote.partd', { partd_name: m.names.join(' / ') || s.name, pd_year: m.year, amount: m.amount, state: m.state, pd_asof: m.asOf }));
+if (m.kind === 'mfp') return line('cite.quote.mfp', say('cite.quote.mfp', { name: s.name, mfp_year: m.year, amount: m.amount, state: m.state, mfp_asof: m.asOf, mfp_eff: m.eff }));
+return line('cite.quote.partb', say('cite.quote.partb', { name: s.name, quarter: m.quarter, amount: m.amount, state: m.state, pb_asof: m.asOf }));
+}
+function medicareCan(m, s) {
+if (m.kind === 'part_d') return line('cite.can.partd', say('cite.can.partd', { pd_year: m.year, partd_name: m.names.join(' / ') || s.name, unit_price: m.unitPrice, unit_word: m.unitWord }));
+if (m.kind === 'mfp') return line('cite.can.mfp', say('cite.can.mfp', { name: s.name, unit_price: m.unitPrice, unit_word: m.unitWord, mfp_eff: m.eff }));
+return line('cite.can.partb', say('cite.can.partb', { name: s.name, quarter: m.quarter, unit_price: m.unitPrice, unit_word: m.unitWord }));
+}
+function medicareSource(m) {
+if (m.kind === 'part_d') return say('cite.source.partd', { pd_year: m.year, file: m.file, asof: m.asOf, retrieved: m.retrieved });
+if (m.kind === 'mfp') return say('cite.source.mfp', { asof: m.asOf, file: m.file, eff: m.eff, retrieved: m.retrieved });
+return say('cite.source.partb', { quarter: m.quarter, file: m.file, asof: m.asOf, retrieved: m.retrieved });
+}
+function compareQuote(s) {
+const c = s.compare;
+if (!c || isMissing(s.reference) || c.form === 'none') return null;
+const lines = c.lines || [];
+if (MULTIPLE_FORMS.has(c.form) && c.shown && lines[0]) return line('cite.quote.compare', say('cite.quote.compare', { compare_line: lines[0].text }));
+if (c.form === 'extreme') return line('cite.quote.extreme', say('cite.quote.extreme', { headline: EXTREME_HEADLINE }));
+const why = [c.headline ? `${c.headline}.` : '', lines[0] ? lines[0].text : ''].filter(Boolean).join(' ');
+return why ? line('cite.quote.not_compared', say('cite.quote.not_compared', { why })) : null;
+}
+const CANNOT_KEYS = Object.freeze(['cite.cannot.pay', 'cite.cannot.cash', 'cite.cannot.fill.partd', 'cite.cannot.fill.mfp', 'cite.cannot.fill.partb', 'cite.cannot.strength', 'cite.cannot.keep', 'cite.cannot.multiple', 'cite.cannot.loss', 'cite.cannot.f4']);
+function cannotList(s, m) {
+const out = [line('cite.cannot.pay', say('cite.cannot.pay')), line('cite.cannot.cash', say('cite.cannot.cash'))];
+if (m && m.kind === 'part_d') out.push(line('cite.cannot.fill.partd', say('cite.cannot.fill.partd')));
+if (m && m.kind === 'mfp') out.push(line('cite.cannot.fill.mfp', say('cite.cannot.fill.mfp')));
+if (m && m.kind === 'part_b') out.push(line('cite.cannot.fill.partb', say('cite.cannot.fill.partb')));
+if (m && m.kind === 'part_d') out.push(line('cite.cannot.strength', say('cite.cannot.strength')));
+if (m && (m.kind === 'part_d' || m.kind === 'part_b')) out.push(line('cite.cannot.keep', say('cite.cannot.keep')));
+const c = s.compare;
+if (m && c && NO_MULTIPLE_FORMS.has(c.form)) out.push(line('cite.cannot.multiple', say('cite.cannot.multiple')));
+if (m && m.kind === 'mfp' && c && (c.lines || []).some((l) => l.key === 'compare.mfp.below')) out.push(line('cite.cannot.loss', say('cite.cannot.loss')));
+const f4 = s.medicaid_fee;
+if (!isMissing(f4) && !f4.held && f4.min) out.push(line('cite.cannot.f4', say('cite.cannot.f4')));
+return out;
+}
+function checkLinks(s, nf, m) {
+const out = [];
+const ends = nadacEnds(s);
+for (const x of ends) {
+const rec = x.nadac;
+const id = datasetOf(rec);
+if (!id || !isIsoDate(rec.as_of_date)) continue;
+out.push(
+freeze({
+kind: 'nadac',
+href: nadacQueryUrl(id, x.ndc, rec.as_of_date),
+text: say('cite.check.nadac', { ndc: formatNdc(x.ndc), nadac_asof: rec.as_of_date }),
+says: say('cite.check.nadac.says', { value: rec.value.toFixed(5), unit: rec.per, eff: rec.effective_date }),
+}),
+);
+}
+for (const x of ends) {
+const id = x.row && x.row.identity;
+if (!id || !PACKAGE_NDC_RE.test(String(id.package_ndc)) || !id.labeler || !id.proprietary_name) continue;
+out.push(
+freeze({
+kind: 'fda',
+href: fdaNdcUrl(id.package_ndc),
+text: say('cite.check.fda', { package_ndc: id.package_ndc }),
+says: say('cite.check.fda.says', { brand: id.proprietary_name, labeler: id.labeler, package_ndc: id.package_ndc }),
+}),
+);
+}
+if (!m) return out;
+if (m.kind === 'part_d') {
+const dataset = PARTD_API_DATASETS[m.year];
+const seen = new Set();
+for (const pd of m.pds) {
+const key = `${pd.brand_name}|${pd.generic_name}`;
+if (seen.has(key) || !dataset || !pd.avg_per_unit || typeof pd.brand_name !== 'string' || typeof pd.generic_name !== 'string') continue;
+seen.add(key);
+out.push(
+freeze({
+kind: 'partd',
+href: partDRowUrl(dataset, pd.brand_name, pd.generic_name),
+text: say('cite.check.partd', { pd_year: m.year, partd_name: pd.brand_name === pd.generic_name ? pd.brand_name : `${pd.brand_name} / ${pd.generic_name}` }),
+says: say('cite.check.partd.says', { pd_year: m.year, value: decimalString(pd.avg_per_unit.value) }),
+}),
+);
+if (seen.size >= 3) break;
+}
+} else if (m.kind === 'mfp') {
+const rec = s.reference.range.min;
+const href = safeHref(s.reference.range.min.source_url);
+const hits = [];
+for (const x of m.entries) {
+const r = x.reference && x.reference.record;
+const ndc9 = x.row && x.row.mfp && x.row.mfp.ndc9;
+if (!r || !NDC9_RE.test(String(ndc9)) || !isIsoDate(r.effective_date)) continue;
+const k = `${ndc9}|${r.value}`;
+if (!hits.some((h) => h.k === k)) hits.push({ k, ndc9, r });
+}
+if (href && CMS_PAGE_RE.test(href) && hits.length) {
+const [y, mo, d] = hits[0].r.effective_date.split('-');
+out.push(
+freeze({
+kind: 'mfp',
+href,
+text: say('cite.check.mfp', { mfp_asof: rec.as_of_date }),
+says: say('cite.check.mfp.says', { ndc9: hits[0].ndc9, eff_file: `${Number(mo)}/${Number(d)}/${y}`, value: fileDecimal(hits[0].r.value, 6) }),
+}),
+);
+}
+} else if (m.kind === 'part_b') {
+const seen = new Set();
+for (const x of m.entries) {
+const pb = x.row && x.row.part_b;
+const lim = pb && pb.payment_limit;
+const href = lim && safeHref(lim.source_url);
+if (!lim || !href || !CMS_PAGE_RE.test(href) || !pb.hcpcs || seen.has(pb.hcpcs)) continue;
+seen.add(pb.hcpcs);
+out.push(
+freeze({
+kind: 'partb',
+href,
+text: say('cite.check.partb'),
+says: say('cite.check.partb.says', { file: lim.source_file, hcpcs: pb.hcpcs, value: Number(lim.value).toFixed(3), dosage: pb.hcpcs_dosage || lim.per }),
+}),
+);
+if (seen.size >= 3) break;
+}
+}
+return out;
+}
+function datedLink(s) {
+const asOf = nadacFileDate(s);
+const q = s.quantity;
+const qty = q && !q.placeholder && Number.isFinite(Number(q.qty)) ? String(q.qty) : '';
+return `${SITE_URL}${hashFor(s.name, qty, '', '', isIsoDate(asOf) ? asOf : '')}`;
+}
+function citeNumber(s, opts = {}) {
+if (!s || !s.nadac || !s.nadac.min || !s.quantity) throw new TypeError('citeNumber needs summarizeProduct() of the card');
+const nf = nadacFacts(s);
+const m = medicareFacts(s, nf.phrase);
+const quote = [line('cite.quote.nadac', say('cite.quote.nadac', { name: s.name, amount: nf.amount, state: nf.state, nadac_asof: nf.asOf, nadac_eff: nf.eff }))];
+if (m) quote.push(medicareQuote(m, s));
+else if (s.reference && typeof s.reference.reason === 'string' && s.reference.reason) quote.push(line('reference.reason', s.reference.reason));
+const cq = compareQuote(s);
+if (cq) quote.push(cq);
+const can = [line('cite.can.nadac', say('cite.can.nadac', { nadac_asof: nf.asOf, name: s.name, unit_amount: nf.unitAmount })), line('note.nadac.full', say('note.nadac.full'))];
+if (m) can.push(medicareCan(m, s));
+const c = s.compare;
+if (m && c && MULTIPLE_FORMS.has(c.form) && c.shown && typeof c.words === 'string' && / times$/.test(c.words)) can.push(line('cite.can.compare', say('cite.can.compare', { compare_words: c.words })));
+const url = datedLink(s);
+const buildId = typeof opts.build_id === 'string' && BUILD_ID_RE.test(opts.build_id) ? opts.build_id : say('cite.build.none');
+const authors = CITATION.authors;
+const doi = DOI_RE.test(CITATION.doi) ? CITATION.doi : '';
+const title = say('cite.title', { name: s.name }, m ? 0 : 1);
+const sources = [say('cite.source.nadac', { nadac_asof: nf.asOf, file: nf.files, nadac_eff: nf.eff, retrieved: nf.retrieved }), m ? medicareSource(m) : ''].filter(Boolean).join('; ');
+const year = nf.asOf.slice(0, 4);
+const footnote = say('cite.footnote', { author: authors.map((a) => `${a.given} ${a.family}`).join(', '), title, version: CITATION.version, build_id: buildId, link: url, sources, doi });
+const apa = say('cite.apa', { author: authors.map((a) => `${a.family}, ${a.given.slice(0, 1)}.`).join(', '), year, title, version: CITATION.version, build_id: buildId, link: url, doi, sources });
+const page = typeof opts.page_url === 'string' && PAGE_URL_RE.test(opts.page_url) ? opts.page_url : null;
+const fields = [
+['author', bibtexEscape(authors.map((a) => `${a.family}, ${a.given}`).join(' and '))],
+['title', `{${bibtexEscape(title)}}`],
+['howpublished', bibtexEscape(say('cite.bibtex.how', { version: CITATION.version, build_id: buildId }))],
+['year', year],
+['doi', doi],
+['url', page],
+['note', bibtexEscape(say('cite.bibtex.note', { sources, link: url }))],
+].filter(([, v]) => v);
+const bibtex = `@misc{${bibtexKey(s.name, nf.asOf)},\n${fields.map(([k, v]) => `  ${k.padEnd(12)} = {${v}}`).join(',\n')}\n}`;
+return freeze({
+summary: say('cite.summary'),
+intro: say('cite.intro'),
+quote: freeze({ lines: freeze(quote), text: quote.map((l) => l.text).join(' ') }),
+can: freeze(can),
+cannot: freeze(cannotList(s, m)),
+link: freeze({ url, note: nf.phrase ? say('cite.link.note', { qty_text: nf.phrase, nadac_asof: nf.asOf }, 0) : say('cite.link.note', { nadac_asof: nf.asOf }, 1) }),
+footnote,
+apa,
+bibtex,
+checks: freeze(checkLinks(s, nf, m)),
+});
+}
+function asofView(s, asof) {
+if (asof === null || asof === undefined || asof === '') return null;
+const held = nadacFileDate(s);
+if (!isIsoDate(held)) return null;
+const text = String(asof);
+if (!isIsoDate(text)) return freeze({ kind: 'bad', asof: null, held, lines: freeze([line('cite.asof.bad', say('cite.asof.bad', { asof: clipText(text, 40), held }))]), link: null });
+if (text === held) return freeze({ kind: 'same', asof: text, held, lines: freeze([line('cite.asof.same', say('cite.asof.same', { asof: text }))]), link: null });
+const lines = freeze([line('cite.asof.differs', say('cite.asof.differs', { asof: text, held })), line('cite.asof.unknown', say('cite.asof.unknown'))]);
+const end = nadacEnds(s)[0];
+const rec = end ? end.nadac : s.nadac.min;
+const current = datasetOf(rec);
+const year = text.slice(0, 4);
+const id = year === held.slice(0, 4) && current ? current : NADAC_DATASETS[year] || null;
+let link = null;
+if (id && end) link = freeze({ href: nadacQueryUrl(id, end.ndc, text), text: say('cite.asof.link', { ndc: formatNdc(end.ndc), asof: text }) });
+else if (current) link = freeze({ href: rec.source_url, text: say('cite.asof.link.none') });
+return freeze({ kind: 'differs', asof: text, held, lines, link });
+}
+return { queryValue, nadacQueryUrl, fdaNdcUrl, partDRowUrl, bibtexEscape, bibtexKey, CANNOT_KEYS, datedLink, citeNumber, asofView };
+})();
+const __m19 = (function () {
 const { esc, safeHref } = __m0;
 const { createUnpacker, packedTextReader, linkRows } = __m1;
 const { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } = __m9;
 const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } = __m12;
-const { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } = __m8;
+const { say, fill, swap, choices, strongParts, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } = __m8;
 const { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } = __m6;
 const { formatValue, formatRecordPrice, validateRecord, STATE_INFO } = __m10;
 const { formatNdc, formatNdcCode, isNdc11, normalizeNdc, readNdc } = __m2;
@@ -7700,12 +8238,13 @@ const { SOURCE_INFO, NADAC_EXPLANATION_CODES } = __m11;
 const { issueUrl } = __m5;
 const { REPO_URL, SITE_URL } = __m4;
 const { siteSlugs } = __m14;
-const { isoDate, localIsoDate, parsePeriod } = __m7;
+const { isoDate, isIsoDate, localIsoDate, parsePeriod } = __m7;
 const { sha256Hex } = __m13;
 const { parseHash, hashFor, nameKey, caselessNames, clipText } = __m3;
 const { helpView, insulinView, isInsulin, insulinNames, isHelpHost } = __m15;
 const { siblings, genericOption, SIBLING_LIMIT } = __m16;
 const { askAtCounter } = __m17;
+const { citeNumber, asofView } = __m18;
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
 const COUNT_LIMIT = 1000;
@@ -7735,6 +8274,8 @@ announce: null,
 paidTimer: null,
 paidShown: '',
 panelFor: null,
+citeFor: null,
+citeCopy: null,
 shown: false,
 missQuery: null,
 shownHash: null,
@@ -7873,7 +8414,7 @@ return p.valid ? p.value.toFixed(2) : '';
 }
 function currentHash() {
 const c = app.current;
-return hashFor(c.product.name, c.qty === QTY_UNREADABLE ? '' : c.qty, paidForHash(c.paid), c.ndc && c.ndc.ndc);
+return hashFor(c.product.name, c.qty === QTY_UNREADABLE ? '' : c.qty, paidForHash(c.paid), c.ndc && c.ndc.ndc, c.asof);
 }
 function replaceHash(hash) {
 try {
@@ -8639,20 +9180,20 @@ area.remove();
 if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
 return ok;
 }
-async function copyQuestions() {
-const c = app.current;
-if (!c || !c.askCopy) return;
-const text = c.askCopy;
-let ok = false;
+async function copyText(text) {
 try {
 if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
 await navigator.clipboard.writeText(text);
-ok = true;
+return true;
 }
 } catch {
-ok = false;
 }
-if (!ok) ok = copyByCommand(text);
+return copyByCommand(text);
+}
+async function copyQuestions() {
+const c = app.current;
+if (!c || !c.askCopy) return;
+const ok = await copyText(c.askCopy);
 const box = $('ask-status');
 if (box) box.textContent = say(ok ? 'n2.copied' : 'n2.copy_failed');
 }
@@ -8663,6 +9204,97 @@ try {
 await navigator.share({ title: say('n2.heading'), text: c.askCopy });
 } catch {
 }
+}
+const CITE_COPY = Object.freeze(['quote', 'link', 'footnote', 'apa', 'bibtex']);
+function citeCopyButton(which) {
+return `<div class="ask-actions"><button type="button" class="ask-button cite-copy" data-copy="${esc(which)}">${esc(say('cite.copy', undefined, CITE_COPY.indexOf(which)))}</button></div>`;
+}
+function strongHtml(text) {
+return strongParts(text)
+.map((p) => (p.strong ? `<strong>${esc(p.text)}</strong>` : esc(p.text)))
+.join('');
+}
+function citeHtml(x) {
+const [linkLabel, footLabel, apaLabel, bibLabel] = choices('cite.label');
+const checks = x.checks
+.map((c) => {
+const href = safeHref(c.href);
+const a = href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(c.text)}</a>` : esc(c.text);
+return `<li data-check="${esc(c.kind)}">${a}<p class="cite-says">${esc(c.says)}</p></li>`;
+})
+.join('');
+return `<p class="cite-intro">${esc(x.intro)}</p>
+<h3>${esc(say('cite.h.quote'))}</h3>
+<div id="cite-quote" class="cite-quote">${x.quote.lines.map((l) => `<p data-key="${esc(l.key)}">${esc(l.text)}</p>`).join('')}</div>
+${citeCopyButton('quote')}
+<h3>${esc(say('cite.h.can'))}</h3>
+<ul class="cite-list cite-can">${x.can.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}</ul>
+<h3>${esc(say('cite.h.cannot'))}</h3>
+<p>${esc(say('cite.cannot.intro'))}</p>
+<ul class="cite-list cite-cannot">${x.cannot.map((l) => `<li data-key="${esc(l.key)}">${strongHtml(l.text)}</li>`).join('')}</ul>
+<h3>${esc(say('cite.h.cite'))}</h3>
+<h4>${esc(linkLabel)}</h4>
+<p id="cite-link" class="cite-text mono">${esc(x.link.url)}</p>
+<p>${esc(x.link.note)}</p>
+${citeCopyButton('link')}
+<h4>${esc(footLabel)}</h4>
+<p id="cite-footnote" class="cite-text">${esc(x.footnote)}</p>
+${citeCopyButton('footnote')}
+<h4>${esc(apaLabel)}</h4>
+<p id="cite-apa" class="cite-text">${esc(x.apa)}</p>
+${citeCopyButton('apa')}
+<h4>${esc(bibLabel)}</h4>
+<pre id="cite-bibtex" class="cite-text cite-bibtex">${esc(x.bibtex)}</pre>
+${citeCopyButton('bibtex')}
+<p id="cite-status" class="ask-status" role="status"></p>
+<h3>${esc(say('cite.h.check'))}</h3>
+<p>${esc(say('cite.check.intro'))}</p>
+<ul class="cite-list cite-checks">${checks}</ul>
+<p><a href="${esc(siteHref('methodology.html#use-this-number'))}">${esc(say('cite.method'))}</a></p>`;
+}
+function fillCite() {
+const c = app.current;
+const body = $('cite-body');
+if (!c || !c.summary || !body || app.citeFor === c.summary) return;
+try {
+const x = citeNumber(c.summary, { build_id: app.build && app.build.build_id, page_url: pageUrl(c.product.name) });
+body.innerHTML = citeHtml(x);
+app.citeCopy = { quote: x.quote.text, link: x.link.url, footnote: x.footnote, apa: x.apa, bibtex: x.bibtex };
+} catch {
+body.innerHTML = `<p>${esc(say('cite.fallback'))}</p>`;
+app.citeCopy = null;
+}
+app.citeFor = c.summary;
+}
+async function copyCite(which) {
+const i = CITE_COPY.indexOf(which);
+const text = app.citeCopy && app.citeCopy[which];
+if (i < 0 || !text) return;
+const ok = await copyText(text);
+const box = $('cite-status');
+if (box) box.textContent = ok ? say('cite.copied', undefined, i) : say('cite.copy_failed');
+}
+function asofHtml(s) {
+const raw = app.current && app.current.asofRaw;
+if (!raw) return '';
+let v = null;
+try {
+v = asofView(s, raw);
+} catch {
+v = null;
+}
+if (!v) return '';
+const href = v.link && safeHref(v.link.href);
+const link = href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener">${esc(v.link.text)}</a></p>` : '';
+return `<div id="asof" class="asof" role="note" data-kind="${esc(v.kind)}">${v.lines.map((l) => `<p>${esc(l.text)}</p>`).join('')}${link}</div>`;
+}
+function dropAsof() {
+const c = app.current;
+if (!c || (!c.asof && !c.asofRaw)) return;
+c.asof = null;
+c.asofRaw = null;
+const box = $('asof');
+if (box) box.remove();
 }
 function setPaid(text) {
 if (!app.current) return;
@@ -8832,6 +9464,7 @@ dropAnnouncements();
 card.innerHTML = `${headHtml(s)}
 ${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
+${asofHtml(s)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
 ${othersHtml(product, s)}
@@ -8841,9 +9474,12 @@ ${askHtml(s, app.current.generic, product)}
 ${helpHtml(product)}
 <div class="card-foot">
 ${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener">Wrong? Tell us</a>
+<details id="cite" class="cite"><summary>${esc(say('cite.summary'))}</summary><div id="cite-body" class="cite-body"></div></details>
 <details id="panel" class="panel"><summary>Sources and method</summary><div id="panel-body" class="panel-body"></div></details>
 </div>`;
 app.panelFor = null;
+app.citeFor = null;
+app.citeCopy = null;
 syncQtyField(qty, quantityFault(s, qty));
 markCardShown();
 document.title = `${s.name}: OpenBill`;
@@ -8862,6 +9498,7 @@ $('ask').outerHTML = askHtml(s, app.current.generic, product);
 $('after').innerHTML = f.after;
 syncOthers();
 if ($('panel').open) fillPanel();
+if ($('cite').open) fillCite();
 $('report').setAttribute('href', f.report);
 for (const b of document.querySelectorAll('.qty-chip')) b.setAttribute('aria-pressed', b.dataset.qty === qty ? 'true' : 'false');
 const noteBox = $('qty-note-box');
@@ -8943,9 +9580,14 @@ qty = qty.trim();
 const paid = paidFromHash(h.paid);
 const entered = linkNdc(h.ndc, product);
 const ndc = entered && entered.ndc;
-if (paid.note || h.drug !== product.name || h.bare || (typeof h.ndc === 'string' && h.ndc !== ndc)) replaceHash(hashFor(product.name, h.qty, paid.paid, ndc));
+const asofRaw = typeof h.asof === 'string' && h.asof.trim() !== '' ? h.asof.trim() : null;
+const asof = asofRaw && isIsoDate(asofRaw) ? asofRaw : null;
+if (paid.note || h.drug !== product.name || h.bare || (typeof h.ndc === 'string' && h.ndc !== ndc) || (typeof h.asof === 'string' && h.asof !== (asof || ''))) {
+replaceHash(hashFor(product.name, h.qty, paid.paid, ndc, asof));
+}
 const held = app.current && app.current.product === product ? app.current.ndc : null;
-if (app.current && app.current.product === product && $('qty') && ((held && held.ndc) || null) === (ndc || null) && !(entered && entered.note) && !(held && held.note)) {
+const sameAsof = app.current && (app.current.asofRaw || null) === asofRaw;
+if (app.current && app.current.product === product && $('qty') && sameAsof && ((held && held.ndc) || null) === (ndc || null) && !(entered && entered.note) && !(held && held.note)) {
 const input = $('qty');
 const box = $('paid');
 if (h.qty !== null || document.activeElement !== input || input.value !== '') {
@@ -8961,7 +9603,7 @@ renderFigures();
 if (focus && document.activeElement !== input && document.activeElement !== box) focusTitle({ scroll });
 return;
 }
-app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, summary: null, set: false, example: Boolean(h.example) };
+app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, asof, asofRaw, summary: null, set: false, example: Boolean(h.example) };
 renderCard({ focus, scroll });
 }
 function renderFromHash({ focus = false, scroll = true } = {}) {
@@ -8997,6 +9639,7 @@ function setQty(qty) {
 if (!app.current) return;
 app.current.qty = String(qty).trim();
 app.current.set = true;
+dropAsof();
 if (replaceHash(currentHash())) renderFigures();
 }
 function openProduct(name, { qty, ndc } = {}) {
@@ -9234,11 +9877,15 @@ box.focus({ preventScroll: true });
 }
 if (e.target.closest('button#ask-copy')) copyQuestions();
 if (e.target.closest('button#ask-share')) shareQuestions();
+if (e.target.closest('#cite > summary')) fillCite();
+const cite = e.target.closest('button.cite-copy');
+if (cite) copyCite(cite.dataset.copy);
 });
 card.addEventListener(
 'toggle',
 (e) => {
 if (e.target.id === 'panel' && e.target.open) fillPanel();
+if (e.target.id === 'cite' && e.target.open) fillCite();
 },
 true,
 );
