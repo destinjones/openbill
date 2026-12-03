@@ -113,7 +113,8 @@ const PINNED = {
   'AMOXICILLIN 500 MG CAPSULE': 'H2: Part D has a row with its name',
   'AVONEX 30 MCG/0.5 ML SYRINGE KIT (4 PACK)': 'H8/SEO-4: a kit priced per EA',
   'BUPRENORPHINE 8 MG TABLET SL': 'decision 49: a sublingual tablet starts at 30, and the page says why',
-  'TACLONEX 0.005%-0.064% SUSPENSION': 'decision 49: a shipping case starts at one inner unit',
+  // TACLONEX 0.005%-0.064% SUSPENSION held this case until it left NADAC; its check then ran on nothing.
+  'ESTRACE 0.01% CREAM': 'decision 49: a shipping case starts at one inner unit',
   'ALL DAY RELIEF 220 MG CAPLET': 'SEO-7: the NADAC name lacks the generic name',
   'PNV-SELECT TABLET': 'SEO-7: a twenty-ingredient generic name stays out of the title',
   'MOUNJARO 5 MG/0.5 ML PEN': 'decision 79: a GIP agonist is not an insulin and has no insulin line',
@@ -1061,11 +1062,14 @@ test('decision 49: a sublingual tablet starts at 30 and its page gives the reaso
     assert.match(why, /as a tablet taken under the tongue \(dosage form “TABLET”, route “SUBLINGUAL”\)/);
     assert.match(why, /OpenBill counts a tablet or film taken under the tongue or against the cheek as an oral solid/);
   }
-  if (!stillHere(t, 'TACLONEX 0.005%-0.064% SUSPENSION')) return;
-  const tac = pages.get('TACLONEX 0.005%-0.064% SUSPENSION').html;
-  const tacPack = formatMoney(sum(site.model.byName.get('TACLONEX 0.005%-0.064% SUSPENSION')).pack.min.value);
-  assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(tac)[1]).includes(`: ${tacPack} average invoice price for 60 grams`), 'the title quotes the pack, from the core');
-  assert.match(sectionText(tac, 'h-faq'), /is a shipping case of 40 cartons, 2,400 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it\. So the card starts at one carton: 60 GM\./);
+  // A shipping case of 36 cartons of one 42.5 g tube each (NDC 00430-3754-14 in FDA's NDC Directory).
+  if (!stillHere(t, 'ESTRACE 0.01% CREAM')) return;
+  const est = pages.get('ESTRACE 0.01% CREAM').html;
+  const estSum = sum(site.model.byName.get('ESTRACE 0.01% CREAM'));
+  assert.equal(estSum.quantity.qty, 42.5, 'one carton, not the case');
+  const estPack = formatMoney(estSum.pack.min.value);
+  assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(est)[1]).includes(`: ${estPack} average invoice price for 42.5 grams`), 'the title quotes the pack, from the core');
+  assert.match(sectionText(est, 'h-faq'), /is a shipping case of 36 cartons, 1,530 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it\. So the card starts at one carton: 42\.5 GM\./);
 });
 
 test('decision 79: every drug page links the help page; an insulin page carries Medicare’s insulin line, no other page does', (t) => {
