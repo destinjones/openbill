@@ -171,12 +171,15 @@ export function nonproprietaryNames(product) {
 
 const byNameIndex = new WeakMap();
 
-// products → Map(nonproprietary name → products listing it), built once per products array.
+// products → Map(nonproprietary name → products listing it), built once per products array. It reads
+// the names alone, as factsOf() does, and not the rest of factsOf() for every product: the page builds
+// it for its first card, and reading classes, strengths and forms of all 5,950 products there cost
+// about 250 ms of a phone's first-card task (6× CPU). Only the products found get factsOf().
 function namesIndex(products) {
   if (byNameIndex.has(products)) return byNameIndex.get(products);
   const m = new Map();
   for (const p of products) {
-    for (const n of factsOf(p).names) {
+    for (const n of distinctNorm(rowsOf(p), 'nonproprietary_name')) {
       if (!m.has(n)) m.set(n, []);
       m.get(n).push(p);
     }
