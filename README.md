@@ -29,6 +29,7 @@ Search a drug. The card shows:
 6. what to ask at the pharmacy counter about that product and amount, with a button that copies the questions
 7. the state, source, file, effective date and retrieved date of every number
 8. "Wrong? Tell us", a link that opens a prefilled GitHub issue
+9. "Use this number": the figures as sentences you can quote, what they do not show, a dated link, a footnote, an APA reference and a BibTeX entry, and links to the government records that hold each figure ([decision 87](docs/DECISIONS.md#87-use-this-number-a-quote-that-survives-scrutiny-n8))
 
 **NADAC + median Medicaid fee is not a cash price.** No source of cash prices may be reused: the companies and pharmacies that publish them forbid storing or copying them. So OpenBill adds one public figure to NADAC: $10.50, the median professional dispensing fee that state Medicaid programs set (49 states and DC; Texas has no dollar figure), from CMS's table for the quarter ending September 2026. It follows the shape of a Medicaid fee-for-service payment: an ingredient cost, with a fee added for each fill. It copies no price from anyone, and it is not compared with NADAC or with Medicare's figure as a multiple, because it is built from NADAC ([decision 61](docs/DECISIONS.md#61-nadac-plus-the-median-state-medicaid-dispensing-fee-in-place-of-decision-39s-estimate)).
 

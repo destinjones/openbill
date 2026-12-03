@@ -3393,3 +3393,181 @@ clock at the NADAC file's retrieved date); the NADAC file of 2026-12-02 for the 
 from the card. Four `others.*` slots; `othersHtml()`, `otherHash()` and `syncOthers()` in app.js.
 `tests/told.test.js` holds every placeholder card's comparison to the rule above, and
 `tests/browser/openbill.spec.js` the other-strengths list on METFORMIN HCL 500 MG TABLET.
+
+## 87. Use this number: a quote that survives scrutiny (N8)
+
+**Context.** People quote the card: in a post, a news story, a letter to a plan, a paper. A quote
+that drops the state, the file's date or the line "Medicare's price is not your price." says more
+than the files do. The card had every figure's source line and "Shareable page", but no sentence
+ready to quote, no citation, and no way for a reader to check a figure against the government's
+own record without finding the file.
+
+**Decision.** One rule in `src/core/cite.js`, DOM-free, gives "Use this number" for a card:
+`citeNumber(summary, { build_id, page_url })`. It works out no new number. Every figure in it is a
+record the card already shows, with its state and dates, and every word is a slot in `words.js`
+(`cite.*`).
+
+*The figures, in words.* The average invoice price with its state, the NADAC file's date and its
+effective date: "The average invoice price (NADAC) of ARIPIPRAZOLE 10 MG TABLET is $0.12366 per
+tablet, $3.71 for 30 tablets (filed; CMS NADAC file of 2026-12-02, effective 2026-11-18)." Then
+Medicare's figure with its year, state and file, ending "Medicare's price is not your price.", or
+the card's reason when it has none. Then the comparison: the card's own line when it shows a
+multiple (the plain form), with "That comparison is OpenBill's estimate from two files, not a
+figure either file gives."; on an extreme comparison `EXTREME_HEADLINE` and "So OpenBill gives no
+multiple of one over the other to cite."; otherwise "Not compared:" and the card's reason. There is
+never a multiple against a negotiated price or against the NADAC + median Medicaid fee estimate,
+and the estimate itself is not quoted (owner call 9).
+
+*You can say, you cannot say.* They state what the figures are, not what any law allows ("Not
+because a rule forbids it: these figures do not show it."). "You can say" gives the NADAC figure as
+of its file, what NADAC is, Medicare's figure as its file gives it, and the multiple where the card
+shows one. "You cannot say" lists, by the card's figures: "This is what you will pay.", "This is a
+cash price.", "This is what Medicare spent on your fill." (or "on your dose" for Part B; the old
+wording with "paid" is banned), "This is Medicare's figure for this strength." (Part D), "Pharmacies
+keep the difference." (Part D and Part B), "Medicare's figure is so many times this price." (where
+the card gives no multiple for a reason that holds at any quantity), "The pharmacy loses money on
+it." (a negotiated price below NADAC) and "NADAC + median Medicaid fee is a price.", each with its
+reason. The reasons have no placeholder, so methodology.html lists every one as a card words it
+(`CANNOT_KEYS`).
+
+*Cite it.* A dated link, a footnote, an APA reference and a BibTeX entry. Each names the source
+files with their effective, as-of and retrieved dates, the page's build id and OpenBill's DOI,
+`10.5281/zenodo.23457871`. Author, version, release date and DOI are `CITATION` in `config.js`,
+which `tests/citation.test.js` holds equal to CITATION.cff. The BibTeX entry escapes `\ { } & % $
+# _ ~ ^` and the straight double quote in one pass (`bibtexEscape`), so an escape is never escaped
+again, and its key is `openbill-<name>-<file date>`. Its `url` is the product's drug page. On the
+screen every part goes through `esc()`.
+
+*The dated link.* `#drug=<name>&qty=<n>&asof=<NADAC file date>`: never the amount, never an NDC.
+`asof` is a new key in `HASH_KEYS`, read as written and checked with `isIsoDate()`. When the page
+holds that file, a note above the figures says so: "This link names the NADAC file of 2026-12-02,
+the file this page holds, so the figures below are the ones it cites." When it holds another, the
+note gives both dates, "We don't know yet what this file said." and that file's record for the
+card's NDC on data.medicaid.gov, through that year's dataset (`NADAC_DATASETS` in `sources.js`;
+each id was queried live on 2026-12-03 for NDC 00003089421 and answered with that year's weekly
+files: 52, 52, 52, 52, 53 and 48 rows for 2021 to 2026). The page never works out an old figure.
+A date that is not a date is left out of the address and said back as text, cut to 40 characters.
+When the reader sets a quantity, the note goes and the date leaves the address, because the note
+spoke of the figures the link cited.
+
+*Check it yourself.* Plain links, opened only by the reader, in a new tab. The page sends no
+request to any of them. Each says what to look for, written the way that record writes it:
+
+| Link | Built from | Says |
+|---|---|---|
+| NADAC, data.medicaid.gov datastore | `/api/1/datastore/query/<dataset>/0?conditions[0]…=ndc&…=<NDC>&conditions[1]…=as_of_date&…=<date>`, for the NDCs at the range's ends | `nadac_per_unit` to five decimals, `pricing_unit`, `effective_date` |
+| FDA NDC Directory, api.fda.gov | `ndc.json?search=packaging.package_ndc:"<package NDC>"`, encoded | `brand_name`, `labeler_name`, the package NDC |
+| Part D, data.cms.gov | `/data-api/v1/dataset/<PARTD_API_DATASETS[year]>/data?filter[Brnd_Name]=…&filter[Gnrc_Name]=…&filter[Mftr_Name]=Overall`, names encoded as RFC 3986 asks (`* ( ) ! '` too), up to 3 names | `Avg_Spnd_Per_Dsg_Unt_Wghtd_<year>` as the API writes it (trailing zeros trimmed) |
+| Negotiated price, cms.gov | the CMS page the data came from | the ZIP's NDC-9, effective date (M/D/YYYY) and "NDC-9 MFP per Unit Price" with six decimals and thousands grouped |
+| Part B, cms.gov | the CMS payment limit page | the file, HCPCS code and "Payment Limit" to three decimals, per its dosage |
+
+On the file of 2026-12-02, at each product's starting quantity: every card has a NADAC link
+(6,413 links), 5,355 an FDA link, 3,262 a Part D link, 147 a Part B link and 37 a negotiated-price
+link. Of the 5,950 quotes, 1,846 give a multiple, 103 the extreme headline and 1,497 "Not
+compared"; 2,504 give the card's reason for having no Medicare figure. Every Medicare sentence
+ends "Medicare's price is not your price.", no quote or "You can say" line has a multiple
+the card does not show, and none has a banned phrase (`tests/cite.test.js`, over every product at
+its starting quantity).
+
+*Opened live on 2026-12-03* (Node's fetch from this machine; each answer compared with what the
+link says to look for):
+
+| Kind | Opened | Result |
+|---|---|---|
+| NADAC, file of 2026-12-02 | 13 links: ARIPIPRAZOLE 10 MG TABLET 0.12366; ELIQUIS 5 MG TABLET 5.52099; METFORMIN HCL 500 MG TABLET 0.01482; BUPROPION HCL SR 150 MG TABLET 0.08195 and 0.27146; ACETIC ACID 2% EAR SOLUTION 1.45582 (ML); AFREZZA 10.37935; ABIGALE 0.54885; AVONEX 8776.28688; JARDIANCE 10 MG 11.18790; ENTRESTO SPRINKLE 11.61871; STELARA 90 MG/ML 29792.78667 (ML); ABILIFY MAINTENA ER 300 MG 2139.70663 | all HTTP 200, one row each, value, unit and effective date 2026-11-18 as said; 0.2 to 3.2 s |
+| NADAC, a dated link to 2026-11-25 | the same 12 products | all HTTP 200, the row of the 2026-11-25 file |
+| FDA | 12 links: Aripiprazole (Major Pharmaceuticals), ELIQUIS (E.R. Squibb & Sons, L.L.C.), Metformin Hydrochloride (Mylan), Bupropion Hydrochloride SR (Actavis, 2 packages), Acetic Acid (TruPharma), AFREZZA (Mannkind), AVONEX (Biogen), Jardiance (Boehringer Ingelheim), ENTRESTO (Novartis), STELARA (Janssen), ABILIFY MAINTENA (Otsuka) | all HTTP 200, one product each, brand and labeler as said |
+| Part D 2024 | 7 links: Aripiprazole 1.5499353611; Metformin HCl 0.056431518; Bupropion HCl SR / Bupropion HCl 0.2323915968; Acetic Acid* 0.7486241463 (a star in the name); Afrezza / Insulin Regular, Human 8.9819693392 (a comma); Estradiol-Norethindrone Acetat / Estradiol/Norethindrone Acet 1.4607127341 (a slash); Avonex (4 Pack) / Interferon Beta-1a 8227.4159316 (parentheses) | all HTTP 200, exactly one Overall row, the value as said |
+| Negotiated price | the CMS page, from 4 cards (ELIQUIS 5 MG, JARDIANCE 10 MG, ENTRESTO SPRINKLE, STELARA 90 MG/ML) | HTTP 200; its ZIP 60,269 bytes, last modified 25 Nov 2026 (a HEAD request; the file was not downloaded). All 37 cards' values match the file the data was built from, as "$8,980.144587" for STELARA |
+| Part B | the CMS page, from ABILIFY MAINTENA ER 300 MG SYR | HTTP 200. All 149 links' values match the file the data was built from, as J0401 7.456 per 1 MG |
+
+*One way to copy.* `copyText()` in app.js is the only copy path: "Copy these questions" (decision
+85) and the five buttons here. It tries `navigator.clipboard.writeText` and, when that is missing
+or refused, selects an off-screen `textarea` and runs `document.execCommand('copy')`, giving the
+focus back to the button. Pressed for real on 2026-12-03 with no stub, Playwright's Chromium
+refused the clipboard (`NotAllowedError`) and the older command copied; WebKit allowed the
+clipboard. The status names what was copied ("Copied the footnote."), so a second copy is read out
+too. What is copied never holds the reader's amount.
+
+*The card.* "Use this number" is a closed `details` in the card's foot, after "Shareable page" and
+"Wrong? Tell us" and before "Sources and method", with a 44 px summary like the panel's. It is
+built when it opens (`fillCite()`), and again when the quantity changes while it is open. Every
+copy button is 44 px tall. Long links and the BibTeX entry wrap, and no card scrolls sideways at
+360 px. Print shows it only when it is open.
+
+*Drug pages.* The same block, closed, after "What to ask" (`citeSection()` in
+`src/build/drugpage.js`), as plain text and links: no buttons, no script. The citations name the
+build of `openbill.html` that `tools/site.mjs` deploys beside them (`appBuildId()`). To keep each
+page's own prose above decision 52's floors, what every page would say alike is a link: the claims
+"You cannot say" are listed without their reasons, with "Why each of these cannot be said" to
+methodology.html#use-this-number, and the card's intro, NADAC's definition and the line about new
+tabs are left out. Measured over all 5,950 pages (`src/build/uniqueness.js`):
+
+| Pages | Median unique share | 10th percentile | Page-specific words, median | 10th percentile |
+|---|---|---|---|---|
+| without the block | 18.2% | 12.1% | 233 | 120 |
+| with the card's block in full | 16.6% | 12.2% | 301 | 184 |
+| with this block | 17.8% | 13.2% | 300 | 184 |
+| floor | 17% | 11% | 180 | 95 |
+
+*Methodology.* A section, "Use this number" (`#use-this-number`), after "What to ask at the
+counter": its parts (`method.cite.parts`), every "You cannot say" claim with its reason, and what a
+dated link does.
+
+*The load budget (decision 78).* Measured on this commit's `openbill.html` from a local server
+that gzips like GitHub Pages, in Playwright's Chromium, median of 7, against N2's page in the same
+run:
+
+| | Bound | N2's page | Now |
+|---|---|---|---|
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,303 ms | 7,352 ms |
+| Phone: longest task | 600 ms | 293 ms | 260 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| `openbill.html` gzipped (level 9) | 1,120,660 B | 1,081,548 B | 1,090,668 B |
+
+The page grew 9,120 bytes gzipped (36,593 bytes before gzip): the script, its words and its styles.
+The data block is the same bytes. "Use this number" is built only when it opens, so the first card
+does no more work for it. With 6× CPU and no network slowdown the first card came at 2,327 ms (N2)
+and 2,659 ms (now) in that run, and at 2,229 and 2,253 ms in a second run of 9 loads each with the
+order swapped, so the first gap was the machine; on a desktop with no slowdown, 327 and 325 ms.
+
+**Owner calls.**
+1. Where the control goes. Default: a closed `details` with a 44 px summary bar in the card's foot,
+   after "Wrong? Tell us" and before "Sources and method", built when it opens. Alternatives: a
+   button in the row with "Shareable page" and "Wrong? Tell us" that widens when it opens; the
+   block open on the card, which adds about 4,000 px at 360 px.
+2. The author in the citations. Default: the person CITATION.cff names (Jones, D.). Alternative:
+   "OpenBill" as a corporate author.
+3. Where a dated link's note goes. Default: above the figures, as "Your NDC" does (decision 54).
+   Alternative: inside "Use this number" only, where a reader who did not open it would miss it.
+4. What "the same file" means. Default: the NADAC file the page holds; an older date is not
+   matched against the weekly values the page keeps for the time gap (decision 65), and the note
+   says "We don't know yet what this file said." Alternative: carry each week's figure for every
+   NDC so an older dated link shows its own figure, which adds to the page's weight (decision 78).
+5. A past year's NADAC records. Default: the year's datastore query, from the ids in
+   `NADAC_DATASETS`, checked live on 2026-12-03; a year not listed gets the dataset page the data was
+   built from. Alternative: always the dataset page, which needs no table but cannot open the row.
+6. BibTeX's double quote. Default: `{"}`, which every font encoding accepts. Alternative:
+   `\textquotedbl{}`, which needs the T1 encoding.
+7. Sharing. Default: no share button for "Use this number"; the dated link is copied like the
+   rest. Alternative: a share sheet with the dated link, as "Share these questions" has for text.
+8. What the dated link carries. Default: the drug, the quantity and the NADAC file's date; never
+   the amount or an NDC. Alternative: `&ndc=` when the reader came with one.
+9. The fee estimate. Default: not quoted; "You cannot say" says it is not a price. Alternative: a
+   sentence for it, `estimated`, with its fee table.
+10. Drug pages. Default: the claims without their reasons, which methodology.html gives (the table
+    above). Alternative: the reasons on every page, which takes the median under decision 52's floor.
+11. The copy status. Default: it names what was copied ("Copied the BibTeX entry."). Alternative:
+    "Copied." each time, which a screen reader does not read out again after a second copy.
+
+**Sources.** The NADAC file of 2026-12-02, Part D's 2024 file, the Part B files of October 2026
+and CMS's negotiated price file of 2026-11-25, as in `data/drugs.json`; the live answers of
+data.medicaid.gov, data.cms.gov and api.fda.gov, and HEAD requests to the two cms.gov pages, on
+2026-12-03; CITATION.cff.
+
+**Consequences.** New: `src/core/cite.js`; `CITATION` in `config.js`; `NADAC_DATASETS` and
+`PARTD_API_DATASETS` in `sources.js`; `asof` in `hash.js`; 68 `cite.*` slots and four
+`method.cite.*`. app.js: `copyText()`, `citeHtml()`, `fillCite()`, `copyCite()`, `asofHtml()` and
+`dropAsof()`. `tools/site.mjs` reads `openbill.html` before the drug pages, for the build id. A new
+`PARTD_API_DATASETS` id is needed when Part D's data year moves: `tests/cite.test.js` fails until it
+is added. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03.

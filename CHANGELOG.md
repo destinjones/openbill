@@ -138,6 +138,17 @@ Data refreshes are listed too, with the source dates they bring in.
   1.3 times; 2% are at or above the showcase's 12.5 times, and 397 are below 0.95 times (decision 86).
 - `tools/fold_sweep.mjs` counts the cards whose figures or "Medicare's price is not your price."
   end below a 360×780 phone's first screen (decision 86).
+- "Use this number" on every card, after "Wrong? Tell us": the card's figures as sentences with
+  their state and file dates, what you can and cannot say from them, a dated link, a footnote, an
+  APA reference and a BibTeX entry, each with a copy button, and links to the government's own
+  records to check each figure (decision 87).
+- A dated link (`&asof=`) says whether the page still holds the NADAC file it names. When it holds
+  another, it gives both dates, says "We don't know yet what this file said." and links that file's
+  record on data.medicaid.gov (decision 87).
+- Drug pages have "Use this number" too, closed after "What to ask", as plain text and links
+  (decision 87).
+- methodology.html: "Use this number" (`#use-this-number`) gives its parts and every claim the
+  figures do not support, with its reason (decision 87).
 
 ### Changed
 
