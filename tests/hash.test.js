@@ -15,8 +15,8 @@ test('nothing after the # is the default card', () => {
 });
 
 test('a card link: each key as written, absent keys null, and the # is optional', () => {
-  assert.deepEqual(parseHash('#drug=ELIQUIS%205%20MG%20TABLET&qty=90&paid=12.50'), { kind: 'card', bare: false, drug: 'ELIQUIS 5 MG TABLET', qty: '90', paid: '12.50', ndc: null });
-  assert.deepEqual(parseHash('drug=X'), { kind: 'card', bare: false, drug: 'X', qty: null, paid: null, ndc: null });
+  assert.deepEqual(parseHash('#drug=ELIQUIS%205%20MG%20TABLET&qty=90&paid=12.50'), { kind: 'card', bare: false, drug: 'ELIQUIS 5 MG TABLET', qty: '90', paid: '12.50', ndc: null, asof: null });
+  assert.deepEqual(parseHash('drug=X'), { kind: 'card', bare: false, drug: 'X', qty: null, paid: null, ndc: null, asof: null });
   // + is a space, as URLSearchParams reads it, and the order of the keys does not matter.
   assert.equal(parseHash('#qty=1&drug=A+B').drug, 'A B');
   assert.equal(parseHash('#drug=%20X%20').drug, 'X');
@@ -32,13 +32,19 @@ test('a repeated key: the first one counts', () => {
 test('hashFor and parseHash round-trip every awkward name', () => {
   for (const name of [...NAMES, 'A&B=C', 'X+Y', 'PERCENT 100%', 'QUOTE\'S "Q"', 'é 💊']) {
     const h = parseHash(hashFor(name, '2.5', '12.50', '00378718505'));
-    assert.deepEqual(h, { kind: 'card', bare: false, drug: name, qty: '2.5', paid: '12.50', ndc: '00378718505' }, name);
+    assert.deepEqual(h, { kind: 'card', bare: false, drug: name, qty: '2.5', paid: '12.50', ndc: '00378718505', asof: null }, name);
   }
   assert.equal(hashFor('A B'), '#drug=A%20B');
   assert.equal(hashFor('A B', 30), '#drug=A%20B&qty=30');
   assert.equal(hashFor('A B', '', ''), '#drug=A%20B');
   assert.equal(hashFor('A B', null, '12.50'), '#drug=A%20B&paid=12.50');
   assert.equal(hashFor('A B', 30, '', '00378718505'), '#drug=A%20B&qty=30&ndc=00378718505');
+  // A dated link from "Use this number" (N8, decision 87): the NADAC file's date, never an amount.
+  assert.equal(hashFor('A B', 30, '', '', '2026-12-02'), '#drug=A%20B&qty=30&asof=2026-12-02');
+  assert.deepEqual(parseHash('#drug=A%20B&qty=30&asof=2026-12-02'), { kind: 'card', bare: false, drug: 'A B', qty: '30', paid: null, ndc: null, asof: '2026-12-02' });
+  // As written: the card checks it (cite.js asofView), as it does a quantity or an NDC.
+  assert.equal(parseHash('#drug=X&asof=not%20a%20date').asof, 'not a date');
+  assert.equal(parseHash('#asof=2026-12-02').kind, 'bad', 'a date alone names no drug');
 });
 
 test('a plain fragment is an anchor, never an error', () => {
@@ -56,7 +62,7 @@ test('only someone else’s parameters leave the card alone too', () => {
 });
 
 test('someone else’s parameters beside a drug are ignored', () => {
-  assert.deepEqual(parseHash('#utm_source=reddit&drug=X&fbclid=1'), { kind: 'card', bare: false, drug: 'X', qty: null, paid: null, ndc: null });
+  assert.deepEqual(parseHash('#utm_source=reddit&drug=X&fbclid=1'), { kind: 'card', bare: false, drug: 'X', qty: null, paid: null, ndc: null, asof: null });
 });
 
 test('an OpenBill link with no drug in it says so', () => {
@@ -73,7 +79,7 @@ test('an OpenBill link with no drug in it says so', () => {
 });
 
 test('a bare name: a drug when it holds whitespace or is a product, in any case', () => {
-  assert.deepEqual(parseHash('#ELIQUIS%205%20MG%20TABLET', { isName }), { kind: 'card', drug: 'ELIQUIS 5 MG TABLET', qty: null, paid: null, ndc: null, bare: true });
+  assert.deepEqual(parseHash('#ELIQUIS%205%20MG%20TABLET', { isName }), { kind: 'card', drug: 'ELIQUIS 5 MG TABLET', qty: null, paid: null, ndc: null, asof: null, bare: true });
   assert.equal(parseHash('#eliquis%205%20mg%20tablet', { isName }).drug, 'eliquis 5 mg tablet');
   assert.equal(parseHash('#ELIQUIS+5+MG+TABLET', { isName }).drug, 'ELIQUIS 5 MG TABLET');
   // One word needs the product list: this is a product, and #card is not.
@@ -87,8 +93,8 @@ test('a bare name: a drug when it holds whitespace or is a product, in any case'
 
 // BEH-12: #NAME alone opened its card, and #NAME&qty=45 said "That link does not name a drug".
 test('a bare name followed by OpenBill’s keys is the same card at that quantity', () => {
-  assert.deepEqual(parseHash('#ELIQUIS%205%20MG%20TABLET&qty=45', { isName }), { kind: 'card', bare: true, drug: 'ELIQUIS 5 MG TABLET', qty: '45', paid: null, ndc: null });
-  assert.deepEqual(parseHash('#eliquis+5+mg+tablet&qty=45&paid=12.50', { isName }), { kind: 'card', bare: true, drug: 'eliquis 5 mg tablet', qty: '45', paid: '12.50', ndc: null });
+  assert.deepEqual(parseHash('#ELIQUIS%205%20MG%20TABLET&qty=45', { isName }), { kind: 'card', bare: true, drug: 'ELIQUIS 5 MG TABLET', qty: '45', paid: null, ndc: null, asof: null });
+  assert.deepEqual(parseHash('#eliquis+5+mg+tablet&qty=45&paid=12.50', { isName }), { kind: 'card', bare: true, drug: 'eliquis 5 mg tablet', qty: '45', paid: '12.50', ndc: null, asof: null });
   assert.equal(parseHash('#LANSOPRAZOL-AMOXICIL-CLARITHRO&qty=2', { isName }).drug, 'LANSOPRAZOL-AMOXICIL-CLARITHRO');
   // A name the file does not have still goes on to the search box, as #metformin%20er does.
   assert.equal(parseHash('#metformin%20er&qty=30', { isName }).drug, 'metformin er');
@@ -97,7 +103,7 @@ test('a bare name followed by OpenBill’s keys is the same card at that quantit
     assert.equal(parseHash(h, { isName }).kind, 'bad', h);
   }
   // drug= still wins, and a name after it is someone else's.
-  assert.deepEqual(parseHash('#drug=X&ELIQUIS%205%20MG%20TABLET&qty=1', { isName }), { kind: 'card', bare: false, drug: 'X', qty: '1', paid: null, ndc: null });
+  assert.deepEqual(parseHash('#drug=X&ELIQUIS%205%20MG%20TABLET&qty=1', { isName }), { kind: 'card', bare: false, drug: 'X', qty: '1', paid: null, ndc: null, asof: null });
 });
 
 test('control characters are no part of a name, and a name of nothing else is no name', () => {
@@ -123,10 +129,10 @@ test('a name’s # and % survive when they are escaped, and a bad escape does no
 
 test('a key not in HASH_KEYS never reaches the result, and the result has no inherited surprises', () => {
   const r = parseHash('#drug=X&admin=1&__proto__=polluted&constructor=y');
-  assert.deepEqual(Object.keys(r).sort(), ['bare', 'drug', 'kind', 'ndc', 'paid', 'qty']);
+  assert.deepEqual(Object.keys(r).sort(), ['asof', 'bare', 'drug', 'kind', 'ndc', 'paid', 'qty']);
   assert.equal(Object.getPrototypeOf(r), Object.prototype);
   assert.equal({}.polluted, undefined);
-  assert.deepEqual([...HASH_KEYS], ['drug', 'qty', 'paid', 'ndc']);
+  assert.deepEqual([...HASH_KEYS], ['drug', 'qty', 'paid', 'ndc', 'asof']);
   assert.ok(Object.isFrozen(HASH_KEYS));
 });
 

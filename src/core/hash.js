@@ -3,14 +3,15 @@
 //
 // To add a key: put it in HASH_KEYS, and parseHash() returns it beside the others, as written
 // (null when absent). Check the value where it is used: a quantity goes through quantityProblem(),
-// an amount through parsePaid(), an NDC through normalizeNdc(), and anything shown back goes
-// through clipText() and esc().
+// an amount through parsePaid(), an NDC through normalizeNdc(), a file date (asof) through
+// isIsoDate(), and anything shown back goes through clipText() and esc().
 
 /**
  * The keys OpenBill writes. A fragment made only of other keys (#utm_source=reddit) is someone
- * else's, and leaves the card alone.
+ * else's, and leaves the card alone. asof is the NADAC file date a dated link from "Use this
+ * number" names (N8, decision 87).
  */
-export const HASH_KEYS = Object.freeze(['drug', 'qty', 'paid', 'ndc']);
+export const HASH_KEYS = Object.freeze(['drug', 'qty', 'paid', 'ndc', 'asof']);
 
 /** The longest search text: #q's maxlength, and the most of a drug name read from an address. */
 export const QUERY_MAX_CHARS = 200;
@@ -33,12 +34,13 @@ export function clipText(value, max = REFLECT_MAX_CHARS) {
   return `${s.slice(0, cut)}…`;
 }
 
-/** The address of a card: #drug=<name>[&qty=<n>][&paid=<dollars>][&ndc=<11 digits>]. */
-export function hashFor(name, qty, paid, ndc) {
+/** The address of a card: #drug=<name>[&qty=<n>][&paid=<dollars>][&ndc=<11 digits>][&asof=<file date>]. */
+export function hashFor(name, qty, paid, ndc, asof) {
   const q = qty === undefined || qty === null || qty === '' ? '' : `&qty=${encodeURIComponent(String(qty))}`;
   const p = paid ? `&paid=${encodeURIComponent(paid)}` : '';
   const n = ndc ? `&ndc=${encodeURIComponent(ndc)}` : '';
-  return `#drug=${encodeURIComponent(name)}${q}${p}${n}`;
+  const a = asof ? `&asof=${encodeURIComponent(asof)}` : '';
+  return `#drug=${encodeURIComponent(name)}${q}${p}${n}${a}`;
 }
 
 /**
@@ -76,7 +78,7 @@ const cleanName = (text) => text.replace(CONTROL_CHARS, '').trim();
  * Read a location.hash (with or without its #) into one of:
  *
  * - { kind: 'default' }: nothing after the #
- * - { kind: 'card', drug, qty, paid, ndc, bare }: a card to open. Each HASH_KEYS value is as written,
+ * - { kind: 'card', drug, qty, paid, ndc, asof, bare }: a card to open. Each HASH_KEYS value is as written,
  *   null when absent, the first when repeated; drug has no control characters, is trimmed and is at
  *   most QUERY_MAX_CHARS long. bare is true for a #NAME with no drug= before it, as #NAME&qty=45.
  * - { kind: 'anchor', anchor }: a plain in-page fragment (anchor is its text, as #card, #main or
@@ -105,7 +107,7 @@ export function parseHash(hash, { isName = () => false } = {}) {
   };
   if (!raw.includes('=') && !raw.includes('&')) {
     const drug = bareName([...params.keys()].join(''));
-    return drug ? { kind: 'card', drug, qty: null, paid: null, ndc: null, bare: true } : { kind: 'anchor', anchor: raw };
+    return drug ? { kind: 'card', drug, qty: null, paid: null, ndc: null, asof: null, bare: true } : { kind: 'anchor', anchor: raw };
   }
   if (!HASH_KEYS.some((k) => params.has(k))) return { kind: 'anchor', anchor: null };
   let drug = cleanName(params.get('drug') || '');

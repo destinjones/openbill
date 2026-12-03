@@ -916,6 +916,153 @@ export const SLOTS = Object.freeze({
   "others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set and an amount you typed.", 120),
   // J17: past the drug pages' SIBLING_LIMIT; facts: none (no factual claim)
   "others.more": slot("{n} more share that name; search for them above.", 80),
+  // N8 (decision 87): "Use this number", in src/core/cite.js. The card's control and the drug pages'
+  // block. Every figure in it is a record the card shows, with its state and dates; "You can say"
+  // and "You cannot say" state what the data is, not what any law allows.
+  // N8; facts: none (no factual claim)
+  "cite.summary": slot("Use this number", 34),
+  // N8; facts: none (no factual claim)
+  "cite.intro": slot("To quote or cite this card: its figures in sentences, what they show and do not show, ready-made citations and links to the government's own records.", 180),
+  // N8; facts: none (no factual claim)
+  "cite.h.quote": slot("The figures, in words", 34),
+  // N8; facts: none (no factual claim)
+  "cite.h.can": slot("You can say", 34),
+  // N8; facts: none (no factual claim)
+  "cite.h.cannot": slot("You cannot say", 34),
+  // N8: what the data is, not what is lawful; facts: none (no factual claim)
+  "cite.cannot.intro": slot("Not because a rule forbids it: these figures do not show it.", 80),
+  // N8; facts: none (no factual claim)
+  "cite.h.cite": slot("Cite it", 34),
+  // N8; facts: none (no factual claim)
+  "cite.h.check": slot("Check it yourself", 34),
+  // N8: the two ends of a range of figures; facts: none (no factual claim)
+  "cite.range": slot("{lo} to {hi}", 60),
+  // N8: two dates; facts: none (no factual claim)
+  "cite.and": slot("{a} and {b}", 40),
+  // N8: a figure per unit, with the total for a known quantity; the last two when the NDCs differ; facts: none (no factual claim)
+  "cite.amount": slot("{unit_price} per {unit_word}, {total} for {qty_text} | {unit_price} per {unit_word} | {unit_price} per {unit_word}, {total} for {qty_text}, depending on the NDC | {unit_price} per {unit_word}, depending on the NDC", 160),
+  // N8, F1; facts: nadac-25, nadac-01, nadac-04
+  "cite.quote.nadac": slot("The average invoice price (NADAC) of {name} is {amount} ({state}; CMS NADAC file of {nadac_asof}, effective {nadac_eff}).", 320),
+  // N8, FX-06; facts: pd-01, pd-02, pd-03, pd-14, pd-20
+  "cite.quote.partd": slot("Medicare Part D's gross cost for {partd_name} in {pd_year}, one average over every strength and form, was {amount} ({state}; CMS Part D Spending by Drug, published {pd_asof}). Medicare's price is not your price.", 400, M),
+  // N8, F3; facts: mfp-02, mfp-15, mfp-16
+  "cite.quote.mfp": slot("Medicare's negotiated price for {name} in {mfp_year} is {amount} ({state}; CMS negotiated price file of {mfp_asof}, in force from {mfp_eff}). Medicare's price is not your price.", 400, M),
+  // N8, FX-06; facts: pb-01, pb-16, pb-17
+  "cite.quote.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, converted to its NADAC unit, is {amount} ({state}; CMS Part B payment limit file published {pb_asof}). Medicare's price is not your price.", 400, M),
+  // N8, FX-06: the card's own comparison sentence, which a plain comparison alone has; facts: none (no factual claim)
+  "cite.quote.compare": slot("{compare_line} That comparison is OpenBill's estimate from two files, not a figure either file gives.", 300),
+  // N8, FX-04: an extreme comparison gives its headline and no multiple; facts: none (no factual claim)
+  "cite.quote.extreme": slot("{headline}. So OpenBill gives no multiple of one over the other to cite.", 140),
+  // N8, FX-01, FX-05, F3: never a multiple of a negotiated price or of an estimate; facts: none (no factual claim)
+  "cite.quote.not_compared": slot("Not compared: {why}", 400),
+  // N8, F1; facts: nadac-25, nadac-04
+  "cite.can.nadac": slot("In CMS's NADAC file of {nadac_asof}, the average invoice price of {name} was {unit_amount}.", 260),
+  // N8, FX-06; facts: pd-01, pd-02, pd-14, pd-20
+  "cite.can.partd": slot("Medicare Part D's {pd_year} gross cost for {partd_name}, all strengths and forms together, averaged {unit_price} per {unit_word}, before rebates. Medicare's price is not your price.", 300, M),
+  // N8, F3; facts: mfp-02, mfp-15
+  "cite.can.mfp": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 300, M),
+  // N8, FX-06; facts: pb-01, pb-16
+  "cite.can.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, is {unit_price} per {unit_word} once converted to its NADAC unit. Medicare's price is not your price.", 300, M),
+  // N8, FX-06: only a comparison the card shows as a multiple; facts: none (no factual claim)
+  "cite.can.compare": slot("By OpenBill's estimate from these two files, Medicare's figure is {compare_words} the average invoice price.", 200),
+  // N8; facts: nadac-25
+  "cite.cannot.pay": slot("<strong>“This is what you will pay.”</strong> It is an average of pharmacies' invoice prices. What you pay depends on your pharmacy, your insurance and your plan.", 200),
+  // N8, F2; facts: pd-03, pd-10, pd-11, pd-12
+  "cite.cannot.keep": slot("<strong>“Pharmacies keep the difference.”</strong> No public file says who keeps it: the pharmacy, the plan or its pharmacy benefit manager (PBM).", 200),
+  // N8, F4; facts: none (no factual claim)
+  "cite.cannot.cash": slot("<strong>“This is a cash price.”</strong> No government file publishes cash prices, and none of these figures is one.", 160),
+  // N8: "spent on your fill", in place of a retired wording; no placeholder, so methodology.html can list it as written; facts: pd-01, pd-02, pd-03
+  "cite.cannot.fill.partd": slot("<strong>“This is what Medicare spent on your fill.”</strong> Part D's figure is one year's average over every claim for the name, before rebates.", 200),
+  // N8, F3; facts: mfp-15, mfp-16
+  "cite.cannot.fill.mfp": slot("<strong>“This is what Medicare spent on your fill.”</strong> The negotiated price is the most a Part D plan's price can be, plus any dispensing fee. Your share depends on your plan.", 220),
+  // N8, FX-06; facts: pb-01, pb-03, pb-16
+  "cite.cannot.fill.partb": slot("<strong>“This is what Medicare spent on your dose.”</strong> The payment limit is the most Medicare allows for the code, and it includes the patient's coinsurance.", 220),
+  // N8, FX-05; no placeholder, so methodology.html can list it as written; facts: pd-04, pd-14
+  "cite.cannot.strength": slot("<strong>“This is Medicare's figure for this strength.”</strong> Part D's figure averages every strength, form and maker sold under its name.", 220),
+  // N8, FX-04, FX-05, F3; facts: none (no factual claim)
+  "cite.cannot.multiple": slot("<strong>“Medicare's figure is so many times this price.”</strong> OpenBill gives no multiple for this product.", 160),
+  // N8, F3; facts: mfp-18, mfp-20, nadac-04
+  "cite.cannot.loss": slot("<strong>“The pharmacy loses money on it.”</strong> NADAC leaves out the refund the maker must give the pharmacy, so a negotiated price below it does not show a loss.", 220),
+  // N8, F4; facts: mcd-20, mcd-25
+  "cite.cannot.f4": slot("<strong>“NADAC + median Medicaid fee is a price.”</strong> It is OpenBill's estimate for one fill, not a cash price and not a quote.", 200),
+  // N8: the cited work's title, with and without a Medicare figure; facts: none (no factual claim)
+  "cite.title": slot("{name}: average invoice price (NADAC) and Medicare figure | {name}: average invoice price (NADAC)", 260),
+  // N8; facts: none (no factual claim)
+  "cite.source.nadac": slot("CMS, NADAC file of {nadac_asof} ({file}), effective {nadac_eff}, retrieved {retrieved}", 260),
+  // N8; facts: pd-04
+  "cite.source.partd": slot("CMS, Medicare Part D Spending by Drug, data year {pd_year} ({file}), published {asof}, retrieved {retrieved}", 260),
+  // N8; facts: mfp-02
+  "cite.source.mfp": slot("CMS, Medicare negotiated price file of {asof} ({file}), in force from {eff}, retrieved {retrieved}", 260),
+  // N8; facts: pb-06
+  "cite.source.partb": slot("CMS, Medicare Part B payment limit files for {quarter} ({file}), published {asof}, retrieved {retrieved}", 320),
+  // N8: a footnote, note style; facts: none (no factual claim)
+  "cite.footnote": slot("{author}, “{title},” OpenBill version {version}, build {build_id}, {link}. Data: {sources}. doi:{doi}.", null),
+  // N8: an APA 7 reference for a data set; facts: none (no factual claim)
+  "cite.apa": slot("{author} ({year}). {title} [Data set]. OpenBill (Version {version}, build {build_id}). {link}. https://doi.org/{doi}. Data: {sources}.", null),
+  // N8: the BibTeX entry's howpublished and note fields, escaped by bibtexEscape(); facts: none (no factual claim)
+  "cite.bibtex.how": slot("OpenBill, version {version}, build {build_id}", 80),
+  // N8; facts: none (no factual claim)
+  "cite.bibtex.note": slot("Data: {sources}. Dated link: {link}", null),
+  // N8: a page built without its app's build id; facts: none (no factual claim)
+  "cite.build.none": slot("not recorded", 20),
+  // N8: the four forms, in the order shown; facts: none (no factual claim)
+  "cite.label": slot("Dated link | Footnote | APA | BibTeX", 34),
+  // N8: each copy button's words, for the sentences then the cite.label forms; facts: none (no factual claim)
+  "cite.copy": slot("Copy the sentences | Copy the dated link | Copy the footnote | Copy the APA reference | Copy the BibTeX entry", 34),
+  // N8: under the dated link, with and without a quantity; facts: none (no factual claim)
+  "cite.link.note": slot("It opens this card at {qty_text} and names the NADAC file of {nadac_asof}, so whoever follows it later can tell whether the figure has changed. | It opens this card and names the NADAC file of {nadac_asof}, so whoever follows it later can tell whether the figure has changed.", 200),
+  // N8: the status after each copy button, in cite.copy's order, so a second copy is read out too; facts: none (no factual claim)
+  "cite.copied": slot("Copied the sentences. | Copied the dated link. | Copied the footnote. | Copied the APA reference. | Copied the BibTeX entry.", 34),
+  // N8; facts: none (no factual claim)
+  "cite.copy_failed": slot("This browser did not let the page copy. Select the text and copy it.", 100),
+  // N8: the links make no request until one is opened; facts: none (no factual claim)
+  "cite.check.intro": slot("Each link opens the government's own record, live, in a new tab. This page contacts none of them itself.", 140),
+  // N8; facts: nadac-25
+  "cite.check.nadac": slot("NADAC for NDC {ndc}, file of {nadac_asof} (data.medicaid.gov)", 100),
+  // N8: the datastore's own field names; facts: none (no factual claim)
+  "cite.check.nadac.says": slot("Look for nadac_per_unit {value}, pricing_unit {unit} and effective_date {eff}.", 140),
+  // N8; facts: none (no factual claim)
+  "cite.check.fda": slot("FDA NDC Directory, package {package_ndc} (api.fda.gov)", 100),
+  // N8: the API's own field names; facts: none (no factual claim)
+  "cite.check.fda.says": slot("Look for brand_name {brand}, labeler_name {labeler} and, under packaging, package_ndc {package_ndc}.", 260),
+  // N8; facts: pd-04
+  "cite.check.partd": slot("Medicare Part D {pd_year}, {partd_name}, all makers (data.cms.gov)", 160),
+  // N8: the API's own field name; facts: pd-04
+  "cite.check.partd.says": slot("Look for Avg_Spnd_Per_Dsg_Unt_Wghtd_{pd_year} {value}. Medicare's price is not your price.", 140, M),
+  // N8; facts: mfp-02
+  "cite.check.mfp": slot("Medicare negotiated price file of {mfp_asof} (cms.gov)", 100),
+  // N8: the file's own column names and date format; facts: mfp-02
+  "cite.check.mfp.says": slot("In the ZIP file's CSV, find NDC-9 {ndc9} with MFP Effective Date {eff_file}: NDC-9 MFP per Unit Price ${value}. Medicare's price is not your price.", 220, M),
+  // N8; facts: pb-06
+  "cite.check.partb": slot("Medicare Part B payment limit files (cms.gov)", 100),
+  // N8: the file's own column names; facts: pb-06
+  "cite.check.partb.says": slot("In {file}, find HCPCS {hcpcs}: Payment Limit {value} per {dosage}. Medicare's price is not your price.", 260, M),
+  // N8: a dated link (&asof=) to the file this page holds; facts: none (no factual claim)
+  "cite.asof.same": slot("This link names the NADAC file of {asof}, the file this page holds, so the figures below are the ones it cites.", 160),
+  // N8: a dated link to another file; facts: none (no factual claim)
+  "cite.asof.differs": slot("This link names the NADAC file of {asof}. This page holds the file of {held}, and the figures below are from that one.", 160),
+  // N8; facts: none (no factual claim)
+  "cite.asof.unknown": slot("We don't know yet what this file said.", 60),
+  // N8; facts: none (no factual claim)
+  "cite.asof.link": slot("NDC {ndc} in the NADAC file of {asof} (data.medicaid.gov)", 100),
+  // N8: a year with no dataset in NADAC_DATASETS; facts: none (no factual claim)
+  "cite.asof.link.none": slot("NADAC on data.medicaid.gov", 60),
+  // N8: an &asof= that is not a date; facts: none (no factual claim)
+  "cite.asof.bad": slot("This link's date, “{asof}”, is not a date, so it is left out. The figures below are from the NADAC file of {held}.", 200),
+  // N8; facts: none (no factual claim)
+  "cite.fallback": slot("This part could not be built. Each figure above still gives its source and dates, and Sources and method has the rest.", 160),
+  // N8: the link to methodology.html#use-this-number; facts: none (no factual claim)
+  "cite.method": slot("How these are written", 34),
+  // N8: on a drug page, the link after the claims, to their reasons in methodology.html#use-this-number (decision 52); facts: none (no factual claim)
+  "cite.cannot.why": slot("Why each of these cannot be said", 40),
+  // N8 (decision 87): methodology.html#use-this-number; facts: none (no factual claim)
+  "method.cite.intro": slot("Every card has a “Use this number” control beside “Wrong? Tell us”, and every drug page has the same block, as plain text and links. It is built by one rule, in src/core/cite.js, from the records the card shows, and has these parts:", null),
+  // N8 (decision 87): the parts; facts: mfp-15, pd-14
+  "method.cite.parts": slot("The figures, in words | the average invoice price with its state, its NADAC file's date and its effective date; Medicare's figure with its year, state and file, and “Medicare's price is not your price.”; and the card's comparison, as a multiple only when the card shows one. An extreme comparison gives its headline and no multiple, and nothing is a multiple of a negotiated price or of the NADAC + median Medicaid fee estimate || You can say, You cannot say | what the figures are, and what they are not: what you will pay, a cash price, what Medicare spent on your fill, or who keeps a difference. They describe the data, not what any law allows || Cite it | a dated link, a footnote, an APA reference and a BibTeX entry. Each names the source files with their effective, as-of and retrieved dates, the page's build and OpenBill's DOI from CITATION.cff. The BibTeX entry escapes TeX's special characters || Check it yourself | plain links to the government's own records: the data.medicaid.gov NADAC datastore for one NDC in one file, the data.cms.gov Part D row for the name with every maker together (Overall), the FDA NDC Directory's record of the package, and the CMS page with the negotiated price file, each with the field and value to look for", null),
+  // N8 (decision 87): before every "You cannot say" line, in full; facts: none (no factual claim)
+  "method.cite.cannot": slot("“You cannot say” lists the claims that do not fit the card's figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:", null),
+  // N8 (decision 87): the dated link; facts: none (no factual claim)
+  "method.cite.after": slot("A dated link ends in &asof= and the NADAC file's date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don't know yet what this file said.”, and links that file's record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.", null),
 });
 
 /**
