@@ -165,6 +165,23 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Changed
 
+- "Other strengths, forms and brands" carries a quantity you set to the other card, never the amount
+  you typed, and that card keeps the quantity as yours (decision 89).
+- On a brand card whose generic row links to the generic's card, "Ask your pharmacist or prescriber;
+  do not switch on your own." is in the row, under the link. On 2 cards it stays in the notes, so
+  "Medicare's price is not your price." stays on a 360×780 screen (decision 89).
+- The line that insurance, coupons and discounts change what people pay comes right under the list
+  of figures with your number, as well as in "What to ask" (decision 89).
+- A dated link's note ("This link names the NADAC file of ...") comes after the figures, not above
+  them, so "Medicare's price is not your price." stays on a phone's first screen (decision 89).
+- "You can say" gives a negotiated price's last day: "... per tablet from 2026-01-01 through
+  2026-12-31." (37 cards; decision 89).
+- "You cannot say" no longer says no government file publishes cash prices; it says none of the
+  files OpenBill uses does (decision 89).
+- My list leaves a medicine at a stand-in amount out of the sum, and the printed sheet and copied
+  text say "a stand-in amount, not read from a package" after its amount (decision 89).
+- The README says every number has a state, and gives the source and dates for each figure read
+  from a file, not for every number (decision 89).
 - On a quantity we can't read, "We don't know how much one package holds…" is in "How the two
   compare", not a line above the figures, and only on a card with a Part D or Part B figure, where
   the amount on the label lets the card compare. "Medicare's price is not your price." now ends on
@@ -302,6 +319,27 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Fixed
 
+- In dark mode, a printed list, a drug page's printed sheet and a printed card came out as pale text
+  on white paper. Every printed page now uses dark ink (decision 89).
+- A printed card no longer shows "Told a price?", "Add to my list" or "Other strengths, forms and
+  brands" (decision 89).
+- A tap at the bottom of a brand's link to its generic opens the generic's card, not the "What were
+  you quoted or charged?" box (decision 89).
+- Enter pressed in My list's "Add a medicine" box while the search was loading adds the medicine
+  once search is ready, as the main search box does (decision 89).
+- A list link too long to read whole says it had more medicines than a list can hold, with no count
+  of the part it never read (decision 89).
+- A list link with characters such as "!" or "," in its names comes back whole after the page
+  rewrites the address; it could lose rows on the next read (decision 89).
+- Screen readers hear "Use this number", "Other strengths, forms and brands (11)", "Help paying for
+  this" and "Sources and method" without a "+" or "−" after them (decision 89).
+- An amount you type that equals one end of a range by NDC says "the same, to the cent, as the low
+  end of" (or the high end), and a range whose ends show as one figure gives one difference: "$0.01
+  more", never "$0.01 to $0.01 more" (decision 89).
+- The fee estimate's working shows a NADAC total under half a cent as "<$0.01", never "$0.00"
+  (decision 89).
+- methodology.html's "What you were quoted or charged" example quotes the sentence the card says
+  (decision 89).
 - A drug page's questions at the counter name a generic only when its row links one. 41 pages no
   longer name one: CMS lists no corresponding generic for 34 (EDLUAR 10 MG SL named a zolpidem
   tablet that is swallowed), 5 have a figure no product matches (NEXIUM DR 20 MG named a store

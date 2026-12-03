@@ -27,7 +27,7 @@ Search a drug. The card shows:
 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price
 5. if you type what you were quoted or charged, where it sits among those figures for the same amount, lowest first, and how many dollars it is above or below the average invoice price
 6. what to ask at the pharmacy counter about that product and amount, with a button that copies the questions
-7. the state, source, file, effective date and retrieved date of every number
+7. the state of every number, and for each figure read from a file its source, file, effective date and retrieved date (see below)
 8. "Wrong? Tell us", a link that opens a prefilled GitHub issue
 9. "Use this number": the figures as sentences you can quote, what they do not show, a dated link, a footnote, an APA reference and a BibTeX entry, and links to the government records that hold each figure ([decision 87](docs/DECISIONS.md#87-use-this-number-a-quote-that-survives-scrutiny-n8))
 10. "Add to my list": up to 20 medicines on one screen, each at its own amount, with one sum of their average invoice prices, and a printed sheet with two blank columns for what the pharmacy quotes and your plan's copay. The list lives only in the page's address ([decision 88](docs/DECISIONS.md#88-my-list-one-list-one-sheet-to-bring-n3))

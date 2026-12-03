@@ -49,6 +49,16 @@ test('the README carries the readme slots word for word', () => {
   assert.match(README, /\(\[decision 61\]\(docs\/DECISIONS\.md#61-[a-z0-9-]+\)\)\./, 'readme.f4 links the decision that replaced decision 39');
 });
 
+// H8 (decision 89): search results, the generic's second line, "your number", the list's rows and
+// its sum show a state and leave the dates to the card, so the list never promises every number's dates.
+test('the README’s list promises a state for every number, and the dates only for each figure read from a file', () => {
+  const items = README.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.ok(items.length >= 10, 'the card list');
+  for (const l of items) assert.doesNotMatch(l, /(source|file|effective date|retrieved date)[^.;]* of every number/, l);
+  assert.ok(items.includes('7. the state of every number, and for each figure read from a file its source, file, effective date and retrieved date (see below)'));
+  assert.match(README, /Search results and the reader's own row \("your number"\) show a state and leave the dates to/);
+});
+
 test('the showcase paragraph is the slot, and says the Medicare line', () => {
   assert.ok(hasSlot(say('readme.showcase')), 'readme.showcase');
   // The pattern is strict about words: last file's lead fails it.

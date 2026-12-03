@@ -2983,6 +2983,8 @@ total.
 
 ## 84. A brand's generic on file, under its name (N1)
 
+*Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): on a class A row the do-not-switch line is in the row, under the link, except where it would push "Medicare's price is not your price." below the first screen; the source line stays in the notes.*
+
 **Context.** On many brand rows, CMS's NADAC file also lists the average invoice price of a
 corresponding generic, in its column Corresponding Generic Drug NADAC Per Unit (`generic_nadac`, a
 filed record with its own effective date; 989 of 30,157 rows on 2026-12-02). The drug pages
@@ -3103,6 +3105,8 @@ data refresh can change any class; the sweep in `tests/generic.test.js` checks e
 the data it is given.
 
 ## 85. Told a price: your number among the card's figures, and what to ask at the counter (N2)
+
+*Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): the insurance line is right under the ladder's rows too; an amount at a range's end is "the same, to the cent, as" that end; `paidLadder()` has no `qtyState`, and methodology.html's example is built with it.*
 
 **Context.** The card's field "What were you charged?" gave one sentence: the reader's amount as a
 dollar difference from the average invoice price (NADAC) for the same quantity ([decision
@@ -3266,6 +3270,8 @@ section, also in the drug pages' `LINKED_ANCHORS`.
 
 ## 86. Every card's first screen, after the sweep (F-C); FX-12's last items
 
+*Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): a link to another strength carries the quantity only, never the amount (owner call 3), and the WebKit sweep finishes: WebKit blocks a page's navigations after the 200th, so the sweep opens a fresh page every 150 cards.*
+
 **Context.** The stage 2 behaviour review (F-C) found two problems at 360×780. "Medicare's price is
 not your price." ended below the first screen on GLUCAGON 1 MG EMERGENCY KIT. How the two compare
 ended below it on 519 cards. Decision 84's generic row then moved the line below the fold on 17
@@ -3395,6 +3401,8 @@ from the card. Four `others.*` slots; `othersHtml()`, `otherHash()` and `syncOth
 `tests/browser/openbill.spec.js` the other-strengths list on METFORMIN HCL 500 MG TABLET.
 
 ## 87. Use this number: a quote that survives scrutiny (N8)
+
+*Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): a dated link's note comes after the figures (owner call 3), a negotiated price's "You can say" gives its last day, and the cash line claims only OpenBill's own files.*
 
 **Context.** People quote the card: in a post, a news story, a letter to a plan, a paper. A quote
 that drops the state, the file's date or the line "Medicare's price is not your price." says more
@@ -3573,6 +3581,8 @@ data.medicaid.gov, data.cms.gov and api.fda.gov, and HEAD requests to the two cm
 is added. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03.
 
 ## 88. My list: one list, one sheet to bring (N3)
+
+*Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): a stand-in amount is labelled on paper and in copied text and left out of the sum (owner call 8); a link cut before its end was read gives no count (owner call 7); every printed page uses dark ink.*
 
 **Context.** Most people who look up one medicine take more than one. A card shows one medicine at a
 time, so a reader going to the pharmacy counter had to open each card again, and had nowhere to
@@ -3763,3 +3773,252 @@ and `QUERY_MAX_CHARS` and `cleanName` exported from `hash.js`; `sumDecimal()` in
 Tests: `tests/list.test.js`, `tests/browser/list.spec.js`, and new tests in `tests/site.test.js` and
 `tests/quality.test.js`. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03, the day the link and the
 sheet were added.
+
+## 89. The final stage 3 review: what each screen and sheet says, and where
+
+**Context.** The final review of stage 3 (5c37b23) found 30 issues in five passes: claims (H1 to
+H8), numbers (R-NUM-1 to 3), behaviour and layout (BLL-1 to 8), code (F1 to F5) and mutation
+testing (M1 to M5). Each was reproduced on 5c37b23 first. Each change a reader sees, and the
+bundler's, has a test that fails on 5c37b23's page or code and passes now. The sweep's change was
+checked by running it. Two parts of two findings are declined, with the reason.
+
+**Decision.**
+
+*A stand-in amount (H1, R-NUM-1).* 1,170 products have a package whose amount OpenBill cannot read
+(an inhaler, a cream, a kit), so their card starts at 1 unit, a stand-in that nothing on a package
+backs. The card holds back every figure built on that amount (decision 63). My list did not. Its
+one sum added the stand-in total as if it were the reader's amount. The printed sheet and "Copy
+text" gave that total with no word that the amount was a stand-in, because the screen's line under
+the row is not printed. Now a stand-in row keeps its figures, as its card does, and is left out of
+the sum. `list.sum.left` names it: "medicines with no total, or only a stand-in amount". On paper
+and in copied text its amount reads "1 gram (a stand-in amount, not read from a package)"
+(`list.qty.standin`), and the drug pages' one-medicine sheet says the same. Any other amount the
+reader types makes it a real row.
+
+*A negotiated price's last day (H2).* "You can say" gave "Medicare's negotiated price for ENTRESTO
+24 MG-26 MG TABLET is $5.226585 per tablet from 2026-01-01." with no end. On 23 of the 37 cards
+that lead with a negotiated price, the card's own note says the drug leaves the program on
+2027-01-01. CMS's file gives each price an end date, and the sentence now names it: "... per tablet
+from 2026-01-01 through 2026-12-31." (`cite.can.mfp.through`, on all 37). Where a product's
+NDCs end on different days, the earliest is used, so the sentence claims no day a price does not
+cover. `cite.can.mfp` stays for a price the file gives no end.
+
+*The insurance line beside the ladder (H3).* "Insurance, coupons and discounts change what people
+pay, so this is a question to ask your pharmacy, not proof of a mistake." came only as the first
+line of "What to ask", after the ladder and its sentence. `paidLadder()` returned it as
+`context`, and the card never showed it there. It is now right under the ladder's rows
+(`.paid-context`, the class F5 found unused). It sits outside the live region, so it is not read
+out on every keystroke. "What to ask" keeps its copy, for the copied and shared questions.
+
+*What a link to another strength carries (H4).* "Other strengths, forms and brands" carried the
+amount the reader typed (`&paid=`) to another product's card. That card then listed it as "your
+number" among figures the reader was never quoted against, and its sentence gave a difference from
+them ("$546.47 less than ..." on ABILIFY). A link now carries a quantity the reader set, within one
+NADAC unit as before, and never the amount (`others.keeps`: "One priced per tablet, like this one,
+keeps a quantity you set."). The card a reader opens this way keeps the quantity as the reader's own
+(`set`). A start of 30 the reader chose is not asked about as if it were the card's start. The same
+address opened again later is read as any address is.
+
+*methodology.html's example (H5, F1).* Its "What you were quoted or charged" example quoted stage
+2's sentence, "... $8.29 more than the average invoice price ($3.71).", built with
+`paidComparison()`. It is now built with `paidLadder()` and the card's generic row
+(`exampleGeneric()` in `src/build/methodology.js`), so it quotes what the card says: "For 30
+tablets, $12.00 is $8.29 more than this product's average invoice price." `paidComparison()` stays,
+for DATA-QUALITY.md, `tools/sweep_rules.mjs` and their tests (decision 85).
+
+*The cash line (H6).* `cite.cannot.cash` said "No government file publishes cash prices". That is a
+claim about every government, and the review found one that does: New York's Office of the
+Professions publishes a "Retail Price List" for the 150 most commonly prescribed medications. The
+line now claims only what OpenBill knows: "None of these figures is one: none of the files OpenBill
+uses publishes cash prices." Its facts line names those files' facts.
+
+*The do-not-switch line (H7).* On a class A row, "Ask your pharmacist or prescriber; do not switch
+on your own." sat at the top of the notes, 2,355 px below the link to the generic's card. A reader
+who followed the link never passed it. It is now in the row, under the link and outside it, at
+0.75 rem. `placeGenericAsk()` moves it to the top of the notes, where it was, on a card where it
+would push "Medicare's price is not your price." below the first screen. At 360×780 that is 2 of
+the 452 class A cards, in Chromium and WebKit alike: SPIRIVA HANDIHALER 18 MCG CAP and TRUVADA 200
+MG-300 MG TABLET. The browser test holds SPIRIVA to the notes on a phone and to the row on a
+desktop. The row's source line stays in the notes (decision 84, owner call 1).
+
+*The README (H8).* Item 7 of its list of what a card shows still said "the state, source, file,
+effective date and retrieved date of every number". It now says "the state of every number, and for
+each figure read from a file its source, file, effective date and retrieved date". A search result,
+the generic's second line, "your number", My list's rows and its sum show a state and leave the
+dates to the card (decision 83).
+
+*The ladder's sentence at its edges (R-NUM-2, F3).* When a product's NDC totals both round to one
+cent, the sentence said "$0.01 to $0.01 more" beside a row showing one figure. It decided one figure
+or a range on the unrounded totals. It now decides on the totals as the row shows them, so it gives
+one figure. An amount typed as one end of a range, to the cent, took the "between" branch and said
+"between <$0.01 less and $4.84 more". It now says "the same, to the cent, as the low end of" (or
+"the high end of") the average invoice price (`n2.d.same.low`, `.high`). Two differences that read
+the same are said once. `tests/told.test.js` runs every product at its start and at 1 unit, at
+$0.01, $1.00, $20.00 and each end of a range: no sentence says "$x to $x", "$0.00" or "<$0.01".
+
+*The fee estimate's working (R-NUM-3).* On a NADAC total under half a cent the working read "$0.00
+NADAC + $10.50 ... = $10.50", beside a NADAC total of "<$0.01". It now writes the total as the card
+does: "<$0.01 + $10.50 = $10.50" (decision 17). The same working in Sources and method
+(`f4.formula`) had the same rounding, and now reads the same way.
+
+*Paper (BLL-1, BLL-3).* `@media print` never reset the colours, so a phone in dark mode printed the
+dark scheme's near-white ink on white paper. This hit the list sheet, the drug pages' sheet and the
+card alike. Every printed page now takes the light scheme's values, in `styles.css` and `site.css`.
+A printed card carried controls that do nothing on paper. `.told { display: none }` lost to
+`.card a.told` on specificity, and "Add to my list" and "Other strengths" (up to 60 links) were not
+hidden at all. All three are left off paper now.
+
+*A dated link's note (BLL-2).* A dated link (`&asof=`, from "Use this number") put its note above
+the figures (decision 87, owner call 3). At 360×780 that pushed "Medicare's price is not your
+price." below the first screen on most cards, the showcase included. The note now comes right after
+the figures, and its slots say "the figures above". The sweep below runs each card with each kind of
+dated link.
+
+*"Told a price?" and the generic link (BLL-4).* The padding that gives "Told a price?" its 44 px
+reached 16 px above its line. It covered the bottom 10 px of a class A row's link, so a tap by the
+"filed" chip jumped to the paid box. The padding now goes below the line only, over the first
+figure's label, which takes no taps.
+
+*An early Enter in My list (BLL-5).* The list's "Add a medicine" box lost an Enter pressed before
+the search index was ready. The main search box keeps one (decisions 54 and 56). The list's box now
+does the same. Once the index is built, it adds what Enter would have added, if the reader is
+still in the box and has not typed since or pressed Escape. The status then says what was added,
+then "Search is ready."
+
+*A link too long to read (BLL-6, F4).* A `#list=` link over `LIST_MAX_CHARS` (6,000 characters) is
+cut before it is read. `list.over` gave a count of the part that was read as the link's total. A
+4,000-entry link said it had 1,165 more medicines than 20, when it had 3,980 more. A link cut this
+way now says "This link had more medicines than the 20 a list can hold, so the rest were left out.",
+with no count. And a link that `parseList()` read whole could come back cut after the page rewrote
+the address. A fragment may hold ! $ , as they are, and `listPart()` escapes them at three times
+the length. `parseList()` now also bounds the rows it keeps by the length `listHash()` writes them
+back at.
+
+*The WebKit sweep (BLL-7).* `tools/fold_sweep.mjs --engine=webkit` could never finish. WebKit blocks
+every navigation after the 200th in one page ("Excessive navigation attempts blocked."), and the
+sweep changed the hash 250 times in each. It is not slowness, as decision 86 thought. The sweep now
+opens a fresh page every 150 cards, so WebKit finishes. It also takes `--suffix=&asof=...` to sweep
+dated links, and closes its page and context.
+
+*The disclosures' names (BLL-8).* The + and − that `styles.css` draws after each disclosure's
+summary became part of its name. A screen reader heard "Use this number +" and "Other strengths,
+forms and brands (11) +". The glyphs now have empty alternative text (`content: '+' / ''`). A
+browser without that form keeps the first declaration, which is drawn as before.
+
+*The bundler (F2).* `pruneModule()` could drop a declaration still in use, with no build error. A
+name used only after a spread (`...NAME`) did not count as a use. A `const A = 1, B = [2];` was kept
+or dropped whole by its first name. A spread now counts as a use. A `const` or `let` of more than
+one name is refused (`declaresMore()`). No shipped module tripped either. `tests/build.test.js`
+bundles both cases and runs them.
+
+*Dead and copied code (F5).* (a) `.paid-context` has a user again (H3). (b) `paidLadder()`'s
+`qtyState` is gone; no caller passed it. (c) Its `gaps.sort` is gone, since the gaps are pushed in
+`LADDER_ORDER`. (d) My list's copies of the card's per-unit helpers are gone: `unitWordFor()`,
+`unitRangeWords()` and `unitGroupsWords()` are exported once from `rules.js`, for the card, the list
+and the drug pages.
+
+*Tests that real readers' text depends on (M1 to M5).* Each surviving mutant that changes text a
+reader sees now fails a test.
+- M1, the ladder: `tests/told.test.js` covers an amount away from the midpoint
+  (METFORMIN x30 at $0.47), generic totals that round to one cent (FLEET ENEMA), the generic
+  difference from unrounded totals (BRIVIACT 25 MG at $10.00), and both range ends.
+- M2, the questions at the counter: a per-gram product asks the package size, a product priced in
+  two units asks no NDC question, and an oral solid with no quantity asks no partial-fill question.
+  Fixture cases cover NDC prices that differ only past the fifth decimal, and two NADAC file dates.
+- M3, the citations: a time-gap card's "cannot" line, STELARA's grouped thousands, NADAC's five
+  decimals, a page address or build id that is not ours, and fixtures for X4, X6, X9 and X10.
+- M4, the list: a list at the cap is full, a raw "+" reads as a space, a list with no Medicare
+  figure has no line about one, and a Part B row names its quarter. Fixtures cover mixed states
+  and sources of different ages.
+- M5, the generic row: a brand whose filed values do not all fit a sibling's span is `filed`, not
+  `linked`, and a sibling with one brand-rated row is not linked. Each guard is tested on a fixture
+  the shipped data does not reach.
+
+*Declined.* (1) M5's other fix, dropping `pa.length - pb.length ||` from `cmpNatural()` as dead.
+It is not dead. "A1B" and "A01B2" agree part by part, the part count puts the shorter first, and
+without it the plain text order puts it last. The reviewer's fuzz never met "1" against "01".
+`tests/related.test.js` now pins that pair. (2) F5's fix to delete `.paid-context`. H3 gives it a
+user.
+
+*The first screen, swept again.* `node tools/fold_sweep.mjs` on this commit's `openbill.html`, at
+360×780, with the clock at the NADAC file's retrieved date:
+
+| Sweep (5,950 cards) | First figure below | Medicare below | Not-your-price below (lowest) | Comparison below |
+|---|---|---|---|---|
+| 5c37b23, Chromium | 0 | 0 | 0 (777 px) | 1,422 |
+| Now, Chromium | 0 | 0 | 0 (777 px) | 1,425 |
+| 5c37b23, a dated link to an older file (the review's sweep) | not given | 392 | 3,126 (966 px) | not given |
+| Now, `&asof=2026-11-25` (an older file) | 0 | 0 | 0 (777 px) | 1,425 |
+| 5c37b23, a dated link to the same file (the review's sweep) | not given | 3 | 388 | not given |
+| Now, `&asof=2026-12-02` (the same file) | 0 | 0 | 0 (777 px) | 1,425 |
+| Now, WebKit (`--engine=webkit`) | 0 | 0 | 0 (778 px) | 1,425 |
+
+No card was left unshown or scrolled sideways in any sweep. The comparison's count rose by 3. The
+450 cards whose class A ask moved into the row (owner call 2) moved down 33 or 34 px below the row,
+and three of them (CLEOCIN 2% VAGINAL CREAM, ENEMEEZ MINI ENEMA and PROCENTRA 5 MG/5 ML SOLUTION)
+now end their comparison at 783 to 790 px. Decision 86's owner call 2 leaves the comparison below
+the first screen. "Told a price?" ends at 438 px at worst (424 px before).
+
+*The load budget (decision 78).* Measured on this commit's `openbill.html` from a local server that
+gzips like GitHub Pages, in Playwright's Chromium, median of 5, against ada6232 and 2e242ae in the
+same run:
+
+| | Bound | ada6232 | 2e242ae | Now |
+|---|---|---|---|---|
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 8,265 ms | 7,392 ms | 7,531 ms |
+| Phone: longest task | 600 ms | 605 ms | 285 ms | 316 ms |
+| Phone: CLS | 0.1 | 0 | 0 | 0 |
+| `openbill.html` gzipped (level 9) | 1,120,660 B | 1,206,070 B | 1,067,870 B | 1,103,324 B |
+
+This stage's last page (5c37b23) was 1,102,059 bytes gzipped; the fixes add 1,265 bytes (4,238
+before gzip), all script, words and styles. With 6× CPU and no network slowdown the first card came
+at 1,745 ms (ada6232), 2,561 ms (2e242ae) and 2,562 ms (now); on a desktop with no slowdown, 234,
+324 and 344 ms. CLS was 0 in every run. `tests/perf.test.js` holds the gzipped size.
+
+**Owner calls.**
+1. What a link to another strength carries (H4). Default: the quantity only, decision 86's owner
+   call 3 changed to its first alternative. The card it opens keeps the quantity as the reader's.
+   Alternatives: the quantity and the amount, as before, whose ladder lists an amount the reader
+   was never quoted for that product; nothing, so every card opens at its own start.
+2. Where class A's do-not-switch line goes (H7). Default: in the row under the link, and at the top
+   of the notes where the row would push "Medicare's price is not your price." below the first
+   screen. This changes decision 84's owner call 1 for that line on class A rows only. Alternatives:
+   always in the row, which breaks decision 70 on those 2 cards; the notes only, as before; also
+   on the generic's card the link opens.
+3. A stand-in amount in My list (H1, R-NUM-1). Default: the row keeps its figures, says on paper and
+   in text that the amount is a stand-in, and is left out of the sum. Alternatives: added to the
+   sum with the label; its figures dropped, as the card's ladder drops them.
+4. A negotiated price's end (H2). Default: "through {mfp_end}", the earliest end across the
+   product's NDCs. Alternative: the year only ("for 2026").
+5. The cash line (H6). Default: a claim about OpenBill's own files only. Alternative: no cash line
+   in "You cannot say".
+6. An amount at a range's end (F3). Default: "the same, to the cent, as the low end of" (or the high
+   end). Alternative: that, plus the difference from the other end.
+7. A dated link's note (BLL-2). Default: right after the figures, which changes decision 87's owner
+   call 3 (above the figures). Alternatives: one short line above the figures and the rest after
+   them, which still pushes the not-your-price line below 780 px on some cards; inside "Use this
+   number" only, where a reader who did not open it would miss it.
+8. A link cut before it was read (BLL-6). Default: no count. Alternative: "at least N more", N being
+   the part that was read.
+9. The insurance line (H3). Default: right under the ladder's rows, and in "What to ask" as before.
+   Alternatives: above the ladder's title; in "What to ask" only, as before.
+10. A card on paper (BLL-3). Default: "Told a price?", "Add to my list" and "Other strengths" are
+    left off. Alternative: the other strengths printed when the reader opened the list.
+11. Colours on paper (BLL-1). Default: the light scheme's values on every printed page, whatever the
+    screen's. Alternative: the screen's scheme with `print-color-adjust: exact`, which prints a page
+    of dark ink.
+
+**Sources.** The NADAC file of 2026-12-02, Part D's 2024 file, the Part B files of October 2026 and
+CMS's negotiated price file of 2026-11-25, as in `data/drugs.json`. No new data. For H6, the
+review's reading of New York State's Office of the Professions page "Retail Price List" and
+Public Health Law § 278; OpenBill takes no figure from either. The counts come from the core run
+over all 5,950 products at their starting quantity on 2026-12-03, and from the sweep above.
+
+**Consequences.** Four slots added: `n2.d.same.low`, `n2.d.same.high`, `cite.can.mfp.through` and
+`list.qty.standin`; `list.over` has a third form. Changed: `others.keeps`,
+`cite.cannot.cash`, the three `cite.asof.*` notes and `list.sum.left`. `paidLadder(paid, summary,
+generic)` loses its fourth argument. `rules.js` exports `unitWordFor()`, `unitRangeWords()` and
+`unitGroupsWords()`. `build.js` exports `declaresMore()`. app.js: `placeGenericAsk()`,
+`app.setNext` and `app.listEnterWaiting`. `tools/fold_sweep.mjs` takes `--suffix` and opens a fresh
+page every 150 cards. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03. Firefox is not run on
+this Windows machine; CI runs it on Linux.
