@@ -91,12 +91,6 @@ export const MEDICAID_FEE_TIER = 'fee_low';
 export const MEDICAID_FEE_OTHER_TIER = 'fee_high';
 
 /**
- * The date by which CMS was due to post the negotiated prices that start in 2028: on or before
- * it the card says note.mfp.ipay2028, after it note.mfp.ipay2028.after.
- */
-export const MFP_IPAY2028_DUE = '2026-11-30';
-
-/**
  * A comparison multiple as the hero shows it ("13.1×"): formatMultiple(), except that a ratio
  * strictly between EXTREME_LOW and EXTREME_HIGH gets as many more decimals as it takes not to be
  * shown as a threshold or beyond (0.2046 is "0.205×", not "0.20×"; 19.97 is "19.97×", not
@@ -1169,14 +1163,17 @@ function partBFigure(row, quarter) {
 
 /**
  * @typedef {object} MfpStatus
- * @property {'live'|'upcoming'|'ipay2028'|'ended'|'none'} status  on `date`: a price in force;
- *                        none yet but one that starts later; only a 2028 selection with no price
- *                        posted; a price that ended before `date` with no later one (the data was
- *                        not refreshed: fresh.mfp.ended); or no negotiated price for the row
+ * @property {'live'|'upcoming'|'unpriced'|'ended'|'none'} status  on `date`: a price in force;
+ *                        none yet but one that starts later; a selection with a start date in the
+ *                        file but no price there (whatever the year: no date of CMS's is built in);
+ *                        a price that ended before `date` with no later one (the data was not
+ *                        refreshed: fresh.mfp.ended); or no negotiated price for the row
  * @property {string} date                the date it was judged on
  * @property {object|null} price          the price entry in force ({ effective_date, end_date,
  *                                        unit_price, price_30day }) or, for 'ended', the one that ended
  * @property {object|null} next           the next priced entry starting after `date`, if any
+ * @property {readonly object[]} later    every priced entry starting after `date`, earliest first
+ *                                        (next is the first): a future price, never today's
  * @property {boolean} ends               true when the price in force ends 2026-12-31 and none
  *                                        follows (the drug leaves the program: note.mfp.ends)
  * @property {object|null} mfp            row.mfp
@@ -1195,20 +1192,20 @@ const priced = (e) => e && usable(e.unit_price, 'usd') && isIsoDate(e.effective_
 export function mfpStatus(row, date) {
   if (!isIsoDate(date)) throw new RangeError(`mfpStatus needs a date as YYYY-MM-DD, got ${JSON.stringify(date)}`);
   const mfp = row && row.mfp ? row.mfp : null;
-  const out = (status, price = null, next = null, ends = false) => Object.freeze({ status, date, price, next, ends, mfp });
+  const out = (status, price = null, later = [], ends = false) => Object.freeze({ status, date, price, next: later[0] || null, later: Object.freeze(later), ends, mfp });
   if (!mfp || !Array.isArray(mfp.prices)) return out('none');
   const prices = mfp.prices.filter(priced).sort((a, b) => cmp(a.effective_date, b.effective_date));
-  if (!prices.length) return out(mfp.prices.length ? 'ipay2028' : 'none');
+  // Selected (a row with a start date) but no price in the file: said as such, whatever the year.
+  if (!prices.length) return out(mfp.prices.some((e) => e && isIsoDate(e.effective_date)) ? 'unpriced' : 'none');
   const covers = (e) => e.effective_date <= date && (!e.end_date || e.end_date >= date);
   const live = prices.filter(covers);
   const later = prices.filter((e) => e.effective_date > date);
-  const next = later[0] || null;
   if (live.length) {
     const price = live[live.length - 1];
     const ends = price.end_date === '2026-12-31' && !prices.some((e) => e.effective_date > price.end_date);
-    return out('live', price, next, ends);
+    return out('live', price, later, ends);
   }
-  if (next) return out('upcoming', null, next);
+  if (later.length) return out('upcoming', null, later);
   const ended = prices.filter((e) => e.end_date && e.end_date < date);
   return ended.length ? out('ended', ended[ended.length - 1]) : out('none');
 }
@@ -2765,17 +2762,17 @@ function mfpSummary(perNdc, kind, ctx) {
   const unitWord = ctx.unitWord;
   const qv = ctx.quantity.vars;
   const unitPrice = (e) => formatUnitPrice(e.unit_price.value, MFP_DP);
+  // A future price, said the same way whatever its year ("From 2028-01-01: ..."), never as
+  // today's: the first after `date` is note.mfp.next, each one after that note.mfp.later.
+  const futureLine = (key, e) => line(key, say(key, { next_start: e.effective_date, next_unit: unitPrice(e), unit_word: unitWord, next_pack: formatMoney(roundMoney(multiplyMoney(e.unit_price.value, ctx.quantity.qty))), qty_phrase: qv.qty_phrase })); // facts: mfp-02, mfp-36, mfp-49
   let status = 'none';
   if (kind === 'mfp') {
     status = 'live';
     if (live.every((s) => s.ends)) {
       notes.push(line('note.mfp.ends', say('note.mfp.ends'))); // facts: mfp-12
     } else {
-      const next = live.map((s) => s.next).find(Boolean);
-      if (next && qv) {
-        const nextPack = formatMoney(roundMoney(multiplyMoney(next.unit_price.value, ctx.quantity.qty)));
-        notes.push(line('note.mfp.next', say('note.mfp.next', { next_start: next.effective_date, next_unit: unitPrice(next), unit_word: unitWord, next_pack: nextPack, qty_phrase: qv.qty_phrase }))); // facts: mfp-02
-      }
+      const lead = live.find((s) => s.next);
+      if (lead && qv) lead.later.forEach((e, i) => notes.push(futureLine(i ? 'note.mfp.later' : 'note.mfp.next', e)));
     }
     if (perNdc.some((x) => !x.c.part_d.missing) && ctx.years.pd_year) {
       const start = live.map((s) => s.price.effective_date).sort(cmp)[0];
@@ -2786,17 +2783,20 @@ function mfpSummary(perNdc, kind, ctx) {
     const key = `note.mfp.partial${kind ? '' : '.none'}${k > 1 ? '.many' : ''}`;
     notes.push(line(key, say(key, { k: formatCount(k), n: formatCount(n) })));
   } else {
-    const upcoming = st.filter((s) => s.status === 'upcoming').map((s) => s.next).sort((a, b) => cmp(a.effective_date, b.effective_date))[0];
-    if (upcoming) {
+    const lead = st.filter((s) => s.status === 'upcoming').sort((a, b) => cmp(a.next.effective_date, b.next.effective_date))[0];
+    if (lead) {
       status = 'upcoming';
+      const upcoming = lead.next;
       const v = { mfp_start: upcoming.effective_date, next_unit: unitPrice(upcoming), unit_word: unitWord, pd_year: ctx.years.pd_year || '' };
-      if (kind === 'part_d') notes.push(line('note.mfp.upcoming', say('note.mfp.upcoming', v)));
-      else if (kind === null) notes.push(line('note.mfp.upcoming.none', say('note.mfp.upcoming.none', v)));
-    } else if (st.some((s) => s.status === 'ipay2028')) {
-      status = 'ipay2028';
-      // facts: mfp-20 (CMS posts the 2028 prices by 2026-11-30)
-      const key = ctx.date > MFP_IPAY2028_DUE ? 'note.mfp.ipay2028.after' : 'note.mfp.ipay2028';
-      notes.push(line(key, say(key)));
+      const key = kind === 'part_d' ? 'note.mfp.upcoming' : kind === null ? 'note.mfp.upcoming.none' : null;
+      if (key) {
+        notes.push(line(key, say(key, v)));
+        if (qv) lead.later.slice(1).forEach((e) => notes.push(futureLine('note.mfp.later', e)));
+      }
+    } else if (st.some((s) => s.status === 'unpriced')) {
+      status = 'unpriced';
+      const start = st.filter((s) => s.status === 'unpriced').flatMap((s) => s.mfp.prices.map((e) => e && e.effective_date)).filter(isIsoDate).sort(cmp)[0];
+      notes.push(line('note.mfp.unpriced', say('note.mfp.unpriced', { mfp_start: start }))); // facts: mfp-13, mfp-14
     } else {
       const ended = st.filter((s) => s.status === 'ended').map((s) => s.price.end_date).sort(cmp);
       if (ended.length) {
@@ -3044,10 +3044,11 @@ function medicareReason(perNdc, ctx) {
  *   alternate when the card's figure is Part D (else null) }. The kind is 'mfp' only when every
  *   NDC has a negotiated price in force on `date`; else 'part_d' when any NDC has a usable Part D
  *   figure; else 'part_b'.
- * - mfp: { status: 'live'|'partial'|'upcoming'|'ipay2028'|'ended'|'none', date, live, ndcs,
+ * - mfp: { status: 'live'|'partial'|'upcoming'|'unpriced'|'ended'|'none', date, live, ndcs,
  *   price (Range or null), next, ends, chip (null or 'out of date'), notes [{ key, text }] }:
- *   note.mfp.next / .ends / .partd_moved, note.mfp.partial(.none)(.many), note.mfp.upcoming(.none),
- *   note.mfp.ipay2028(.after), fresh.mfp.ended
+ *   note.mfp.next (the first future price) and note.mfp.later (each one after it, such as a 2028
+ *   price after the 2027 one) / .ends / .partd_moved, note.mfp.partial(.none)(.many),
+ *   note.mfp.upcoming(.none) with note.mfp.later, note.mfp.unpriced, fresh.mfp.ended
  * - compare: CompareSummary ("How the two compare")
  * - spread: Missing, or { kind, tense, range, state, extreme, headline, sentence, suppressed,
  *   name_outliers, inputs } over the NDCs with a comparison (never against a negotiated price);

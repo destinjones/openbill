@@ -238,6 +238,13 @@
   "next_pack": "$255.43",
   "qty_phrase": "the 60 tablets you set"
  },
+ "note.mfp.later": {
+  "next_start": "2028-01-01",
+  "next_unit": "$4.40044",
+  "unit_word": "tablet",
+  "next_pack": "$264.03",
+  "qty_phrase": "the 60 tablets you set"
+ },
  "note.mfp.ends": {},
  "note.mfp.partial": {
   "k": "1",
@@ -270,8 +277,9 @@
   "next_unit": "$92.260313",
   "unit_word": "mL"
  },
- "note.mfp.ipay2028": {},
- "note.mfp.ipay2028.after": {},
+ "note.mfp.unpriced": {
+  "mfp_start": "2029-01-01"
+ },
  "compare.mfp.none": {},
  "compare.mfp.below": {},
  "compare.mfp.below.why": {},

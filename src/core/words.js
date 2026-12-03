@@ -203,6 +203,8 @@ export const SLOTS = Object.freeze({
   "note.mfp.hero": slot("A Part D plan's price cannot be more than this, plus any dispensing fee.", 76),
   // F3; facts: mfp-07, mfp-36
   "note.mfp.next": slot("From {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 88),
+  // variant: each future price after note.mfp.next's (a 2028 price after the 2027 one), said the same way; facts: mfp-07, mfp-49
+  "note.mfp.later": slot("From {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 88),
   // F3; facts: mfp-09, mfp-28
   "note.mfp.ends": slot("This drug leaves Medicare's negotiation program on 2027-01-01, so this price applies only through 2026-12-31.", 140),
   // F3; facts: mfp-25, mfp-33
@@ -219,10 +221,8 @@ export const SLOTS = Object.freeze({
   "note.mfp.upcoming": slot("Medicare's negotiated price for this drug starts on {mfp_start}: {next_unit} per {unit_word}. Until then the card shows Part D's {pd_year} figure.", 150),
   // variant: note.mfp.upcoming without a Part D figure; facts: mfp-08, mfp-10, mfp-11
   "note.mfp.upcoming.none": slot("Medicare's negotiated price for this drug starts on {mfp_start}: {next_unit} per {unit_word}. Until then there is no Medicare figure on this card.", 150),
-  // F3; facts: mfp-13, mfp-14, mfp-30
-  "note.mfp.ipay2028": slot("Medicare picked this drug for a negotiated price that starts in 2028. CMS has until 2026-11-30 to post it. We don't know it yet.", 140),
-  // variant: note.mfp.ipay2028 after 2026-11-30; facts: mfp-13, mfp-14, mfp-30
-  "note.mfp.ipay2028.after": slot("Medicare picked this drug for a negotiated price that starts in 2028. CMS was due to post it by 2026-11-30. Our file does not have it yet.", 140),
+  // F3: a selection with a start date but no price in the file, any year (no CMS deadline built in); facts: mfp-13, mfp-14
+  "note.mfp.unpriced": slot("Medicare picked this drug for a negotiated price that starts on {mfp_start}. Our copy of CMS's file does not have the price yet.", 140),
   // F3; facts: mfp-18, mfp-26
   "compare.mfp.none": slot("We show no multiple against a negotiated price.", 60),
   // F3; facts: mfp-26, nadac-04, nadac-27
@@ -671,8 +671,8 @@ export const SLOTS = Object.freeze({
   "method.source.partb": slot("For most drugs it covers, Medicare Part B's payment limit is 106% of the average sales price (ASP) the makers report, per billing unit, set each quarter. ASP is net of many price concessions, such as discounts, so it is on a different basis from NADAC's invoice prices. The limit is the full allowed amount: it includes the patient's coinsurance, up to 20% after the deductible in most cases and lower for some drugs. CMS applies any 2% sequestration cut to Medicare's share only, after coinsurance; whether that cut applies to 2026 dates of service, we don't know yet. The October 2026 limits are built on sales data from the second quarter of 2026. Being in the file does not mean Medicare covers a product. Part B covers insulin only when it is used with a pump covered as medical equipment; insulin taken with a pen is a Part D drug, if the plan covers it.", null),
   // FX-06; facts: pb-01, pb-06, pb-16
   "method.source.partb.measures": slot("The Medicare Part B payment limit per HCPCS billing unit for one quarter, usually 106% of the average sales price; it includes the patient's coinsurance, and the coinsurance percentage is listed with it.", 220),
-  // F3; facts: mfp-01, mfp-05, mfp-06, mfp-07, mfp-08, mfp-09, mfp-13, mfp-25, mfp-30, mfp-33, mfp-34
-  "method.source.mfp": slot("Medicare's drug price negotiation sets a maximum fair price for selected drugs; this page calls it the negotiated price. CMS publishes it per unit, such as per tablet, for each NDC-9, the first nine digits of the NDC. Its 30-day price divided by the average units in a 30-day supply gives that unit price, so the 30-day price is not a package price. OpenBill matches it by NDC-9 and shows it only for the NDCs it covers, on the dates it applies: 10 drugs have prices in force in 2026 and 21 will on 2027-01-01, when prices change (Eliquis's, for one, rises for inflation). Stelara, Entresto, Xarelto and NovoLog/Fiasp leave the program on 2027-01-01. Prices for the drugs selected for 2028 are not published yet; CMS's deadline is 2026-11-30. A discount off list price is not the same as lower spending: CMS estimated the ten 2026 prices together would have meant 22% lower net spending. There is no multiple against the negotiated price.", null),
+  // F3; facts: mfp-01, mfp-05, mfp-06, mfp-07, mfp-08, mfp-09, mfp-25, mfp-33, mfp-34, mfp-49, mfp-50, mfp-51
+  "method.source.mfp": slot("Medicare's drug price negotiation sets a maximum fair price for selected drugs; this page calls it the negotiated price. CMS publishes it per unit, such as per tablet, for each NDC-9, the first nine digits of the NDC. Its 30-day price divided by the average units in a 30-day supply gives that unit price, so the 30-day price is not a package price. OpenBill matches it by NDC-9 and shows it only for the NDCs it covers, on the dates it applies: 10 drugs have prices in force in 2026, 21 will on 2027-01-01 and 28 on 2028-01-01, and a price can change each January 1 (Eliquis's, for one, rises for inflation). Stelara, Entresto, Xarelto and NovoLog/Fiasp leave the program on 2027-01-01, and Farxiga, Januvia, Janumet, Ofev and Pomalyst on 2028-01-01. Of the 15 drugs selected for 2028, 12 have prices from 2028-01-01, Tradjenta has a renegotiated one, and Xeljanz and Xolair were dropped before a price was set. A discount off list price is not the same as lower spending: CMS estimated the ten 2026 prices together would have meant 22% lower net spending. There is no multiple against the negotiated price.", null),
   // F3; facts: mfp-02, mfp-33
   "method.source.mfp.measures": slot("The maximum fair price Medicare negotiated for each selected drug, per unit for each NDC-9, with the dates each price applies.", 200),
   // F4; facts: mcd-14, mcd-16, mcd-17, mcd-18
