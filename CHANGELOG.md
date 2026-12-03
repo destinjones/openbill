@@ -100,6 +100,22 @@ Data refreshes are listed too, with the source dates they bring in.
   program, in any year: Entresto, NovoLog, Fiasp, Stelara and Xarelto on 2027-01-01, and Farxiga,
   Januvia and Janumet on 2028-01-01. After that day it says the drug left, with no out-of-date chip
   (decision 82).
+- A brand's card opens with a row under its name for the generic CMS lists on its NADAC rows:
+  "Generic, a different product: ATORVASTATIN 20 MG TABLET. Average invoice price (NADAC) $0.85 for
+  30 tablets", a link to that generic's card at the same quantity when one product in the file
+  matches it exactly (452 brands), the figure without a link when none does (232), and a line saying
+  the file lists none (987). Generics and biologics get no row (decision 84).
+- Below a brand's figures: "Ask your pharmacist or prescriber; do not switch on your own.", where the
+  generic's figure comes from, and the brand's lowest average invoice price as a multiple of the
+  generic's highest ("671 times" for LIPITOR 20 MG), never on a placeholder quantity; when the brand
+  is lower, the row says so (decision 84).
+- Search results for a brand with a generic figure add a second line with it (decision 84).
+- Drug pages show the same row under the title, with a plain link to the generic's page, and give
+  the multiple after the generic's paragraph (decision 84).
+- methodology.html: "A brand's generic on file" (`#generic-gap`), which says no pharmacist has yet
+  read the pairs it links.
+- `docs/GENERIC-CHECK.md`: thirty linked pairs for a pharmacist to read, drawn by
+  `tools/generic_check.mjs` with seed 84. No clinical review has been done (decision 84).
 
 ### Changed
 
@@ -231,6 +247,11 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Fixed
 
+- A drug page's questions at the counter name a generic only when its row links one. 41 pages no
+  longer name one: CMS lists no corresponding generic for 34 (EDLUAR 10 MG SL named a zolpidem
+  tablet that is swallowed), 5 have a figure no product matches (NEXIUM DR 20 MG named a store
+  brand), and 2 are biologics. 10 name the one whose prices match CMS's figure (MEDROL 4 MG, the
+  tablet, not the dose pack; decision 84).
 - A card's working ("30 × $72.1921665 per tablet") gives the unit price to as many decimals as it
   takes to come to the total beside it; on 18 cards it was a cent off (decision 83).
 - One package code without the Medicare figure is "the other", in the singular: "The other's reason

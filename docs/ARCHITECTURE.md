@@ -351,8 +351,9 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 | `dates.js` | `isIsoDate`, `daysBetween(a, b)`, `isoDate(dateObj)` (UTC), `localIsoDate(dateObj)` (the device's own date, for the negotiated price: [decision 81](DECISIONS.md#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight)) |
 | `sources.js` | `SOURCE_INFO` (label, cadence, `stale_after_days`, `out_of_date_after_days` for NADAC, `age_from`, what it measures), `NADAC_STALE_AFTER_DAYS` (14), `NADAC_OUT_OF_DATE_AFTER_DAYS` (60), `NADAC_EXPLANATION_CODES` |
 | `words.js` | `SLOTS` (every sentence and label the page, methodology.html, the static pages, the press kit and the clip show, by key), `say(key, vars)` (a slot filled; throws on a missing value), `fill`, `choices` (a slot's ` \| ` alternatives), `tableRows`, `strongParts`, `plainText`, `NOT_YOUR_PRICE` ("Medicare's price is not your price."), `PAID_PRIVACY`, `EXTREME_HEADLINE`, `HONESTY` (verbatim wording), `unitWords`, `qtyWords`, `dayWords`, `quarterText` |
-| `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })` |
+| `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })`, `startingPrice(rows)` and `startingGeneric(rows)` (a search result's lines), `genericOnFile(rows, qty, { vars, words, placeholder })` (the corresponding generic CMS files on a brand's rows), `genericGap(brandRec, genericRec)` |
 | `search.js` | `normalizeQuery`, `groupProducts(rows)`, `searchTables(doc)` (FDA's names and the negotiated-price drugs NADAC has no row for), `buildIndex(products, { aliases, negotiated, nadacAsOf })` (and `buildIndexSteps`, the same as a generator that pauses every 500 items, which the page runs a slice at a time), `search(index, query, { limit })`, `enterChoice(results)` (what Enter may open, or null to stay on the list), `suggest(index, query, { limit })`, `editDistance` |
+| `related.js` | drug pages' links and the card's generic row: `cmpNatural(a, b)`, `epcName`, `epcClasses(product)`, `classIndex(products)`, `nonproprietaryNames(product)`, `siblings(product, products)`, `partDClaims`, `SIBLING_LIMIT` (24), `CLASS_STANDING_MIN` (3), `classStanding(product, classProducts)`, `related(product, products, index, n)`, `exactGenericSiblings(product, siblings)` (the products FDA and NADAC's names make an exact generic of a brand), `genericOption(product, siblings, qty, opts)` (the generic row: `null`, `none`, `filed` or `linked`; [decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1)) |
 | `hash.js` | `parseHash(hash, { isName })` → `{ kind: 'default' \| 'card' \| 'anchor' \| 'bad', ... }`, the one reader of the address after `#`; `hashFor(name, qty, paid, ndc)`, `HASH_KEYS`, `clipText`, `nameKey`, `caselessNames` |
 | `pack.js` | `packDrugs(doc) → compact` (format `openbill.pack/3`: columns, interned strings, and `TRANSFORMS`, which write once what an item repeats: the package NDC's dashes, a quoted string as a mark, a repeated value as `true`), `unpackDrugs(compact) → doc`, `createUnpacker(compact)`, the same a slice at a time and a chunk at a time (the items are in chunks of `CHUNK_ITEMS`, 2,000), `packedText(compact)` (the JSON text with one chunk a line) and `packedTextReader()` (reads that text as it arrives, a line at a time) — lossless: `unpackDrugs(packDrugs(doc))` deep-equals `doc`; `linkRows(doc) → rows` with `part_d`/`part_b` expanded from the tables |
 | `report.js` | `issueUrl({ template, title, fields })` → prefilled GitHub issue-form URL |
@@ -497,6 +498,19 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   the amount on the label, and shows no multiple, no estimate and no paid difference until the
   reader sets one.
 - **Coinsurance:** payment limit × the coinsurance percentage printed in the Part B file.
+- **A brand's generic on file** (rule `generic-gap`; [decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1)):
+  a row under a brand card's title. `genericOnFile()` reads `row.generic_nadac`, NADAC's column
+  Corresponding Generic Drug NADAC Per Unit (filed, with its own effective date), and gives its
+  total for the card's quantity (`unitTotal()`, so it stays filed), a range when the rows list more
+  than one value; a product with any `G` or `B-BIO` row gets no row. `genericOption()` links it to
+  a product only when one is an exact generic sibling (`exactGenericSiblings()`: every NDC `G`;
+  FDA's dosage forms, routes and strengths agree; NADAC's names agree on release, device and
+  numbers) priced per the same unit whose own NADAC prices span every filed value (class A, the
+  one with the most NDCs, then by `cmpNatural()`); otherwise it gives the figure unlinked (class B)
+  or says the file lists none (class C). The multiple is the brand's lowest NADAC over the highest
+  filed value (`genericGap()`, `derived`), never on a placeholder quantity; a brand whose highest
+  NADAC is below the lowest filed value says so instead. The row never calls the generic the same
+  medicine, and the card says "Ask your pharmacist or prescriber; do not switch on your own."
 - **NADAC + the median Medicaid fee** (F4, rule `medicaid-fee-estimate`) and **what you were
   charged** (rule `what-you-paid`): [below](#nadac--the-median-medicaid-fee-estimated).
 - **Freshness** (`freshness()`, [decision 57](DECISIONS.md#57-the-stage-2-refresh-schema-4-and-freshness-tiers)):
@@ -522,7 +536,10 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 - A tiny module bundler: reads `src/app/app.js` and every module it imports (transitively),
   orders them topologically, strips `import` lines and `export` keywords, wraps each module in
   its own function scope that returns its exports, and wires imports by destructuring. No
-  third-party tooling.
+  third-party tooling. A module in `PRUNED` (`src/core/related.js`) keeps only the top-level
+  declarations that the names the page imports from it reach (`pruneModule()`): the card's
+  siblings and generic row, not the drug pages' class tables
+  ([decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1)).
 - Inlines: CSS (`src/app/styles.css`), fonts (`src/app/fonts/*.woff2` as `data:` URIs), the packed
   data, and the bundled script without its comments (`stripComments`; the build runs the result
   against an empty page). The packed JSON (`packedText`, one chunk a line) is ~7.9 MB, so
@@ -557,7 +574,9 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   the card alone ([decision 53](DECISIONS.md#53-the-address-the-live-regions-and-the-time-before-the-data-arrives)).
 - The state chip and the provenance line (source, file, effective date, retrieved date) are
   on the card, always visible, for every figure read from a file: the NADAC figure and the
-  Medicare figure. A calculated figure (the comparison, the F4 estimate) shows its chip and each
+  Medicare figure beside them, and the generic's figure under a brand's name with its chip there and
+  its provenance line at the top of the notes (`genericNotesHtml`, decision 84). A calculated
+  figure (the comparison, the F4 estimate, the generic multiple) shows its chip and each
   input's own date or period (`calcText`, `f4SourceText` in app.js). A search result and the
   paid line show a chip only; their dates are on the card (FX-12, W18). The provenance panel
   (reason, explanation codes, NDCs, the formula) opens from the card.
@@ -682,8 +701,9 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
   (`../../#drug=…`) for the interactive version. The app stays one self-contained page.
 - Each drug page: unique `<title>` and meta description built from its own numbers; canonical
   URL; `og:*` and `twitter:*` tags with its own `og/<slug>.png` (`og:image:type` `image/png`); the
-  title, description and preview alt text quote the pack total at the starting quantity; the card's figures with state
-  chips and source lines in the HTML; prose generated from its data (what it is, its average
+  title, description and preview alt text quote the pack total at the starting quantity; a brand's
+  generic row under the `h1`, a plain link for class A ([decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1));
+  the card's figures with state chips and source lines in the HTML; prose generated from its data (what it is, its average
   invoice price, what Medicare's files show, the NADAC + median Medicaid fee estimate, what to ask
   at the counter); a table of its other strengths, forms and
   brands (`siblings()`, up to `SIBLING_LIMIT` rows) with each one's NADAC and Medicare figures per

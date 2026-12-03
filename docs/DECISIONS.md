@@ -2980,3 +2980,124 @@ omeprazole checks; FDA's NDC Directory of 2026-12-02 for ESTRACE.
 keeps `.result-price`. Two new slots for it, `result.pack` and `result.unit`. Every page's footer
 gains one line. The cards' working lines may show up to 8 decimals where 5 did not reproduce the
 total.
+
+## 84. A brand's generic on file, under its name (N1)
+
+**Context.** On many brand rows, CMS's NADAC file also lists the average invoice price of a
+corresponding generic, in its column Corresponding Generic Drug NADAC Per Unit (`generic_nadac`, a
+filed record with its own effective date; 989 of 30,157 rows on 2026-12-02). The drug pages
+printed it in a paragraph and the card did not show it. A reader looking at a brand's card could not see, at the top, what CMS
+lists for its generic, nor reach that generic's card. The spec (N1) measured its classes on the
+file of 2026-10-14; they were measured again here on the file of 2026-12-02.
+
+**Decision.**
+
+*What the row says.* A row directly under the card's title, before the first figure, on every
+product with no generic (`G`) and no biologic (`B-BIO`) row (`genericOnFile()` in
+`src/core/rules.js`, `genericOption()` in `src/core/related.js`):
+
+| Class | When | The row | Cards on 2026-12-02 (spec, 2026-10-14) |
+|---|---|---|---|
+| A, linked | CMS lists a value on the brand's rows, and one product in the file is an exact generic sibling, priced per the same unit, whose own NADAC prices span every value CMS lists | One link, at least 44 px tall, to `#drug=<generic>&qty=<the card's quantity>`: "Generic, a different product: ATORVASTATIN 20 MG TABLET. Average invoice price (NADAC) $0.85 for 30 tablets" and the `filed` chip | 452 (445) |
+| B, filed | CMS lists a value; no product fits | The same figure, no link, and "CMS lists a corresponding generic on this product's row. We could not match it to one product in the file." | 232 (238) |
+| C, none | CMS lists no value | "The NADAC file of 2026-12-02 lists no corresponding generic for this product. That does not prove none exists." | 987 (1,015) |
+| no row | any `G` or `B-BIO` row | nothing | 4,279 |
+
+An exact generic sibling (`exactGenericSiblings()`, moved here from `src/build/drugpage.js`, which
+still exports it): every NDC `G`; FDA's dosage forms (a coating set aside), routes and strengths
+the same as the brand's; NADAC's names agree on release (ER, XR, DR, ODT and the like) and device
+(pen, vial, cartridge, syringe), and the generic's name carries every number in the brand's. When
+several fit, the one with the most NDCs is linked, then the first by `cmpNatural()`. A sibling with
+no value from CMS is never named as the brand's generic (ARMOUR THYROID is not linked to NIVA
+THYROID, nor EDLUAR 10 MG SL to a zolpidem tablet that is swallowed). The figure is
+`unitTotal()` of each value for the card's quantity, so it stays `filed` (decision 17), as a range
+when the rows list more than one, and per unit when the quantity cannot be read or the values are
+per different units; its source line names the NADAC file and the value's own effective date. A
+value that breaks the record contract is never the figure (Sources and method says it is not
+valid); with no valid one, the card has no row and makes no claim either way. When the brand's highest NADAC is below the lowest
+value CMS lists, the row adds "In this file the brand's average invoice price is lower than the
+generic's." (10 cards; the spec counted 12, and LOVENOX 40 MG/0.4 ML has left the file). The row
+never says same medicine, equivalent, interchangeable, switch to, save or cheaper option
+(`tests/generic.test.js` greps every slot it uses and every row).
+
+*The multiple.* Rule `generic-gap` (`genericGap()`, methodology.html `#generic-gap`): the brand's
+lowest NADAC per unit over the highest value CMS lists, both from the same file and per the same
+unit, so it is `derived`. It is given only when the brand's lowest is above it and the quantity is
+not a placeholder (decision 63): 572 cards, from 1.0005 times (DEPO-MEDROL) to 859 times (NORVASC
+5 MG). LIPITOR 20 MG is 671 times; ZOLOFT 50 MG, 420 times.
+
+*Where it goes.* On the card, the do-not-switch line ("Ask your pharmacist or prescriber; do not
+switch on your own."), where the figure comes from with its source line, and the multiple with its
+inputs' dates open the notes below the figures (owner call 1). Search results for classes A and B
+add a second line with the figure at the quantity the card opens with, and its chip. A drug page
+has the same row under its `h1`, a plain link to the generic's page, with the do-not-switch line and
+the source line in it, and no script; its paragraph on the generic's NADAC stays, followed by the
+multiple. Its questions at the counter name a generic only for class A: before, they named the
+first exact sibling of any brand, 493 pages; now 452, the same generic on 442 of them. 41 name
+none (34 of them CMS lists no generic for, such as the insulins, ARMOUR THYROID and EDLUAR; 5 class
+B, among them NEXIUM DR 20 MG, which named an over-the-counter store brand; 2 SEMGLEE biologics),
+and 10 name the generic whose prices span CMS's value (MEDROL 4 MG TABLET now names
+METHYLPREDNISOLONE 4 MG TABLET, not the dose pack).
+
+*The bundle.* The card needs `siblings()` and `genericOption()`; `src/core/related.js` also holds
+the drug pages' class tables. The bundler keeps only the top-level declarations that the names the
+page imports from a module in `PRUNED` reach (`pruneModule()` in `build.js`), and `related.js` is
+the one such module: the page carries 7.1 KB of it (comments stripped) instead of 12.0 KB. The
+page is 1,075,029 bytes gzipped, 5,840 more than before, inside decision 78's budget (1,067,296 +
+5%).
+
+*The fold.* Measured with Playwright (Chromium) at 360×780, `isMobile`, light, the clock at
+2026-12-03 12:00 UTC: every one of the 1,671 cards with a row, opened in one page by setting its
+hash, the bottom of each element read as `getBoundingClientRect().bottom + scrollY` (checked
+against fresh page loads, which gave the same values). Rows are 78 px tall at the median for class
+A (61 to 128), 98 px for B (98 to 148) and 59 px for C, which is three lines at 360 px; the link
+is at least 53 px; no card scrolls sideways. The hero figure ends above the fold on every card (548
+px at most). Before the row, "Medicare's price is not your price." ended above the fold on all
+1,320 of these cards that show it; with the row it does on 1,303. On 17 it ends 10 to 54 px below
+(790 to 834 px), all with a placeholder quantity, whose hero is the NADAC figure: ADVAIR HFA (3),
+ALPHAGAN P, BIMZELX, COMBIGAN, INCRUSE ELLIPTA, LUMIGAN, PERFOROMIST, SPIRIVA HANDIHALER, SYMBICORT
+(2), TRAVATAN Z, TUDORZA PRESSAIR, VENTOLIN HFA, VYZULTA and ZEGALOGUE. Their Medicare figure
+itself ends above it (at most 748 px), so on those cards the line comes one short scroll after the
+figure it qualifies (owner call 2). `tests/browser/openbill.spec.js` holds the default card and one
+card of each form (Part D plain, name-wide, Part B, negotiated price, placeholder) to decision 70.
+
+*The pharmacist's check.* **No clinical review has been done.** No pharmacist, doctor or other
+clinician has read any pair the row links. `docs/GENERIC-CHECK.md` lists thirty class A pairs drawn
+with a fixed seed (`node tools/generic_check.mjs --seed 84 --n 30`) with an empty verdict column;
+the owner arranges the reading (owner call 3). methodology.html says no pharmacist has yet read the
+pairs.
+
+*Tests that name products the data no longer holds.* The spec's class B case MEDROL 4 MG TABLET is
+class A on the file of 2026-12-02 (its generic's prices now span CMS's value), so COSOPT EYE DROPS
+holds the class B case beside it; LOVENOX 40 MG/0.4 ML has left the file, so SPIRIVA HANDIHALER 18
+MCG CAP holds the brand-lower case alone. Each test says so.
+
+**Owner calls.**
+1. The do-not-switch and source lines on the app card. Default: at the top of the notes, below the
+   figures; in the row they pushed "Medicare's price is not your price." below a 360×780 screen on
+   more cards. Alternatives: in the row, as on the drug pages; right after the first figure; in a
+   closed `details` in the row.
+2. The 17 placeholder cards above. Default: leave them; their hero is the NADAC figure, so decision
+   70 holds. Alternatives: row text at 12 px on every card; "Medicare's price is not your price."
+   directly under the Medicare value on every card (it moves the README picture's contents, decision
+   73); no row on a placeholder card.
+3. The row before the reading. Default: the row is built, and the worksheet, this decision and the
+   methodology page say no clinical review has been done. Alternatives: hold the links (class A) until
+   a pharmacist has read the thirty pairs, showing every filed figure unlinked; hold the whole row.
+4. The multiple's place. Default: below the figures, in the notes on the card and after the
+   generic's paragraph on a drug page, so the row stays short and never reads as a saving.
+   Alternatives: in the row beside the figure; nowhere.
+5. Class C's words. Default: the spec's, three lines at 360 px. Alternative: a shorter line, such as
+   "No corresponding generic in the NADAC file of 2026-12-02; that does not prove none exists."
+6. The drug pages' row keeps its do-not-switch and source lines in it (no fold rule binds a drug
+   page). Alternative: the app's order.
+
+**Sources.** NADAC's file of 2026-12-02 (column Corresponding Generic Drug NADAC Per Unit) and FDA's
+NDC Directory of 2026-12-02, as in `data/drugs.json`.
+
+**Consequences.** Seventeen new slots (`generic.*`, `result.generic*`, `panel.group.generic_gap`,
+`method.rule.generic*`). The panel lists the multiple's inputs under "The brand's lowest NADAC over
+the generic's highest". `PAGES_REWRITTEN` moves to 2026-12-03. `tests/site.test.js` pins two more
+pages (ADVAIR 250-50 DISKUS and ARMOUR THYROID 30 MG TABLET), so its sample is 62, not 60. A later
+data refresh can change any class; the sweep in `tests/generic.test.js` checks every link against
+the data it is given.
