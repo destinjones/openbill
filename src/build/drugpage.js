@@ -10,8 +10,8 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
-import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText, unitWords } from '../core/words.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
+import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
 import { formatNdc, isNdc11 } from '../core/ndc.js';
@@ -215,29 +215,11 @@ function moneyRange(min, max, same) {
   return same || a === b ? a : `${a} – ${b}`;
 }
 
-/** The product's word for a unit (as the card's): its own unit word for its own unit, else core's word for that unit. */
-function unitWordFor(s, unit) {
-  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
-  return unitWords(unit).word;
-}
-
-/** "$0.11861 per tablet", or "$0.10 to $0.12 per tablet" across NDCs; a negotiated price keeps 6 places. */
-function unitRange(s, range, dp = 5) {
-  const a = formatUnitPrice(range.min.value, dp);
-  const b = formatUnitPrice(range.max.value, dp);
-  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
-  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-
 /** The unit price alone, for a template that writes its own "per {unit_word}": "$0.11861", "$0.10 to $0.12". */
 function unitAmount(range, dp = 5) {
   const a = formatUnitPrice(range.min.value, dp);
   const b = formatUnitPrice(range.max.value, dp);
   return a === b ? a : `${a} to ${b}`;
-}
-
-function unitGroups(s, groups) {
-  return groups.map((g) => unitRange(s, g.range)).join('; ');
 }
 
 /** The year a Medicare record is for: "2024" for Part D's data year, "2026" for a negotiated price. */
@@ -554,7 +536,7 @@ function medicareFacts(s, product) {
   if (isMissing(ref)) return { missing: true, reason: s.medicare_reason ? s.medicare_reason.text : ref.reason };
   const refPack = !isMissing(ref.pack) ? ref.pack : null;
   const dp = ref.kind === 'mfp' ? 6 : 5;
-  const unitText = ref.kind === 'mfp' ? unitRange(s, ref.range, dp) : unitGroups(s, rangesByUnit(ref.range.records));
+  const unitText = ref.kind === 'mfp' ? unitRangeWords(s, ref.range, dp) : unitGroupsWords(s, rangesByUnit(ref.range.records));
   const hero = ref.notes.find((n) => n.key !== 'honesty.not_your_price' && !/\.full$/.test(n.key));
   return {
     missing: false,
@@ -621,7 +603,7 @@ export function drugFacts(model, product) {
 
   let pharmacy;
   if (isMissing(s.pack)) {
-    pharmacy = { kind: 'unit', text: unitGroups(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: s.nadac.records };
+    pharmacy = { kind: 'unit', text: unitGroupsWords(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: s.nadac.records };
   } else {
     const hero = s.pack.notes.find((n) => n.key === 'note.nadac.hero');
     pharmacy = {
@@ -942,7 +924,7 @@ function sheetHtml(model, f) {
   const medicare = m.unknown ? html`${m.label}: ${m.text}` : html`${m.label}: <span class="mono">${m.text}</span> ${chip(m.state)}`;
   return html`<div class="print-sheet">
 <table class="list-table"><thead><tr>${choices('list.sheet.cols').map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
-<tbody><tr><th scope="row">${r.name}</th><td>${r.qty_phrase || `${r.qty_text} ${r.unit_plural}`}</td><td><span class="mono">${n.text}</span> ${chip(n.state)}${n.reason ? html`<br><span class="why">${n.reason}</span>` : ''}</td><td>${medicare}</td><td class="list-blank"></td><td class="list-blank"></td></tr></tbody></table>
+<tbody><tr><th scope="row">${r.name}</th><td>${r.qty_phrase || `${r.qty_text} ${r.unit_plural}`}${r.standin ? html`<br><span class="why">${r.standin.text}</span>` : ''}</td><td><span class="mono">${n.text}</span> ${chip(n.state)}${n.reason ? html`<br><span class="why">${n.reason}</span>` : ''}</td><td>${medicare}</td><td class="list-blank"></td><td class="list-blank"></td></tr></tbody></table>
 <p class="list-sheet-note">${say('list.sheet.note')}</p>
 ${v.medicare ? html`<p class="not-yours"><strong>${NOT_YOUR_PRICE}</strong></p>` : ''}
 ${v.build ? html`<p class="mono list-build">${v.build}</p>` : ''}
@@ -1073,7 +1055,7 @@ function priceDates(f) {
       const at = f.s.per_ndc.filter((x) => x.nadac.effective_date === date);
       const cf = at.filter((x) => x.row.carried_forward).length;
       const groups = rangesByUnit(at.map((x) => x.nadac));
-      return html`<li><span class="mono">${date}</span> · ${plural(at.length, 'NDC')}${cf ? `, ${cf === at.length ? (cf === 1 ? 'carried over' : 'all carried over') : `${formatCount(cf)} carried over`} from an earlier file` : ''} · <span class="mono">${unitGroups(f.s, groups)}</span> ${chip(weakestState(groups.map((g) => g.range.state)))}</li>`;
+      return html`<li><span class="mono">${date}</span> · ${plural(at.length, 'NDC')}${cf ? `, ${cf === at.length ? (cf === 1 ? 'carried over' : 'all carried over') : `${formatCount(cf)} carried over`} from an earlier file` : ''} · <span class="mono">${unitGroupsWords(f.s, groups)}</span> ${chip(weakestState(groups.map((g) => g.range.state)))}</li>`;
     });
 }
 
@@ -1093,7 +1075,7 @@ function labelerTable(f) {
   const rows = [...groups.values()].sort((a, b) => b.listed - a.listed || b.recs.length - a.recs.length || cmp(a.name, b.name));
   const body = rows.map((g) => {
     const r = rangesByUnit(g.recs);
-    return html`<tr><th scope="row">${g.name}</th><td class="num">${formatCount(g.recs.length)}</td><td><span class="mono">${unitGroups(f.s, r)}</span> ${chip(weakestState(r.map((x) => x.range.state)))}</td></tr>`;
+    return html`<tr><th scope="row">${g.name}</th><td class="num">${formatCount(g.recs.length)}</td><td><span class="mono">${unitGroupsWords(f.s, r)}</span> ${chip(weakestState(r.map((x) => x.range.state)))}</td></tr>`;
   });
   return html`<h3>${rows.length === 1 ? 'The labeler' : `The ${formatCount(rows.filter((g) => g.listed).length)} labelers`}</h3>
 <table class="compare">
@@ -1185,7 +1167,7 @@ function medicareProse(f) {
     for (const note of s.reference.setting_notes) out.push(note);
     if (s.coinsurance) {
       const pcts = uniqueCaseless(f.product.rows.filter((r) => r.part_b && r.part_b.coinsurance_pct).map((r) => formatPercent(r.part_b.coinsurance_pct.value)));
-      out.push(`The patient’s share under Part B (coinsurance${pcts.length ? `, ${andList(pcts)} of the limit` : ''}, before deductibles and other coverage) is ${unitRange(s, s.coinsurance)}.`);
+      out.push(`The patient’s share under Part B (coinsurance${pcts.length ? `, ${andList(pcts)} of the limit` : ''}, before deductibles and other coverage) is ${unitRangeWords(s, s.coinsurance)}.`);
     }
   } else {
     out.push(say('panel.mfp.how_paid'));
@@ -1375,7 +1357,7 @@ function letterNav(model, current) {
 function productItem(model, product) {
   const f = drugFacts(model, product);
   const groups = f.s.nadac_by_unit;
-  return html`<li>${link(`${UP}${f.path}`, product.name)} <span class="item-meta"><span class="mono">${unitGroups(f.s, groups)} · eff. ${f.nadacEff.length === 1 ? f.nadacEff[0] : `${f.nadacEff[0]} to ${f.nadacEff[f.nadacEff.length - 1]}`}</span> ${chip(f.s.nadac.state)}${f.medicare.missing ? '' : html` <span class="item-flag">Medicare figure</span>`}</span></li>`;
+  return html`<li>${link(`${UP}${f.path}`, product.name)} <span class="item-meta"><span class="mono">${unitGroupsWords(f.s, groups)} · eff. ${f.nadacEff.length === 1 ? f.nadacEff[0] : `${f.nadacEff[0]} to ${f.nadacEff[f.nadacEff.length - 1]}`}</span> ${chip(f.s.nadac.state)}${f.medicare.missing ? '' : html` <span class="item-flag">Medicare figure</span>`}</span></li>`;
 }
 
 function listSource(model) {
@@ -1444,7 +1426,7 @@ function siblingTable(model, f, sibs) {
     }
     const nameCell = self ? html`<strong>${r.p.name}</strong> <span class="item-flag">this page</span>` : link(`${UP}${drugPath(model, r.p.name)}`, r.p.name);
     const eff = sf.nadacEff.length === 1 ? sf.nadacEff[0] : `${sf.nadacEff[0]} to ${sf.nadacEff[sf.nadacEff.length - 1]}`;
-    return html`<tr${self ? new Html(' class="self"') : ''}><th scope="row">${nameCell}<br><span class="item-meta">${versionWords(sf.s)}${r.forms.length ? ` · ${r.forms.join(' / ')}` : ''}</span></th><td><span class="mono">${unitGroups(sf.s, sf.s.nadac_by_unit)}</span> ${chip(sf.s.nadac.state)}<br><span class="item-meta">eff. ${eff}</span></td><td>${med}</td></tr>`;
+    return html`<tr${self ? new Html(' class="self"') : ''}><th scope="row">${nameCell}<br><span class="item-meta">${versionWords(sf.s)}${r.forms.length ? ` · ${r.forms.join(' / ')}` : ''}</span></th><td><span class="mono">${unitGroupsWords(sf.s, sf.s.nadac_by_unit)}</span> ${chip(sf.s.nadac.state)}<br><span class="item-meta">eff. ${eff}</span></td><td>${med}</td></tr>`;
   });
   const partD = rows.some((r) => !r.f.medicare.missing && r.f.medicare.kind === 'part_d');
   // Review C3: a page whose own product has no Medicare figure has no "Medicare's price is not your

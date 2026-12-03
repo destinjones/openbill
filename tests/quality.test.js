@@ -11,10 +11,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateRecord } from '../src/core/provenance.js';
 import { isoDate } from '../src/core/dates.js';
-import { PAID_MAX_USD, distinctLabelers, formatSpreadMultiple, summarizeProduct, defaultQuantity, paidComparison, medicaidFeeMedian } from '../src/core/rules.js';
+import { PAID_MAX_USD, distinctLabelers, formatSpreadMultiple, summarizeProduct, defaultQuantity, paidComparison, paidLadder, medicaidFeeMedian } from '../src/core/rules.js';
 import { EXTREME_HEADLINE, HONESTY, PAID_PRIVACY, NOT_YOUR_PRICE, say, choices, tableRows } from '../src/core/words.js';
 import { formatMoney } from '../src/core/money.js';
-import { renderMethodology, BROWSER_FLOOR, notLiveWhy } from '../src/build/methodology.js';
+import { renderMethodology, BROWSER_FLOOR, notLiveWhy, exampleGeneric } from '../src/build/methodology.js';
 import { CANNOT_KEYS } from '../src/core/cite.js';
 import {
   analyzeDoc,
@@ -454,16 +454,21 @@ test('methodology.html says what happens to what you were charged, and gives the
   assert.match(text, /your browser’s history keeps it/);
   assert.doesNotMatch(text, /stored, logged or sent|stays only in/, 'no claim that the amount leaves no trace');
   assert.match(text, /A link you share carries your amount/);
-  // The worked example: a difference in dollars against NADAC only, never a multiple, and the
-  // check on the starting number of 30 (FX-01).
-  const { s } = showcaseExample(DOC);
-  const paid = paidComparison(12, s);
-  assert.equal(paid.valid, true);
-  assert.equal(paid.held, false);
-  assert.match(paid.sentence, /^For 30 tablets, \$12\.00 is \$\d+\.\d\d (more|less) than the average invoice price \(\$\d+\.\d\d\)\.$/);
-  assert.doesNotMatch(paid.sentence, /×|times/);
-  assert.ok(text.includes(`“${paid.sentence}”`), 'the worked example sentence, from the core');
-  assert.ok(text.includes(`“${paid.check_rule}”`), 'the check on the starting number');
+  // The worked example: a difference in dollars, never a multiple, and the check on the starting
+  // number of 30 (FX-01). The quote is the card's own sentence: paidLadder() with the card's
+  // generic row (decision 85, F1), not the older paidComparison() wording the card no longer shows.
+  const ex = showcaseExample(DOC);
+  const a = analyzeDoc(DOC);
+  const p = a.productList.find((x) => x.name === 'ARIPIPRAZOLE 10 MG TABLET');
+  const L = paidLadder(12, ex.s, exampleGeneric(a, { p, dq: ex.dq, s: ex.s }));
+  assert.equal(L.valid, true);
+  assert.equal(L.held, false);
+  assert.match(L.sentence.text, /^For 30 tablets, \$12\.00 is (\$\d+\.\d\d (more|less) than|the same, to the cent, as) this product['’]s average invoice price\.$/);
+  assert.doesNotMatch(L.sentence.text, /×|times/);
+  assert.ok(text.includes(`“${L.sentence.text}”`), 'the worked example sentence, as the card says it');
+  assert.ok(text.includes(`“${L.check_rule.text}”`), 'the check on the starting number');
+  const old = paidComparison(12, ex.s);
+  assert.ok(!text.includes(`“${old.sentence}”`), 'not the sentence the card no longer shows');
   for (const h of HONESTY) assert.ok(text.includes(h.text), `honesty line: ${h.text}`);
 });
 

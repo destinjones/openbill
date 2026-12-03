@@ -11,13 +11,13 @@
 
 import { esc } from '../core/esc.js';
 import { PRICE_STATES, STATE_INFO } from '../core/provenance.js';
-import { RULES, PART_B_SETTING_NOTE, PART_D_BLANK_FLAG_NOTE, EXTREME_HIGH, EXTREME_LOW, PAID_MAX_USD, summarizeProduct, defaultQuantity, formatSpreadMultiple, paidComparison } from '../core/rules.js';
+import { RULES, PART_B_SETTING_NOTE, PART_D_BLANK_FLAG_NOTE, EXTREME_HIGH, EXTREME_LOW, PAID_MAX_USD, summarizeProduct, defaultQuantity, formatSpreadMultiple, paidLadder } from '../core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, PAID_PRIVACY, NOT_YOUR_PRICE, say, choices, tableRows, strongParts } from '../core/words.js';
 import { CANNOT_KEYS } from '../core/cite.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES } from '../core/sources.js';
 import { REPO_URL, APP_NAME, SITE_URL } from '../core/config.js';
 import { issueUrl } from '../core/report.js';
-import { SIBLING_LIMIT, CLASS_STANDING_MIN } from '../core/related.js';
+import { SIBLING_LIMIT, CLASS_STANDING_MIN, siblings, genericOption } from '../core/related.js';
 import { formatCount, formatMoney, formatUnitPrice } from '../core/money.js';
 import { parsePeriod } from '../core/dates.js';
 import { analyzeDoc, pct, plural, countText, SHA_PREFIX, PART_D_UNMATCHED_REASONS, PART_B_UNMATCHED_REASONS, PART_B_RECONCILED_BY, MFP_WITHOUT_NADAC_REASONS } from './quality.js';
@@ -281,7 +281,7 @@ function exampleProduct(a) {
     const f4 = s.medicaid_fee;
     if (s.reference.missing || s.reference.kind === 'mfp' || s.spread.missing || s.spread.suppressed || s.pack.missing || s.pack.min.missing) continue;
     if (!f4 || f4.missing || f4.held || s.nadac.units.length !== 1 || s.reference.range.units.length !== 1 || !s.reference.pack || s.reference.pack.missing) continue;
-    found = { dq, s };
+    found = { p, dq, s };
     break;
   }
   exampleCache.set(a, found);
@@ -352,15 +352,29 @@ ${worked}<p>${say('method.f4.coverage', { n_f4: formatCount(a.f4.products), n_pr
 `;
 }
 
+/**
+ * The generic row the example's card shows (genericOption(), as app.js's genericFor() calls it),
+ * or null for a generic.
+ */
+export function exampleGeneric(a, ex) {
+  return genericOption(ex.p, () => siblings(ex.p, a.productList), ex.dq.qty, {
+    vars: ex.s.quantity.vars,
+    words: ex.s.unit_words,
+    placeholder: ex.s.quantity.placeholder,
+  });
+}
+
 /** The what-you-were-charged rule: limits, privacy, and an example on this build's example product. */
 function paidDetail(a) {
   const ex = exampleProduct(a);
   let worked = html``;
   if (ex) {
-    const c = paidComparison(EXAMPLE_PAID_USD, ex.s);
-    if (c.valid && !c.held) {
-      worked = html`<p>For example, if you type ${formatMoney(EXAMPLE_PAID_USD)} on the card for ${ex.s.quantity.vars.qty_phrase} of ${ex.s.name}, it says: “${c.sentence}”${
-        c.check_rule ? html` and asks: “${c.check_rule}”` : ''
+    // The card's own ladder (paidLadder(), decision 85) with the card's generic row, so the quote
+    // is the sentence the card shows for this amount (F1).
+    const c = paidLadder(EXAMPLE_PAID_USD, ex.s, exampleGeneric(a, ex));
+    if (c.valid && !c.held && c.sentence) {
+      worked = html`<p>For example, if you type ${formatMoney(EXAMPLE_PAID_USD)} on the card for ${ex.s.quantity.vars.qty_phrase} of ${ex.s.name}, it says: “${c.sentence.text}”${
+        c.check_rule ? html` and asks: “${c.check_rule.text}”` : ''
       } The amount is an illustration, not anyone’s price.</p>
 `;
     }
