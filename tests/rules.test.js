@@ -146,6 +146,8 @@ test('RULES: one entry per rule the page applies, all fields in plain words', ()
       'what-you-paid',
       // N1 (decision 84): the generic row and its multiple
       'generic-gap',
+      // N3 (decision 88): My list's one sum
+      'list-total',
       'freshness',
     ],
   );

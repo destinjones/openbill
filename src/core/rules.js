@@ -301,6 +301,14 @@ export const RULES = Object.freeze([
     description: say('method.rule.generic'),
   }),
   Object.freeze({
+    // N3 (decision 88): listTotal() in src/core/list.js; facts: nadac-25
+    id: 'list-total',
+    title: say('method.rule.list.title'),
+    summary: say('method.rule.list.summary'),
+    formula: say('method.rule.list.formula'),
+    description: say('method.rule.list'),
+  }),
+  Object.freeze({
     id: 'freshness',
     title: 'Freshness',
     summary: `A figure is stale when its age, counted from the NADAC file date, the start of the Part B quarter or the end of the Part D data year, passes its source’s limit; a NADAC figure more than ${SOURCE_INFO.nadac.out_of_date_after_days} days old is out of date.`,

@@ -132,7 +132,8 @@ test('a key not in HASH_KEYS never reaches the result, and the result has no inh
   assert.deepEqual(Object.keys(r).sort(), ['asof', 'bare', 'drug', 'kind', 'ndc', 'paid', 'qty']);
   assert.equal(Object.getPrototypeOf(r), Object.prototype);
   assert.equal({}.polluted, undefined);
-  assert.deepEqual([...HASH_KEYS], ['drug', 'qty', 'paid', 'ndc', 'asof']);
+  // N3 (decision 88): 'list' and 'add' route to the list screen; a card result still holds only its own keys.
+  assert.deepEqual([...HASH_KEYS], ['drug', 'qty', 'paid', 'ndc', 'asof', 'list', 'add']);
   assert.ok(Object.isFrozen(HASH_KEYS));
 });
 

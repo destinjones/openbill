@@ -1063,6 +1063,110 @@ export const SLOTS = Object.freeze({
   "method.cite.cannot": slot("“You cannot say” lists the claims that do not fit the card's figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:", null),
   // N8 (decision 87): the dated link; facts: none (no factual claim)
   "method.cite.after": slot("A dated link ends in &asof= and the NADAC file's date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don't know yet what this file said.”, and links that file's record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.", null),
+  // N3 (decision 88): "My list", in src/core/list.js. The list lives only in the page's address,
+  // after #; OpenBill never stores it or sends it. Its one sum adds average invoice prices only.
+  // N3; facts: none (no factual claim)
+  "list.h1": slot("My list", 34),
+  // N3: beside the search box while the list holds medicines; facts: none (no factual claim)
+  "list.link": slot("My list ({n})", 20),
+  // N3: the card's button and the drug pages' link; facts: none (no factual claim)
+  "list.add": slot("Add to my list", 34),
+  // N3: on the list screen, always, as the spec words it; facts: none (no factual claim)
+  "list.privacy": slot("Your list lives only in this page's address. We never see it. Anyone you send the link to can read it, and medicine names can say a lot about your health.", 170),
+  // N3; facts: none (no factual claim)
+  "list.empty": slot("Your list is empty. Add a medicine with the box above, or with “Add to my list” on any card.", 120),
+  // N3; facts: none (no factual claim)
+  "list.add.label": slot("Add a medicine", 34),
+  // N3; facts: none (no factual claim)
+  "list.add.hint": slot("Type a name or the NDC on the label. Each one you choose is added at its card's starting amount, which you can change.", 140),
+  // N3: the tag on each result of the list's own search; facts: none (no factual claim)
+  "list.add.result": slot("Add", 10),
+  // N3: a result's name for a screen reader; facts: none (no factual claim)
+  "list.add.aria": slot("Add {name} to my list", 260),
+  // N3: the status after an addition; {count} is list.count; facts: none (no factual claim)
+  "list.added": slot("Added {name}. {count}", 300),
+  // N3; facts: none (no factual claim)
+  "list.updated": slot("{name} is on your list already; its amount is now {qty_phrase}.", 300),
+  // N3; facts: none (no factual claim)
+  "list.removed": slot("Removed {name}. {count}", 300),
+  // N3: many, one, none; facts: none (no factual claim)
+  "list.count": slot("{n} medicines on the list. | 1 medicine on the list. | No medicines on the list.", 40),
+  // N3: the cap (LIST_MAX_ROWS); facts: none (no factual claim)
+  "list.full": slot("Your list holds {max} medicines, the most a list can. Remove one to add another.", 120),
+  // N3: a link with more than the cap; many, then one; facts: none (no factual claim)
+  "list.over": slot("This link had {n} more medicines than the {max} a list can hold, so they were left out. | This link had 1 more medicine than the {max} a list can hold, so it was left out.", 140),
+  // N3: names whose escapes could not be read; many, then one; facts: none (no factual claim)
+  "list.unreadable": slot("{n} names in this link could not be read, so they were left out. | 1 name in this link could not be read, so it was left out.", 120),
+  // N3: many, then one; facts: none (no factual claim)
+  "list.repeated": slot("{n} medicines were in this link more than once; each is listed once. | 1 medicine was in this link more than once; it is listed once.", 120),
+  // N3: a link longer than LIST_MAX_CHARS; facts: none (no factual claim)
+  "list.cut": slot("This link was too long, so only its first part was read.", 80),
+  // N3; facts: none (no factual claim)
+  "list.qty.label": slot("Amount", 20),
+  // N3; facts: none (no factual claim)
+  "list.qty.aria": slot("Amount of {name}, in {unit_plural}", 300),
+  // N3, FX-01: a row at a placeholder amount (a 1 nothing backs); facts: none (no factual claim)
+  "list.qty.placeholder": slot("A stand-in amount, not read from a package: enter the amount on your label.", 100),
+  // N3; facts: none (no factual claim)
+  "list.remove": slot("Remove", 20),
+  // N3; facts: none (no factual claim)
+  "list.remove.aria": slot("Remove {name} from my list", 260),
+  // N3, FX-11: a name the NADAC file this page holds does not have; facts: none (no factual claim)
+  "list.gone": slot("We don't know yet: {name} is not in the NADAC file of {nadac_asof}.", 160),
+  // N3; facts: none (no factual claim)
+  "list.gone.search": slot("Search for it", 34),
+  // N3; facts: none (no factual claim)
+  "list.gone.search.aria": slot("Search for {name}", 260),
+  // N3, F1: beside each average invoice price on the list; facts: nadac-25
+  "list.nadac.when": slot("NADAC file of {nadac_asof}", 40),
+  // N3, FX-06: a Part B figure's name on the list, with its quarter as the others carry their year; facts: pb-01, pb-16, pb-17
+  "list.medicare.partb": slot("Medicare Part B payment limit, {quarter}", 64),
+  // N3; facts: none (no factual claim)
+  "list.sum.h": slot("Average invoice prices, added up", 40),
+  // N3: the spec's label; then the one-medicine form; facts: nadac-25
+  "list.sum.label": slot("Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of {m} medicines. | Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of 1 medicine.", 120),
+  // N3; facts: none (no factual claim)
+  "list.sum.left": slot("Left out of the sum: names not in this NADAC file, and medicines with no total for their amount.", 120),
+  // N3; facts: none (no factual claim)
+  "list.sum.none": slot("Nothing is added up yet: no medicine on the list has a total for its amount.", 100),
+  // N3: why the list has no Medicare total and no yearly figure (decision 88); facts: none (no factual claim)
+  "list.sum.only": slot("Only average invoice prices are added up. Medicare's figures are not: a total of them would read like a bill. Nothing here is multiplied out to a year.", 170),
+  // N3; facts: none (no factual claim)
+  "list.copy_link": slot("Copy link", 34),
+  // N3; facts: none (no factual claim)
+  "list.copy_text": slot("Copy text", 34),
+  // N3; facts: none (no factual claim)
+  "list.print": slot("Print", 34),
+  // N3: the status after each copy, link then text; facts: none (no factual claim)
+  "list.copied": slot("Copied the link. Anyone who opens it sees these medicines. | Copied the list as text.", 80),
+  // N3: the printed sheet's columns; the last two are left blank (decision 88); facts: none (no factual claim)
+  "list.sheet.cols": slot("Medicine | Amount | Average invoice price (NADAC) | Medicare figure | Cash price they quote | My plan's copay", 34),
+  // N3: under the printed sheet; facts: none (no factual claim)
+  "list.sheet.note": slot("Fill in the last two columns at the pharmacy. They stay on this paper: OpenBill never asks for them.", 120),
+  // N3: the build and the NADAC file, on the list and its sheet; facts: none (no factual claim)
+  "list.sheet.build": slot("OpenBill build {build_id}. NADAC file of {nadac_asof}.", 120),
+  // N3; facts: none (no factual claim)
+  "list.sources.h": slot("Sources", 34),
+  // N3: the first line of "Copy text"; facts: none (no factual claim)
+  "list.text.head": slot("My medicines, from OpenBill (NADAC file of {nadac_asof})", 100),
+  // N3, F1: one medicine in "Copy text", with its amount, then without (no total for it); facts: nadac-25
+  "list.text.nadac": slot("{name}, {qty_phrase}: average invoice price (NADAC) {amount} ({state}) | {name}: average invoice price (NADAC) {amount} ({state})", 320),
+  // N3; facts: nadac-25
+  "list.text.sum": slot("Average invoice prices, added up: {amount} ({state}).", 120),
+  // N3 (decision 88): methodology.html#my-list; facts: none (no factual claim)
+  "method.list.intro": slot("“Add to my list” on any card, or on any drug page, starts a list of medicines: up to 20, each at an amount you can change. The list screen shows each medicine's average invoice price for its amount and Medicare's figure, each with its state and date, adds up the average invoice prices only, and prints as a sheet to take to the pharmacy. It is built by src/core/list.js, from the same figures the cards show.", null),
+  // N3 (decision 88): the parts; facts: nadac-25
+  "method.list.parts": slot("Where it lives | only in the page's address, after the #: #list=, then each medicine's NADAC name and amount, a * between them and a ~ between medicines. Names are percent-encoded, * and ~ too. OpenBill keeps no account and stores nothing in the browser; the part after # is never sent to any server, so the list is in the link and in your browser's history, nowhere else. Anyone who has the link can read it || What a link may hold | at most 20 medicines and 6,000 characters, each name cut to 200 characters and each amount checked as a card's quantity is. What is left out of a link is said, never dropped quietly || A name no longer in the file | its row says “We don't know yet” and that the name is not in the NADAC file the page holds, offers a search, and is left out of the sum || The sum | the average invoice prices of the rows, for their amounts, added up: your own arithmetic. Medicare's figures are never added up, since a total of them would read like a bill, and no figure is made into a year || Printing | a letter-size sheet: each medicine, its amount, its average invoice price and Medicare's figure with their states and dates, and two blank columns, “Cash price they quote” and “My plan's copay”, for you to fill in at the pharmacy. They stay on paper: OpenBill never asks for them. Then the sources, the build and the honesty lines", null),
+  // N3 (decision 88): the drug pages; facts: none (no factual claim)
+  "method.list.static": slot("Every drug page has a plain link, “Add to my list”, which opens OpenBill with that medicine on a new list at the page's amount, and prints as a one-medicine sheet with the same blank columns. The page itself still runs no script.", null),
+  // N3 (decision 88): RULES 'list-total'; facts: nadac-25
+  "method.rule.list.title": slot("My list's sum", 60),
+  // N3; facts: nadac-25
+  "method.rule.list.summary": slot("The average invoice price totals on a list, each for its own amount, added up exactly; its state is derived when every total is filed, published or derived, and estimated otherwise.", null),
+  // N3; facts: none (no factual claim)
+  "method.rule.list.formula": slot("sum = the low ends of the medicines' average invoice price totals added up, and the high ends likewise; medicines with no total and names not in the file are left out; Medicare's figures are never added", null),
+  // N3; facts: nadac-25
+  "method.rule.list": slot("A list adds up the average invoice price (NADAC) totals its rows show, each for the amount in its row, to the cent as shown. A row whose NDCs differ in price has a range, so the sum is a range too: the low ends added up, and the high ends. A name not in the NADAC file this page holds, or a medicine with no total for its amount (an amount that cannot be used, or package codes priced per different units), is left out, and the label says how many were added: “N of M medicines.” The sum is your own arithmetic on filed figures, so it is labelled derived; an estimated input would make it estimated. Medicare's figures are never added up: a total of them would read like a bill, and they are not your price. No figure is turned into a yearly one.", null),
 });
 
 /**

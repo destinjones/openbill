@@ -1402,5 +1402,110 @@
  "cite.and": {
   "a": "2026-11-04",
   "b": "2026-11-18"
- }
+ },
+ "list.h1": {},
+ "list.link": {
+  "n": "3"
+ },
+ "list.add": {},
+ "list.privacy": {},
+ "list.empty": {},
+ "list.add.label": {},
+ "list.add.hint": {},
+ "list.add.result": {},
+ "list.add.aria": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET"
+ },
+ "list.added": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "count": "3 medicines on the list."
+ },
+ "list.updated": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "qty_phrase": "the 60 tablets you set"
+ },
+ "list.removed": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "count": "2 medicines on the list."
+ },
+ "list.count": {
+  "n": "3"
+ },
+ "list.full": {
+  "max": "20"
+ },
+ "list.over": {
+  "n": "4",
+  "max": "20"
+ },
+ "list.unreadable": {
+  "n": "2"
+ },
+ "list.repeated": {
+  "n": "2"
+ },
+ "list.cut": {},
+ "list.qty.label": {},
+ "list.qty.aria": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "unit_plural": "tablets"
+ },
+ "list.remove": {},
+ "list.remove.aria": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET"
+ },
+ "list.gone": {
+  "name": "OLDDRUG 10 MG TABLET",
+  "nadac_asof": "2026-12-02"
+ },
+ "list.gone.search": {},
+ "list.gone.search.aria": {
+  "name": "OLDDRUG 10 MG TABLET"
+ },
+ "list.nadac.when": {
+  "nadac_asof": "2026-12-02"
+ },
+ "list.medicare.partb": {
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "list.sum.h": {},
+ "list.sum.label": {
+  "n": "2",
+  "m": "3"
+ },
+ "list.sum.left": {},
+ "list.sum.none": {},
+ "list.sum.only": {},
+ "list.copy_link": {},
+ "list.copy_text": {},
+ "list.print": {},
+ "list.copied": {},
+ "list.sheet.cols": {},
+ "list.sheet.note": {},
+ "list.sheet.build": {
+  "build_id": "e98c9adf8b6b",
+  "nadac_asof": "2026-12-02"
+ },
+ "list.sources.h": {},
+ "list.text.head": {
+  "nadac_asof": "2026-12-02"
+ },
+ "list.text.nadac": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "qty_phrase": "30 tablets",
+  "amount": "$3.71",
+  "state": "filed"
+ },
+ "list.text.sum": {
+  "amount": "$335.27",
+  "state": "derived"
+ },
+ "method.list.intro": {},
+ "method.list.parts": {},
+ "method.list.static": {},
+ "method.rule.list.title": {},
+ "method.rule.list.summary": {},
+ "method.rule.list.formula": {},
+ "method.rule.list": {},
+ "list.qty.placeholder": {}
 }
