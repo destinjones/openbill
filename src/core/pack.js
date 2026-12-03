@@ -8,11 +8,16 @@
 // Strings are interned in one table shared by rows and tables, ordered by frequency, except
 // in columns that are mostly unique (NDCs), which store their strings inline. Everything else
 // in the doc (schema, sources, counts) is stored as is.
+// Before that, a few values an item repeats are written once (pack/3, decision 78): a row's
+// package NDC is its 11-digit NDC with dashes, so only where the dashes go is stored, and a
+// string that quotes another string of the same item (the package description quotes the package
+// NDC, a reason quotes the drug's names) stores a one-character mark in its place. TRANSFORMS
+// lists them; the marks are characters no string in the doc uses, so each one reads back exactly.
 // unpackDrugs(packDrugs(doc)) deep-equals doc, including key order, null, false and
 // undefined values, empty objects and arrays.
 
 /** Format version written into every packed doc. */
-export const PACK_FORMAT = 'openbill.pack/2';
+export const PACK_FORMAT = 'openbill.pack/3';
 
 /** The data/drugs.json schema linkRows() reads. */
 export const DRUGS_SCHEMA = 'openbill.drugs/4';
@@ -33,6 +38,47 @@ const T_NULL = 4;
 const T_EMPTY_OBJECT = 5;
 const T_JSON = 6; // arrays and anything else: JSON text, interned
 const T_UNDEFINED = 7;
+
+/**
+ * The values packDrugs() writes once. `scope` is 'rows' or a TABLE_KEYS table. A `ndc` transform
+ * stores the string at `path` as 0, 1 or 2 when it is the 11-digit NDC at `from` with dashes in
+ * NDC_DASHES[0], [1] or [2]. A `quote` transform stores each string at a `from` path, where the
+ * string at `path` quotes it, as that source's mark; the longest source goes first. A transform
+ * reads sources already read back, so a path that is a source comes before the paths that quote it.
+ * A `same` transform stores `true` where the value at `path` is the value at `from` (the low and
+ * high of NADAC's history are often today's rate, and filed the week they took effect).
+ */
+export const TRANSFORMS = Object.freeze([
+  Object.freeze({ scope: 'rows', kind: 'ndc', path: ['identity', 'package_ndc'], from: ['ndc'] }),
+  Object.freeze({ scope: 'rows', kind: 'quote', path: ['identity', 'package_description'], from: [['identity', 'package_ndc']] }),
+  Object.freeze({ scope: 'rows', kind: 'quote', path: ['part_b', 'package_size', 'reason'], from: [['identity', 'package_description'], ['identity', 'package_ndc']] }),
+  Object.freeze({ scope: 'part_d_names', kind: 'quote', path: ['avg_per_unit', 'reason'], from: [['brand_name'], ['generic_name']] }),
+  Object.freeze({ scope: 'part_d_names', kind: 'quote', path: ['claims', 'reason'], from: [['brand_name'], ['generic_name']] }),
+  Object.freeze({ scope: 'part_b_codes', kind: 'quote', path: ['payment_limit', 'reason'], from: [['short_description'], ['hcpcs']] }),
+  Object.freeze({ scope: 'rows', kind: 'same', path: ['nadac_history', 'low', 'value'], from: ['nadac', 'value'] }),
+  Object.freeze({ scope: 'rows', kind: 'same', path: ['nadac_history', 'high', 'value'], from: ['nadac', 'value'] }),
+  Object.freeze({ scope: 'rows', kind: 'same', path: ['nadac_history', 'low', 'effective_date'], from: ['nadac', 'effective_date'] }),
+  Object.freeze({ scope: 'rows', kind: 'same', path: ['nadac_history', 'high', 'effective_date'], from: ['nadac', 'effective_date'] }),
+  Object.freeze({ scope: 'rows', kind: 'same', path: ['nadac_history', 'low', 'as_of_date'], from: ['nadac_history', 'low', 'effective_date'] }),
+  Object.freeze({ scope: 'rows', kind: 'same', path: ['nadac_history', 'high', 'as_of_date'], from: ['nadac_history', 'high', 'effective_date'] }),
+]);
+
+// FDA writes an NDC as labeler-product-package in one of three ways; the 11-digit form pads the
+// short part with a leading zero.
+const NDC_DASHES = Object.freeze(['5-3-2', '5-4-1', '4-4-2']);
+
+// Characters a quote transform may use as marks, in order of preference; packDrugs() takes the
+// first ones no string in the doc contains.
+const MARK_CHOICES = '~^`@|#$';
+
+/** The package NDC of 11-digit `ndc` written with dashes in NDC_DASHES[code], or null. */
+function dashedNdc(ndc, code) {
+  if (typeof ndc !== 'string' || ndc.length !== 11 || !/^[0-9]{11}$/.test(ndc)) return null;
+  if (code === 0) return ndc[5] === '0' ? `${ndc.slice(0, 5)}-${ndc.slice(6, 9)}-${ndc.slice(9)}` : null;
+  if (code === 1) return ndc[9] === '0' ? `${ndc.slice(0, 5)}-${ndc.slice(5, 9)}-${ndc.slice(10)}` : null;
+  if (code === 2) return ndc[0] === '0' ? `${ndc.slice(1, 5)}-${ndc.slice(5, 9)}-${ndc.slice(9)}` : null;
+  return null;
+}
 
 // Plain assignment would treat a "__proto__" key as the prototype, so that one key is defined as
 // data instead. Only that one: Object.defineProperty on every key was a quarter of the page's
@@ -76,6 +122,122 @@ function flatten(value, path, out) {
   else throw new Error(`packDrugs: cannot pack a ${typeof value} at ${path.join('.')}`);
 }
 
+// The value at `path` inside an unpacked item, or undefined.
+function valueAt(item, path) {
+  let v = item;
+  for (const k of path) {
+    if (!isPlainObject(v) || !hasOwn(v, k)) return undefined;
+    v = v[k];
+  }
+  return v;
+}
+
+// The sources of a quote transform in the order they are marked: longest first, then as listed.
+function quoteOrder(sources) {
+  return sources
+    .map((s, k) => [s, k])
+    .filter(([s]) => typeof s === 'string' && s !== '')
+    .sort((a, b) => b[0].length - a[0].length || a[1] - b[1]);
+}
+
+/**
+ * The transforms in TRANSFORMS that hold for every item of a doc, each with the marks it uses.
+ * A `ndc` transform needs no number at its path (a stored code must mean one), a `same` transform
+ * no `true` there, and a quote transform marks that no string in the doc contains.
+ */
+function activeTransforms(scoped) {
+  const used = new Set();
+  const seeStrings = (v) => {
+    if (typeof v === 'string') {
+      for (let i = 0; i < MARK_CHOICES.length; i++) if (v.includes(MARK_CHOICES[i])) used.add(MARK_CHOICES[i]);
+    } else if (v && typeof v === 'object') {
+      for (const k of Object.keys(v)) {
+        seeStrings(k);
+        seeStrings(v[k]);
+      }
+    }
+  };
+  for (const items of scoped.values()) for (const item of items) seeStrings(item);
+  const marks = [...MARK_CHOICES].filter((c) => !used.has(c));
+  const out = [];
+  TRANSFORMS.forEach((t, id) => {
+    const items = scoped.get(t.scope);
+    if (!items) return;
+    if (t.kind === 'ndc') {
+      if (items.some((item) => typeof valueAt(item, t.path) === 'number')) return;
+      out.push({ id, ...t });
+    } else if (t.kind === 'same') {
+      if (items.some((item) => valueAt(item, t.path) === true)) return;
+      out.push({ id, ...t });
+    } else if (t.kind === 'quote' && marks.length >= t.from.length) {
+      out.push({ id, ...t, marks: marks.slice(0, t.from.length).join('') });
+    }
+  });
+  return out;
+}
+
+// Apply the transforms to the leaves of one item, reading the item's own (original) values.
+function encodeLeaves(item, leaves, transforms) {
+  const at = new Map();
+  for (let k = 0; k < leaves.length; k++) at.set(JSON.stringify(leaves[k][0]), k);
+  const leafAt = (path) => {
+    const k = at.get(JSON.stringify(path));
+    return k === undefined ? null : leaves[k];
+  };
+  for (const t of transforms) {
+    const leaf = leafAt(t.path);
+    if (t.kind === 'same') {
+      if (leaf && (leaf[1] === T_STRING || leaf[1] === T_NUMBER) && valueAt(item, t.from) === valueAt(item, t.path)) {
+        leaf[1] = T_TRUE;
+        leaf[2] = undefined;
+      }
+      continue;
+    }
+    if (!leaf || leaf[1] !== T_STRING) continue;
+    if (t.kind === 'ndc') {
+      const ndc = valueAt(item, t.from);
+      for (let code = 0; code < NDC_DASHES.length; code++) {
+        if (dashedNdc(ndc, code) === leaf[2]) {
+          leaf[1] = T_NUMBER;
+          leaf[2] = code;
+          break;
+        }
+      }
+    } else {
+      let s = leaf[2];
+      for (const [source, k] of quoteOrder(t.from.map((p) => valueAt(item, p)))) s = s.split(source).join(t.marks[k]);
+      leaf[2] = s;
+    }
+  }
+}
+
+function hasMark(s, marks) {
+  for (let i = 0; i < marks.length; i++) if (s.includes(marks[i])) return true;
+  return false;
+}
+
+// `s` with every `mark` replaced by `source`.
+function swapMark(s, mark, source) {
+  let i = s.indexOf(mark);
+  if (i < 0) return s;
+  let out = '';
+  let from = 0;
+  while (i >= 0) {
+    out += s.slice(from, i) + source;
+    from = i + 1;
+    i = s.indexOf(mark, from);
+  }
+  return out + s.slice(from);
+}
+
+// A quoting string read back: each mark replaced by its source, the last one marked first.
+function unquote(v, marks, sources) {
+  let s = v;
+  const order = quoteOrder(sources);
+  for (let o = order.length - 1; o >= 0; o--) s = swapMark(s, marks[order[o][1]], order[o][0]);
+  return s;
+}
+
 /**
  * Pack a drugs doc (any object with a `rows` array of JSON values) into a compact,
  * JSON-serializable form. The rows and the entries of the TABLE_KEYS tables share one set of
@@ -93,7 +255,16 @@ export function packDrugs(doc) {
   }
   const tables = TABLE_KEYS.filter((k) => hasOwn(doc, k) && isTable(doc[k]));
   const items = [...doc.rows];
-  for (const k of tables) items.push(...Object.values(doc[k]));
+  const scoped = new Map([['rows', doc.rows]]);
+  for (const k of tables) {
+    const entries = Object.values(doc[k]);
+    items.push(...entries);
+    scoped.set(k, entries);
+  }
+  const transforms = activeTransforms(scoped);
+  const transformsOf = (scope) => transforms.filter((t) => t.scope === scope);
+  const scopeOf = [];
+  for (const [scope, list] of scoped) for (let k = 0; k < list.length; k++) scopeOf.push(transformsOf(scope));
 
   const pathIds = new Map();
   const paths = [];
@@ -102,9 +273,10 @@ export function packDrugs(doc) {
   const itemShapes = [];
   const columns = []; // per path: [type, value] of its T_STRING, T_NUMBER and T_JSON leaves, in item order
 
-  for (const item of items) {
+  items.forEach((item, at) => {
     const leaves = [];
     flatten(item, [], leaves);
+    if (scopeOf[at].length) encodeLeaves(item, leaves, scopeOf[at]);
     const shape = [];
     for (const [path, type] of leaves) {
       const key = JSON.stringify(path);
@@ -129,7 +301,7 @@ export function packDrugs(doc) {
       const [, type, v] = leaves[k];
       if (type === T_STRING || type === T_NUMBER || type === T_JSON) columns[shape[2 * k]].push([type, v]);
     }
-  }
+  });
 
   // Decide per column whether strings are interned or inline; count interned strings.
   const counts = new Map();
@@ -167,6 +339,7 @@ export function packDrugs(doc) {
     head,
     keys: Object.keys(doc),
     tables: tables.map((k) => ({ key: k, keys: Object.keys(doc[k]) })),
+    transforms: transforms.map((t) => (t.marks ? [t.id, t.marks] : [t.id])),
     strings,
     paths,
     shapes,
@@ -177,87 +350,177 @@ export function packDrugs(doc) {
   };
 }
 
+// An item's shape as steps: make the nested objects as their first leaf needs them, then set each
+// leaf. Step [0, parent, key, slot] makes an object in slot; step [1 + type, parent, key, path id]
+// sets a leaf of that type. A shape whose only leaf has the empty path is a bare value (`root`).
+// Then `fixes` undo the transforms of the item's scope on the objects in their slots, in order.
+function planOf(shape, paths, transforms) {
+  const slots = new Map();
+  const leaves = new Map();
+  const steps = [];
+  let root = null;
+  let size = 1;
+  for (let k = 0; k < shape.length; k += 2) {
+    const pid = shape[k];
+    const path = paths[pid];
+    if (path.length === 0) {
+      root = [shape[k + 1], pid];
+      continue;
+    }
+    let parent = 0;
+    for (let d = 0; d < path.length - 1; d++) {
+      const key = JSON.stringify(path.slice(0, d + 1));
+      let slot = slots.get(key);
+      if (slot === undefined) {
+        slot = size++;
+        slots.set(key, slot);
+        steps.push(0, parent, path[d], slot);
+      }
+      parent = slot;
+    }
+    steps.push(1 + shape[k + 1], parent, path[path.length - 1], pid);
+    leaves.set(JSON.stringify(path), { slot: parent, key: path[path.length - 1], type: shape[k + 1] });
+  }
+  const fixes = [];
+  if (!root) {
+    for (const t of transforms) {
+      const target = leaves.get(JSON.stringify(t.path));
+      if (!target) continue;
+      if (t.kind === 'quote') {
+        if (target.type !== T_STRING) continue;
+        const sources = t.from.map((p) => leaves.get(JSON.stringify(p)) || null);
+        fixes.push({ kind: t.kind, target, marks: t.marks, sources });
+        continue;
+      }
+      const source = leaves.get(JSON.stringify(t.from));
+      if (source && target.type === (t.kind === 'same' ? T_TRUE : T_NUMBER)) fixes.push({ kind: t.kind, target, source });
+    }
+  }
+  return { root, steps, fixes };
+}
+
+/**
+ * Unpack packDrugs() output a slice at a time, so a page can hand the main thread back between
+ * slices. step(n) rebuilds up to n more items and says whether all are done; doc() returns the
+ * doc once they are. Throws on an unknown format.
+ * @param {object} packed
+ * @returns {{ step: (n: number) => boolean, doc: () => object, total: number }}
+ */
+export function createUnpacker(packed) {
+  if (!packed || packed.format !== PACK_FORMAT) {
+    throw new Error(`unpackDrugs: expected format ${PACK_FORMAT}, got ${packed && JSON.stringify(packed.format)}`);
+  }
+  const { strings, paths, shapes, inline, columns } = packed;
+  const total = packed.items.length;
+  const cursor = new Array(columns.length).fill(0);
+  const items = new Array(total);
+  const stack = [];
+  // Transforms by scope, and the item range of each scope (rows first, then tables in order).
+  const active = (packed.transforms || []).map(([id, marks]) => {
+    const t = TRANSFORMS[id];
+    if (!t) throw new Error(`unpackDrugs: unknown transform ${id}`);
+    return { ...t, marks };
+  });
+  const ranges = [['rows', packed.rows]];
+  for (const t of packed.tables) ranges.push([t.key, t.keys.length]);
+  const scopeEnds = [];
+  let end = 0;
+  for (const [scope, n] of ranges) {
+    end += n;
+    scopeEnds.push([end, active.filter((t) => t.scope === scope), new Array(shapes.length)]);
+  }
+  let scopeAt = 0;
+  let next = 0;
+  const value = (type, pid) => {
+    switch (type) {
+      case T_STRING:
+        return inline[pid] ? columns[pid][cursor[pid]++] : strings[columns[pid][cursor[pid]++]];
+      case T_NUMBER:
+        return columns[pid][cursor[pid]++];
+      case T_JSON:
+        return JSON.parse(inline[pid] ? columns[pid][cursor[pid]++] : strings[columns[pid][cursor[pid]++]]);
+      case T_TRUE:
+        return true;
+      case T_FALSE:
+        return false;
+      case T_NULL:
+        return null;
+      case T_EMPTY_OBJECT:
+        return {};
+      case T_UNDEFINED:
+        return undefined;
+      default:
+        throw new Error(`unpackDrugs: unknown leaf type ${type}`);
+    }
+  };
+  const step = (n) => {
+    const stop = Math.min(total, next + n);
+    for (; next < stop; next++) {
+      while (scopeAt < scopeEnds.length - 1 && next >= scopeEnds[scopeAt][0]) scopeAt++;
+      const [, transforms, plans] = scopeEnds[scopeAt];
+      const sid = packed.items[next];
+      const plan = plans[sid] || (plans[sid] = planOf(shapes[sid], paths, transforms));
+      let item;
+      if (plan.root) item = value(plan.root[0], plan.root[1]);
+      else {
+        item = {};
+        stack[0] = item;
+        const s = plan.steps;
+        for (let o = 0; o < s.length; o += 4) {
+          if (s[o] === 0) {
+            const obj = {};
+            setOwn(stack[s[o + 1]], s[o + 2], obj);
+            stack[s[o + 3]] = obj;
+          } else setOwn(stack[s[o + 1]], s[o + 2], value(s[o] - 1, s[o + 3]));
+        }
+        for (const f of plan.fixes) {
+          const obj = stack[f.target.slot];
+          const key = f.target.key;
+          if (f.kind === 'same') setOwn(obj, key, stack[f.source.slot][f.source.key]);
+          else if (f.kind === 'ndc') setOwn(obj, key, dashedNdc(stack[f.source.slot][f.source.key], obj[key]));
+          else if (hasMark(obj[key], f.marks)) {
+            const [a, b] = f.sources;
+            const one = a ? stack[a.slot][a.key] : undefined;
+            if (f.sources.length === 1) setOwn(obj, key, typeof one === 'string' && one !== '' ? swapMark(obj[key], f.marks[0], one) : obj[key]);
+            else setOwn(obj, key, unquote(obj[key], f.marks, f.sources.length === 2 ? [one, b ? stack[b.slot][b.key] : undefined] : f.sources.map((src) => (src ? stack[src.slot][src.key] : undefined))));
+          }
+        }
+      }
+      items[next] = item;
+    }
+    return next >= total;
+  };
+  const doc = () => {
+    if (next < total) throw new Error('unpackDrugs: not every item is unpacked yet');
+    const rows = items.slice(0, packed.rows);
+    const tables = new Map();
+    let at = packed.rows;
+    for (const t of packed.tables) {
+      const table = {};
+      for (const k of t.keys) setOwn(table, k, items[at++]);
+      tables.set(t.key, table);
+    }
+    if (at !== items.length) throw new Error(`unpackDrugs: ${items.length - at} packed items belong to no table`);
+    const out = {};
+    for (const k of packed.keys) {
+      if (k === 'rows') setOwn(out, k, rows);
+      else if (tables.has(k)) setOwn(out, k, tables.get(k));
+      else setOwn(out, k, packed.head[k]);
+    }
+    return out;
+  };
+  return { step, doc, total };
+}
+
 /**
  * Rebuild the original doc from packDrugs() output. Throws on an unknown format.
  * @param {object} packed
  * @returns {object}
  */
 export function unpackDrugs(packed) {
-  if (!packed || packed.format !== PACK_FORMAT) {
-    throw new Error(`unpackDrugs: expected format ${PACK_FORMAT}, got ${packed && JSON.stringify(packed.format)}`);
-  }
-  const { strings, paths, shapes, inline, columns } = packed;
-  const cursor = new Array(columns.length).fill(0);
-  const items = new Array(packed.items.length);
-  for (let r = 0; r < packed.items.length; r++) {
-    const shape = shapes[packed.items[r]];
-    let root;
-    for (let k = 0; k < shape.length; k += 2) {
-      const pid = shape[k];
-      const type = shape[k + 1];
-      let value;
-      switch (type) {
-        case T_STRING:
-        case T_JSON:
-        case T_NUMBER: {
-          const raw = columns[pid][cursor[pid]++];
-          if (type === T_NUMBER) value = raw;
-          else {
-            const s = inline[pid] ? raw : strings[raw];
-            value = type === T_JSON ? JSON.parse(s) : s;
-          }
-          break;
-        }
-        case T_TRUE:
-          value = true;
-          break;
-        case T_FALSE:
-          value = false;
-          break;
-        case T_NULL:
-          value = null;
-          break;
-        case T_EMPTY_OBJECT:
-          value = {};
-          break;
-        case T_UNDEFINED:
-          value = undefined;
-          break;
-        default:
-          throw new Error(`unpackDrugs: unknown leaf type ${type}`);
-      }
-      const path = paths[pid];
-      if (path.length === 0) {
-        root = value;
-        continue;
-      }
-      if (root === undefined) root = {};
-      let obj = root;
-      for (let d = 0; d < path.length - 1; d++) {
-        const key = path[d];
-        if (!hasOwn(obj, key)) setOwn(obj, key, {});
-        obj = obj[key];
-      }
-      setOwn(obj, path[path.length - 1], value);
-    }
-    items[r] = root;
-  }
-  const rows = items.slice(0, packed.rows);
-  const tables = new Map();
-  let at = packed.rows;
-  for (const t of packed.tables) {
-    const table = {};
-    for (const k of t.keys) setOwn(table, k, items[at++]);
-    tables.set(t.key, table);
-  }
-  if (at !== items.length) throw new Error(`unpackDrugs: ${items.length - at} packed items belong to no table`);
-  const doc = {};
-  for (const k of packed.keys) {
-    if (k === 'rows') setOwn(doc, k, rows);
-    else if (tables.has(k)) setOwn(doc, k, tables.get(k));
-    else setOwn(doc, k, packed.head[k]);
-  }
-  return doc;
+  const u = createUnpacker(packed);
+  u.step(u.total);
+  return u.doc();
 }
 
 // Fields a row's own part_d may carry beside key and basis: route_from ("fda_product"), route,
