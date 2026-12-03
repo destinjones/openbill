@@ -912,6 +912,11 @@
   "unit_plural": "tablets"
  },
  "method.f4.params": {},
+ "method.ask.intro": {},
+ "method.ask.when": {},
+ "method.ask.after": {
+  "context": "Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake."
+ },
  "method.f4.worked": {
   "qty": "30",
   "unit_plural": "tablets",

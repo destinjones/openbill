@@ -560,6 +560,8 @@ test('every drug page asks the questions in the spec’s words', () => {
     const next = html.slice(cardEnd + '</section>'.length).trimStart();
     assert.ok(next.startsWith('<section class="prose ask-section" aria-labelledby="h-ask">'), `${rel}: the questions follow the card`);
     assert.doesNotMatch(ask, /<button/, rel);
+    // How the questions are chosen: methodology.html#what-to-ask (decision 85).
+    assert.ok(next.slice(0, next.indexOf('</section>')).includes('methodology.html#what-to-ask">How the questions are chosen</a>'), `${rel}: the rule's link`);
   }
 });
 

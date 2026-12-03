@@ -341,9 +341,12 @@ test('the built pages carry no retired phrase anywhere in their source, comments
 test('methodology.html describes NADAC + the median Medicaid fee from the slots, with its table and what it is not', () => {
   const { bodyHtml } = renderMethodology({ doc: DOC });
   const text = plain(bodyHtml);
-  for (const id of ['medicaid-fee-estimate', 'what-you-paid', 'drug-pages', 'limit-medicaid-fee', 'who-keeps', 'join-mfp', 'negotiated-price', 'name-wide-average', 'time-gap']) {
+  for (const id of ['medicaid-fee-estimate', 'what-you-paid', 'what-to-ask', 'drug-pages', 'limit-medicaid-fee', 'who-keeps', 'join-mfp', 'negotiated-price', 'name-wide-average', 'time-gap']) {
     assert.match(bodyHtml, new RegExp(`id="${id}"`), `#${id}`);
   }
+  // What to ask (N2, decision 85): each question's condition, and the counter's own context line.
+  for (const [k, v] of tableRows('method.ask.when')) assert.ok(text.includes(k + v), `what to ask: ${k}`);
+  assert.ok(text.includes(say('n2.context')), 'the context line, from the counter’s slot');
   for (const gone of ['cost-plus', 'limit-cost-plus']) assert.doesNotMatch(bodyHtml, new RegExp(`id="${gone}"`), `#${gone} is gone`);
   assert.deepEqual(bannedIn(text), [], 'phrases stage 2 retired');
   for (const [k, v] of tableRows('method.f4.params')) assert.ok(text.includes(k + v), `parameter ${k}`);

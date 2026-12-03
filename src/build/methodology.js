@@ -27,6 +27,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze(['reading-a-card', 'How to read a card']),
   Object.freeze(['rules', 'The rules']),
   Object.freeze(['honesty', 'How prices are presented']),
+  Object.freeze(['what-to-ask', 'What to ask at the counter']),
   Object.freeze(['drug-pages', 'The drug pages']),
   Object.freeze(['sources', 'Sources']),
   Object.freeze(['joins', 'How the files are joined']),
@@ -244,7 +245,7 @@ function whatItShows(a, doc) {
 <li>${rich(say('method.shows.compare'))}</li>
 <li>${rich(say('method.shows.f4'), { 'the rule': '#medicaid-fee-estimate' })}</li>
 <li>${rich(say('method.shows.paid'), { 'the rule': '#what-you-paid' })}</li>
-<li>${rich(say('method.shows.ask'))}</li>
+<li>${rich(say('method.shows.ask'), { 'which ones, and when': '#what-to-ask' })}</li>
 </ul>
 <p>Every one of those numbers carries its state, the file it came from and its dates.</p>
 <p>What it does not show:</p>
@@ -496,6 +497,18 @@ function honesty() {
 <ul class="honesty">
 ${HONESTY.map((h) => html`<li id="honesty-${h.id}">${h.parts.map((p) => (p.strong ? html`<strong>${p.text}</strong>` : p.text))}</li>
 `)}</ul>`;
+}
+
+/** What to ask at the counter (N2, decision 85): which questions counterQuestions() asks, and when. */
+function whatToAsk() {
+  return html`<p>${say('method.ask.intro')}</p>
+<table class="source-facts">
+<caption>The questions, in order (counterQuestions in src/core/counter.js)</caption>
+<tbody>
+${tableRows('method.ask.when').map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>
+`)}</tbody>
+</table>
+<p>${say('method.ask.after', { context: say('n2.context') })}</p>`;
 }
 
 function drugPages(a) {
@@ -857,6 +870,7 @@ export function renderMethodology(ctx) {
     'reading-a-card': readingACard(a, doc),
     rules: rules(a, doc),
     honesty: honesty(),
+    'what-to-ask': whatToAsk(),
     'drug-pages': drugPages(a),
     sources: sources(doc),
     joins: joins(a, doc),

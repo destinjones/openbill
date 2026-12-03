@@ -134,6 +134,7 @@ const LINKED_ANCHORS = Object.freeze([
   'part-b-per-nadac-unit',
   'spread',
   'generic-gap',
+  'what-to-ask',
 ]);
 
 /**
@@ -1666,6 +1667,7 @@ function askSection(model, product, f, g) {
     '\n',
   )}</ol>
 <p class="ask-note">${a.not_advice.text}</p>
+${methodLinks([['what-to-ask', 'How the questions are chosen']])}
 </section>`;
 }
 
