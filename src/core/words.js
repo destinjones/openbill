@@ -844,6 +844,10 @@ export const SLOTS = Object.freeze({
   "n2.d.less": slot("{diff} less than", 40),
   // variant: n2.d.more when the two agree to the cent; facts: none (no factual claim)
   "n2.d.same": slot("the same, to the cent, as", 40),
+  // variant: n2.d.same when the reader's number is the low end of a range by NDC, as the ladder shows it (decision 89); facts: none (no factual claim)
+  "n2.d.same.low": slot("the same, to the cent, as the low end of", 50),
+  // variant: n2.d.same when the reader's number is the high end of a range by NDC, as the ladder shows it (decision 89); facts: none (no factual claim)
+  "n2.d.same.high": slot("the same, to the cent, as the high end of", 50),
   // variant: n2.d.more when the figure is a range by NDC and the reader's number is above it; facts: none (no factual claim)
   "n2.d.range": slot("{diff_lo} to {diff_hi} more than", 60),
   // variant: n2.d.range when the reader's number is below the range; facts: none (no factual claim)
@@ -912,8 +916,8 @@ export const SLOTS = Object.freeze({
   "others.summary": slot("Other strengths, forms and brands ({n})", 48),
   // J17: siblings() share an FDA nonproprietary name (the generic name on the label); facts: none (no factual claim)
   "others.intro": slot("Products that share a generic name with this one in FDA's NDC Directory. Each opens its own card.", 120),
-  // J17: a link keeps the quantity and amount only within one NADAC unit; facts: none (no factual claim)
-  "others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set and an amount you typed.", 120),
+  // J17: a link keeps the quantity only within one NADAC unit, and never the amount typed (decision 89); facts: none (no factual claim)
+  "others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set.", 120),
   // J17: past the drug pages' SIBLING_LIMIT; facts: none (no factual claim)
   "others.more": slot("{n} more share that name; search for them above.", 80),
   // N8 (decision 87): "Use this number", in src/core/cite.js. The card's control and the drug pages'
@@ -961,6 +965,8 @@ export const SLOTS = Object.freeze({
   "cite.can.partd": slot("Medicare Part D's {pd_year} gross cost for {partd_name}, all strengths and forms together, averaged {unit_price} per {unit_word}, before rebates. Medicare's price is not your price.", 300, M),
   // N8, F3; facts: mfp-02, mfp-15
   "cite.can.mfp": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 300, M),
+  // variant: cite.can.mfp when the file gives the price an end date, so the sentence never outlives it (decision 89); facts: mfp-02, mfp-15, mfp-09, mfp-52
+  "cite.can.mfp.through": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff} through {mfp_end}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 320, M),
   // N8, FX-06; facts: pb-01, pb-16
   "cite.can.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, is {unit_price} per {unit_word} once converted to its NADAC unit. Medicare's price is not your price.", 300, M),
   // N8, FX-06: only a comparison the card shows as a multiple; facts: none (no factual claim)
@@ -969,8 +975,8 @@ export const SLOTS = Object.freeze({
   "cite.cannot.pay": slot("<strong>“This is what you will pay.”</strong> It is an average of pharmacies' invoice prices. What you pay depends on your pharmacy, your insurance and your plan.", 200),
   // N8, F2; facts: pd-03, pd-10, pd-11, pd-12
   "cite.cannot.keep": slot("<strong>“Pharmacies keep the difference.”</strong> No public file says who keeps it: the pharmacy, the plan or its pharmacy benefit manager (PBM).", 200),
-  // N8, F4; facts: none (no factual claim)
-  "cite.cannot.cash": slot("<strong>“This is a cash price.”</strong> No government file publishes cash prices, and none of these figures is one.", 160),
+  // N8, F4: a claim about OpenBill's own files only, not every government's (decision 89); facts: nadac-25, pd-01, mfp-02, pb-01, mcd-20
+  "cite.cannot.cash": slot("<strong>“This is a cash price.”</strong> None of these figures is one: none of the files OpenBill uses publishes cash prices.", 160),
   // N8: "spent on your fill", in place of a retired wording; no placeholder, so methodology.html can list it as written; facts: pd-01, pd-02, pd-03
   "cite.cannot.fill.partd": slot("<strong>“This is what Medicare spent on your fill.”</strong> Part D's figure is one year's average over every claim for the name, before rebates.", 200),
   // N8, F3; facts: mfp-15, mfp-16
@@ -1037,10 +1043,10 @@ export const SLOTS = Object.freeze({
   "cite.check.partb": slot("Medicare Part B payment limit files (cms.gov)", 100),
   // N8: the file's own column names; facts: pb-06
   "cite.check.partb.says": slot("In {file}, find HCPCS {hcpcs}: Payment Limit {value} per {dosage}. Medicare's price is not your price.", 260, M),
-  // N8: a dated link (&asof=) to the file this page holds; facts: none (no factual claim)
-  "cite.asof.same": slot("This link names the NADAC file of {asof}, the file this page holds, so the figures below are the ones it cites.", 160),
+  // N8: a dated link (&asof=) to the file this page holds, said after the figures (decision 89); facts: none (no factual claim)
+  "cite.asof.same": slot("This link names the NADAC file of {asof}, the file this page holds, so the figures above are the ones it cites.", 160),
   // N8: a dated link to another file; facts: none (no factual claim)
-  "cite.asof.differs": slot("This link names the NADAC file of {asof}. This page holds the file of {held}, and the figures below are from that one.", 160),
+  "cite.asof.differs": slot("This link names the NADAC file of {asof}. This page holds the file of {held}, and the figures above are from that one.", 160),
   // N8; facts: none (no factual claim)
   "cite.asof.unknown": slot("We don't know yet what this file said.", 60),
   // N8; facts: none (no factual claim)
@@ -1048,7 +1054,7 @@ export const SLOTS = Object.freeze({
   // N8: a year with no dataset in NADAC_DATASETS; facts: none (no factual claim)
   "cite.asof.link.none": slot("NADAC on data.medicaid.gov", 60),
   // N8: an &asof= that is not a date; facts: none (no factual claim)
-  "cite.asof.bad": slot("This link's date, “{asof}”, is not a date, so it is left out. The figures below are from the NADAC file of {held}.", 200),
+  "cite.asof.bad": slot("This link's date, “{asof}”, is not a date, so it is left out. The figures above are from the NADAC file of {held}.", 200),
   // N8; facts: none (no factual claim)
   "cite.fallback": slot("This part could not be built. Each figure above still gives its source and dates, and Sources and method has the rest.", 160),
   // N8: the link to methodology.html#use-this-number; facts: none (no factual claim)
@@ -1094,8 +1100,8 @@ export const SLOTS = Object.freeze({
   "list.count": slot("{n} medicines on the list. | 1 medicine on the list. | No medicines on the list.", 40),
   // N3: the cap (LIST_MAX_ROWS); facts: none (no factual claim)
   "list.full": slot("Your list holds {max} medicines, the most a list can. Remove one to add another.", 120),
-  // N3: a link with more than the cap; many, then one; facts: none (no factual claim)
-  "list.over": slot("This link had {n} more medicines than the {max} a list can hold, so they were left out. | This link had 1 more medicine than the {max} a list can hold, so it was left out.", 140),
+  // N3: a link with more than the cap; many, then one, then a link cut before all of it was read, whose count is not known (decision 89); facts: none (no factual claim)
+  "list.over": slot("This link had {n} more medicines than the {max} a list can hold, so they were left out. | This link had 1 more medicine than the {max} a list can hold, so it was left out. | This link had more medicines than the {max} a list can hold, so the rest were left out.", 140),
   // N3: names whose escapes could not be read; many, then one; facts: none (no factual claim)
   "list.unreadable": slot("{n} names in this link could not be read, so they were left out. | 1 name in this link could not be read, so it was left out.", 120),
   // N3: many, then one; facts: none (no factual claim)
@@ -1108,6 +1114,8 @@ export const SLOTS = Object.freeze({
   "list.qty.aria": slot("Amount of {name}, in {unit_plural}", 300),
   // N3, FX-01: a row at a placeholder amount (a 1 nothing backs); facts: none (no factual claim)
   "list.qty.placeholder": slot("A stand-in amount, not read from a package: enter the amount on your label.", 100),
+  // N3, FX-01: the same, after the amount on the printed sheet and in copied text (decision 89); facts: none (no factual claim)
+  "list.qty.standin": slot("a stand-in amount, not read from a package", 60),
   // N3; facts: none (no factual claim)
   "list.remove": slot("Remove", 20),
   // N3; facts: none (no factual claim)
@@ -1126,8 +1134,8 @@ export const SLOTS = Object.freeze({
   "list.sum.h": slot("Average invoice prices, added up", 40),
   // N3: the spec's label; then the one-medicine form; facts: nadac-25
   "list.sum.label": slot("Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of {m} medicines. | Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of 1 medicine.", 120),
-  // N3; facts: none (no factual claim)
-  "list.sum.left": slot("Left out of the sum: names not in this NADAC file, and medicines with no total for their amount.", 120),
+  // N3: a stand-in amount is held back from the sum, as from every other figure built on it (decision 89); facts: none (no factual claim)
+  "list.sum.left": slot("Left out of the sum: names not in this NADAC file, and medicines with no total, or only a stand-in amount.", 120),
   // N3; facts: none (no factual claim)
   "list.sum.none": slot("Nothing is added up yet: no medicine on the list has a total for its amount.", 100),
   // N3: why the list has no Medicare total and no yearly figure (decision 88); facts: none (no factual claim)

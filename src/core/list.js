@@ -15,9 +15,9 @@
 
 import { say, NOT_YOUR_PRICE, HONESTY, qtyWords, unitWords } from './words.js';
 import { cleanName, nameKey, clipText, hashFor, QUERY_MAX_CHARS } from './hash.js';
-import { formatMoney, formatUnitPrice, formatCount, sumDecimal, QTY_MAX_CHARS } from './money.js';
+import { formatMoney, formatCount, sumDecimal, QTY_MAX_CHARS } from './money.js';
 import { deriveRecord, STATE_INFO } from './provenance.js';
-import { RULES, freshness, rangesByUnit, inputDates } from './rules.js';
+import { RULES, freshness, rangesByUnit, inputDates, unitRangeWords, unitGroupsWords } from './rules.js';
 import { SOURCE_INFO } from './sources.js';
 import { SITE_URL } from './config.js';
 import { nadacFileDate } from './counter.js';
@@ -78,7 +78,11 @@ function decodePart(text) {
  * kept, each name has its control characters taken out and is cut to QUERY_MAX_CHARS, and an amount
  * longer than QTY_MAX_CHARS is dropped (the row keeps its card's starting amount). An amount is kept
  * as written otherwise: the page checks it with quantityProblem(), as a card's quantity is checked.
- * A name repeated (in any case or spacing) is kept once.
+ * A name repeated (in any case or spacing) is kept once. The rows kept are bounded again as the
+ * page writes them back (listHash()): a fragment may hold ! $ , and the like as they are, which
+ * listPart() escapes at three times the length, so a link read whole could otherwise come back cut
+ * on the next read. Reading stops (cut) at the first row that would take the rewritten list past
+ * LIST_MAX_CHARS (decision 89).
  * @param {*} raw
  * @returns {Readonly<{ entries: readonly { name: string, qty: string|null }[], over: number, unreadable: number, repeated: number, cut: boolean }>}
  */
@@ -96,6 +100,7 @@ export function parseList(raw) {
   let over = 0;
   let unreadable = 0;
   let repeated = 0;
+  let written = -1; // the length listHash() gives the rows kept, after "#list=": the parts and a ~ between each
   for (const part of text === '' ? [] : text.split('~')) {
     if (part === '') continue;
     const star = part.indexOf('*');
@@ -114,17 +119,26 @@ export function parseList(raw) {
       over += 1;
       continue;
     }
-    seen.add(key);
     const q = star < 0 ? '' : decodePart(part.slice(star + 1));
-    const qty = q === null ? '' : q.trim();
-    entries.push(freeze({ name, qty: qty === '' || qty.length > QTY_MAX_CHARS ? null : qty }));
+    const trimmed = q === null ? '' : q.trim();
+    const qty = trimmed === '' || trimmed.length > QTY_MAX_CHARS ? null : trimmed;
+    const size = 1 + listPart(name).length + (qty === null ? 0 : 1 + listPart(qty).length);
+    if (written + size > LIST_MAX_CHARS) {
+      cut = true;
+      break;
+    }
+    written += size;
+    seen.add(key);
+    entries.push(freeze({ name, qty }));
   }
   return freeze({ entries: freeze(entries), over, unreadable, repeated, cut });
 }
 
 /**
  * What parseList() left out of a link, as lines for the list screen: list.cut, list.over,
- * list.unreadable and list.repeated, each only when it happened.
+ * list.unreadable and list.repeated, each only when it happened. A link cut before its end was read
+ * says that it had more than a list holds without a count: the part never read was not counted, so
+ * no number of it is known (decision 89).
  * @param {{ over: number, unreadable: number, repeated: number, cut: boolean }} parsed
  * @returns {readonly { key: string, text: string }[]}
  */
@@ -132,7 +146,8 @@ export function listNotes(parsed) {
   const out = [];
   const counted = (key, n, vars = {}) => line(key, say(key, { n: formatCount(n), ...vars }, n === 1 ? 1 : 0));
   if (parsed.cut) out.push(line('list.cut', say('list.cut')));
-  if (parsed.over) out.push(counted('list.over', parsed.over, { max: formatCount(LIST_MAX_ROWS) }));
+  if (parsed.over && parsed.cut) out.push(line('list.over', say('list.over', { max: formatCount(LIST_MAX_ROWS) }, 2)));
+  else if (parsed.over) out.push(counted('list.over', parsed.over, { max: formatCount(LIST_MAX_ROWS) }));
   if (parsed.unreadable) out.push(counted('list.unreadable', parsed.unreadable));
   if (parsed.repeated) out.push(counted('list.repeated', parsed.repeated));
   return freeze(out);
@@ -238,23 +253,6 @@ function moneyRange(min, max) {
   return a === b ? a : `${a} – ${b}`;
 }
 
-function unitWordFor(s, unit) {
-  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
-  return unitWords(unit).word;
-}
-
-/** Per-unit prices as the card writes them: "$0.11861 per tablet", "$4.145072 per tablet". */
-function unitRange(s, range, dp = 5) {
-  const a = formatUnitPrice(range.min.value, dp);
-  const b = formatUnitPrice(range.max.value, dp);
-  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
-  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-
-function unitGroups(s, groups) {
-  return groups.map((g) => unitRange(s, g.range)).join('; ');
-}
-
 const REF_SOURCES = freeze({ part_b: ['asp_limits', 'asp_crosswalk'], part_d: ['partd'], mfp: ['mfp'] });
 const TIER_RANK = freeze({ ok: 0, stale: 1, out_of_date: 2 });
 
@@ -278,7 +276,7 @@ function stateOf(min, max, fallback) {
 function nadacOf(s, asOf, today) {
   const base = { label: say('label.nadac'), when: say('list.nadac.when', { nadac_asof: asOf }), fresh: freshOf(s, ['nadac'], today) };
   if (isMissing(s.pack)) {
-    return freeze({ ...base, total: false, text: unitGroups(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: freeze(s.nadac.records) });
+    return freeze({ ...base, total: false, text: unitGroupsWords(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: freeze(s.nadac.records) });
   }
   const p = s.pack;
   return freeze({ ...base, total: true, text: moneyRange(p.min, p.max), state: stateOf(p.min, p.max, s.nadac.state), reason: null, records: freeze(p.same ? [p.min] : [p.min, p.max]) });
@@ -290,7 +288,7 @@ function medicareOf(s, today) {
   if (isMissing(ref)) return freeze({ unknown: true, kind: null, label: say('label.medicare_missing'), text: say('value.unknown'), state: null, quarter: null, fresh: null, records: freeze([]) });
   const pack = isMissing(ref.pack) ? null : ref.pack;
   const label = ref.kind === 'part_b' && ref.quarter ? say('list.medicare.partb', { quarter: ref.quarter }) : pack ? ref.label : ref.label_unit || ref.label;
-  const text = pack ? moneyRange(pack.min, pack.max) : ref.kind === 'mfp' ? unitRange(s, ref.range, 6) : unitGroups(s, rangesByUnit(ref.range.records));
+  const text = pack ? moneyRange(pack.min, pack.max) : ref.kind === 'mfp' ? unitRangeWords(s, ref.range, 6) : unitGroupsWords(s, rangesByUnit(ref.range.records));
   const quarter = ref.kind === 'part_b' ? ref.quarter || null : null;
   return freeze({ unknown: false, kind: ref.kind, label, text, state: ref.range.state, quarter, fresh: freshOf(s, REF_SOURCES[ref.kind], today), records: freeze(ref.range.records) });
 }
@@ -343,8 +341,12 @@ function sourceLines(rows, asOf) {
  * to REFLECT_MAX_CHARS for the sentence. A drug row has its average invoice price (`nadac`: the
  * total for the amount with its chip state and file date, or the per-unit prices and why there is
  * no total) and Medicare's figure (`medicare`: as its card names it, with its year, or the Part B
- * quarter, and state; or "We don't know yet"). `sum` is listTotal() of the rows with a total, with
- * the spec's label ("N of M medicines"); Medicare's figures are never added up.
+ * quarter, and state; or "We don't know yet"). A row at a stand-in amount (its card's placeholder
+ * quantity: a 1 nothing on a package backs) keeps its figures, as its card does, and carries
+ * `standin` (list.qty.standin), which the printed sheet and the copied text put after its amount.
+ * `sum` is listTotal() of the rows with a total for an amount that is not a stand-in, with the
+ * spec's label ("N of M medicines"): a stand-in total is held back from it as the card holds back
+ * every figure built on one (decision 63, decision 89). Medicare's figures are never added up.
  *
  * @param {readonly { name: string, qty: string|null }[]} entries the list as resolveList() leaves it
  * @param {{ find: Function, summarize: Function, asOf: string, today?: string, buildId?: string }} opts
@@ -364,6 +366,8 @@ export function listView(entries, opts) {
     const s = summarize(product, qty === '' ? undefined : qty);
     const q = s.quantity;
     const words = s.unit ? s.unit_words : null;
+    const nadac = nadacOf(s, asOf, today);
+    const placeholder = Boolean(q.placeholder);
     return freeze({
       kind: 'drug',
       i,
@@ -372,15 +376,16 @@ export function listView(entries, opts) {
       qty_text: qty,
       qty_phrase: words && Number.isFinite(q.qty) ? qtyWords('rule30', q.qty, words).qty_phrase : null,
       unit_plural: words ? words.plural : s.units.map((u) => unitWords(u).plural).join(' or '),
-      placeholder: Boolean(q.placeholder),
+      placeholder,
+      standin: placeholder && nadac.total ? line('list.qty.standin', say('list.qty.standin')) : null,
       href: hashFor(product.name, q.qty === null ? '' : String(q.qty)),
-      nadac: nadacOf(s, asOf, today),
+      nadac,
       medicare: medicareOf(s, today),
       pack: isMissing(s.pack) ? null : s.pack,
     });
   });
   const drugs = rows.filter((r) => r.kind === 'drug');
-  const totals = drugs.filter((r) => r.pack);
+  const totals = drugs.filter((r) => r.pack && !r.placeholder);
   const m = rows.length;
   const n = totals.length;
   let sum = null;
@@ -436,13 +441,15 @@ export function listText(view) {
     }
     // An amount with no total (it cannot be used, or the NDCs are priced per different units) is not
     // named: the per-unit prices are.
-    const phrase = r.nadac.total ? r.qty_phrase : null;
+    // A stand-in amount says so, as the card's "For 1 gram, not a package" does.
+    const phrase = r.nadac.total ? (r.standin ? `${r.qty_phrase} (${r.standin.text})` : r.qty_phrase) : null;
     const nadac = say('list.text.nadac', { name: r.name, qty_phrase: phrase, amount: r.nadac.text, state: stateWord(r.nadac.state) }, phrase ? 0 : 1);
     const med = r.medicare.unknown ? `${r.medicare.label}: ${r.medicare.text}` : `${r.medicare.label}: ${r.medicare.text} (${stateWord(r.medicare.state)})`;
     out.push(`${i + 1}. ${nadac}; ${med}.`);
   });
   if (view.medicare) out.push(NOT_YOUR_PRICE);
   if (view.sum && !view.sum.missing) out.push(`${say('list.text.sum', { amount: view.sum.text, state: stateWord(view.sum.state) })} ${view.sum.label}`);
+  if (view.sum && !view.sum.missing && view.sum.left) out.push(view.sum.left);
   else if (view.sum) out.push(view.sum.text);
   out.push(HONESTY.find((h) => h.id === 'range').text);
   for (const s of view.sources) out.push(s.text);

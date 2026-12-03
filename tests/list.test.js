@@ -311,3 +311,165 @@ test('listView over many products: every row at its starting amount has a figure
     assert.deepEqual(banned(listText(v)), []);
   }
 });
+
+// ---- The final stage 3 review (decision 89)
+
+/** The first products whose starting amount is a stand-in (a placeholder quantity) with a total for it. */
+const standIns = (n) => {
+  const out = [];
+  for (const p of products) {
+    const s = summarize(p, summarize(p, undefined).default_quantity.qty);
+    if (s.quantity.placeholder && s.pack && !s.pack.missing) out.push(p.name);
+    if (out.length === n) break;
+  }
+  return out;
+};
+
+test('a stand-in amount keeps its figures, says so on paper and in the copied text, and is left out of the sum (decision 89)', () => {
+  const named = ['ADVAIR HFA 115-21 MCG INHALER', 'ALPHAGAN P 0.1% DROPS'].filter((n) => byName.has(n));
+  const names = named.length === 2 ? named : standIns(2);
+  assert.equal(names.length, 2, 'two stand-in products with a total');
+  const v = view([...names.map((name) => ({ name, qty: null })), { name: DEFAULT, qty: '30' }]);
+  const [a, b, real] = v.rows;
+  for (const r of [a, b]) {
+    assert.equal(r.placeholder, true, r.name);
+    assert.equal(r.nadac.total, true, `${r.name}: the figure stays, as the card shows it`);
+    assert.deepEqual({ ...r.standin }, { key: 'list.qty.standin', text: say('list.qty.standin') });
+  }
+  assert.equal(real.placeholder, false);
+  assert.equal(real.standin, null);
+  // The sum: the counted amount only, and the line that says what was left out names stand-ins.
+  assert.equal(v.sum.n, 1);
+  assert.equal(v.sum.label, 'Your own arithmetic: the average invoice prices above, added up for these amounts. 1 of 3 medicines.');
+  assert.equal(v.sum.left, say('list.sum.left'));
+  assert.match(v.sum.left, /stand-in/);
+  assert.equal(v.sum.min.value, real.pack.min.value);
+  // Copied text: each stand-in amount is said after the amount, and the left-out line follows the sum.
+  const text = listText(v);
+  for (const r of [a, b]) assert.ok(text.includes(`${r.name}, ${r.qty_phrase} (${say('list.qty.standin')}): average invoice price`), r.name);
+  assert.ok(text.includes(`2. ${b.name}, ${b.qty_phrase} (`));
+  assert.ok(text.includes(`3. ${DEFAULT}, 30 tablets: average invoice price`));
+  assert.ok(text.includes(v.sum.left));
+  // A list of stand-ins only adds nothing up.
+  const only = view(names.map((name) => ({ name, qty: null })));
+  assert.equal(only.sum.missing, true);
+  assert.equal(only.sum.text, say('list.sum.none'));
+  // The same product at a counted amount is added up, with no stand-in line.
+  const set = view([{ name: names[0], qty: '2' }]);
+  assert.equal(set.rows[0].placeholder, false);
+  assert.equal(set.rows[0].standin, null);
+  assert.equal(set.sum.n, 1);
+});
+
+test('a list exactly at the cap is full; one under it is not', () => {
+  const at = (n) => view(products.slice(0, n).map((p) => ({ name: p.name, qty: null })));
+  assert.equal(at(LIST_MAX_ROWS).m, LIST_MAX_ROWS);
+  assert.equal(at(LIST_MAX_ROWS).full, true);
+  assert.equal(at(LIST_MAX_ROWS - 1).full, false);
+});
+
+test('a + typed in a link is a space, as URLSearchParams reads it; listPart() never writes one', () => {
+  assert.deepEqual({ ...parseList('LIPITOR+20+MG+TABLET*30').entries[0] }, { name: 'LIPITOR 20 MG TABLET', qty: '30' });
+  assert.deepEqual({ ...parseList('A%2BB').entries[0] }, { name: 'A+B', qty: null });
+  assert.doesNotMatch(listHash([{ name: 'A B+C', qty: '1' }]), /\+/);
+});
+
+test('a list with no Medicare figure has no line about one; a Part B row names its quarter', () => {
+  const none = products.find((p) => {
+    const s = summarize(p, undefined);
+    return !s.reference || s.reference.missing;
+  });
+  const v = view([{ name: none.name, qty: null }]);
+  assert.equal(v.rows[0].medicare.unknown, true);
+  assert.equal(v.medicare, false);
+  assert.ok(!listText(v).includes(NOT_YOUR_PRICE), `${none.name}: no Medicare figure, no line about one`);
+  const partB = products.find((p) => (summarize(p, undefined).reference || {}).kind === 'part_b');
+  const s = summarize(partB, undefined);
+  assert.ok(s.reference.quarter, 'the Part B figure has its quarter');
+  const b = view([{ name: partB.name, qty: null }]);
+  assert.equal(b.rows[0].medicare.kind, 'part_b');
+  assert.equal(b.rows[0].medicare.label, say('list.medicare.partb', { quarter: s.reference.quarter }));
+  assert.equal(b.rows[0].medicare.quarter, s.reference.quarter);
+  assert.ok(listText(b).includes(`Medicare Part B payment limit, ${s.reference.quarter}: `));
+  assert.ok(listText(b).includes(NOT_YOUR_PRICE));
+});
+
+test('a link cut before its end was read says it had more than a list holds, with no count of the part never read', () => {
+  const p = parseList(Array.from({ length: 4000 }, (_, i) => `DRUG${i}*1`).join('~'));
+  assert.equal(p.cut, true);
+  assert.equal(p.entries.length, LIST_MAX_ROWS);
+  assert.ok(p.over > 0);
+  const notes = listNotes(p);
+  assert.deepEqual(
+    notes.map((l) => l.key),
+    ['list.cut', 'list.over'],
+  );
+  assert.equal(notes[1].text, 'This link had more medicines than the 20 a list can hold, so the rest were left out.');
+  assert.doesNotMatch(notes[1].text, /\d+ more/);
+  // A link read whole still gives its count.
+  const whole = parseList(Array.from({ length: 27 }, (_, i) => `DRUG${i}*1`).join('~'));
+  assert.equal(whole.cut, false);
+  assert.equal(listNotes(whole)[0].text, say('list.over', { n: '7', max: String(LIST_MAX_ROWS) }, 0));
+});
+
+test('a link read whole is written back whole: the rows kept are bounded as listHash() writes them', () => {
+  // A fragment may hold ! $ , and ' as they are; listPart() escapes some at three times the length.
+  for (const ch of ['!', '$', ',', "'", 'A']) {
+    const raw = Array.from({ length: LIST_MAX_ROWS }, (_, i) => `${ch.repeat(195)}${String(i).padStart(3, '0')}`).join('~');
+    const first = parseList(parseHash(`#list=${raw}`).list);
+    const written = listHash(first.entries);
+    assert.ok(written.length - '#list='.length <= LIST_MAX_CHARS, `${ch}: ${written.length}`);
+    const again = parseList(parseHash(written).list);
+    assert.deepEqual(
+      again.entries.map((e) => ({ ...e })),
+      first.entries.map((e) => ({ ...e })),
+      ch,
+    );
+    assert.equal(again.cut, false, ch);
+    // Only what would not fit was left out, and the screen says the link was cut.
+    if (ch === 'A') assert.equal(first.cut, false);
+    else {
+      assert.equal(first.cut, true, ch);
+      assert.ok(first.entries.length < LIST_MAX_ROWS && first.entries.length > 0, `${ch}: ${first.entries.length}`);
+    }
+  }
+});
+
+// M4's fixtures (decision 89): three branches the shipped data does not reach. A sum whose low and
+// high ends come from inputs of different states is estimated (S6); a row whose NDC totals differ in
+// state takes the card's own NADAC state, not the low end's (S15); a Medicare figure whose sources
+// differ in age shows the older one's chip (S13).
+test('fixtures: a sum of mixed states is estimated; a row of mixed states keeps the card’s; the older source’s chip wins', () => {
+  // S6: the low ends from filed inputs, the high ends from an estimated one.
+  const sum = listTotal([{ min: rec(3.5, 'filed'), max: rec(3.9, 'estimated') }]);
+  assert.equal(sum.same, false);
+  assert.notEqual(sum.min.state, 'estimated');
+  assert.equal(sum.max.state, 'estimated');
+  assert.equal(sum.state, 'estimated');
+  // S15: a row whose low end is estimated and high end filed takes the card's NADAC state.
+  const s = summarize(byName.get(DEFAULT), 30);
+  const mixed = (p, q) => {
+    const x = summarize(p, q);
+    return p.name === DEFAULT ? { ...x, pack: { ...x.pack, same: false, min: rec(3.5, 'estimated'), max: rec(3.9, 'filed') } } : x;
+  };
+  const row = listView([{ name: DEFAULT, qty: '30' }], { find, summarize: mixed, asOf: AS_OF, today: TODAY, buildId: 'test-build' }).rows[0];
+  assert.notEqual(s.nadac.state, 'estimated', 'the fixture needs the low end to differ from the card');
+  assert.equal(row.nadac.state, s.nadac.state);
+  assert.equal(row.nadac.text, '$3.50 – $3.90');
+  const partB = products.find((p) => {
+    const x = summarize(p, undefined);
+    return !x.reference.missing && x.reference.kind === 'part_b' && x.freshness_inputs.some((f) => f.source === 'asp_limits');
+  });
+  assert.ok(partB, 'a Part B product');
+  const older = (p, q) => {
+    const x = summarize(p, q);
+    if (p !== partB) return x;
+    const lim = x.freshness_inputs.find((f) => f.source === 'asp_limits');
+    const old = { source: 'asp_crosswalk', record: { ...lim.record, period: '2020-01-01/2020-03-31', as_of_date: '2020-01-01', effective_date: '2020-01-01' } };
+    return { ...x, freshness_inputs: [lim, old] };
+  };
+  const fresh = listView([{ name: partB.name, qty: null }], { find, summarize, asOf: AS_OF, today: TODAY, buildId: 'test-build' }).rows[0].medicare.fresh;
+  const stale = listView([{ name: partB.name, qty: null }], { find, summarize: older, asOf: AS_OF, today: TODAY, buildId: 'test-build' }).rows[0].medicare.fresh;
+  assert.equal(fresh, null, 'this Part B figure is fresh');
+  assert.ok(stale && stale.tier !== 'ok', 'the older source’s chip');
+});

@@ -395,6 +395,23 @@ test('genericOption: the brand lower than its generic, a range of filed values, 
   assert.equal(genericGap(ELIQUIS.rows[0].nadac, { ...ELIQUIS.rows[0].generic_nadac, per: 'ML' }).missing, true);
 });
 
+// The final stage 3 review (decision 89): the two guards the real data does not reach yet.
+test('genericOption: every filed value must fit the sibling’s span, and every sibling row must be rated G', () => {
+  // Two filed values, 0.81234 and 0.95; a sibling spanning 0.80 to 0.90 covers only one: no link.
+  const two = { name: ELIQUIS.name, rows: [ELIQUIS.rows[0], { ...ELIQUIS.rows[0], ndc: '90003000324', generic_nadac: { ...ELIQUIS.rows[0].generic_nadac, value: 0.95 } }] };
+  const part = cardOf(two, [apixaban('APIXABAN 5 MG TABLET', [0.8, 0.9])], 30);
+  assert.equal(part.kind, 'filed');
+  assert.equal(part.sibling, null);
+  assert.equal(cardOf(two, [apixaban('APIXABAN 5 MG TABLET', [0.8, 0.96])], 30).kind, 'linked', 'a span that covers both links');
+  // A sibling with one row rated B is partly a brand: never the generic.
+  const mixed = apixaban('APIXABAN 5 MG TABLET', [0.8, 0.85]);
+  mixed.rows[1].rate_class = 'B';
+  assert.deepEqual(exactGenericSiblings(ELIQUIS, [mixed]), []);
+  assert.equal(cardOf(ELIQUIS, [mixed], 30).kind, 'filed');
+  // cmpNatural keeps its part-count term: numbers equal by value but written apart ("1", "01") fall to it.
+  assert.ok(cmpNatural('A1B', 'A01B2') < 0, 'fewer parts first, where the text alone would put it after');
+});
+
 // Review: a value that breaks the record contract (a hostile source_url, say) threw, and the card
 // fell back to "That link could not be opened". It is never a figure; the valid ones still are.
 test('genericOnFile: an invalid value is left out, and with none valid the row claims nothing', () => {

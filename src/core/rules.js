@@ -610,7 +610,8 @@ export function medicaidFormula(packRange, feesTable, opts = {}) {
       comparable: false,
       // facts: mcd-20 (a per-fill fee)
       caveats: [say('note.f4.hero'), say('note.f4.per_fill')],
-      detail: `${formatMoney(roundMoney(pack.value))} + ${fee.text} = ${formatMoney(total)}`,
+      // A total under half a cent shows as <$0.01, never $0.00 (decision 17, decision 89).
+      detail: `${formatMoney(pack.value)} + ${fee.text} = ${formatMoney(total)}`,
     });
   };
   const min = estimate(packRange.min);
@@ -618,7 +619,7 @@ export function medicaidFormula(packRange, feesTable, opts = {}) {
   const same = min.value === max.value;
   // facts: mcd-13 (the fee set leaves out OTC rates)
   const otcLine = opts && opts.otc ? Object.freeze({ key: 'note.f4.otc', text: say('note.f4.otc', feeVars) }) : null;
-  const nadacText = (r) => formatMoney(roundMoney(r.value));
+  const nadacText = (r) => formatMoney(r.value);
   const formula = same
     ? say('f4.formula', { nadac_pack: nadacText(packRange.min), fee: fee.text, f4_total: formatMoney(min.value) })
     : say('f4.formula.range', { nadac_lo: nadacText(packRange.min), nadac_hi: nadacText(packRange.max), fee: fee.text, f4_lo: formatMoney(min.value), f4_hi: formatMoney(max.value) });
@@ -816,20 +817,26 @@ const LADDER_MEDICARE_NOTE = Object.freeze({ part_d: 'n2.medicare_note.partd', m
 /**
  * One difference of the ladder's sentence, from the unrounded totals `lo` and `hi` (decimal
  * strings, the reader's own arithmetic: decision 17): n2.d.same, .more, .less on one figure;
- * n2.d.range, .range.less or .span on a range by NDC.
+ * n2.d.range, .range.less or .span on a range by NDC. `one` is true when the two totals show as one
+ * figure (they round to the same cent): callers decide it on the rounded totals, as the ladder's row
+ * shows them. An amount typed as one end of a range, to the cent, is that end (n2.d.same.low or
+ * .high), never "between <$0.01 less and …"; and two differences that read the same are one
+ * (decision 89).
  */
 function ladderDiff(paid, lo, hi, one) {
   const abs = (x) => formatMoney(Math.abs(x));
+  const single = (d) => say(d > 0 ? 'n2.d.more' : 'n2.d.less', { diff: abs(d) });
   if (one) {
     if (roundMoney(paid) === roundMoney(Number(lo))) return say('n2.d.same');
-    const d = Number(subtractDecimal(paid, lo));
-    return say(d > 0 ? 'n2.d.more' : 'n2.d.less', { diff: abs(d) });
+    return single(Number(subtractDecimal(paid, lo)));
   }
   const dLo = Number(subtractDecimal(paid, hi)); // against the dearest total
   const dHi = Number(subtractDecimal(paid, lo)); // against the cheapest total
   const pc = cents(paid);
-  if (pc > cents(Number(hi))) return say('n2.d.range', { diff_lo: abs(dLo), diff_hi: abs(dHi) });
-  if (pc < cents(Number(lo))) return say('n2.d.range.less', { diff_lo: abs(dHi), diff_hi: abs(dLo) });
+  if (pc === cents(Number(lo))) return say('n2.d.same.low');
+  if (pc === cents(Number(hi))) return say('n2.d.same.high');
+  if (pc > cents(Number(hi))) return abs(dLo) === abs(dHi) ? single(dLo) : say('n2.d.range', { diff_lo: abs(dLo), diff_hi: abs(dHi) });
+  if (pc < cents(Number(lo))) return abs(dLo) === abs(dHi) ? single(dHi) : say('n2.d.range.less', { diff_lo: abs(dHi), diff_hi: abs(dLo) });
   return say('n2.d.span', { diff_less: abs(dLo), diff_more: abs(dHi) });
 }
 
@@ -882,13 +889,12 @@ function ladderMoney(min, max) {
  *   (a drug page)
  * @param {object} summary summarizeProduct() of the card
  * @param {object|null} generic genericOption() for the card's quantity, or null
- * @param {object} [qtyState] the card's QuantitySummary (summary.quantity when omitted)
  * @returns {object} frozen { valid, problem, code, paid, held, held_line, title, rows, missing,
  *   sentence, check_rule, context, lines }; `valid` is false only for an amount parsePaid() refuses
  */
-export function paidLadder(paid, summary, generic, qtyState) {
+export function paidLadder(paid, summary, generic) {
   if (!summary || !summary.quantity || !summary.nadac) throw new TypeError('paidLadder needs summarizeProduct() of the card');
-  const q = qtyState || summary.quantity;
+  const q = summary.quantity;
   const given = !(paid === undefined || paid === null || (typeof paid === 'string' && paid.trim() === ''));
   const p = given ? parsePaid(paid) : null;
   const context = line('n2.context', say('n2.context'));
@@ -962,11 +968,14 @@ export function paidLadder(paid, summary, generic, qtyState) {
 
   const rank = (r) => LADDER_ORDER.indexOf(r.id);
   rows.sort((a, b) => a.lo - b.lo || rank(a) - rank(b));
-  gaps.sort((a, b) => LADDER_ORDER.indexOf(a.id) - LADDER_ORDER.indexOf(b.id));
+  // The gaps are pushed in LADDER_ORDER (generic, f4, medicare) above, so they need no sort.
   const title = line('n2.ladder.title', say('n2.ladder.title', { qty_phrase: q.vars.qty_phrase }));
   if (!p) return out({ title, rows: Object.freeze(rows), missing: Object.freeze(gaps) });
 
-  const own = ladderDiff(p.value, multiplyDecimal(summary.nadac.min.value, qty), multiplyDecimal(summary.nadac.max.value, qty), pack.same || pack.min.value === pack.max.value);
+  const ownLo = multiplyDecimal(summary.nadac.min.value, qty);
+  const ownHi = multiplyDecimal(summary.nadac.max.value, qty);
+  // One figure when the two totals show as one, to the cent, as the row shows them: "$0.01 more", never "$0.01 to $0.01 more" (decision 89).
+  const own = ladderDiff(p.value, ownLo, ownHi, pack.same || roundMoney(Number(ownLo)) === roundMoney(Number(ownHi)));
   const paidText = formatMoney(p.value);
   const sentence = genericExact
     ? line('n2.ladder', say('n2.ladder', { qty_phrase: q.vars.qty_phrase, paid: paidText, d_generic: ladderDiff(p.value, genericExact.lo, genericExact.hi, genericExact.same || roundMoney(Number(genericExact.lo)) === roundMoney(Number(genericExact.hi))), d_own: own }))
@@ -2931,6 +2940,38 @@ export function rangesByUnit(records) {
       .map(([unit, recs]) => Object.freeze({ unit, range: rangeOf(recs), ndcs: recs.length }))
       .sort((a, b) => b.ndcs - a.ndcs || cmp(String(a.unit), String(b.unit))),
   );
+}
+
+/**
+ * A card's word for a unit: its own unit word for its own unit ('unit' means the card's), else
+ * words.js's word for that unit. The one copy the card, My list and the drug pages share.
+ * @param {object} s summarizeProduct()
+ * @param {string|null} unit
+ * @returns {string}
+ */
+export function unitWordFor(s, unit) {
+  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
+  return unitWords(unit).word;
+}
+
+/**
+ * Per-unit prices as the card writes them: "$0.11861 per tablet", "$0.10 to $0.12 per tablet"
+ * across NDCs, with no unit word when the range spans units; a negotiated price keeps 6 places.
+ * @param {object} s summarizeProduct()
+ * @param {object} range a Range ({ min, max, units })
+ * @param {number} [dp]
+ * @returns {string}
+ */
+export function unitRangeWords(s, range, dp = 5) {
+  const a = formatUnitPrice(range.min.value, dp);
+  const b = formatUnitPrice(range.max.value, dp);
+  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
+  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
+}
+
+/** unitRangeWords() of each unit's range (rangesByUnit()), joined: "$0.01817 per gram; $1.22444 per each". */
+export function unitGroupsWords(s, groups) {
+  return groups.map((g) => unitRangeWords(s, g.range)).join('; ');
 }
 
 // The Medicare figure for the quantity, per NDC: unitTotal() of a filed per-unit figure (a Part D

@@ -227,7 +227,12 @@ function medicareFacts(s, phrase) {
     const names = [...new Set(pds.map((pd) => partDName(pd)).filter(Boolean))];
     return { ...base, year: p ? p.start.slice(0, 4) : String(min.effective_date || '').slice(0, 4), names, pds };
   }
-  if (ref.kind === 'mfp') return { ...base, year: String(min.effective_date || '').slice(0, 4), eff: min.effective_date, entries };
+  if (ref.kind === 'mfp') {
+    // The price's last day when the file gives one (the earliest, across NDCs), so "You can say" never
+    // outlives the price it quotes (decision 89).
+    const ends = entries.map((x) => x.c && x.c.status && x.c.status.price && x.c.status.price.end_date).filter((d) => isIsoDate(d)).sort();
+    return { ...base, year: String(min.effective_date || '').slice(0, 4), eff: min.effective_date, end: ends.length ? ends[0] : null, entries };
+  }
   if (ref.kind === 'part_b') return { ...base, quarter: parsePeriod(min.period) ? quarterText(min.period) : null, entries };
   return null;
 }
@@ -240,6 +245,7 @@ function medicareQuote(m, s) {
 
 function medicareCan(m, s) {
   if (m.kind === 'part_d') return line('cite.can.partd', say('cite.can.partd', { pd_year: m.year, partd_name: m.names.join(' / ') || s.name, unit_price: m.unitPrice, unit_word: m.unitWord }));
+  if (m.kind === 'mfp' && m.end) return line('cite.can.mfp.through', say('cite.can.mfp.through', { name: s.name, unit_price: m.unitPrice, unit_word: m.unitWord, mfp_eff: m.eff, mfp_end: m.end }));
   if (m.kind === 'mfp') return line('cite.can.mfp', say('cite.can.mfp', { name: s.name, unit_price: m.unitPrice, unit_word: m.unitWord, mfp_eff: m.eff }));
   return line('cite.can.partb', say('cite.can.partb', { name: s.name, quarter: m.quarter, unit_price: m.unitPrice, unit_word: m.unitWord }));
 }

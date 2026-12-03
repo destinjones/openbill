@@ -372,3 +372,112 @@ test('"You cannot say": CANNOT_KEYS is every cite.cannot claim, each a quoted cl
   }
   assert.ok(seen.size >= 8, [...seen].join(', '));
 });
+
+// ---- The final stage 3 review (decision 89)
+
+test('a negotiated price the file ends: "You can say" gives its last day, so the sentence never outlives the price', (t) => {
+  let through = 0;
+  for (const p of REAL) {
+    const s = card(p, undefined);
+    if (!s.reference || s.reference.missing || s.reference.kind !== 'mfp') continue;
+    const c = citeNumber(s);
+    const can = c.can.find((l) => l.key.startsWith('cite.can.mfp'));
+    assert.ok(can, p.name);
+    const ends = s.per_ndc.filter((x) => s.reference.ndcs.includes(x.ndc)).map((x) => x.c.status.price && x.c.status.price.end_date).filter(Boolean).sort();
+    if (ends.length) {
+      through += 1;
+      assert.equal(can.key, 'cite.can.mfp.through', p.name);
+      assert.ok(can.text.includes(` through ${ends[0]}. `), `${p.name}: ${can.text}`);
+    } else assert.equal(can.key, 'cite.can.mfp', p.name);
+    assert.ok(can.text.endsWith(NOT_YOUR_PRICE), p.name);
+  }
+  assert.ok(through > 0, `${through} negotiated prices with an end date`);
+  const NAME = 'ENTRESTO 24 MG-26 MG TABLET';
+  if (!stillHere(t, NAME)) return;
+  const s = card(byName.get(NAME), undefined);
+  assert.equal(s.mfp.ends, true, `${NAME} leaves the program after this price`);
+  const can = citeNumber(s).can.find((l) => l.key.startsWith('cite.can.mfp'));
+  assert.match(can.text, /^Medicare's negotiated price for ENTRESTO 24 MG-26 MG TABLET is \$[\d.]+ per tablet from \d{4}-\d{2}-\d{2} through 2026-12-31\. /);
+});
+
+test('"This is a cash price": a claim about OpenBill’s own files only (decision 89)', () => {
+  const text = say('cite.cannot.cash');
+  assert.equal(text, '<strong>“This is a cash price.”</strong> None of these figures is one: none of the files OpenBill uses publishes cash prices.');
+  assert.doesNotMatch(text, /No government file/);
+});
+
+test('a time-gap card lists "cannot say" for a multiple; the checks write values as their files do', (t) => {
+  const gap = REAL.find((p) => {
+    const s = card(p, undefined);
+    return s.compare && s.compare.form === 'time_gap' && s.reference && !s.reference.missing;
+  });
+  if (gap) assert.ok(citeNumber(card(gap, undefined)).cannot.some((l) => l.key === 'cite.cannot.multiple'), gap.name);
+  else t.diagnostic('no time-gap card with a Medicare figure on this data');
+  // NADAC's datastore writes five decimals, trailing zeros kept: 0.29470, never 0.2947.
+  const zero = REAL.find((p) => {
+    const v = card(p, undefined).nadac.min.value;
+    return Math.round(v * 1e5) % 10 === 0 && Math.round(v * 1e5) % 100 !== 0;
+  });
+  const s0 = card(zero, undefined);
+  const nadacCheck = citeNumber(s0).checks.find((x) => x.kind === 'nadac' && x.says.includes(s0.nadac.min.value.toFixed(5)));
+  assert.ok(nadacCheck, `${zero.name}: ${s0.nadac.min.value.toFixed(5)}`);
+  // The negotiated price file groups thousands: "$8,979.645026".
+  const big = REAL.find((p) => {
+    const s = card(p, undefined);
+    return s.reference && s.reference.kind === 'mfp' && s.reference.range.min.value >= 1000;
+  });
+  if (!big) {
+    t.diagnostic('no negotiated price of $1,000 or more on this data');
+    return;
+  }
+  const sb = card(big, undefined);
+  const mfpCheck = citeNumber(sb).checks.find((x) => x.kind === 'mfp');
+  assert.ok(mfpCheck, big.name);
+  assert.match(mfpCheck.says, /\$\d{1,3}(,\d{3})+\.\d{6}\b/, mfpCheck.says);
+});
+
+test('a page address or build id that is not one of ours is left out of the citation, never written into BibTeX', (t) => {
+  const NAME = 'ARIPIPRAZOLE 10 MG TABLET';
+  if (!stillHere(t, NAME)) return;
+  const s = card(byName.get(NAME), 30);
+  for (const page_url of ['javascript:alert(1)}, title = {x', 'https://example.org/a}b', 'http://destinjones.github.io/openbill/', 'https://x/{y}']) {
+    const c = citeNumber(s, { page_url, build_id: 'x}, note = {y' });
+    assert.doesNotMatch(c.bibtex, /^\s+url\s+=/m, page_url);
+    assert.ok(c.bibtex.includes(say('cite.build.none')), page_url);
+    assert.ok(c.footnote.includes(say('cite.build.none')), page_url);
+    assert.ok(balanced(c.bibtex), page_url);
+  }
+  const ok = citeNumber(s, { page_url: 'https://destinjones.github.io/openbill/drugs/aripiprazole-10-mg-tablet/', build_id: BUILD });
+  assert.match(ok.bibtex, /^ {2}url {10}= \{https:\/\/destinjones\.github\.io\/openbill\/drugs\/aripiprazole-10-mg-tablet\/\}/m);
+  assert.ok(ok.bibtex.includes(BUILD));
+});
+
+// M3's fixtures (decision 89): four branches the shipped data does not reach. A plain comparison the
+// card does not show is not quoted as a multiple (X4); a fee estimate held back has no "cannot" line
+// about it (X6); a Part D figure with more than three name pairs gives three checks (X9); a long
+// name gives a BibTeX key of at most 60 letters (X10). Each summary is a real card's, changed in one
+// field.
+test('fixtures: a comparison not shown, a held estimate, many Part D names and a long name', () => {
+  const plain = REAL.find((p) => /^[A-Z]/.test(p.name) && card(p).compare.form === 'plain' && card(p).compare.shown && !card(p).medicaid_fee.missing && !card(p).medicaid_fee.held);
+  assert.ok(plain, 'a card with a plain comparison and a fee estimate');
+  const s = card(plain);
+  const keys = (c) => c.quote.lines.map((l) => l.key);
+  assert.ok(keys(citeNumber(s, { build_id: BUILD })).includes('cite.quote.compare'));
+  const hidden = { ...s, compare: { ...s.compare, shown: false } };
+  const h = citeNumber(hidden, { build_id: BUILD });
+  assert.ok(!keys(h).includes('cite.quote.compare'), 'a multiple the card does not show is not quoted');
+  assert.ok(citeNumber(s, { build_id: BUILD }).cannot.some((l) => l.key === 'cite.cannot.f4'));
+  const held = { ...s, medicaid_fee: { ...s.medicaid_fee, held: true } };
+  assert.ok(!citeNumber(held, { build_id: BUILD }).cannot.some((l) => l.key === 'cite.cannot.f4'), 'no estimate shown, nothing to say it is not');
+
+  const partD = REAL.find((p) => p.rows.length >= 4 && p.rows.every((r) => r.part_d && r.part_d.avg_per_unit) && card(p).reference.kind === 'part_d');
+  assert.ok(partD, 'a Part D card with four or more NDCs');
+  const many = { name: partD.name, rows: partD.rows.map((r, i) => ({ ...r, part_d: { ...r.part_d, brand_name: `BRAND ${i}`, generic_name: `GENERIC ${i}` } })) };
+  const checks = citeNumber(card(many), { build_id: BUILD }).checks.filter((x) => x.kind === 'partd');
+  assert.equal(checks.length, 3);
+
+  const key = bibtexKey(`${'LONGNAME '.repeat(10)}10 MG TABLET`, '2026-12-02');
+  const slug = key.slice('openbill-'.length, -'-2026-12-02'.length);
+  assert.ok(slug.length <= 60, slug);
+  assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, 'no hyphen at either end');
+});

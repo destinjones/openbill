@@ -405,3 +405,136 @@ test('the quantity carries the amount’s privacy sentence, verbatim (the spec: 
   assert.equal(say('qty.privacy'), PAID_PRIVACY);
   assert.ok(say('paid.hint', { qty_phrase: '30 tablets' }).endsWith(PAID_PRIVACY));
 });
+
+// ---- The final stage 3 review (decision 89): the sentence's edges, on the fixture and the real data
+
+test('paidLadder: an amount typed as one end of a range is that end; away from the middle, "between" keeps its sides', () => {
+  // METFORMIN (fixture): 30 tablets = 0.4353 and 0.48, shown "$0.44 – $0.48".
+  const { s } = card(product('METFORMIN'), 30);
+  const at = (p) => paidLadder(p, s, null).sentence.text;
+  assert.equal(at('0.44'), "For 30 tablets, $0.44 is the same, to the cent, as the low end of this product's average invoice price.");
+  assert.equal(at('0.48'), "For 30 tablets, $0.48 is the same, to the cent, as the high end of this product's average invoice price.");
+  // 0.47 − 0.48 = −0.01; 0.47 − 0.4353 = 0.0347: $0.01 less than the dearest, $0.03 more than the cheapest.
+  assert.equal(at('0.47'), "For 30 tablets, $0.47 is between $0.01 less and $0.03 more than this product's average invoice price.");
+  assert.equal(at('0.45'), "For 30 tablets, $0.45 is between $0.03 less and $0.01 more than this product's average invoice price.");
+  for (const p of ['0.43', '0.44', '0.45', '0.46', '0.47', '0.48', '0.49']) assert.doesNotMatch(at(p), /\$0\.00|<\$0\.01/, p);
+  // The gaps come in the fixed order with no sort.
+  const L = paidLadder('0.47', s, null);
+  const order = L.missing.map((m) => LADDER_ORDER.indexOf(m.id));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('every product: no ladder sentence says "$x to $x", "$0.00" or "<$0.01" (decision 89)', () => {
+  let ranges = 0;
+  for (const p of REAL) {
+    for (const qty of [undefined, 1]) {
+      const { s, g } = realCard(p, qty);
+      if (s.pack.missing || s.quantity.placeholder) continue;
+      if (!s.pack.same) ranges += 1;
+      const ends = s.pack.same ? [] : [formatMoney(s.pack.min.value), formatMoney(s.pack.max.value)].map((x) => x.replace(/[$,<]/g, ''));
+      for (const paid of ['0.01', '1.00', '20.00', ...ends.filter((x) => Number(x) >= 0.01)]) {
+        const L = paidLadder(paid, s, g);
+        const t = L.sentence.text;
+        assert.doesNotMatch(t, /(\$[\d,.]+) to \1 (more|less)/, `${p.name} × ${s.pack.qty} at ${paid}: ${t}`);
+        assert.doesNotMatch(t, /\$0\.00|<\$0\.01/, `${p.name} × ${s.pack.qty} at ${paid}: ${t}`);
+      }
+    }
+  }
+  assert.ok(ranges > 40, `${ranges} cards with a range by NDC`);
+});
+
+test('LACTATED RINGERS-like totals under half a cent: one figure, "$0.01 more"; the fee estimate never writes $0.00', (t) => {
+  // Any product whose NDCs differ but whose totals for 1 unit are both under half a cent.
+  const p = byName.get('LACTATED RINGERS INJECTION') || REAL.find((x) => {
+    const s = summarizeProduct(x.rows, 1, OPTS);
+    return !s.pack.missing && !s.pack.same && s.pack.max.value < 0.005 && !s.medicaid_fee.missing && !s.medicaid_fee.held;
+  });
+  if (!p) {
+    t.diagnostic('no product has two totals under half a cent for 1 unit on this data');
+    return;
+  }
+  const s = summarizeProduct(p.rows, 1, { ...OPTS, set: true });
+  assert.ok(s.pack.max.value < 0.005 && s.pack.min.value !== s.pack.max.value, p.name);
+  const L = paidLadder('0.01', s, null);
+  assert.equal(L.sentence.text, `For ${s.quantity.vars.qty_phrase}, $0.01 is $0.01 more than this product's average invoice price.`);
+  assert.equal(L.rows.find((r) => r.id === 'nadac').text, '<$0.01');
+  const f4 = s.medicaid_fee;
+  assert.doesNotMatch(f4.formula, /\$0\.00/, f4.formula);
+  assert.match(f4.formula, /^<\$0\.01 NADAC \+ \$10\.50 /);
+  for (const r of [f4.min, f4.max]) assert.doesNotMatch(r.reason, /\$0\.00 \+/, r.reason);
+});
+
+test('the generic difference: one figure when its totals round to one cent; from the unrounded totals (decision 17)', (t) => {
+  // FLEET ENEMA × 1: the generic's NDC totals differ below a cent.
+  const NAME = 'FLEET ENEMA';
+  if (stillHere(t, NAME)) {
+    const { s, g } = realCard(byName.get(NAME), 1);
+    if (g && g.pack && !g.pack.missing && g.range.min.value !== g.range.max.value) {
+      const L = paidLadder('20.00', s, g);
+      assert.match(L.sentence.text, /^For [^,]+, \$20\.00 is \$19\.99 more than the generic's average invoice price and /, L.sentence.text);
+    } else t.diagnostic(`${NAME}: its generic figure is one value on this data`);
+  }
+  // BRIVIACT 25 MG TABLET × 30 at $10.00: the generic's total is not a whole cent.
+  const B = 'BRIVIACT 25 MG TABLET';
+  if (!stillHere(t, B)) return;
+  const { s, g } = realCard(byName.get(B), 30);
+  assert.ok(g && (g.kind === 'linked' || g.kind === 'filed'), `${B} has a generic figure`);
+  const exact = multiplyDecimal(g.range.min.value, 30);
+  const d = Number(subtractDecimal(10, exact));
+  const unrounded = formatMoney(Math.abs(d));
+  const L = paidLadder('10.00', s, g);
+  assert.ok(L.sentence.text.includes(`$10.00 is ${unrounded} ${d > 0 ? 'more' : 'less'} than the generic's`), L.sentence.text);
+  const fromRounded = formatMoney(Math.abs(10 - Number(formatMoney(Number(exact)).replace(/[$,]/g, ''))));
+  if (fromRounded === unrounded) t.diagnostic(`${B}: the rounded and unrounded differences agree on this data`);
+});
+
+test('askAtCounter on the real data: per gram asks the package size; mixed units no NDC question; no quantity no partial fill', () => {
+  const keysOf = (p, qty) => {
+    const { s, g } = realCard(p, qty);
+    return counterQuestions(s, g).map((q) => q.key);
+  };
+  const counted = (p) => {
+    const { s } = realCard(p);
+    return !s.pack.missing && !s.quantity.placeholder;
+  };
+  const gram = REAL.find((p) => p.rows.every((r) => r.unit === 'GM') && counted(p));
+  assert.ok(gram, 'a product priced per gram');
+  assert.ok(keysOf(gram).includes('n2.q.amount.qty'), gram.name);
+  const mixed = REAL.find((p) => {
+    const { s } = realCard(p);
+    return s.nadac.units.length > 1 && !s.nadac.same;
+  });
+  assert.ok(mixed, 'a product priced in two units');
+  assert.ok(!keysOf(mixed).includes('n2.q.ndc'), `${mixed.name}: no "which NDC" question across units`);
+  const oral = byName.get('LIPITOR 20 MG TABLET') || REAL.find((p) => realCard(p).s.default_quantity.form && realCard(p).s.default_quantity.form.oral_solid === true);
+  assert.ok(keysOf(oral, 30).includes('n2.q.partial'), oral.name);
+  const none = counterQuestions(summarizeProduct(oral.rows, undefined, OPTS), null).map((q) => q.key);
+  assert.equal(none[0], 'n2.q.cash.placeholder');
+  assert.ok(!none.includes('n2.q.partial'), `${oral.name} with no quantity: no partial fill question`);
+});
+
+// M2's fixtures (decision 89): two branches the shipped data does not reach (no NDC prices that
+// differ only past the fifth decimal, and one NADAC file date per product). Two made-up NDCs of the
+// fixture's METFORMIN (fixture data, not real prices).
+test('fixtures: NDC prices that differ only past the fifth decimal ask no NDC question; the copied head names the latest NADAC file', () => {
+  const base = product('METFORMIN HCL 500 MG TABLET');
+  const ndcs = (values, dates) => ({
+    name: base.name,
+    rows: values.map((v, i) => {
+      const r = JSON.parse(JSON.stringify(base.rows[0]));
+      r.ndc = `9000500${String(10 + i)}01`;
+      r.nadac = { ...r.nadac, value: v, as_of_date: dates[i] };
+      r.identity = { ...r.identity, package_ndc: r.ndc };
+      return r;
+    }),
+  });
+  const keys = (p) => counterQuestions(card(p, 30).s, null).map((q) => q.key);
+  const near = ndcs([0.123451, 0.123454], ['2026-10-14', '2026-10-14']);
+  assert.equal(card(near, 30).s.nadac.same, false, 'the two NDCs differ');
+  assert.ok(!keys(near).includes('n2.q.ndc'), 'the same to the fifth decimal: no NDC question');
+  assert.ok(keys(ndcs([0.12345, 0.12399], ['2026-10-14', '2026-10-14'])).includes('n2.q.ndc'));
+  const dated = ndcs([0.0221, 0.0234], ['2026-10-07', '2026-10-14']);
+  const s = card(dated, 30).s;
+  assert.equal(nadacFileDate(s), '2026-10-14');
+  assert.match(askAtCounter(s, null).copy.split('\n')[0], /NADAC file of 2026-10-14/);
+});

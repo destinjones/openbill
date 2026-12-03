@@ -1119,6 +1119,8 @@
   "diff": "$99,999.99"
  },
  "n2.d.same": {},
+ "n2.d.same.low": {},
+ "n2.d.same.high": {},
  "n2.d.range": {
   "diff_lo": "$99,999.99",
   "diff_hi": "$99,999.99"
@@ -1237,6 +1239,13 @@
   "unit_price": "$4.145072",
   "unit_word": "tablet",
   "mfp_eff": "2026-01-01"
+ },
+ "cite.can.mfp.through": {
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "unit_price": "$4.145072",
+  "unit_word": "tablet",
+  "mfp_eff": "2026-01-01",
+  "mfp_end": "2026-12-31"
  },
  "cite.can.partb": {
   "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
@@ -1510,5 +1519,6 @@
  "method.rule.list.summary": {},
  "method.rule.list.formula": {},
  "method.rule.list": {},
- "list.qty.placeholder": {}
+ "list.qty.placeholder": {},
+ "list.qty.standin": {}
 }
