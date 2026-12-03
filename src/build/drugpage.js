@@ -10,7 +10,7 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, mfpVsPartDText, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
 import { say, fill, swap, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText, unitWords } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
@@ -27,6 +27,7 @@ import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
 import { isInsulin, insulinNames, insulinView } from '../core/help.js';
+import { askAtCounter } from '../core/counter.js';
 
 /**
  * The date a person last rewrote what the static pages say. A page's sitemap lastmod is the later of
@@ -867,16 +868,42 @@ ${provLines('generic', g.range.records)}
 </div>`;
 }
 
-function cardHtml(f, row = '') {
+/**
+ * The ladder without the reader's row (N2, decision 85): the card's figures for its quantity,
+ * lowest first, and what we don't know yet, last. Each row is a figure the card shows a few lines
+ * above with its full source line, so the key under the rows points there (n2.static.sources)
+ * instead of repeating the lines, which cost the pages 0.6 points of their own prose (decision 52;
+ * owner call in decision 85). No script: "Check a price you were told" opens the interactive card at the same quantity, where the
+ * reader's own number joins the rows. On a placeholder quantity there are no rows, as on the card
+ * (FX-01): "How the two compare" says why, and only the link is given.
+ */
+function ladderHtml(f, g) {
+  const L = paidLadder(null, f.s, g);
+  const told = html`<p class="ladder-cta">${link(`${UP}${appHash(f.name, f.qty)}`, say('n2.static_link'), ' class="button"')}</p>`;
+  if (L.held) return told;
+  const rows = L.rows.map(
+    (r) => html`<li class="ladder-row" data-row="${r.id}"><span class="ladder-label">${r.label}</span> <span class="ladder-value">${r.text}</span> ${chip(r.state)}${r.note ? html`<span class="ladder-note">${r.note.text}</span>` : ''}</li>`,
+  );
+  const missing = L.missing.map((m) => html`<li data-missing="${m.id}"><span class="ladder-label">${m.label}</span> ${m.text}</li>`);
+  return html`<section class="ladder" aria-labelledby="h-ladder">
+<h2 id="h-ladder" class="fig-label">${L.title.text}</h2>
+<ol class="ladder-rows">${joinHtml(rows, '\n')}</ol>
+<p class="prov ladder-prov">${say('n2.static.sources')}</p>
+${missing.length ? html`<ul class="ladder-missing">${joinHtml(missing, '\n')}</ul>` : ''}
+${told}
+</section>`;
+}
+
+function cardHtml(f, row = '', g = null) {
   return html`<section class="card" aria-label="The figures">
 ${row}
 <p class="card-kicker">${quantityKicker(f)}</p>
-${f.placeholder && f.s.quantity.placeholder_line ? html`<p class="why qty-placeholder">${f.s.quantity.placeholder_line}</p>` : ''}
 ${figPharmacy(f)}
 ${figMedicare(f)}
 <hr class="rule">
 ${figCompare(f)}
 ${figF4(f)}
+${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
 </section>`;
 }
@@ -1176,32 +1203,6 @@ function compareAnswer(f) {
   const said = c.lines.map((l) => l.text).join(' ');
   const kept = why.split(/(?<=[.!?])\s+(?=[A-Z“"])/).filter((x) => !said.includes(x));
   return kept.length ? `The records give these reasons: ${kept.join(' ')}` : null;
-}
-
-// The questions are the spec's n2.q.* slots where one says it (stage 2 review S2C-06: the page
-// had its own copies, and one had drifted: "through my insurance" for the slot's "with my
-// insurance"). The questions only a static page asks (the generic sibling, the OTC shelf price)
-// stay here. The generic is named only when the card's generic row links it (genericOption(),
-// decision 84): a sibling FDA's names match, with no figure from CMS, is never named.
-function askAtCounter(f, g) {
-  const s = f.s;
-  const out = [];
-  out.push(f.pharmacy.kind === 'pack' && !f.placeholder ? say('n2.q.cash', { qty_phrase: f.qtyText }) : say('n2.q.cash.placeholder'));
-  if (!s.nadac.same && s.nadac.units.length === 1) out.push(say('static.ndc_question', { unit_range: unitRange(s, s.nadac) }));
-  if (g && g.kind === 'linked') out.push(`Is a generic version available, and would it suit me? NADAC lists a generic with the same ingredient, strength and dosage form by FDA: ${g.sibling.name}. ${g.ask}`);
-  if (s.otc === true) out.push('It is sold over the counter, so shelf prices vary from store to store: what does it cost per unit here?');
-  if (s.unit === 'ML' || s.unit === 'GM') out.push(`${say('n2.q.amount')} This page uses ${f.qtyText}; your package may hold a different amount.`);
-  if (!f.medicare.missing) {
-    out.push(
-      f.medicare.kind === 'part_d'
-        ? `${say('n2.q.partd')} The Part D average on this page is not what you pay.`
-        : f.medicare.kind === 'mfp'
-        ? `${say('n2.q.partd')} The negotiated price on this page is not what you pay.`
-        : say('n2.q.partb'),
-    );
-  }
-  out.push(say('n2.not_advice'));
-  return out;
 }
 
 /**
@@ -1650,6 +1651,24 @@ ${provLines('generic-gap', [g.gap], g.gap_inputs)}`
 ${methodLinks([['generic-gap', 'How the generic row is chosen']])}`;
 }
 
+/**
+ * "What to ask at the counter", right after the card (N2, decision 85): askAtCounter() in
+ * src/core/counter.js, the same questions as the interactive card's, with no copy button, since
+ * the page runs no script.
+ */
+function askSection(model, product, f, g) {
+  const a = askAtCounter(f.s, g, { insulin: isInsulin(product, model.insulinNames) });
+  return html`<section class="prose ask-section" aria-labelledby="h-ask">
+<h2 id="h-ask">${say('static.h2.ask')}</h2>
+<p>${a.context.text}</p>
+<ol class="ask">${joinHtml(
+    a.questions.map((q) => html`<li>${q.text}</li>`),
+    '\n',
+  )}</ol>
+<p class="ask-note">${a.not_advice.text}</p>
+</section>`;
+}
+
 export function renderDrugPage(model, product) {
   const f = drugFacts(model, product);
   const { title, description } = drugMeta(f);
@@ -1677,7 +1696,8 @@ ${crumbs(crumbList)}
 <main id="main">
 <h1 class="page-title">${f.name}</h1>
 ${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
-${cardHtml(f, genericRowHtml(model, g))}
+${cardHtml(f, genericRowHtml(model, g), g)}
+${askSection(model, product, f, g)}
 ${insulinLine(model, product)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
@@ -1702,14 +1722,6 @@ ${medicareLinks(f)}
 <h2 id="h-f4">${say('static.h2.f4')}</h2>
 ${paragraphs(f4Prose(f))}
 ${methodLinks([['medicaid-fee-estimate', 'How the estimate is worked out']])}
-</section>
-<section class="prose" aria-labelledby="h-ask">
-<h2 id="h-ask">${say('static.h2.ask')}</h2>
-<p>None of these figures is your price: what you pay depends on your pharmacy, your insurance, coupons and discounts.</p>
-<ul class="ask">${joinHtml(
-    askAtCounter(f, g).map((t) => html`<li>${t}</li>`),
-    '\n',
-  )}</ul>
 </section>
 ${faq.length
     ? html`<section class="prose faq" aria-labelledby="h-faq">

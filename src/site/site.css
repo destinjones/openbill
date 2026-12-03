@@ -414,6 +414,65 @@ a:hover {
   font-weight: 600;
 }
 
+/* N2, the ladder without the reader's row (decision 85): every row alike, none coloured or
+   marked by its place. */
+.ladder {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-rows,
+.ladder-missing {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-label {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.ladder-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ladder-prov {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-src-label {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ladder-missing li {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+
+.ladder-cta {
+  margin: 10px 0 0;
+}
+
 .card-cta {
   margin: 14px 0 0;
 }
@@ -544,6 +603,11 @@ a:hover {
 
 .ask li + li {
   margin-top: 6px;
+}
+
+.ask-note {
+  font-size: 0.875rem;
+  color: var(--ink-2);
 }
 
 .faq dl {
