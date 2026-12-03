@@ -4,7 +4,7 @@
 import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
 import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
@@ -18,6 +18,7 @@ import { sha256Hex } from '../core/sha256.js';
 import { parseHash, hashFor, nameKey, caselessNames, clipText } from '../core/hash.js';
 import { helpView, insulinView, isInsulin, insulinNames, isHelpHost } from '../core/help.js';
 import { siblings, genericOption } from '../core/related.js';
+import { askAtCounter } from '../core/counter.js';
 
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
@@ -229,9 +230,9 @@ function safeParsePaid(text) {
   }
 }
 
-function safePaidComparison(paid, summary) {
+function safePaidLadder(paid, summary, generic) {
   try {
-    return paidComparison(paid, summary);
+    return paidLadder(paid, summary, generic);
   } catch {
     return { valid: false, problem: PAID_UNREADABLE };
   }
@@ -627,11 +628,15 @@ function showsMedicare(s) {
   return !isMissing(s.reference) || Boolean(s.coinsurance);
 }
 
-/** "For 30 tablets, our starting number" (qty.kicker.*), over the figures; on a placeholder, why too. */
+/**
+ * "For 30 tablets, our starting number" (qty.kicker.*), over the figures, and beside it "Told a
+ * price?", a link to the field under the figures (decision 85): on a phone the field stays below
+ * the hero (decision 70), and the link costs no line. On a placeholder, why there is no
+ * comparison is in "How the two compare" (decision 86), not here, where it pushed the hero down.
+ */
 function kickerHtml(s) {
   const q = s.quantity;
-  if (!q.kicker) return '';
-  return `<p class="qty-kicker" id="qty-kicker">${esc(q.kicker)}</p>${q.placeholder ? `\n<p class="why qty-placeholder">${esc(q.placeholder_line)}</p>` : ''}`;
+  return `<div class="kicker-row">${q.kicker ? `<p class="qty-kicker" id="qty-kicker">${esc(q.kicker)}</p> ` : ''}<a id="told" class="told" href="#paid">${esc(say('n2.told'))}</a></div>`;
 }
 
 /**
@@ -1098,9 +1103,10 @@ ${chips}<label class="qty-field${isChip ? ' qty-field-quiet' : ''}"><span class=
 </div>`;
 }
 
-// "What were you charged?" (docs/ARCHITECTURE.md): the reader's own number, compared in this
-// page by paidComparison(). It is kept in app.current and in the address after # only: never
-// saved or sent by OpenBill, and never put in the "Wrong? Tell us" link or the page link.
+// "What were you quoted or charged?" (docs/ARCHITECTURE.md): the reader's own number, set among the
+// card's figures by paidLadder() (decision 85). It is kept in app.current and in the address after
+// # only: never saved or sent by OpenBill, never put in the "Wrong? Tell us" link, the page link
+// or the copied questions.
 
 /** paid.hint: what the box is for, for the amount on the card, and PAID_PRIVACY verbatim. */
 function paidHint(s) {
@@ -1110,19 +1116,39 @@ function paidHint(s) {
 }
 
 /**
- * The reader's number beside the average invoice price for the same amount, as a dollar
- * difference (paidComparison() in rules.js): no multiple (owner call 6), and none on a placeholder
- * quantity (paid.held).
+ * The paid box's two parts: `result`, the live region's words (the ladder's one sentence and the
+ * starting-number check, or why there is none: an unreadable amount, or FX-01's line on a
+ * placeholder quantity), and `ladder`, the rows themselves, which are not read out on each change.
  */
-function paidResultHtml(s) {
+function paidParts(s) {
   const c = app.current;
   const note = c.paidNote ? `<p class="paid-problem">${esc(c.paidNote)}</p>` : '';
-  if (!c.paid || !c.paid.trim()) return note;
-  const r = safePaidComparison(c.paid, s);
-  if (!r.valid) return `${note}<p class="paid-problem">${esc(r.problem)}</p>`;
-  const lines = r.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : l.key === 'paid.context' ? 'paid-context' : 'paid-line'}" data-line="${esc(l.key)}">${i === 0 && !r.held ? '<span class="chip chip-yours" aria-describedby="legend-yours">your number</span> ' : ''}${esc(l.text)}</p>`);
-  const how = r.how ? `<p class="prov mono">${esc(r.how)}</p>` : '';
-  return `${note}${lines.join('')}${how}`;
+  if (!c.paid || !c.paid.trim()) return { result: note, ladder: '' };
+  const L = safePaidLadder(c.paid, s, c.generic);
+  if (!L.valid) return { result: `${note}<p class="paid-problem">${esc(L.problem)}</p>`, ladder: '' };
+  if (L.held) return { result: `${note}<p class="paid-sentence paid-held" data-line="${esc(L.held_line.key)}">${esc(L.held_line.text)}</p>`, ladder: '' };
+  const result = L.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : 'paid-line'}" data-line="${esc(l.key)}">${esc(l.text)}</p>`).join('');
+  return { result: `${note}${result}`, ladder: ladderHtml(L) };
+}
+
+/**
+ * The ladder (paidLadder() in rules.js): the card's figures for its quantity, lowest first, with the
+ * reader's number among them as "your number", each figure's source keyed under the rows, and what
+ * we don't know yet last. No row is coloured or ranked by its place.
+ */
+function ladderHtml(L) {
+  const rows = L.rows.map((r) => {
+    const tag = r.chip === 'yours' ? '<span class="chip chip-yours" aria-describedby="legend-yours">your number</span>' : chip(r.state);
+    const note = r.note ? `<span class="ladder-note" data-note="${esc(r.note.key)}">${esc(r.note.text)}</span>` : '';
+    return `<li class="ladder-row${r.chip === 'yours' ? ' ladder-yours' : ''}" data-row="${esc(r.id)}"><span class="ladder-label">${esc(r.label)}</span> <span class="ladder-value">${esc(r.text)}</span> ${tag}${note}</li>`;
+  });
+  const sources = L.rows
+    .filter((r) => r.records.length)
+    .map((r) => `<div class="ladder-src" data-src="${esc(r.id)}"><p class="ladder-src-label">${esc(r.label)}</p>${provLines(r.records, r.inputs || [])}</div>`);
+  const missing = L.missing.map((m) => `<li data-missing="${esc(m.id)}"><span class="ladder-label">${esc(m.label)}</span> ${esc(m.text)}</li>`);
+  return `<h3 class="ladder-title">${esc(L.title.text)}</h3>
+<ol class="ladder-rows">${rows.join('')}</ol>
+<div class="ladder-prov">${sources.join('')}</div>${missing.length ? `\n<ul class="ladder-missing">${missing.join('')}</ul>` : ''}`;
 }
 
 function paidInvalid(text) {
@@ -1131,12 +1157,14 @@ function paidInvalid(text) {
 
 function paidControls(s) {
   const c = app.current;
-  app.paidShown = paidResultHtml(s);
+  const parts = paidParts(s);
+  app.paidShown = parts.result;
   return `<section class="paid" aria-labelledby="paid-label">
-<label id="paid-label" class="paid-label" for="paid">${esc(say('paid.label'))}</label>
+<label id="paid-label" class="paid-label" for="paid">${esc(say('n2.field_label'))}</label>
 <p id="paid-hint" class="paid-hint">${esc(paidHint(s))}</p>
 <div class="paid-field"><span class="paid-cur" aria-hidden="true">$</span><input id="paid" class="paid-input" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="24" aria-describedby="paid-hint paid-result" aria-invalid="${paidInvalid(c.paid) ? 'true' : 'false'}" value="${esc(c.paid || '')}"></div>
 <div id="paid-result" class="paid-result" aria-live="polite" aria-atomic="true">${app.paidShown}</div>
+<div id="ladder" class="ladder">${parts.ladder}</div>
 </section>`;
 }
 
@@ -1144,15 +1172,85 @@ function renderPaid() {
   const c = app.current;
   const box = $('paid-result');
   if (!c || !box || !c.summary) return;
-  const html = paidResultHtml(c.summary);
+  const parts = paidParts(c.summary);
   box.removeAttribute('aria-busy');
   // A live region: writing the same words again would read them out again.
-  if (html !== app.paidShown) {
-    box.innerHTML = html;
-    app.paidShown = html;
+  if (parts.result !== app.paidShown) {
+    box.innerHTML = parts.result;
+    app.paidShown = parts.result;
   }
+  const ladder = $('ladder');
+  if (ladder && ladder.innerHTML !== parts.ladder) ladder.innerHTML = parts.ladder;
   const input = $('paid');
   if (input) input.setAttribute('aria-invalid', paidInvalid(c.paid) ? 'true' : 'false');
+}
+
+// ---- What to ask (askAtCounter() in src/core/counter.js, decision 85): on every card, with or
+// without an amount. The copied or shared text names the drug, the quantity and the NADAC file's
+// date; it never carries the reader's amount or the page's address, which may hold it.
+
+function askHtml(s, g, product) {
+  if (!app.insulinNames) app.insulinNames = insulinNames(app.products);
+  const a = askAtCounter(s, g, { insulin: isInsulin(product, app.insulinNames) });
+  app.current.askCopy = a.copy;
+  const share = typeof navigator.share === 'function' ? `<button type="button" id="ask-share" class="ask-button">${esc(say('n2.share'))}</button>` : '';
+  return `<section id="ask" class="ask" aria-labelledby="ask-h">
+<h2 id="ask-h" class="ask-title">${esc(a.heading)}</h2>
+<p class="ask-context">${esc(a.context.text)}</p>
+<ol class="ask-list">${a.questions.map((q) => `<li data-q="${esc(q.key)}">${esc(q.text)}</li>`).join('')}</ol>
+<p class="ask-note">${esc(a.not_advice.text)}</p>
+<div class="ask-actions"><button type="button" id="ask-copy" class="ask-button">${esc(say('n2.copy'))}</button>${share}</div>
+<p id="ask-status" class="ask-status" role="status"></p>
+</section>`;
+}
+
+/** The older way to copy, for a browser with no navigator.clipboard or one that refuses it. */
+function copyByCommand(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.setAttribute('aria-hidden', 'true');
+  area.className = 'copy-buffer';
+  const back = document.activeElement;
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy') === true;
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
+  return ok;
+}
+
+async function copyQuestions() {
+  const c = app.current;
+  if (!c || !c.askCopy) return;
+  const text = c.askCopy;
+  let ok = false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch {
+    ok = false;
+  }
+  if (!ok) ok = copyByCommand(text);
+  const box = $('ask-status');
+  if (box) box.textContent = say(ok ? 'n2.copied' : 'n2.copy_failed');
+}
+
+async function shareQuestions() {
+  const c = app.current;
+  if (!c || !c.askCopy || typeof navigator.share !== 'function') return;
+  try {
+    await navigator.share({ title: say('n2.heading'), text: c.askCopy });
+  } catch {
+    // The reader closed the share sheet, or the browser refused: nothing to say.
+  }
 }
 
 /** The reader typed in "What were you charged?": update the result and the address once typing pauses. */
@@ -1387,6 +1485,7 @@ ${yourNdcHtml(app.current.ndc)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
 ${paidControls(s)}
+${askHtml(s, app.current.generic, product)}
 <div id="after" class="after">${f.after}</div>
 ${helpHtml(product)}
 <div class="card-foot">
@@ -1410,6 +1509,7 @@ function renderFigures() {
   const fault = quantityFault(s, qty);
   $('generic').outerHTML = genericHtml(app.current.generic, qty);
   $('figures').innerHTML = f.html;
+  $('ask').outerHTML = askHtml(s, app.current.generic, product);
   $('after').innerHTML = f.after;
   // A closed panel is built when it opens: writing it here cost more than the figures themselves
   // on a product with many NDCs.
@@ -1427,7 +1527,7 @@ function renderFigures() {
   // Say what changed, once typing pauses (WCAG 4.1.3: status messages). The paid result is a live
   // region too, so it waits for the same pause; until then it is marked as out of date.
   const paidBox = $('paid-result');
-  if (paidBox && paidResultHtml(s) !== app.paidShown) paidBox.setAttribute('aria-busy', 'true');
+  if (paidBox && paidParts(s).result !== app.paidShown) paidBox.setAttribute('aria-busy', 'true');
   clearTimeout(app.announce);
   const text = statusText(s, f.refPack, fault);
   app.announce = setTimeout(() => {
@@ -1873,6 +1973,17 @@ function bind() {
     if (e.target.closest('#panel > summary')) fillPanel();
     const more = e.target.closest('button.your-ndc-more');
     if (more) revealNdc(more.dataset.ndc);
+    // "Told a price?": to the field, without changing the address (decision 85).
+    if (e.target.closest('a#told')) {
+      e.preventDefault();
+      const box = $('paid');
+      if (box) {
+        box.scrollIntoView({ block: 'center' });
+        box.focus({ preventScroll: true });
+      }
+    }
+    if (e.target.closest('button#ask-copy')) copyQuestions();
+    if (e.target.closest('button#ask-share')) shareQuestions();
   });
   // "toggle" does not bubble. This catches the panel opening any other way, as find in page does.
   card.addEventListener(

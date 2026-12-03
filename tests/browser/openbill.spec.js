@@ -12,12 +12,14 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
 import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidComparison, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidLadder, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
 import { siblings, genericOption } from '../../src/core/related.js';
+import { askAtCounter } from '../../src/core/counter.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, unitWords } from '../../src/core/words.js';
 import { formatMoney, formatMultiple, formatUnitPrice } from '../../src/core/money.js';
 import { formatNdc } from '../../src/core/ndc.js';
 import { SOURCE_INFO } from '../../src/core/sources.js';
+import { STATE_INFO } from '../../src/core/provenance.js';
 import { REPO_URL, SITE_URL } from '../../src/core/config.js';
 import { slugify, siteSlugs } from '../../src/core/slug.js';
 import { parseHash, clipText } from '../../src/core/hash.js';
@@ -109,9 +111,9 @@ function hashFor(name, qty, paid) {
   return `#drug=${encodeURIComponent(name)}${qty === undefined ? '' : `&qty=${qty}`}${paid === undefined ? '' : `&paid=${encodeURIComponent(paid)}`}`;
 }
 
-/** What the card shows for the reader's number: the "your number" chip, then the sentence; no chip on a held line. */
-function paidShown(r) {
-  return r.held ? r.sentence : `your number ${r.sentence}`;
+/** What the live region says for the reader's number (paidLadder()): the one sentence, or the held line. */
+function paidShown(L) {
+  return L.held ? L.held_line.text : L.sentence.text;
 }
 
 /** The page's own #… parameters. */
@@ -120,6 +122,7 @@ async function hashParams(page) {
 }
 
 const summary = (p) => summarizeProduct(p.rows, undefined, coreOpts());
+const STATE_INFO_LABEL = (state) => (STATE_INFO[state] ? STATE_INFO[state].label : state);
 const noReference = products.find((p) => /^[A-Z]/.test(p.name) && summary(p).reference.missing && !summary(p).coinsurance).name;
 const coinsuranceOnly = products.find((p) => summary(p).reference.missing && summary(p).coinsurance).name;
 const partB =
@@ -476,6 +479,62 @@ for (const [form, names, isForm] of FOLD_CARDS) {
     expect(box.y).toBe(0);
     expect(box.hero, `${name}: the first figure ends at ${box.hero}`).toBeLessThanOrEqual(box.h);
     if (box.notYours !== null) expect(box.notYours, `${name}: "Medicare's price is not your price." ends at ${box.notYours}`).toBeLessThanOrEqual(box.h);
+    expect(box.sideways).toBe(false);
+    await seen.check();
+  });
+}
+
+// Decision 86 (review F-C): one card of each form, the first in name order, and GLUCAGON 1 MG
+// EMERGENCY KIT keep the first figure, the Medicare figure (or why there is none) and, with a
+// Medicare figure, "Medicare's price is not your price." on a 360×780 first screen. The sweep of
+// every card is tools/fold_sweep.mjs; its numbers are in decision 86.
+const atStart = (p) => summarizeProduct(p.rows, defaultQuantity(p).qty, coreOpts());
+const FORM_CARDS = [
+  ['no Medicare figure', (s) => s.reference.missing && !s.quantity.placeholder],
+  ['no Medicare figure, placeholder', (s) => s.reference.missing && s.quantity.placeholder],
+  ['Part D plain', (s) => s.compare.kind === 'part_d' && s.compare.form === 'plain'],
+  ['Part D extreme', (s) => s.compare.kind === 'part_d' && s.compare.form === 'extreme'],
+  ['Part D name-wide', (s) => s.compare.form === 'name_wide'],
+  ['Part D time gap', (s) => s.compare.form === 'time_gap'],
+  ['Part D placeholder', (s) => s.compare.kind === 'part_d' && s.compare.form === 'placeholder'],
+  ['Part B plain', (s) => s.compare.kind === 'part_b' && s.compare.form === 'plain'],
+  ['Part B extreme', (s) => s.compare.kind === 'part_b' && s.compare.form === 'extreme'],
+  ['Part B placeholder', (s) => s.compare.kind === 'part_b' && s.compare.form === 'placeholder'],
+  ['negotiated price', (s) => s.compare.form === 'mfp' && !s.quantity.placeholder],
+  ['negotiated price, placeholder', (s) => s.compare.form === 'mfp' && s.quantity.placeholder],
+  ['GLUCAGON 1 MG EMERGENCY KIT', null],
+];
+for (const [form, isForm] of FORM_CARDS) {
+  test(`on a phone, a ${form} card keeps its figures and Medicare's line on the first screen`, async ({ page }, info) => {
+    test.skip(!info.project.name.includes('mobile'), 'the first screen in question is the phone’s');
+    const p = isForm ? products.find((x) => isForm(atStart(x))) : byName.get(form);
+    test.skip(!p, `no ${form} card in this data`);
+    const seen = await open(page, `${PAGE}${hashFor(p.name)}`);
+    await expect(page.locator('#card-title')).toHaveText(p.name);
+    const box = await page.evaluate(() => {
+      const bottom = (sel) => {
+        const el = document.querySelector(sel);
+        return el ? el.getBoundingClientRect().bottom : null;
+      };
+      return {
+        h: window.innerHeight,
+        y: window.scrollY,
+        hero: bottom('[data-figure="pharmacy"]') ?? bottom('[data-figure="pharmacy-unit"]'),
+        medicare: bottom('[data-figure="medicare"]') ?? bottom('.fig-medicare .unknown'),
+        notYours: bottom('.fig-medicare .not-yours'),
+        told: bottom('#told'),
+        sideways: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    expect(box.y).toBe(0);
+    for (const k of ['hero', 'medicare', 'told']) {
+      expect(box[k], `${p.name}: ${k}`).not.toBeNull();
+      expect(box[k], `${p.name}: ${k} ends at ${box[k]}`).toBeLessThanOrEqual(box.h);
+    }
+    if (!atStart(p).reference.missing) {
+      expect(box.notYours, `${p.name}: "Medicare's price is not your price."`).not.toBeNull();
+      expect(box.notYours, `${p.name}: "Medicare's price is not your price." ends at ${box.notYours}`).toBeLessThanOrEqual(box.h);
+    }
     expect(box.sideways).toBe(false);
     await seen.check();
   });
@@ -1244,7 +1303,9 @@ test('a kit priced per EA opens at 1 with 1, 2 and 3 to choose from, and says wh
   const e1 = expected(KIT, 1);
   await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(e1.pharmacy);
   expect(e1.s.quantity.placeholder).toBe(true);
-  await expect(page.locator('.qty-placeholder')).toHaveText(e1.s.quantity.placeholder_line);
+  // FX-01's line is in "How the two compare" (decision 86), not over the figures.
+  await expect(page.locator(`.spread [data-line="${e1.s.quantity.placeholder_key}"]`)).toHaveText(e1.s.quantity.placeholder_line);
+  await expect(page.locator('.qty-placeholder')).toHaveCount(0);
   await expect(page.locator('.f4 .why')).toHaveText(e1.s.medicaid_fee.held_line);
   await expect(page.locator('[data-figure="f4"]')).toHaveText(say('value.unknown'));
   await expect(page.locator('[data-figure="spread"]')).toHaveText(say('value.not_compared'));
@@ -1535,9 +1596,14 @@ test('F4 shows the core’s estimate, its chip, formula, note and source lines; 
   await expect(block.locator('.f4-note')).toHaveText(say('note.f4.hero'));
   await expect(block.locator('.prov')).toHaveText([`OpenBill calculation from NADAC eff. ${n.effective_date} (file of ${n.as_of_date})`, say('fresh.fees')]);
   // Owner decision 2026-10-18 and the house rule: never called a cash price (only "Not a cash
-  // price"), and nothing is compared with the estimate.
+  // price"), and nothing is compared with the estimate. Since N2 (decision 85) the card's "What to
+  // ask" asks the pharmacy for its own cash price: that question is the one use, and it names no figure.
+  const cash = /(?<!not a )cash price/gi;
   const cardText = await page.locator('#card').innerText();
-  expect(cardText.match(/(?<!not a )cash price/gi)).toBeNull();
+  const askText = await page.locator('#ask').innerText();
+  expect(askText.match(cash)).toEqual(['cash price']);
+  await expect(page.locator('#ask li[data-q="n2.q.cash"]')).toContainText('cash price');
+  expect(cardText.match(cash)).toEqual(askText.match(cash));
   await expect(page.locator('.spread')).not.toContainText(e.f4);
   await expect(page.locator('.spread')).not.toContainText(/medicaid/i);
   await openPanel(page);
@@ -1688,6 +1754,9 @@ test('How to read a card: the chip meanings are the spec’s, and every chip on 
   expect(ids.length).toBeGreaterThan(2);
   expect(ids.filter((id) => !id)).toEqual([]);
   for (const id of new Set(ids)) await expect(page.locator(`#${id}`)).toHaveCount(1);
+  // J10/W08 (decision 86): NADAC and NDC are spelled out once, on the page, under the intro.
+  await expect(page.locator('.howto .terms')).toHaveText(say('app.terms'));
+  await expect(page.locator('.howto .intro + .terms')).toBeVisible();
   // Numbers review F-E: a calculated record's Effective row had a stray closing quote.
   await openPanel(page);
   await expect(page.locator('#panel-body')).toContainText('(the oldest of the inputs)');
@@ -1708,11 +1777,13 @@ test('FX-01: ADVAIR with paid=400 shows no multiple and no difference until a qu
   const seen = await open(page, PAGE + hashFor(NAME, undefined, '400'));
   await expect(page.locator('#card-title')).toHaveText(NAME);
   await expect(page.locator('#paid')).toHaveValue('400.00');
-  const held = paidComparison('400', e1.s);
+  const held = paidLadder('400', e1.s, genericRow(NAME, dq.qty));
   expect(held.held).toBe(true);
   await expect(page.locator('.paid-sentence')).toHaveText(paidShown(held));
-  await expect(page.locator('.paid-sentence .chip-yours')).toHaveCount(0);
-  await expect(page.locator('.qty-placeholder')).toHaveText(e1.s.quantity.placeholder_line);
+  await expect(page.locator('.paid-sentence')).toHaveText(e1.s.quantity.placeholder_line);
+  await expect(page.locator('#ladder')).toBeEmpty();
+  await expect(page.locator('#card .chip-yours')).toHaveCount(0);
+  await expect(page.locator(`.spread [data-line="${e1.s.quantity.placeholder_key}"]`)).toHaveText(e1.s.quantity.placeholder_line);
   await expect(page.locator('[data-figure="spread"]')).toHaveText(say('value.not_compared'));
   await expect(page.locator('[data-figure="f4"]')).toHaveText(say('value.unknown'));
   await expect(page.locator('#figures .multiple')).toHaveCount(0);
@@ -1721,10 +1792,11 @@ test('FX-01: ADVAIR with paid=400 shows no multiple and no difference until a qu
   // A quantity from the label: the difference against the average invoice price, still no multiple.
   await page.locator('#qty').fill('60');
   const e60 = expected(NAME, 60, { set: true });
-  const r = paidComparison('400', e60.s);
+  const r = paidLadder('400', e60.s, genericRow(NAME, 60, true));
   expect(r.held).toBe(false);
   await expect(page.locator('.paid-sentence')).toHaveText(paidShown(r));
-  await expect(page.locator('.qty-placeholder')).toHaveCount(0);
+  await expect(page.locator('#ladder .ladder-row')).toHaveCount(r.rows.length);
+  await expect(page.locator('.spread [data-line^="qty.placeholder"]')).toHaveCount(0);
   await expect(page.locator('[data-figure="spread"]')).toHaveText(e60.spread);
   await expect(page.locator('[data-figure="f4"]')).toHaveText(e60.f4);
   await expect(page.locator('#paid-result')).not.toContainText(/×| times/);
@@ -1834,9 +1906,11 @@ test('screen-reader text says the multiple in words, "times", never "×"', async
   await expect(page.locator('#panel-body .visually-hidden', { hasText: / times$/ }).first()).toBeAttached();
 });
 
-test('What were you charged?: a valid amount shows the core’s sentence and multiples as "your number", mirrored in the address, never sent', async ({ page }) => {
+// N2 (decision 85): told a price. The amount joins the card's figures on the ladder; one sentence
+// says the difference in dollars, in the live region; the rows are not read out on each change.
+test('Told a price: a valid amount gives the core’s sentence and ladder, "your number" on its row, mirrored in the address, never sent', async ({ page }) => {
   const seen = await open(page, PAGE);
-  const input = page.getByRole('textbox', { name: 'What were you charged?' });
+  const input = page.getByRole('textbox', { name: say('n2.field_label') });
   await expect(input).toHaveAttribute('id', 'paid');
   await expect(input).toHaveAttribute('autocomplete', 'off');
   await expect(input).toHaveValue('');
@@ -1845,28 +1919,51 @@ test('What were you charged?: a valid amount shows the core’s sentence and mul
   await expect(page.locator('.paid-hint')).toContainText('your browser’s history keeps it');
   const s = expected(DEFAULT, DEFAULT_QTY).s;
   await input.fill('12');
-  const r = paidComparison('12', s);
+  const r = paidLadder('12', s, null);
   expect(r.valid).toBe(true);
   expect(r.held).toBe(false);
   await expect(page.locator('.paid-sentence')).toHaveText(paidShown(r));
   // A dollar difference against the average invoice price, never a multiple (owner call 6).
-  for (const l of r.lines) await expect(page.locator(`#paid-result [data-line="${l.key}"]`)).toContainText(l.text);
-  await expect(page.locator('#paid-result .prov')).toHaveText(r.how);
+  for (const l of r.lines) await expect(page.locator(`#paid-result [data-line="${l.key}"]`)).toHaveText(l.text);
+  await expect(page.locator('#paid-result p')).toHaveCount(r.lines.length);
   await expect(page.locator('#paid-result')).not.toContainText(/×| times/);
-  await expect(page.locator('.paid-sentence .chip-yours')).toHaveText('your number');
+  // The ladder: the core's rows in its order, the reader's tagged "your number" with no state chip.
+  await expect(page.locator('#ladder .ladder-title')).toHaveText(r.title.text);
+  await expect(page.locator('#ladder .ladder-row')).toHaveCount(r.rows.length);
+  expect(await page.locator('#ladder .ladder-row').evaluateAll((els) => els.map((e) => e.dataset.row))).toEqual(r.rows.map((x) => x.id));
+  for (const row of r.rows) {
+    const li = page.locator(`#ladder .ladder-row[data-row="${row.id}"]`);
+    await expect(li.locator('.ladder-label')).toHaveText(row.label);
+    await expect(li.locator('.ladder-value')).toHaveText(row.text);
+    if (row.chip === 'yours') {
+      await expect(li.locator('.chip')).toHaveText(['your number']);
+      await expect(li.locator('.chip-yours')).toHaveCount(1);
+    } else await expect(li.locator('.chip')).toHaveText([STATE_INFO_LABEL(row.state)]);
+    if (row.note) await expect(li.locator('.ladder-note')).toHaveText(row.note.text);
+  }
+  await expect(page.locator('#ladder [data-row="medicare"] .ladder-note')).toContainText(NOT_YOUR_PRICE);
+  // Each figure's source keyed under the rows; what the card lacks, last.
+  await expect(page.locator('#ladder .ladder-src')).toHaveCount(r.rows.filter((x) => x.records.length).length);
+  await expect(page.locator('#ladder .ladder-missing li')).toHaveCount(r.missing.length);
+  // Nothing on the ladder is told apart by colour: every row has the same colour and weight.
+  const looks = await page.locator('#ladder .ladder-row').evaluateAll((els) => [...new Set(els.map((e) => `${getComputedStyle(e).color} ${getComputedStyle(e).backgroundColor} ${getComputedStyle(e.querySelector('.ladder-value')).fontWeight}`))]);
+  expect(looks).toHaveLength(1);
+  // Only the sentence is live: the ladder is outside every live region.
+  expect(await page.locator('#ladder').evaluate((el) => Boolean(el.closest('[aria-live], [role="status"], [role="alert"]')))).toBe(false);
   await expect(input).toHaveAttribute('aria-invalid', 'false');
   await expect.poll(async () => (await hashParams(page)).get('paid')).toBe('12.00');
   expect((await hashParams(page)).get('drug')).toBe(DEFAULT);
   // A new quantity is a new pack: the comparison follows it and the address keeps both.
   await page.locator('.qty-chip[data-qty="60"]').click();
-  const s60 = expected(DEFAULT, 60).s;
-  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidComparison('12', s60)));
+  const s60 = expected(DEFAULT, 60, { set: true }).s;
+  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidLadder('12', s60, null)));
   const params = await hashParams(page);
   expect([params.get('qty'), params.get('paid')]).toEqual(['60', '12.00']);
   // The reader's number goes nowhere else: not into the report link or the page link, not into storage.
   const report = new URL(await page.locator('#report').getAttribute('href'));
   expect([...report.searchParams.keys()]).not.toContain('paid');
   for (const v of report.searchParams.values()) expect(v).not.toMatch(/12\.00|your number/);
+  await expect(page.locator('#ask')).not.toContainText('12.00');
   if (await page.locator('#share').count()) expect(await page.locator('#share').getAttribute('href')).not.toMatch(/paid|#|\?/);
   const stored = await page.evaluate(() => {
     try {
@@ -1879,7 +1976,122 @@ test('What were you charged?: a valid amount shows the core’s sentence and mul
   // Clearing the box clears the result and the address.
   await input.fill('');
   await expect(page.locator('#paid-result')).toBeEmpty();
+  await expect(page.locator('#ladder')).toBeEmpty();
   await expect.poll(async () => (await hashParams(page)).has('paid')).toBe(false);
+  await seen.check();
+});
+
+test('Told a price: LIPITOR 20 MG at 30 and $587.00, the generic’s figure first, and the sentence names both', async ({ page }) => {
+  const NAME = 'LIPITOR 20 MG TABLET';
+  skipIfGone(NAME);
+  const seen = await open(page, PAGE + hashFor(NAME, 30, '587.00'));
+  await expect(page.locator('#card-title')).toHaveText(NAME);
+  const s = expected(NAME, 30).s;
+  const g = genericRow(NAME, 30);
+  const r = paidLadder('587.00', s, g);
+  expect(r.sentence.key).toBe('n2.ladder');
+  await expect(page.locator('.paid-sentence')).toHaveText(r.sentence.text);
+  await expect(page.locator('#paid-result [data-line="paid.check_rule"]')).toHaveText(r.check_rule.text);
+  expect(await page.locator('#ladder .ladder-row').evaluateAll((els) => els.map((e) => e.dataset.row))).toEqual(r.rows.map((x) => x.id));
+  await expect(page.locator('#ladder .ladder-row').first()).toHaveAttribute('data-row', 'generic');
+  await expect(page.locator('#ladder [data-row="yours"] .ladder-value')).toHaveText('$587.00');
+  await seen.check();
+});
+
+// The ladder holds back on a reading of the live region: typing writes it once, after the pause.
+test('Told a price: the live region is written once per amount; the field is reachable from "Told a price?" by the kicker', async ({ page }, info) => {
+  const seen = await open(page, PAGE);
+  const told = page.locator('#told');
+  await expect(told).toHaveText(say('n2.told'));
+  // On a phone the link shares the kicker's line, so it adds no height above the figures.
+  if (info.project.name.includes('mobile')) {
+    const same = await page.evaluate(() => {
+      const k = document.getElementById('qty-kicker').getClientRects();
+      const t = document.getElementById('told').getClientRects();
+      return [k.length, t.length, Math.abs(k[k.length - 1].top - t[0].top) < 20];
+    });
+    expect(same).toEqual([1, 1, true]);
+  }
+  const before = page.url();
+  await told.click();
+  await expect(page.locator('#paid')).toBeFocused();
+  await expect(page.locator('#paid')).toBeInViewport();
+  expect(page.url(), 'the link does not change the address').toBe(before);
+  await page.evaluate(() => {
+    window.__writes = 0;
+    new MutationObserver((list) => {
+      window.__writes += list.filter((m) => m.type === 'childList').length;
+    }).observe(document.getElementById('paid-result'), { childList: true, subtree: true, characterData: true });
+  });
+  await page.locator('#paid').pressSequentially('25', { delay: 30 });
+  await expect(page.locator('.paid-sentence')).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.__writes)).toBe(1);
+  await seen.check();
+});
+
+test('What to ask: on every card, open, with the core’s questions; copy puts the drug, quantity, questions and date on the clipboard, never the amount', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__copied = null;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } });
+  });
+  const NAME = ['LIPITOR 20 MG TABLET', DEFAULT].find((n) => byName.has(n));
+  const seen = await open(page, PAGE + hashFor(NAME, 30, '587.00'));
+  const s = expected(NAME, 30).s;
+  const a = askAtCounter(s, genericRow(NAME, 30), { insulin: false });
+  const ask = page.locator('#ask');
+  await expect(ask).toBeVisible();
+  expect(await ask.evaluate((el) => Boolean(el.closest('details')))).toBe(false);
+  await expect(ask.locator('h2')).toHaveText(say('n2.heading'));
+  await expect(ask.locator('.ask-context')).toHaveText(say('n2.context'));
+  await expect(ask.locator('.ask-list li')).toHaveText(a.questions.map((q) => q.text));
+  await expect(ask.locator('.ask-note')).toHaveText(say('n2.not_advice'));
+  // It follows the field directly.
+  expect(await page.evaluate(() => document.querySelector('section.paid').nextElementSibling.id)).toBe('ask');
+  const copy = page.locator('#ask-copy');
+  await expect(copy).toHaveText(say('n2.copy'));
+  const box = await copy.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const canShare = await page.evaluate(() => typeof navigator.share === 'function');
+  await expect(page.locator('#ask-share')).toHaveCount(canShare ? 1 : 0);
+  await copy.click();
+  await expect(page.locator('#ask-status')).toHaveText(say('n2.copied'));
+  const copied = await page.evaluate(() => window.__copied);
+  expect(copied).toBe(a.copy);
+  expect(copied).toContain(NAME);
+  expect(copied).toContain(s.quantity.vars.qty_phrase);
+  expect(copied).toContain(doc.sources.nadac.as_of_date);
+  expect(copied).not.toMatch(/587/);
+  await seen.check();
+});
+
+test('What to ask: with no navigator.clipboard the older copy command is used, and a refusal says how to copy by hand', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    window.__copied = null;
+    window.__refuse = false;
+    document.execCommand = (cmd) => {
+      const buf = document.querySelector('textarea.copy-buffer');
+      if (cmd !== 'copy' || !buf || window.__refuse) return false;
+      window.__copied = buf.value.slice(buf.selectionStart, buf.selectionEnd);
+      return true;
+    };
+  });
+  const seen = await open(page, PAGE + hashFor(DEFAULT, DEFAULT_QTY, '12'));
+  const a = askAtCounter(expected(DEFAULT, DEFAULT_QTY).s, null, { insulin: false });
+  // From the keyboard, so the button has focus in every engine (a click does not focus a button in
+  // WebKit): the copy selects a hidden textarea, and focus must come back to the button after it.
+  await page.locator('#ask-copy').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ask-status')).toHaveText(say('n2.copied'));
+  expect(await page.evaluate(() => window.__copied)).toBe(a.copy);
+  await expect(page.locator('textarea.copy-buffer')).toHaveCount(0);
+  await expect(page.locator('#ask-copy')).toBeFocused();
+  await page.evaluate(() => {
+    window.__refuse = true;
+  });
+  await page.locator('#ask-copy').click();
+  await expect(page.locator('#ask-status')).toHaveText(say('n2.copy_failed'));
   await seen.check();
 });
 
@@ -1911,7 +2123,7 @@ test('What were you charged?: &paid= in the address is checked on load and round
   const seen = await open(page, PAGE + hashFor(DEFAULT, DEFAULT_QTY, '12.5'));
   const s = expected(DEFAULT, DEFAULT_QTY).s;
   await expect(page.locator('#paid')).toHaveValue('12.50');
-  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidComparison('12.5', s)));
+  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidLadder('12.5', s, null)));
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
   await expect(page.locator('#paid')).toHaveValue('12.50');
@@ -1921,7 +2133,7 @@ test('What were you charged?: &paid= in the address is checked on load and round
     location.hash = h;
   }, hashFor(DEFAULT, DEFAULT_QTY, '20'));
   await expect(page.locator('#paid')).toHaveValue('20.00');
-  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidComparison('20', s)));
+  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidLadder('20', s, null)));
   // An unusable value in a link is not used: the box stays empty, the card says why, the address drops it.
   for (const bad of ['-5', '<script>window.__xss=1</script>', '1e9', 'abc']) {
     await page.goto(PAGE + hashFor(DEFAULT, DEFAULT_QTY, bad));
@@ -2318,11 +2530,11 @@ test('the quantity and paid boxes follow the address wherever the focus is, and 
   await paid.focus();
   await followHash(page, hashFor(METFORMIN, 90, '99'));
   await expect(paid).toHaveValue('99.00');
-  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidComparison('99', s)));
+  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidLadder('99', s, null)));
   await expect(paid).toBeFocused();
   await page.goBack();
   await expect(paid).toHaveValue('10.00');
-  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidComparison('10', s)));
+  await expect(page.locator('.paid-sentence')).toHaveText(paidShown(paidLadder('10', s, null)));
   await expect(paid).toBeFocused();
   await seen.check();
 });
@@ -2599,6 +2811,9 @@ test('a Try link focused while the data unpacks hands the focus to the message w
 // OB-11, A18: core checks are in tests/money.test.js; these are the same links in a real page.
 test('a crafted quantity in a link is refused at once, in plain words, and the card still works', async ({ page }) => {
   const seen = await open(page, PAGE + hashFor(METFORMIN, 30));
+  // A crafted quantity must not grow the card: it stays within 500 px of the same card at 30. (Before
+  // N2 this was a fixed 2,500 px; "What to ask" made every card 450 to 750 px taller, decision 85.)
+  const base = (await page.locator('#card').boundingBox()).height;
   for (const crafted of CRAFTED_QUANTITIES) {
     const label = crafted.slice(0, 24);
     const t = Date.now();
@@ -2610,7 +2825,7 @@ test('a crafted quantity in a link is refused at once, in plain words, and the c
     expect(shown.length, `${label}: ${shown.length} characters`).toBeLessThanOrEqual(200);
     await expect(page.locator('#card'), label).not.toContainText(/BigInt|Out of memory|Maximum|RangeError/);
     const height = (await page.locator('#card').boundingBox()).height;
-    expect(height, label).toBeLessThan(2500);
+    expect(height, `${label}: ${height} px against ${base} px at 30`).toBeLessThan(base + 500);
     expect((await page.locator('#qty').inputValue()).length, label).toBeLessThanOrEqual(32);
   }
   // The same links opened from nothing.

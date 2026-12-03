@@ -557,15 +557,31 @@ html[data-ready="error"] .try {
   color: var(--ink-2);
 }
 
-/* "For 30 tablets, our starting number": what amount the figures below are for. */
+/* "For 30 tablets, our starting number": what amount the figures below are for, and "Told a
+   price?" after it on the same line (decision 85). Both stay inline, so the link adds no line. */
+.kicker-row {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
 .qty-kicker {
+  display: inline;
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
-.qty-placeholder {
-  margin-top: 2px;
+/* Padding gives the link a 44 px target without growing the line it is on (as .card-loading a).
+   At 12 px it shares the line with the longest common kicker, "For 30 capsules, our starting
+   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. */
+.card a.told {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding-block: calc((44px - 1em) / 2);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--ink);
 }
 
 /* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.mfp.hero). */
@@ -889,6 +905,142 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
+/* N2, the ladder (decision 85): the card's figures for its quantity, lowest first, with the
+   reader's number among them. Every row looks alike: none is coloured, weighted or marked by its
+   place, and the reader's own row differs only by its "your number" tag. */
+.ladder:empty {
+  display: none;
+}
+
+.ladder-title {
+  margin: 10px 0 2px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ladder-rows,
+.ladder-missing {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-label {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ladder-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder-note {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.ladder-prov {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-src-label {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ladder-missing li {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+/* N2, what to ask (decision 85): on every card, with or without an amount. */
+.ask {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ask-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ask-context {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.ask-list {
+  margin: 6px 0 0;
+  padding-left: 1.4em;
+}
+
+.ask-list li {
+  margin: 4px 0 0;
+}
+
+.ask-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ask-button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.ask-button:hover {
+  text-decoration: underline;
+}
+
+.ask-status {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ask-status:empty {
+  display: none;
+}
+
+/* The older way to copy needs a text box to select; it is never seen. */
+.copy-buffer {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
 /* State chips: neutral, told apart by their text and border style, never by colour. */
 
 .chip {
@@ -924,7 +1076,7 @@ html[data-ready="error"] .try {
   padding: 0 6px;
 }
 
-/* Not a provenance state: marks a multiple worked out from the reader's own number. */
+/* Not a provenance state: marks the reader's own number on the ladder. */
 .chip-yours {
   border-radius: 999px;
   padding: 1px 9px;
@@ -1493,6 +1645,8 @@ html[data-ready="error"] .try {
   .report,
   .share,
   .paid,
+  .told,
+  .ask-actions,
   .skip {
     display: none;
   }

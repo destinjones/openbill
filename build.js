@@ -1279,6 +1279,7 @@ export function chipMeaning(key) {
 
 function howToReadHtml() {
   // app.intro: below the card, at the top of this block, never above the search box (owner call 18).
+  // app.terms spells out NADAC and NDC once, here, where it costs the first screen nothing (decision 86).
   // The meanings are the spec's chip.* slots (stage 2 review, behaviour F-A), and every card chip
   // points here with aria-describedby="legend-<state>" (app.js chip()).
   const items = PRICE_STATES.map(
@@ -1287,6 +1288,7 @@ function howToReadHtml() {
   return `<section class="howto" aria-labelledby="howto-title">
 <h2 id="howto-title">How to read a card</h2>
 <p class="intro">${esc(say('app.intro'))}</p>
+<p class="terms">${esc(say('app.terms'))}</p>
 <p>Every number carries a label that says how we know it, strongest first:</p>
 <ul class="howto-states">
 ${items}
