@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-fY33dnA1zWpft/6aiytRVY7oW5hpmI7RxbtNA8qWoVI=&#39;; style-src &#39;sha256-eql6eXl9iqYTs3fGT39gFmYFopn66HGgMwiEvf98VOU=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-/dTwx8A0YnSpY4xcjDuZkC1cJBZFbsyr0uhcIH9dOmE=&#39;; style-src &#39;sha256-5Da43nCPfE5DBojUyu8mDWrFkxjnY/JCr85cplem2+k=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -606,15 +606,31 @@ html[data-ready="error"] .try {
   color: var(--ink-2);
 }
 
-/* "For 30 tablets, our starting number": what amount the figures below are for. */
+/* "For 30 tablets, our starting number": what amount the figures below are for, and "Told a
+   price?" after it on the same line (decision 85). Both stay inline, so the link adds no line. */
+.kicker-row {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
 .qty-kicker {
+  display: inline;
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
-.qty-placeholder {
-  margin-top: 2px;
+/* Padding gives the link a 44 px target without growing the line it is on (as .card-loading a).
+   At 12 px it shares the line with the longest common kicker, "For 30 capsules, our starting
+   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. */
+.card a.told {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding-block: calc((44px - 1em) / 2);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--ink);
 }
 
 /* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.mfp.hero). */
@@ -938,6 +954,167 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
+/* N2, the ladder (decision 85): the card's figures for its quantity, lowest first, with the
+   reader's number among them. Every row looks alike: none is coloured, weighted or marked by its
+   place, and the reader's own row differs only by its "your number" tag. */
+.ladder:empty {
+  display: none;
+}
+
+.ladder-title {
+  margin: 10px 0 2px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ladder-rows,
+.ladder-missing {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-label {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ladder-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder-note {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.ladder-prov {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-src-label {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ladder-missing li {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+/* J17 (decision 86): other strengths, forms and brands, closed after the quantity; its summary is
+   the help panel's 44px bar (below), and each link a 44px row. */
+.others {
+  margin-top: 12px;
+}
+
+.others-intro,
+.others-more {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+
+.others-list {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.others-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* N2, what to ask (decision 85): on every card, with or without an amount. */
+.ask {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ask-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ask-context {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.ask-list {
+  margin: 6px 0 0;
+  padding-left: 1.4em;
+}
+
+.ask-list li {
+  margin: 4px 0 0;
+}
+
+.ask-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ask-button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.ask-button:hover {
+  text-decoration: underline;
+}
+
+.ask-status {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ask-status:empty {
+  display: none;
+}
+
+/* The older way to copy needs a text box to select; it is never seen. */
+.copy-buffer {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
 /* State chips: neutral, told apart by their text and border style, never by colour. */
 
 .chip {
@@ -973,7 +1150,7 @@ html[data-ready="error"] .try {
   padding: 0 6px;
 }
 
-/* Not a provenance state: marks a multiple worked out from the reader's own number. */
+/* Not a provenance state: marks the reader's own number on the ladder. */
 .chip-yours {
   border-radius: 999px;
   padding: 1px 9px;
@@ -1005,7 +1182,8 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
-.help-panel > summary {
+.help-panel > summary,
+.others > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1017,17 +1195,20 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.help-panel > summary::-webkit-details-marker {
+.help-panel > summary::-webkit-details-marker,
+.others > summary::-webkit-details-marker {
   display: none;
 }
 
-.help-panel > summary::after {
+.help-panel > summary::after,
+.others > summary::after {
   content: '+';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.help-panel[open] > summary::after {
+.help-panel[open] > summary::after,
+.others[open] > summary::after {
   content: '\2212';
 }
 
@@ -1542,6 +1723,8 @@ html[data-ready="error"] .try {
   .report,
   .share,
   .paid,
+  .told,
+  .ask-actions,
   .skip {
     display: none;
   }
@@ -1671,6 +1854,7 @@ html[data-ready="error"] .try {
 <section class="howto" aria-labelledby="howto-title">
 <h2 id="howto-title">How to read a card</h2>
 <p class="intro">OpenBill sets public US drug price figures side by side, each with its source and date. None is a quote. Medicare&#39;s price is not your price.</p>
+<p class="terms">NADAC is CMS&#39;s National Average Drug Acquisition Cost. An NDC, a National Drug Code, is the code a drug package is listed under.</p>
 <p>Every number carries a label that says how we know it, strongest first:</p>
 <ul class="howto-states">
 <li><span class="chip chip-filed">filed</span> <span id="legend-filed">Copied from a government file.</span></li>
@@ -1705,9 +1889,9 @@ html[data-ready="error"] .try {
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build bcdb089ef01c</p>
+<p class="mono build-line">build 1dd9031f9303</p>
 </footer>
-<script type="application/json" id="openbill-build">{"build_id":"bcdb089ef01c","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
+<script type="application/json" id="openbill-build">{"build_id":"1dd9031f9303","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
 <script>(function () {
 'use strict';
 const __m0 = (function () {
@@ -2966,9 +3150,10 @@ const SLOTS = Object.freeze({
 "qty.chip.fda.inner": slot("{amount} (1 {inner_word})", 24),
 "qty.chip.fda.inner.aria": slot("{amount} {unit_plural}, one {inner_word} of an FDA pack", 60),
 "qty.chips.hint": slot("Tap a number, or type your own.", 60),
+"qty.privacy": slot("OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 160),
 "qty.tiny": slot("This total is under 1 cent. Compare the price for 1 {unit_word} instead: {nadac_unit}.", 140),
 "paid.label": slot("What were you charged?", 40),
-"paid.hint": slot("Optional: what you were charged for {qty_phrase}, in dollars. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 220),
+"paid.hint": slot("In dollars, for {qty_phrase}. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 220),
 "paid.more": slot("For {qty_phrase}, {paid} is {diff} more than the average invoice price ({nadac_pack}).", 140),
 "paid.less": slot("For {qty_phrase}, {paid} is {diff} less than the average invoice price ({nadac_pack}).", 140),
 "paid.same": slot("For {qty_phrase}, {paid} matches the average invoice price to the cent.", 140),
@@ -3028,6 +3213,7 @@ const SLOTS = Object.freeze({
 "app.title": slot("OpenBill: public US drug price figures, each with its source and date", 70),
 "app.meta": slot("CMS's average pharmacy invoice price (NADAC) for US drugs, beside Medicare's figures, each with its source and date. Medicare's price is not your price.", 160, M),
 "app.intro": slot("OpenBill sets public US drug price figures side by side, each with its source and date. None is a quote. Medicare's price is not your price.", 160, M),
+"app.terms": slot("NADAC is CMS's National Average Drug Acquisition Cost. An NDC, a National Drug Code, is the code a drug package is listed under.", 160),
 "status.text": slot("{name}. For {qty_phrase}: average invoice price {nadac_pack}; {medicare_label}, {medicare_pack}; Medicare's price is not your price; NADAC + median Medicaid fee {f4_total}, estimated; compared, {multiple_words}, estimated.", null, M),
 "status.medicare_unknown": slot("Medicare figure: we don't know yet", 60),
 "status.f4_unknown": slot("NADAC + median Medicaid fee: we don't know yet", 60),
@@ -3125,8 +3311,8 @@ const SLOTS = Object.freeze({
 "method.rule.negotiated": slot("Medicare negotiated price (maximum fair price). The per-unit maximum fair price CMS lists for the package's NDC-9, in force today on the card and on the NADAC file date on the static pages, times the quantity; shown as information, never divided by NADAC. Formula: negotiated price total = quantity × the NDC-9 per-unit price in force, rounded half-up to the cent. Rows whose end date is before their start date are void and ignored. A price is attached to an NDC only through its own NDC-9, never to every NDC of a product. CMS's 30-day figure is shown only as CMS's own number, never as a package price.", null),
 "method.rule.name_wide": slot("When one Part D average does not fit every product under its name. Part D gives one claims-weighted average for every strength and form under a name. The card shows no multiple for a product when the name's products read in opposite directions against it, when their middle invoice prices are three or more times apart, or when the average is 1.5 or more times the average of the maker at the middle of the name's claims. It shows both figures and says which test applied.", null),
 "method.rule.time_gap": slot("When NADAC moved a lot. A Part D figure is a past year's. When any NDC of a product, or the product's weekly middle NADAC, moved threefold or more across the weekly files of the current NADAC year, the card shows both figures and no multiple, with the lowest and highest weekly values and their dates. It never says why a price moved. This test sees only the current year's files, so every Part D sentence also names both years.", null),
-"method.rule.paid.summary": slot("What you were charged. The amount you type, set beside the average invoice price (NADAC) for the same amount as a dollar difference; withheld while the quantity is a placeholder.", null),
-"method.rule.paid": slot("Type the amount, and the card sets it against the average invoice price for the same quantity, as a difference in dollars worked out from unrounded totals. It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, and no comparison with the NADAC + median Medicaid fee estimate. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.", null),
+"method.rule.paid.summary": slot("What you were quoted or charged. The amount you type, set among the card's figures for the same amount, lowest first, with one sentence giving its difference in dollars from the average invoice price (NADAC); withheld while the quantity is a placeholder.", null),
+"method.rule.paid": slot("Type the amount, and the card lists it among its own figures for the same quantity, lowest first: the generic's average invoice price where CMS files one on a brand's rows, this product's average invoice price, the NADAC + median Medicaid fee estimate, and the Medicare figure. Equal figures keep that order, and yours comes last among equals. Each figure keeps its state and its source, and a figure the card does not have is listed last as one we don't know yet. The rows are not built alike: Part D's figure includes the dispensing fee and the patient's share, Part B's limit includes the patient's coinsurance, and a negotiated price is the most a Part D plan's price can be, plus any dispensing fee. One sentence gives the difference in dollars between your amount and the average invoice price, this product's and the generic's, worked out from unrounded totals; a range across NDCs reads \"$x to $y more\". It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, no difference from the estimate or from a Medicare figure, and no row is marked by its place. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.", null),
 "method.rule.generic.title": slot("A brand's generic on file", 60),
 "method.rule.generic.summary": slot("A brand's lowest average invoice price (NADAC) per unit divided by the highest NADAC that CMS lists for its corresponding generic on the brand's own rows; both are filed in the same NADAC file, per the same unit, so the multiple is derived.", null),
 "method.rule.generic.formula": slot("multiple = the brand's lowest NADAC per unit ÷ the highest Corresponding Generic Drug NADAC Per Unit on its rows, in the same unit; shown only when the brand's lowest is above it, and never on a placeholder quantity", null),
@@ -3142,7 +3328,11 @@ const SLOTS = Object.freeze({
 "method.shows.medicare": slot("<strong>A Medicare figure for the same drug.</strong> Medicare's negotiated price where one is in force for every NDC of the product; otherwise Part D's gross cost per unit in its latest data year ({pd_year} in this build); otherwise the Part B payment limit for the current quarter, converted to the same unit. Which one is used is a rule below.", null),
 "method.shows.compare": slot("<strong>How the two compare.</strong> The Medicare figure divided by the average invoice price, as a multiple in one plain sentence, always estimated, or the reason none is shown.", null),
 "method.shows.f4": slot("<strong>NADAC + median Medicaid fee.</strong> The NADAC total for the amount shown plus $10.50, the median state Medicaid dispensing fee, once per fill. It is always estimated, and it is not a cash price (the rule).", null),
-"method.shows.paid": slot("<strong>What you were charged, if you type it.</strong> Your own amount, as a dollar difference from the average invoice price for the same amount. It stays in your browser (the rule).", null),
+"method.shows.paid": slot("<strong>What you were told or charged, if you type it.</strong> Your own amount, listed among the card's figures for the same amount, lowest first, with its difference in dollars from the average invoice price. It stays in your browser (the rule).", null),
+"method.shows.ask": slot("<strong>What to ask at the counter.</strong> A few questions for that product and amount, such as the cash price, the generic CMS lists for a brand, a partial fill, and what you would pay under your Medicare plan. They ask; they never say a price is wrong. Copying them copies the product's name, the amount, the questions and the NADAC file's date, never your own amount. Each drug page lists the same questions (which ones, and when).", null),
+"method.ask.intro": slot("Every card lists a few questions to ask the pharmacy about that product and quantity, under “What to ask”, and every drug page lists the same ones right after its card. They come from one rule, in src/core/counter.js. They ask: none says a price is wrong, and none says a pharmacy must do something. They come in this order, each only when its condition holds:", null),
+"method.ask.when": slot("The cash price | always: for the quantity on the card, or, while the card does not know how much one package holds, for the amount prescribed || The generic | on a brand whose rows carry the corresponding generic CMS files: by name when the card links that generic, otherwise whether this is the brand or a generic || Which package (NDC) | when this product's NDCs have different average invoice prices in one unit, with that range || A partial fill | for a tablet or capsule at a known quantity, asked as whether the pharmacy does one at all, because not every pharmacy does || How much is in the package | for a product priced per mL or per gram || The shelf price | for a product sold without a prescription || Your Medicare share | by the card's Medicare figure: your Part D plan's copay or coinsurance (the Part D average is not what you pay); whether your Part D cost sharing is based on a negotiated price for its year; or Part B coverage in your setting and your share || The insulin limit | for an insulin: under Medicare, covered insulin costs no more than $35 for a one-month supply || The Medicare Prescription Payment Plan | with a Part D figure or a negotiated price: it can spread the cost over the year, and it does not lower the cost", null),
+"method.ask.after": slot("After them the card says “{context}”, and that the questions are about price, not medical advice. “Copy these questions” copies the product's name, the quantity, the questions and the NADAC file's date, never an amount you typed. Where the browser can share, “Share these questions” shares the same text without the page's address, which can hold your amount. No question cites a law.", null),
 "method.notshown.your_price": slot("<strong>Your price.</strong> NADAC is an average of retail pharmacies' invoice prices, not what a pharmacy charges you. Medicare's figures are reference figures from CMS files: Part D's gross cost per unit for a past year, Part B's payment limit for the current quarter, and the negotiated price for drugs in Medicare's negotiation program. None of them is what a patient pays. What you pay depends on your pharmacy, your insurance, your deductible and the quantity you are given. Medicare's price is not your price.", null, M),
 "method.notshown.cash": slot("<strong>Cash prices, pharmacy list prices or insurers' prices.</strong> No government file publishes them. The companies and pharmacies that publish cash prices forbid storing or copying them, so OpenBill shows none. The NADAC + median Medicaid fee figure is a calculation from public files; it is not a price any pharmacy charges.", null),
 "method.example.nadac_dt": slot("Average invoice price (NADAC)", 34),
@@ -3173,12 +3363,12 @@ const SLOTS = Object.freeze({
 "readme.showcase": slot("**For 30 aripiprazole 10 mg tablets, the average invoice price is $3.71 (CMS NADAC, file of 2026-12-02). Medicare Part D's 2024 gross cost, one average per tablet across all strengths, comes to $46.50 for 30: 12.5 times as much, `estimated`.** The two figures are from different years. Part D's includes the dispensing fee, sales tax and the patient's share, before drug-maker rebates; NADAC leaves out discounts and rebates paid off the invoice. No public file says who keeps the difference. Medicare's price is not your price. [See the card](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30).", null, M),
 "readme.what": slot("OpenBill is one offline page that sets CMS's average invoice price for a drug (NADAC) beside Medicare's figures for it. Data as of: NADAC file of 2026-12-02; Medicare Part D data year 2024; Medicare Part B Oct 1 to Dec 31, 2026; Medicare negotiated prices, CMS file of 2026-11-25.", null),
 "readme.screenshot_alt": slot("The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, {n_ndc} package codes (NDCs), priced per tablet, for 30 tablets. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” How the two compare: 12.5 times, estimated.", null, M),
-"readme.list": slot("1. the average invoice price: CMS NADAC, a survey average of retail pharmacies' invoice prices, without discounts and rebates paid off the invoice | 2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit | 3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price | 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price | 5. if you type what you were charged, how many dollars it is above or below the average invoice price for the same amount", null),
+"readme.list": slot("1. the average invoice price: CMS NADAC, a survey average of retail pharmacies' invoice prices, without discounts and rebates paid off the invoice | 2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit | 3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price | 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price | 5. if you type what you were quoted or charged, where it sits among those figures for the same amount, lowest first, and how many dollars it is above or below the average invoice price", null),
 "readme.f4": slot("**NADAC + median Medicaid fee is not a cash price.** No source of cash prices may be reused: the companies and pharmacies that publish them forbid storing or copying them. So OpenBill adds one public figure to NADAC: $10.50, the median professional dispensing fee that state Medicaid programs set (49 states and DC; Texas has no dollar figure), from CMS's table for the quarter ending September 2026. It follows the shape of a Medicaid fee-for-service payment: an ingredient cost, with a fee added for each fill. It copies no price from anyone, and it is not compared with NADAC or with Medicare's figure as a multiple, because it is built from NADAC ({decision_link}).", null),
 "readme.state_derived": slot("- `derived`: worked out from filed figures by a stated rule (for example, quantity × price per unit).", null),
 "press.lede": slot("OpenBill sets the average pharmacy invoice price for a US drug (CMS NADAC) beside Medicare's figures for it, with the source and date on every number.", null),
 "press.paragraph": slot("OpenBill ({site}) is a free, open-source web page that sets public US drug price figures side by side, with the source file, a state (filed, derived or estimated) and the dates on every number. It covers {products} drug products ({ndcs} National Drug Codes) in the CMS National Average Drug Acquisition Cost (NADAC) file of {nadac_asof}. NADAC is a CMS survey average of retail pharmacies' invoice prices; it leaves out discounts and rebates paid off the invoice. Take {showcase_name}: for {qty_phrase}, the average invoice price is {nadac_pack}. Medicare Part D's {pd_year} gross cost per {unit_word}, one average across all strengths that includes the dispensing fee and the patient's share and is before drug-maker rebates, comes to {partd_pack} for {qty_phrase}, {multiple_words} the average invoice price, a comparison OpenBill labels estimated. The two figures are from different years. No public file says who keeps the difference. Adding the median state Medicaid dispensing fee of {fee} to NADAC gives {f4_total}, an estimate, not a cash price. Medicare's price is not your price. OpenBill has no ads, accounts or tracking; its code is MIT licensed, and each release is archived on Zenodo (DOI {doi}).", null, M),
-"press.base_rate": slot("Across the {n_partd} products where OpenBill shows a Part D multiple, the middle multiple is {median_multiple}. This example is in the top {top_pct}.", null),
+"press.base_rate": slot("Across the {n_partd} products where OpenBill shows a Part D multiple, the middle one is {median_multiple} the average invoice price. {at_or_above_pct} of them are at or above this example's {showcase_multiple}, and {n_below} are below 0.95 times, where Part D's figure is the lower of the two.", null),
 "press.mfp_example": slot("{mfp_name} is one of {n_mfp} drugs with a Medicare negotiated price in {mfp_year}: {mfp_unit} per {unit_word}, or {mfp_pack} for {qty}. The average invoice price for {qty} is {nadac_pack}. The maker must make the negotiated price available to the pharmacy, either up front or as a refund after the fill, and NADAC does not count a refund paid off the invoice. So a lower negotiated price does not show a loss, and OpenBill shows no multiple against a negotiated price. Medicare's price is not your price.", null, M),
 "press.meta": slot("OpenBill's press kit: figures, pictures, a {secs}-second clip and a paragraph to paste, from the CMS NADAC file of {nadac_asof}. Medicare's price is not your price.", 160, M),
 "press.og_alt": slot("OpenBill: the average pharmacy invoice price and Medicare's figures for a drug, with a source and date on every number. Medicare's price is not your price.", 200, M),
@@ -3200,15 +3390,36 @@ const SLOTS = Object.freeze({
 "n2.field_label": slot("What were you quoted or charged? Optional.", 48),
 "n2.ladder": slot("For {qty_phrase}, {paid} is {d_generic} the generic's average invoice price and {d_own} this product's.", 200),
 "n2.ladder.own": slot("For {qty_phrase}, {paid} is {d_own} this product's average invoice price.", 160),
-"n2.medicare_note.partd": slot("Medicare's Part D figure includes the dispensing fee and the patient's share, so it is not built like the rows above. Medicare's price is not your price.", 160, M),
-"n2.medicare_note.mfp": slot("A negotiated price is a ceiling on a Part D plan's price, before any dispensing fee. Medicare's price is not your price.", 160, M),
-"n2.medicare_note.partb": slot("A Part B payment limit includes the patient's coinsurance. Medicare's price is not your price.", 160, M),
+"n2.medicare_note.partd": slot("Includes the dispensing fee, tax and the patient's share, so it is not built like the other rows. Medicare's price is not your price.", 160, M),
+"n2.medicare_note.mfp": slot("The most a Part D plan's price can be, plus any dispensing fee. Medicare's price is not your price.", 160, M),
+"n2.medicare_note.partb": slot("The most Medicare allows for the code, including the patient's coinsurance, so it is not built like the other rows. Medicare's price is not your price.", 160, M),
+"n2.row.generic": slot("The generic's average invoice price (NADAC)", 60),
+"n2.row.nadac": slot("This product's average invoice price (NADAC)", 60),
+"n2.row.partb": slot("Medicare Part B payment limit, {quarter}", 60),
+"n2.row.yours": slot("What you were quoted or charged", 60),
+"n2.ladder.title": slot("For {qty_phrase}, lowest first", 60),
+"n2.d.more": slot("{diff} more than", 40),
+"n2.d.less": slot("{diff} less than", 40),
+"n2.d.same": slot("the same, to the cent, as", 40),
+"n2.d.range": slot("{diff_lo} to {diff_hi} more than", 60),
+"n2.d.range.less": slot("{diff_lo} to {diff_hi} less than", 60),
+"n2.d.span": slot("between {diff_less} less and {diff_more} more than", 80),
+"n2.told": slot("Told a price?", 20),
+"n2.copy.head": slot("Questions to ask about {name}, {qty_phrase} (OpenBill, NADAC file of {nadac_asof}):", 200),
+"n2.copy.head.noqty": slot("Questions to ask about {name} (OpenBill, NADAC file of {nadac_asof}):", 200),
+"n2.share": slot("Share these questions", 34),
+"n2.copied": slot("Copied. Paste the questions into a note or a message.", 80),
+"n2.copy_failed": slot("This browser did not let the page copy. Select the questions above and copy them.", 100),
+"n2.q.generic.linked": slot("Is a generic version available, and would it suit me? NADAC lists a generic with the same ingredient, strength and dosage form by FDA: {generic_name}.", 240),
+"n2.q.otc": slot("It is sold over the counter, so shelf prices vary from store to store: what does it cost per unit here?", 140),
+"n2.q.amount.qty": slot("How much is in the package I am getting? These figures are for {qty_phrase}; your package may hold a different amount.", 160),
+"n2.q.partd.average": slot("If you have Medicare Part D: what is my plan's copay or coinsurance for this? The Part D average here is not what you pay.", 160),
+"n2.q.partial": slot("Do you fill part of a prescription, if I ask? If you do, what would part of it cost?", 120),
 "n2.missing_row": slot("We don't know yet: {reason}", 160),
 "n2.heading": slot("What to ask", 34),
 "n2.q.cash": slot("What is your cash price for {qty_phrase}? Is it lower than what I would pay with my insurance?", 140),
 "n2.q.cash.placeholder": slot("What is your cash price for the amount I was prescribed? Is it lower than what I would pay with my insurance?", 140),
 "n2.q.generic": slot("Is this the brand or a generic? If it is the brand, is there a generic my prescriber could approve?", 140),
-"n2.q.quantity": slot("Is the price per {unit_word} different for another amount, such as {alt_qty} {unit_plural}?", 120),
 "n2.q.ndc": slot("Which package (NDC) is this? The average invoice price for this product runs {nadac_unit_lo} to {nadac_unit_hi} per {unit_word}, depending on the NDC.", 160),
 "n2.q.amount": slot("How much is in the package I am getting?", 80),
 "n2.q.partd": slot("If you have Medicare Part D: what is my plan's copay or coinsurance for this?", 120),
@@ -3220,6 +3431,11 @@ const SLOTS = Object.freeze({
 "n2.not_advice": slot("These are questions about price, not medical advice. Do not change or stop a medicine without talking to your prescriber or pharmacist.", 160),
 "n2.copy": slot("Copy these questions", 34),
 "n2.static_link": slot("Check a price you were told", 34),
+"n2.static.sources": slot("Each figure's source, state and dates are given with it on the card above.", 100),
+"others.summary": slot("Other strengths, forms and brands ({n})", 48),
+"others.intro": slot("Products that share a generic name with this one in FDA's NDC Directory. Each opens its own card.", 120),
+"others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set and an amount you typed.", 120),
+"others.more": slot("{n} more share that name; search for them above.", 80),
 });
 const EXTREME_HEADLINE = SLOTS['compare.extreme.headline'].text;
 function honestyLine(id, markdown) {
@@ -4433,6 +4649,19 @@ return n.startsWith('<') ? `less than ${n.slice(1)}` : n;
 function multipleWords(ratio) {
 return `${multipleNumber(ratio)} times`;
 }
+const BASE_RATE_BELOW = 0.95;
+function multipleBaseRate(summaries, card) {
+const partD = (x) => Boolean(x && x.compare && x.compare.shown && x.compare.kind === 'part_d' && x.compare.multiple);
+if (!Array.isArray(summaries)) throw new TypeError('multipleBaseRate needs a list of summaries');
+if (!partD(card)) return null;
+const values = summaries.filter(partD).map((x) => x.compare.multiple.min.value).sort((a, b) => a - b);
+const n = values.length;
+if (!n) return null;
+const mine = card.compare.multiple.min.value;
+const median = n % 2 ? values[(n - 1) / 2] : (values[n / 2 - 1] + values[n / 2]) / 2;
+const atOrAbove = values.filter((v) => v >= mine).length;
+return Object.freeze({ n, median, mine, at_or_above: atOrAbove, at_or_above_pct: Math.ceil((100 * atOrAbove) / n), below: values.filter((v) => v < BASE_RATE_BELOW).length });
+}
 const days = dayWords;
 const PAID_MAX_USD = 100000;
 function titled(key) {
@@ -4538,7 +4767,7 @@ Object.freeze({
 id: 'what-you-paid',
 title: PAID_RULE.title,
 summary: PAID_RULE.rest,
-formula: 'difference = what you were charged − quantity × NADAC per unit (unrounded), shown to the cent; no multiple',
+formula: 'rows sorted by low bound, ties in the order generic NADAC, NADAC, estimate, Medicare, yours; difference = your amount − quantity × NADAC per unit (unrounded), and the same for the generic’s NADAC, shown to the cent; no multiple',
 description: say('method.rule.paid'),
 }),
 Object.freeze({
@@ -4872,6 +5101,103 @@ context,
 how,
 lines: Object.freeze([line(key, sentence), ...(checkRule ? [line('paid.check_rule', checkRule)] : []), line('paid.context', context)]),
 });
+}
+const LADDER_ORDER = Object.freeze(['generic', 'nadac', 'f4', 'medicare', 'yours']);
+const LADDER_MEDICARE_NOTE = Object.freeze({ part_d: 'n2.medicare_note.partd', mfp: 'n2.medicare_note.mfp', part_b: 'n2.medicare_note.partb' });
+function ladderDiff(paid, lo, hi, one) {
+const abs = (x) => formatMoney(Math.abs(x));
+if (one) {
+if (roundMoney(paid) === roundMoney(Number(lo))) return say('n2.d.same');
+const d = Number(subtractDecimal(paid, lo));
+return say(d > 0 ? 'n2.d.more' : 'n2.d.less', { diff: abs(d) });
+}
+const dLo = Number(subtractDecimal(paid, hi));
+const dHi = Number(subtractDecimal(paid, lo));
+const pc = cents(paid);
+if (pc > cents(Number(hi))) return say('n2.d.range', { diff_lo: abs(dLo), diff_hi: abs(dHi) });
+if (pc < cents(Number(lo))) return say('n2.d.range.less', { diff_lo: abs(dHi), diff_hi: abs(dLo) });
+return say('n2.d.span', { diff_less: abs(dLo), diff_more: abs(dHi) });
+}
+function ladderMoney(min, max) {
+const a = formatMoney(min.value);
+const b = formatMoney(max.value);
+return a === b ? a : `${a} – ${b}`;
+}
+function paidLadder(paid, summary, generic, qtyState) {
+if (!summary || !summary.quantity || !summary.nadac) throw new TypeError('paidLadder needs summarizeProduct() of the card');
+const q = qtyState || summary.quantity;
+const given = !(paid === undefined || paid === null || (typeof paid === 'string' && paid.trim() === ''));
+const p = given ? parsePaid(paid) : null;
+const context = line('n2.context', say('n2.context'));
+const out = (o) =>
+Object.freeze({
+valid: true,
+problem: null,
+code: null,
+paid: p && p.valid ? p.value : null,
+held: false,
+held_line: null,
+title: null,
+rows: Object.freeze([]),
+missing: Object.freeze([]),
+sentence: null,
+check_rule: null,
+context,
+lines: Object.freeze([]),
+...o,
+});
+if (p && !p.valid) return out({ valid: false, problem: p.problem, code: p.code });
+const pack = summary.pack;
+if (q.placeholder || !pack || pack.missing) {
+const heldLine = q.placeholder ? line(q.placeholder_key || 'qty.placeholder', q.placeholder_line) : line('pack.missing', (pack && pack.reason) || 'No quantity entered.');
+return out({ held: true, held_line: heldLine, lines: Object.freeze([heldLine]) });
+}
+const qty = decimalString(pack.qty);
+const rows = [];
+const gaps = [];
+const row = (r) => rows.push(Object.freeze({ chip: null, note: null, inputs: null, ...r, records: Object.freeze([...(r.records || [])]) }));
+const gap = (id, label, reason) => gaps.push(Object.freeze({ id, label, reason, text: say('n2.missing_row', { reason }) }));
+const g = generic || null;
+let genericExact = null;
+if (g && g.kind === 'none') gap('generic', say('n2.row.generic'), g.text);
+else if (g && (g.kind === 'linked' || g.kind === 'filed')) {
+if (!g.pack || g.pack.missing) gap('generic', say('n2.row.generic'), (g.pack && g.pack.reason) || 'No quantity entered.');
+else {
+row({ id: 'generic', label: say('n2.row.generic'), text: ladderMoney(g.pack.min, g.pack.max), lo: g.pack.min.value, hi: g.pack.max.value, state: g.state, note: line('generic.lead', g.lead), records: g.range.records });
+genericExact = { lo: multiplyDecimal(g.range.min.value, qty), hi: multiplyDecimal(g.range.max.value, qty), same: g.pack.same };
+}
+}
+const nadacState = pack.min.state === pack.max.state ? pack.min.state : summary.nadac.state;
+row({ id: 'nadac', label: say('n2.row.nadac'), text: ladderMoney(pack.min, pack.max), lo: pack.min.value, hi: pack.max.value, state: nadacState, records: summary.nadac.records });
+const m = summary.medicaid_fee;
+if (!m || m.missing) gap('f4', say('label.f4'), (m && m.reason) || 'No state fee table was given.');
+else if (m.held) gap('f4', say('label.f4'), m.held_line);
+else {
+const recs = summary.nadac.same ? [summary.nadac.min] : [summary.nadac.min, summary.nadac.max];
+const inputs = inputDates([...recs.map((record) => ({ label: 'NADAC', record })), { label: say('source.fees.name'), record: m.fee.record }]);
+row({ id: 'f4', label: say('label.f4'), text: ladderMoney(m.min, m.max), lo: m.min.value, hi: m.max.value, state: m.min.state === m.max.state ? m.min.state : 'estimated', note: line('note.f4.hero', say('note.f4.hero')), records: m.same ? [m.min] : [m.min, m.max], inputs });
+}
+const ref = summary.reference;
+if (!ref || ref.missing) gap('medicare', say('label.medicare_missing'), summary.medicare_reason ? summary.medicare_reason.text : (ref && ref.reason) || say('compare.none'));
+else if (!ref.pack || ref.pack.missing) gap('medicare', ref.label_unit || ref.label, (ref.pack && ref.pack.reason) || 'No quantity entered.');
+else {
+const noteKey = LADDER_MEDICARE_NOTE[ref.kind];
+const label = ref.kind === 'part_b' && ref.quarter ? say('n2.row.partb', { quarter: ref.quarter }) : ref.label;
+row({ id: 'medicare', label, text: ladderMoney(ref.pack.min, ref.pack.max), lo: ref.pack.min.value, hi: ref.pack.max.value, state: ref.range.state, note: line(noteKey, say(noteKey)), records: ref.range.records, inputs: ref.inputs || null });
+}
+if (p) row({ id: 'yours', label: say('n2.row.yours'), text: formatMoney(p.value), lo: p.value, hi: p.value, state: null, chip: 'yours', records: [] });
+const rank = (r) => LADDER_ORDER.indexOf(r.id);
+rows.sort((a, b) => a.lo - b.lo || rank(a) - rank(b));
+gaps.sort((a, b) => LADDER_ORDER.indexOf(a.id) - LADDER_ORDER.indexOf(b.id));
+const title = line('n2.ladder.title', say('n2.ladder.title', { qty_phrase: q.vars.qty_phrase }));
+if (!p) return out({ title, rows: Object.freeze(rows), missing: Object.freeze(gaps) });
+const own = ladderDiff(p.value, multiplyDecimal(summary.nadac.min.value, qty), multiplyDecimal(summary.nadac.max.value, qty), pack.same || pack.min.value === pack.max.value);
+const paidText = formatMoney(p.value);
+const sentence = genericExact
+? line('n2.ladder', say('n2.ladder', { qty_phrase: q.vars.qty_phrase, paid: paidText, d_generic: ladderDiff(p.value, genericExact.lo, genericExact.hi, genericExact.same || roundMoney(Number(genericExact.lo)) === roundMoney(Number(genericExact.hi))), d_own: own }))
+: line('n2.ladder.own', say('n2.ladder.own', { qty_phrase: q.vars.qty_phrase, paid: paidText, d_own: own }));
+const checkRule = q.start === 'rule30' ? line('paid.check_rule', say('paid.check_rule', { qty: q.vars.qty, unit_plural: q.vars.unit_plural })) : null;
+return out({ title, rows: Object.freeze(rows), missing: Object.freeze(gaps), sentence, check_rule: checkRule, lines: Object.freeze([sentence, ...(checkRule ? [checkRule] : [])]) });
 }
 function partBPerNadacUnit(row, quarter) {
 assertLinked(row);
@@ -6174,6 +6500,7 @@ tense: first.tense,
 range,
 ndcs: Object.freeze(list.map((x) => x.ndc)),
 inputs: kind === 'part_b' ? inputDates(refs.flatMap((r) => r.inputs)) : null,
+quarter: kind === 'part_b' ? ctx.years.quarter || null : null,
 setting_notes: kind === 'part_b' ? Object.freeze(distinctSorted(refs.map((r) => r.setting_note))) : Object.freeze([]),
 pack: rpack,
 arith,
@@ -6265,9 +6592,10 @@ function compareSummary(kind, perNdc, pack, ctx) {
 const notCompared = say('value.not_compared');
 const base = { kind, label: say('label.compare'), shown: false, multiple: null, hero: notCompared, words: null, headline: null };
 const done = (form, lines, extra = {}) => Object.freeze({ ...base, form, lines: Object.freeze(lines), ...extra });
+const held = ctx.quantity.placeholder ? [line(ctx.quantity.placeholder_key, ctx.quantity.placeholder_line)] : [];
 if (kind === null) return done('none', [line('compare.none', say('compare.none'))]);
 if (kind === 'mfp') return done('mfp', mfpCompareLines(perNdc));
-if (ctx.quantity.placeholder) return done('placeholder', [line(ctx.quantity.placeholder_key, ctx.quantity.placeholder_line)]);
+if (ctx.quantity.placeholder) return done('placeholder', held);
 if (!pack.missing && pack.max.value < 0.005) {
 return done('tiny', [line('qty.tiny', say('qty.tiny', { unit_word: ctx.unitWord, nadac_unit: formatUnitPrice(ctx.nadac.max.value) }))]);
 }
@@ -6710,7 +7038,7 @@ part_d_outlier_flag_blank: sorted.filter((r) => r.part_d && r.part_d.outlier ===
 }),
 });
 }
-return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, MFP_CYCLES, mfpVsPartDText, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, workingUnitPrice, startingPrice, startingGeneric, genericGap, genericOnFile, summarizeProduct };
+return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, BASE_RATE_BELOW, multipleBaseRate, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, LADDER_ORDER, paidLadder, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, MFP_CYCLES, mfpVsPartDText, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, workingUnitPrice, startingPrice, startingGeneric, genericGap, genericOnFile, summarizeProduct };
 })();
 const __m13 = (function () {
 const K = new Uint32Array([
@@ -7199,7 +7527,7 @@ function namesIndex(products) {
 if (byNameIndex.has(products)) return byNameIndex.get(products);
 const m = new Map();
 for (const p of products) {
-for (const n of factsOf(p).names) {
+for (const n of distinctNorm(rowsOf(p), 'nonproprietary_name')) {
 if (!m.has(n)) m.set(n, []);
 m.get(n).push(p);
 }
@@ -7221,6 +7549,7 @@ return (shares(f.strengths, mine.strengths) ? 0 : 2) + (shares(f.forms, mine.for
 };
 return Object.freeze([...found].sort((a, b) => rank(a) - rank(b) || cmp(nameOf(a), nameOf(b))));
 }
+const SIBLING_LIMIT = 24;
 const MATCH_KEYS = ['dosage_form', 'route', 'strength'];
 function matchValue(key, v) {
 const t = v.replace(/\s+/g, ' ').trim().toUpperCase();
@@ -7296,13 +7625,73 @@ if (!fits.length) return Object.freeze({ ...filed, kind: 'filed', sibling: null,
 const best = fits[0];
 return Object.freeze({ ...filed, kind: 'linked', sibling: best.p, sibling_span: best.span, lead: say('generic.lead', { generic_name: nameOf(best.p) }), why: null });
 }
-return { cmpNatural, epcName, siblings, exactGenericSiblings, genericOption };
+return { cmpNatural, epcName, siblings, SIBLING_LIMIT, exactGenericSiblings, genericOption };
 })();
 const __m17 = (function () {
+const { say } = __m8;
+const { formatUnitPrice } = __m6;
+const line = (key, text) => Object.freeze({ key, text });
+function qtyPhrase(s) {
+const q = s.quantity;
+if (!q || q.placeholder || !q.vars || !s.pack || s.pack.missing) return null;
+return q.vars.qty_phrase;
+}
+function nadacFileDate(s) {
+const recs = (s.nadac && s.nadac.records) || [];
+const dates = recs.map((r) => r.as_of_date || r.effective_date).filter((d) => typeof d === 'string' && d);
+return dates.sort().at(-1) || '';
+}
+function counterQuestions(s, generic, opts = {}) {
+if (!s || !s.quantity || !s.nadac) throw new TypeError('counterQuestions needs summarizeProduct() of the card');
+const out = [];
+const phrase = qtyPhrase(s);
+out.push(phrase ? line('n2.q.cash', say('n2.q.cash', { qty_phrase: phrase })) : line('n2.q.cash.placeholder', say('n2.q.cash.placeholder')));
+const g = generic || null;
+if (g && g.kind === 'linked') out.push(line('n2.q.generic.linked', `${say('n2.q.generic.linked', { generic_name: g.sibling.name })} ${say('generic.ask')}`));
+else if (g && g.kind === 'filed') out.push(line('n2.q.generic', say('n2.q.generic')));
+const n = s.nadac;
+if (!n.same && n.units && n.units.length === 1 && s.unit_words) {
+const lo = formatUnitPrice(n.min.value);
+const hi = formatUnitPrice(n.max.value);
+if (lo !== hi) out.push(line('n2.q.ndc', say('n2.q.ndc', { nadac_unit_lo: lo, nadac_unit_hi: hi, unit_word: s.unit_words.word })));
+}
+const dq = s.default_quantity;
+if (phrase && dq && dq.form && dq.form.oral_solid === true) out.push(line('n2.q.partial', say('n2.q.partial')));
+if (s.unit === 'ML' || s.unit === 'GM') out.push(phrase ? line('n2.q.amount.qty', say('n2.q.amount.qty', { qty_phrase: phrase })) : line('n2.q.amount', say('n2.q.amount')));
+if (s.otc === true) out.push(line('n2.q.otc', say('n2.q.otc')));
+const ref = s.reference;
+const kind = ref && !ref.missing ? ref.kind : null;
+if (kind === 'part_d') out.push(line('n2.q.partd.average', say('n2.q.partd.average')));
+else if (kind === 'mfp') {
+const year = String((ref.range && ref.range.min && ref.range.min.effective_date) || '').slice(0, 4);
+out.push(/^\d{4}$/.test(year) ? line('n2.q.negotiated', say('n2.q.negotiated', { mfp_year: year })) : line('n2.q.partd', say('n2.q.partd')));
+} else if (kind === 'part_b') out.push(line('n2.q.partb', say('n2.q.partb')));
+if (opts && opts.insulin) out.push(line('n2.q.insulin', say('n2.q.insulin')));
+if (kind === 'part_d' || kind === 'mfp') out.push(line('n2.q.payment_plan', say('n2.q.payment_plan')));
+return Object.freeze(out);
+}
+function askAtCounter(s, generic, opts = {}) {
+const questions = counterQuestions(s, generic, opts);
+const phrase = qtyPhrase(s);
+const asof = nadacFileDate(s);
+const head = phrase ? say('n2.copy.head', { name: s.name, qty_phrase: phrase, nadac_asof: asof }) : say('n2.copy.head.noqty', { name: s.name, nadac_asof: asof });
+const notAdvice = line('n2.not_advice', say('n2.not_advice'));
+const copy = [head, '', ...questions.map((q, i) => `${i + 1}. ${q.text}`), '', notAdvice.text].join('\n');
+return Object.freeze({
+heading: say('n2.heading'),
+context: line('n2.context', say('n2.context')),
+questions,
+not_advice: notAdvice,
+copy,
+});
+}
+return { nadacFileDate, counterQuestions, askAtCounter };
+})();
+const __m18 = (function () {
 const { esc, safeHref } = __m0;
 const { createUnpacker, packedTextReader, linkRows } = __m1;
 const { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } = __m9;
-const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } = __m12;
+const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } = __m12;
 const { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } = __m8;
 const { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } = __m6;
 const { formatValue, formatRecordPrice, validateRecord, STATE_INFO } = __m10;
@@ -7315,7 +7704,8 @@ const { isoDate, localIsoDate, parsePeriod } = __m7;
 const { sha256Hex } = __m13;
 const { parseHash, hashFor, nameKey, caselessNames, clipText } = __m3;
 const { helpView, insulinView, isInsulin, insulinNames, isHelpHost } = __m15;
-const { siblings, genericOption } = __m16;
+const { siblings, genericOption, SIBLING_LIMIT } = __m16;
+const { askAtCounter } = __m17;
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
 const COUNT_LIMIT = 1000;
@@ -7470,9 +7860,9 @@ return parsePaid(text);
 return { valid: false, problem: PAID_UNREADABLE };
 }
 }
-function safePaidComparison(paid, summary) {
+function safePaidLadder(paid, summary, generic) {
 try {
-return paidComparison(paid, summary);
+return paidLadder(paid, summary, generic);
 } catch {
 return { valid: false, problem: PAID_UNREADABLE };
 }
@@ -7759,8 +8149,7 @@ return !isMissing(s.reference) || Boolean(s.coinsurance);
 }
 function kickerHtml(s) {
 const q = s.quantity;
-if (!q.kicker) return '';
-return `<p class="qty-kicker" id="qty-kicker">${esc(q.kicker)}</p>${q.placeholder ? `\n<p class="why qty-placeholder">${esc(q.placeholder_line)}</p>` : ''}`;
+return `<div class="kicker-row">${q.kicker ? `<p class="qty-kicker" id="qty-kicker">${esc(q.kicker)}</p> ` : ''}<a id="told" class="told" href="#paid">${esc(say('n2.told'))}</a></div>`;
 }
 function figuresHtml(s) {
 const refPack = referencePack(s);
@@ -8103,7 +8492,7 @@ else input.removeAttribute('aria-invalid');
 function qtyNoteHtml(s) {
 const q = s.quantity;
 const note = q.note && !q.placeholder ? `<p class="why qty-note">${esc(q.note.text)}</p>` : '';
-return `<p class="qty-hint">${esc(say('qty.chips.hint'))}</p>${note}`;
+return `<p class="qty-hint">${esc(say('qty.chips.hint'))} <span class="qty-privacy">${esc(say('qty.privacy'))}</span></p>${note}`;
 }
 function chipLabel(s, c) {
 const fda = s.default_quantity.fda_chip;
@@ -8131,41 +8520,149 @@ function paidHint(s) {
 const v = s.quantity.vars;
 return say('paid.hint', { qty_phrase: v ? v.qty_phrase : 'the quantity you set' });
 }
-function paidResultHtml(s) {
+function paidParts(s) {
 const c = app.current;
 const note = c.paidNote ? `<p class="paid-problem">${esc(c.paidNote)}</p>` : '';
-if (!c.paid || !c.paid.trim()) return note;
-const r = safePaidComparison(c.paid, s);
-if (!r.valid) return `${note}<p class="paid-problem">${esc(r.problem)}</p>`;
-const lines = r.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : l.key === 'paid.context' ? 'paid-context' : 'paid-line'}" data-line="${esc(l.key)}">${i === 0 && !r.held ? '<span class="chip chip-yours" aria-describedby="legend-yours">your number</span> ' : ''}${esc(l.text)}</p>`);
-const how = r.how ? `<p class="prov mono">${esc(r.how)}</p>` : '';
-return `${note}${lines.join('')}${how}`;
+if (!c.paid || !c.paid.trim()) return { result: note, ladder: '' };
+const L = safePaidLadder(c.paid, s, c.generic);
+if (!L.valid) return { result: `${note}<p class="paid-problem">${esc(L.problem)}</p>`, ladder: '' };
+if (L.held) return { result: `${note}<p class="paid-sentence paid-held" data-line="${esc(L.held_line.key)}">${esc(L.held_line.text)}</p>`, ladder: '' };
+const result = L.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : 'paid-line'}" data-line="${esc(l.key)}">${esc(l.text)}</p>`).join('');
+return { result: `${note}${result}`, ladder: ladderHtml(L) };
+}
+function ladderHtml(L) {
+const rows = L.rows.map((r) => {
+const tag = r.chip === 'yours' ? '<span class="chip chip-yours" aria-describedby="legend-yours">your number</span>' : chip(r.state);
+const note = r.note ? `<span class="ladder-note" data-note="${esc(r.note.key)}">${esc(r.note.text)}</span>` : '';
+return `<li class="ladder-row${r.chip === 'yours' ? ' ladder-yours' : ''}" data-row="${esc(r.id)}"><span class="ladder-label">${esc(r.label)}</span> <span class="ladder-value">${esc(r.text)}</span> ${tag}${note}</li>`;
+});
+const sources = L.rows
+.filter((r) => r.records.length)
+.map((r) => `<div class="ladder-src" data-src="${esc(r.id)}"><p class="ladder-src-label">${esc(r.label)}</p>${provLines(r.records, r.inputs || [])}</div>`);
+const missing = L.missing.map((m) => `<li data-missing="${esc(m.id)}"><span class="ladder-label">${esc(m.label)}</span> ${esc(m.text)}</li>`);
+return `<h3 class="ladder-title">${esc(L.title.text)}</h3>
+<ol class="ladder-rows">${rows.join('')}</ol>
+<div class="ladder-prov">${sources.join('')}</div>${missing.length ? `\n<ul class="ladder-missing">${missing.join('')}</ul>` : ''}`;
 }
 function paidInvalid(text) {
 return Boolean(text && text.trim() && !safeParsePaid(text).valid);
 }
 function paidControls(s) {
 const c = app.current;
-app.paidShown = paidResultHtml(s);
+const parts = paidParts(s);
+app.paidShown = parts.result;
 return `<section class="paid" aria-labelledby="paid-label">
-<label id="paid-label" class="paid-label" for="paid">${esc(say('paid.label'))}</label>
+<label id="paid-label" class="paid-label" for="paid">${esc(say('n2.field_label'))}</label>
 <p id="paid-hint" class="paid-hint">${esc(paidHint(s))}</p>
 <div class="paid-field"><span class="paid-cur" aria-hidden="true">$</span><input id="paid" class="paid-input" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="24" aria-describedby="paid-hint paid-result" aria-invalid="${paidInvalid(c.paid) ? 'true' : 'false'}" value="${esc(c.paid || '')}"></div>
 <div id="paid-result" class="paid-result" aria-live="polite" aria-atomic="true">${app.paidShown}</div>
+<div id="ladder" class="ladder">${parts.ladder}</div>
 </section>`;
 }
 function renderPaid() {
 const c = app.current;
 const box = $('paid-result');
 if (!c || !box || !c.summary) return;
-const html = paidResultHtml(c.summary);
+const parts = paidParts(c.summary);
 box.removeAttribute('aria-busy');
-if (html !== app.paidShown) {
-box.innerHTML = html;
-app.paidShown = html;
+if (parts.result !== app.paidShown) {
+box.innerHTML = parts.result;
+app.paidShown = parts.result;
 }
+const ladder = $('ladder');
+if (ladder && ladder.innerHTML !== parts.ladder) ladder.innerHTML = parts.ladder;
+syncOthers();
 const input = $('paid');
 if (input) input.setAttribute('aria-invalid', paidInvalid(c.paid) ? 'true' : 'false');
+}
+function oneUnit(product) {
+const u = product.rows.length ? product.rows[0].unit : null;
+return u && product.rows.every((r) => r.unit === u) ? u : null;
+}
+function otherHash(other, s) {
+const c = app.current;
+const keep = s.quantity.start === 'reader' && s.unit !== null && oneUnit(other) === s.unit;
+return keep ? hashFor(other.name, c.qty, paidForHash(c.paid)) : hashFor(other.name);
+}
+function othersHtml(product, s) {
+const all = siblings(product, app.products);
+if (!all.length) return '';
+const shown = all.slice(0, SIBLING_LIMIT - 1);
+const more = all.length - shown.length;
+const keeps = s.unit ? ` ${say('others.keeps', { unit_word: s.unit_words.word })}` : '';
+return `<details id="others" class="others"><summary>${esc(say('others.summary', { n: formatCount(all.length) }))}</summary>
+<p class="others-intro">${esc(say('others.intro'))}${esc(keeps)}</p>
+<ul class="others-list">${shown.map((o) => `<li><a href="${esc(otherHash(o, s))}" data-other="${esc(o.name)}">${esc(o.name)}</a></li>`).join('')}</ul>${
+more > 0 ? `
+<p class="others-more">${esc(say('others.more', { n: formatCount(more) }))}</p>` : ''
+}
+</details>`;
+}
+function syncOthers() {
+const s = app.current && app.current.summary;
+if (!s) return;
+for (const a of document.querySelectorAll('#others a[data-other]')) {
+const other = app.byName.get(a.dataset.other);
+if (other) a.setAttribute('href', otherHash(other, s));
+}
+}
+function askHtml(s, g, product) {
+if (!app.insulinNames) app.insulinNames = insulinNames(app.products);
+const a = askAtCounter(s, g, { insulin: isInsulin(product, app.insulinNames) });
+app.current.askCopy = a.copy;
+const share = typeof navigator.share === 'function' ? `<button type="button" id="ask-share" class="ask-button">${esc(say('n2.share'))}</button>` : '';
+return `<section id="ask" class="ask" aria-labelledby="ask-h">
+<h2 id="ask-h" class="ask-title">${esc(a.heading)}</h2>
+<p class="ask-context">${esc(a.context.text)}</p>
+<ol class="ask-list">${a.questions.map((q) => `<li data-q="${esc(q.key)}">${esc(q.text)}</li>`).join('')}</ol>
+<p class="ask-note">${esc(a.not_advice.text)}</p>
+<div class="ask-actions"><button type="button" id="ask-copy" class="ask-button">${esc(say('n2.copy'))}</button>${share}</div>
+<p id="ask-status" class="ask-status" role="status"></p>
+</section>`;
+}
+function copyByCommand(text) {
+const area = document.createElement('textarea');
+area.value = text;
+area.setAttribute('readonly', '');
+area.setAttribute('aria-hidden', 'true');
+area.className = 'copy-buffer';
+const back = document.activeElement;
+document.body.appendChild(area);
+area.select();
+let ok = false;
+try {
+ok = document.execCommand('copy') === true;
+} catch {
+ok = false;
+}
+area.remove();
+if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
+return ok;
+}
+async function copyQuestions() {
+const c = app.current;
+if (!c || !c.askCopy) return;
+const text = c.askCopy;
+let ok = false;
+try {
+if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+await navigator.clipboard.writeText(text);
+ok = true;
+}
+} catch {
+ok = false;
+}
+if (!ok) ok = copyByCommand(text);
+const box = $('ask-status');
+if (box) box.textContent = say(ok ? 'n2.copied' : 'n2.copy_failed');
+}
+async function shareQuestions() {
+const c = app.current;
+if (!c || !c.askCopy || typeof navigator.share !== 'function') return;
+try {
+await navigator.share({ title: say('n2.heading'), text: c.askCopy });
+} catch {
+}
 }
 function setPaid(text) {
 if (!app.current) return;
@@ -8337,7 +8834,9 @@ ${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
+${othersHtml(product, s)}
 ${paidControls(s)}
+${askHtml(s, app.current.generic, product)}
 <div id="after" class="after">${f.after}</div>
 ${helpHtml(product)}
 <div class="card-foot">
@@ -8359,7 +8858,9 @@ const f = figuresHtml(s);
 const fault = quantityFault(s, qty);
 $('generic').outerHTML = genericHtml(app.current.generic, qty);
 $('figures').innerHTML = f.html;
+$('ask').outerHTML = askHtml(s, app.current.generic, product);
 $('after').innerHTML = f.after;
+syncOthers();
 if ($('panel').open) fillPanel();
 $('report').setAttribute('href', f.report);
 for (const b of document.querySelectorAll('.qty-chip')) b.setAttribute('aria-pressed', b.dataset.qty === qty ? 'true' : 'false');
@@ -8371,7 +8872,7 @@ const field = document.querySelector('.qty-field');
 if (field) field.classList.toggle('qty-field-quiet', qtyChips(s).includes(qty));
 syncQtyField(qty, fault);
 const paidBox = $('paid-result');
-if (paidBox && paidResultHtml(s) !== app.paidShown) paidBox.setAttribute('aria-busy', 'true');
+if (paidBox && paidParts(s).result !== app.paidShown) paidBox.setAttribute('aria-busy', 'true');
 clearTimeout(app.announce);
 const text = statusText(s, f.refPack, fault);
 app.announce = setTimeout(() => {
@@ -8723,6 +9224,16 @@ card.addEventListener('click', (e) => {
 if (e.target.closest('#panel > summary')) fillPanel();
 const more = e.target.closest('button.your-ndc-more');
 if (more) revealNdc(more.dataset.ndc);
+if (e.target.closest('a#told')) {
+e.preventDefault();
+const box = $('paid');
+if (box) {
+box.scrollIntoView({ block: 'center' });
+box.focus({ preventScroll: true });
+}
+}
+if (e.target.closest('button#ask-copy')) copyQuestions();
+if (e.target.closest('button#ask-share')) shareQuestions();
 });
 card.addEventListener(
 'toggle',
