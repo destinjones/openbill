@@ -428,6 +428,24 @@ test('methodology.html says how "Use this number" is written: its parts, every c
   assert.deepEqual(bannedIn(text), []);
 });
 
+// N3 (decision 88): "My list" in methodology.html, from the slots: where the list lives, what a link
+// may hold, a name no longer in the file, the one sum and its rule, the sheet, and the drug pages' link.
+test('methodology.html says how "My list" works: the address, its bounds, the one sum and its rule, the sheet', () => {
+  const { bodyHtml } = renderMethodology({ doc: DOC });
+  const text = plain(bodyHtml);
+  assert.match(bodyHtml, /<section id="my-list"/);
+  assert.ok(bodyHtml.indexOf('id="use-this-number"') < bodyHtml.indexOf('id="my-list"'), 'after "Use this number"');
+  const section = plain(bodyHtml.slice(bodyHtml.indexOf('<section id="my-list"'), bodyHtml.indexOf('</section>', bodyHtml.indexOf('<section id="my-list"'))));
+  assert.ok(section.includes(plain(say('method.list.intro'))));
+  for (const [k, v] of tableRows('method.list.parts')) assert.ok(section.includes(k + plain(v)), `part ${k}`);
+  assert.ok(section.includes(plain(say('method.list.static'))));
+  assert.ok(bodyHtml.includes('<a href="#list-total">'), 'the rule of the sum');
+  assert.match(bodyHtml, /id="list-total"/);
+  assert.ok(text.includes(plain(say('method.rule.list'))), 'the rule, in "The rules"');
+  for (const words of ['20 medicines', '6,000 characters', 'never asks for them', 'never added up']) assert.ok(section.includes(words), words);
+  assert.deepEqual(bannedIn(text), []);
+});
+
 test('methodology.html says what happens to what you were charged, and gives the honesty lines verbatim', () => {
   const { bodyHtml } = renderMethodology({ doc: DOC });
   const text = plain(bodyHtml);

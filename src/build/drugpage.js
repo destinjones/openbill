@@ -29,6 +29,7 @@ import { SECTIONS } from './methodology.js';
 import { isInsulin, insulinNames, insulinView } from '../core/help.js';
 import { askAtCounter } from '../core/counter.js';
 import { citeNumber } from '../core/cite.js';
+import { listView } from '../core/list.js';
 
 /**
  * The date a person last rewrote what the static pages say. A page's sitemap lastmod is the later of
@@ -36,7 +37,7 @@ import { citeNumber } from '../core/cite.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-03'; // the generic row (decision 84) and "Use this number" (decision 87)
+export const PAGES_REWRITTEN = '2026-12-03'; // the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -506,6 +507,11 @@ export function appHash(name, qty) {
   return `#drug=${encodeURIComponent(name)}${qty === undefined || qty === null ? '' : `&qty=${encodeURIComponent(String(qty))}`}`;
 }
 
+/** "Add to my list" (N3, decision 88): "#add=<name>&qty=<n>" on the site root opens the list with it. */
+export function addHash(name, qty) {
+  return `#add=${encodeURIComponent(name)}${qty === undefined || qty === null ? '' : `&qty=${encodeURIComponent(String(qty))}`}`;
+}
+
 // ---------------------------------------------------------------- one product's facts
 
 /** FDA's nonproprietary name when the NADAC name does not contain it ("naproxen sodium"), else null. */
@@ -911,7 +917,36 @@ ${figCompare(f)}
 ${figF4(f)}
 ${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
+<p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.qty)}`, say('list.add'), ' class="button"')}</p>
 </section>`;
+}
+
+/**
+ * The page on paper (N3, decision 88; site.css @media print): a one-medicine sheet, the row "My
+ * list" prints, from the same listView() (src/core/list.js), with the two blank columns "Cash price
+ * they quote" and "My plan's copay" for the reader's pen, then "Medicare's price is not your
+ * price." when it shows a Medicare figure, and the build. Never seen on screen. It sits outside
+ * <main>, so the unique-prose measure (decision 52) reads the page as before.
+ */
+function sheetHtml(model, f) {
+  const opts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources };
+  const v = listView([{ name: f.name, qty: String(f.qty) }], {
+    find: () => f.product,
+    summarize: (p, q) => (q === String(f.qty) ? f.s : summarizeProduct(p.rows, q, opts)),
+    asOf: model.doc.sources.nadac.as_of_date,
+    buildId: model.buildId || undefined,
+  });
+  const r = v.rows[0];
+  const n = r.nadac;
+  const m = r.medicare;
+  const medicare = m.unknown ? html`${m.label}: ${m.text}` : html`${m.label}: <span class="mono">${m.text}</span> ${chip(m.state)}`;
+  return html`<div class="print-sheet">
+<table class="list-table"><thead><tr>${choices('list.sheet.cols').map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
+<tbody><tr><th scope="row">${r.name}</th><td>${r.qty_phrase || `${r.qty_text} ${r.unit_plural}`}</td><td><span class="mono">${n.text}</span> ${chip(n.state)}${n.reason ? html`<br><span class="why">${n.reason}</span>` : ''}</td><td>${medicare}</td><td class="list-blank"></td><td class="list-blank"></td></tr></tbody></table>
+<p class="list-sheet-note">${say('list.sheet.note')}</p>
+${v.medicare ? html`<p class="not-yours"><strong>${NOT_YOUR_PRICE}</strong></p>` : ''}
+${v.build ? html`<p class="mono list-build">${v.build}</p>` : ''}
+</div>`;
 }
 
 // ---------------------------------------------------------------- the prose
@@ -1800,6 +1835,7 @@ ${faq.length
     : ''}
 ${linksSection(model, f, rel)}
 </main>
+${sheetHtml(model, f)}
 ${footer(model)}`;
   const head = headHtml({
     title,

@@ -922,6 +922,121 @@ pre.cite-bibtex {
   }
 }
 
+/* ---- "Add to my list" and the page on paper (N3, decision 88) ---- */
+
+.card-add {
+  margin: 8px 0 0;
+}
+
+/* The one-medicine sheet: printed in place of the page's prose, never seen on screen. */
+.print-sheet {
+  display: none;
+}
+
+.list-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.25;
+}
+
+.list-table th,
+.list-table td {
+  padding: 2pt 4pt;
+  text-align: left;
+  vertical-align: top;
+  border: 0.75pt solid #000;
+  overflow-wrap: anywhere;
+}
+
+.list-table thead th {
+  font-weight: 600;
+}
+
+/* Medicine, amount, the two figures, then the two blank columns for the reader's pen. */
+.list-table th:nth-child(1) {
+  width: 27%;
+}
+
+.list-table th:nth-child(2) {
+  width: 9%;
+}
+
+.list-table th:nth-child(3) {
+  width: 14%;
+}
+
+.list-table th:nth-child(4) {
+  width: 22%;
+}
+
+.list-table th:nth-child(5),
+.list-table th:nth-child(6) {
+  width: 14%;
+}
+
+.list-table tbody tr {
+  height: 0.6in;
+}
+
+.list-table .chip {
+  font-size: 7pt;
+  padding: 0 3pt;
+}
+
+.list-sheet-note,
+.list-build {
+  margin: 4pt 0 0;
+  font-size: 8pt;
+}
+
+@media print {
+  body:has(> .print-sheet) {
+    page: list-sheet;
+  }
+
+  body:has(> .print-sheet) .skip,
+  body:has(> .print-sheet) .crumbs,
+  body:has(> .print-sheet) main > :not(.page-title),
+  body:has(> .print-sheet) .footer-who,
+  body:has(> .print-sheet) .footer-links {
+    display: none;
+  }
+
+  .print-sheet {
+    display: block;
+    margin-top: 8pt;
+  }
+
+  .print-sheet .not-yours {
+    margin: 6pt 0 0;
+  }
+
+  body:has(> .print-sheet) .site-footer {
+    margin-top: 12pt;
+    font-size: 8.5pt;
+  }
+
+  body:has(> .print-sheet) .site-footer p,
+  body:has(> .print-sheet) .footer-sources li {
+    margin: 2pt 0;
+  }
+
+  body:has(> .print-sheet) .footer-sources a {
+    min-height: 0;
+  }
+
+  .list-table tr {
+    break-inside: avoid;
+  }
+
+  @page list-sheet {
+    size: letter;
+    margin: 0.5in;
+  }
+}
+
 /* ---- The press kit (press/index.html) ---- */
 
 .press-card {

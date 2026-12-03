@@ -30,6 +30,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze(['honesty', 'How prices are presented']),
   Object.freeze(['what-to-ask', 'What to ask at the counter']),
   Object.freeze(['use-this-number', 'Use this number']),
+  Object.freeze(['my-list', 'My list']),
   Object.freeze(['drug-pages', 'The drug pages']),
   Object.freeze(['sources', 'Sources']),
   Object.freeze(['joins', 'How the files are joined']),
@@ -529,6 +530,18 @@ ${CANNOT_KEYS.map((k) => html`<li>${strongParts(say(k)).map((p) => (p.strong ? h
 <p>${say('method.cite.after')}</p>`;
 }
 
+/** My list (N3, decision 88): where the list lives, what a link may hold, the one sum, and the sheet. */
+function myList() {
+  return html`<p>${say('method.list.intro')}</p>
+<table class="source-facts">
+<caption>The list, part by part (src/core/list.js)</caption>
+<tbody>
+${tableRows('method.list.parts').map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>
+`)}</tbody>
+</table>
+<p>${say('method.list.static')} ${link('#list-total', say('method.rule.list.title'))}: ${say('method.rule.list.summary')}</p>`;
+}
+
 function drugPages(a) {
   const pc = a.pharmClasses;
   return html`<p>On the website, each product also has a page of its own, and there is a page for each drug class and an A to Z index. These pages are built from data/drugs.json with the same rules as the card each time the site is published; they are not kept in the repository. They have no script. Their numbers are in the page itself, each with its state and source line, and each page links to the interactive card for its product, where you can change the quantity or enter what you were charged. Start from the ${link(
@@ -890,6 +903,7 @@ export function renderMethodology(ctx) {
     honesty: honesty(),
     'what-to-ask': whatToAsk(),
     'use-this-number': useThisNumber(),
+    'my-list': myList(),
     'drug-pages': drugPages(a),
     sources: sources(doc),
     joins: joins(a, doc),

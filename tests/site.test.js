@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, appBuildId, ROOT, MARKER } from '../tools/site.mjs';
-import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts, appHash } from '../src/build/drugpage.js';
+import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts, appHash, addHash } from '../src/build/drugpage.js';
 import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
 import { linkRows } from '../src/core/pack.js';
@@ -20,6 +20,8 @@ import { groupProducts } from '../src/core/search.js';
 import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, paidLadder } from '../src/core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, strongParts } from '../src/core/words.js';
 import { citeNumber } from '../src/core/cite.js';
+import { listView } from '../src/core/list.js';
+import { parseHash } from '../src/core/hash.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
 import { siblings, classStanding, SIBLING_LIMIT, genericOption } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
@@ -607,6 +609,47 @@ test('every drug page: "Use this number" is core’s citeNumber() as plain text 
     assert.deepEqual(bannedIn(text), [], rel);
   }
   assert.ok(medicare > 0 && checks > pages.size, `${medicare} with a Medicare figure, ${checks} links`);
+});
+
+// N3 (decision 88): a plain 44px "Add to my list" link to the app with #add=<name>&qty=<n>, and the
+// page on paper: a one-medicine sheet outside <main>, the row the list prints, with the two blank
+// columns. The page runs no script for either.
+test('every drug page: "Add to my list" links to the app with the page’s drug and amount, and prints a sheet with blank columns', () => {
+  let medicare = 0;
+  const cols = ['Medicine', 'Amount', 'Average invoice price (NADAC)', 'Medicare figure', 'Cash price they quote', "My plan's copay"];
+  for (const [name, { rel, html }] of pages) {
+    const f = site.model.facts.get(name);
+    const href = `../../${addHash(name, f.qty)}`;
+    assert.ok(html.includes(`<p class="card-cta card-add"><a href="${esc(href)}" class="button">${esc(say('list.add'))}</a></p>`), `${rel}: the link`);
+    // The app reads it as this drug at this amount.
+    const h = parseHash(href.slice('../../'.length));
+    assert.deepEqual({ ...h }, { kind: 'add', add: name, qty: String(f.qty) }, rel);
+    const end = html.indexOf('</main>');
+    const at = html.indexOf('<div class="print-sheet">');
+    assert.ok(end > 0 && at > end && at < html.indexOf('<footer class="site-footer">'), `${rel}: the sheet, after <main>`);
+    const sheet = html.slice(at, html.indexOf('</div>', at));
+    assert.doesNotMatch(sheet, /<script|<form|<input|\son[a-z]+\s*=/i, rel);
+    assert.deepEqual([...sheet.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]), cols.map((c) => esc(c)), `${rel}: the columns`);
+    assert.equal((sheet.match(/<td class="list-blank"><\/td>/g) || []).length, 2, `${rel}: two blank columns`);
+    const v = listView([{ name, qty: String(f.qty) }], { find: () => f.product, summarize: () => f.s, asOf: doc.sources.nadac.as_of_date, buildId: site.model.buildId });
+    const r = v.rows[0];
+    assert.ok(sheet.includes(`<th scope="row">${esc(name)}</th>`), rel);
+    assert.ok(sheet.includes(`<span class="mono">${esc(r.nadac.text)}</span> <span class="chip chip-${r.nadac.state}">`), `${rel}: the average invoice price`);
+    assert.ok(sheet.includes(esc(r.medicare.label)) && sheet.includes(esc(r.medicare.text)), `${rel}: Medicare's figure`);
+    assert.ok(sheet.includes(esc(say('list.sheet.note'))), rel);
+    assert.ok(sheet.includes(esc(v.build)), `${rel}: the build`);
+    assert.equal(sheet.includes(NOT_YOUR_PRICE.replace("'", '&#39;')), !miss(f.s.reference), `${rel}: Medicare's price is not your price, with a Medicare figure`);
+    if (!miss(f.s.reference)) medicare += 1;
+    assert.deepEqual(bannedIn(textOf(sheet)), [], rel);
+  }
+  assert.ok(medicare > 0, `${medicare} sheets with a Medicare figure`);
+  // On paper only: hidden on screen, shown in print in place of the page's prose.
+  const css = fs.readFileSync(path.join(site.out, 'assets', 'site.css'), 'utf8');
+  assert.match(css, /\.print-sheet \{\s*display: none;/);
+  const print = css.slice(css.indexOf('@media print'));
+  assert.match(print, /\.print-sheet \{\s*display: block;/);
+  assert.match(print, /main > :not\(\.page-title\)/);
+  assert.match(print, /@page list-sheet \{\s*size: letter;/);
 });
 
 // N2 (decision 85): the card's ladder without the reader's row, core's rows in core's order, and a
