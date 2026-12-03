@@ -659,11 +659,41 @@ test('a product with many NDCs: its labelers in a table, the NDCs behind a close
   assert.ok(n >= 3, `${n} sampled pages have more than ${NDC_OPEN_LIMIT} NDCs`);
 });
 
+// Every drug page rendered once from the real data, for the whole-site checks below: its shingles
+// (decision 52) and whether its body shows a Medicare figure without Medicare's line (review C3).
+let everyPage = null;
+// A Medicare figure in a page's text: an amount, its state chip, then the figure's name, as the
+// "Other strengths, forms and brands" table prints it; or the name, then the amount, as the figure
+// card and the prose print it.
+const MEDICARE_SHOWN = /\$[\d,]+\.\d+(?: per [a-z ()]+)? (?:filed|published|derived|estimated) (?:Medicare Part D gross cost|Part D gross cost per unit|Medicare Part B payment limit|Medicare negotiated price)|(?:Medicare Part D gross cost|Part D gross cost per unit|Medicare Part B payment limit|Medicare negotiated price)[^$]{0,40}\$[\d,]+\.\d+/;
+function renderEveryPage() {
+  if (!everyPage) {
+    everyPage = site.model.products.map((p) => {
+      const { html } = renderDrugPage(site.model, p);
+      const body = textOf(html.slice(html.indexOf('<body>')));
+      return { name: p.name, shingles: pageShingles(html), medicare: MEDICARE_SHOWN.test(body), notYours: body.includes(NOT_YOUR_PRICE), sibling: /<h2 id="h-siblings">/.test(html) };
+    });
+  }
+  return everyPage;
+}
+
+// Review C3: 991 pages (976 by the review's pattern) whose own product has no Medicare figure
+// showed a sibling's in the "Other strengths, forms and brands" table, and only their <head> said
+// Medicare's price is not your price.
+test('every drug page that shows a Medicare figure says, in its body, that Medicare’s price is not your price', () => {
+  const all = renderEveryPage();
+  const shown = all.filter((x) => x.medicare);
+  assert.ok(shown.length > 1000, `${shown.length} pages show a Medicare figure`);
+  const viaSiblings = all.filter((x) => x.medicare && x.sibling && miss(sum(site.model.byName.get(x.name)).reference));
+  assert.ok(viaSiblings.length > 100, `${viaSiblings.length} pages show a Medicare figure only through the sibling table`);
+  assert.deepEqual(shown.filter((x) => !x.notYours).map((x) => x.name).slice(0, 10), []);
+});
+
 test('unique prose: every drug page, rendered from the real data, clears the floor (decision 52)', () => {
   // The measure tools/uniqueness.mjs prints: a page's words not covered by a five-word shingle
   // that is on at least 1% of the pages. Before decision 52 the median page was 10.2% its own
   // (10th percentile 7.2%) with 137 such words; the floors leave room for weekly data changes.
-  const all = site.model.products.map((p) => ({ name: p.name, shingles: pageShingles(renderDrugPage(site.model, p).html) }));
+  const all = renderEveryPage().map(({ name, shingles }) => ({ name, shingles }));
   const r = summarize(measure(all));
   assert.equal(r.pages, site.model.products.length);
   assert.ok(r.share.median >= 0.17, `median unique share ${r.share.median}`);

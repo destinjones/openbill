@@ -8,8 +8,9 @@
 // may qualify" and gives the published limits with their year; each program decides.
 //
 // Every sentence, figure and phone number below was read from the page it links to on
-// HELP_RETRIEVED. The quoted sentence behind each is in docs/DECISIONS.md (decision 79), and a
-// sentence here keeps the page's meaning in plainer words. Every dollar figure is a price record
+// HELP_RETRIEVED. The quoted sentence behind each dollar figure is in that figure's record (its
+// reason, below) and in decision 81's table of quotes; a sentence here keeps the page's meaning in
+// plainer words. Every dollar figure is a price record
 // (provenance.js) in the published state, from that page, for the calendar year the page gives
 // it for (its period); a figure whose year has passed shows the stale chip (helpView), and is
 // still shown. The figures roll each January 1, so the table is read again every year: a data
@@ -34,8 +35,11 @@ export const HELP_RETRIEVED = '2026-12-02';
 /** The FDA Established Pharmacologic Classes that make a product an insulin here, matched exactly. */
 export const INSULIN_CLASSES = Object.freeze(['Insulin [EPC]', 'Insulin Analog [EPC]']);
 
-/** The line an insulin card and an insulin drug page show outside the closed block. */
-export const INSULIN_LINE = 'Medicare limits covered insulin to no more than $35 for a one-month supply of each product.';
+/**
+ * The line an insulin card and an insulin drug page show outside the closed block. It keeps the
+ * page's own qualifier, "(other costs may apply)", so it never reads as all a reader pays (review C5).
+ */
+export const INSULIN_LINE = 'Medicare limits covered insulin to no more than $35 for a one-month supply of each product. Other costs may apply.';
 
 /** The closed block's summary on the card. */
 export const HELP_SUMMARY = 'Help paying for this';
@@ -57,10 +61,16 @@ export const HELP_PAGES = Object.freeze({
 
 /**
  * One dollar figure as a record: published, from its page, for one calendar year, read on
- * HELP_RETRIEVED. `quote` is the page's own sentence (decision 79 gives each in full).
+ * HELP_RETRIEVED. `quote` is the page's own sentence (or sentences), kept in the record's reason (decision 81
+ * lists them too). A figure the page gives with no year or date (`undated`) has no period: it is
+ * in force on the day it was read, so its effective and as-of dates are HELP_RETRIEVED (review
+ * C4), and `year` only says when the yearly re-read is due (helpStale).
  */
-function figure(id, value, year, page, quote) {
+function figure(id, value, year, page, quote, { undated = false } = {}) {
   const p = HELP_PAGES[page];
+  const dates = undated
+    ? { effective_date: HELP_RETRIEVED, as_of_date: HELP_RETRIEVED }
+    : { effective_date: `${year}-01-01`, period: `${year}-01-01/${year}-12-31` };
   return Object.freeze({
     id,
     year,
@@ -68,13 +78,12 @@ function figure(id, value, year, page, quote) {
       value,
       kind: 'usd',
       state: 'published',
-      reason: `Read on ${p.site}, “${p.title}”, on ${HELP_RETRIEVED}: “${quote}”`,
+      reason: `Read on ${p.site}, “${p.title}”, on ${HELP_RETRIEVED}: ${[].concat(quote).map((q) => `“${q}”`).join(' and ')}${undated ? ' The page gives no start or end date for it, so it is shown as in force on the day it was read.' : ''}`,
       source_name: p.site,
       source_url: p.url,
       source_file: `page “${p.title}”`,
-      effective_date: `${year}-01-01`,
       retrieved_date: HELP_RETRIEVED,
-      period: `${year}-01-01/${year}-12-31`,
+      ...dates,
     }),
   });
 }
@@ -82,6 +91,8 @@ function figure(id, value, year, page, quote) {
 const EH_TABLE = 'Income and resource limits in 2026: Individual $23,940 $18,090; Married couple $32,460 $36,100';
 const PD_OOP = 'until your out-of-pocket spending on covered Part D drugs reaches $2,100 in 2026 ($2,400 in 2027)';
 const PD_DEDUCTIBLE = 'No Medicare drug plan may have a deductible more than $615 in 2026 ($700 in 2027), and some plans have no deductible.';
+// The page's lead line, with the qualifier INSULIN_LINE keeps (review C5), then its Costs sentence.
+const INSULIN_LEAD = 'No more than $35 for a one-month supply of each Part B- and Part D-covered insulin product (other costs may apply)';
 const INSULIN_QUOTE = 'The cost of a one-month supply of each Part B- and Part D-covered insulin product is no more than $35, and you don’t have to pay a deductible for insulin.';
 
 /** Every dollar figure, by id. */
@@ -94,8 +105,9 @@ export const HELP_FIGURES = Object.freeze({
   pd_oop_2027: figure('pd_oop_2027', 2400, 2027, 'part_d', PD_OOP),
   pd_deductible_2026: figure('pd_deductible_2026', 615, 2026, 'part_d', PD_DEDUCTIBLE),
   pd_deductible_2027: figure('pd_deductible_2027', 700, 2027, 'part_d', PD_DEDUCTIBLE),
-  // The page gives no year: the limit is the rule it states, read as in force in 2026.
-  insulin_35: figure('insulin_35', 35, 2026, 'insulin', INSULIN_QUOTE),
+  // The page gives no year or date: the limit is the rule it states, in force when it was read.
+  // `2026` is the year it was read in, for the yearly re-read only; no period is claimed (review C4).
+  insulin_35: figure('insulin_35', 35, 2026, 'insulin', [INSULIN_LEAD, INSULIN_QUOTE], { undated: true }),
 });
 
 const F = HELP_FIGURES;
@@ -269,20 +281,40 @@ export function isHelpHost(url) {
   return HELP_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
+const rowsOf = (product) => (Array.isArray(product) ? product : product && Array.isArray(product.rows) ? product.rows : []);
+const classesOf = (r) => (r && r.identity && Array.isArray(r.identity.pharm_classes) ? r.identity.pharm_classes : []);
+const insulinRow = (r) => classesOf(r).some((c) => typeof c === 'string' && INSULIN_CLASSES.includes(c.trim()));
+const fdaName = (r) => (r && r.identity && typeof r.identity.nonproprietary_name === 'string' ? r.identity.nonproprietary_name.trim().toUpperCase() : '');
+
 /**
- * True for a product an FDA Established Pharmacologic Class names an insulin: a row's
- * identity.pharm_classes has "Insulin [EPC]" or "Insulin Analog [EPC]" exactly. A name is never
- * used, so a Glucose-dependent Insulinotropic Polypeptide agonist is not one, and a product FDA
- * lists with no class is not one either.
+ * The FDA nonproprietary names of the rows FDA classes as an insulin (INSULIN_CLASSES), from the
+ * data: "INSULIN HUMAN", "INSULIN GLARGINE" … isInsulin() uses them for a product FDA lists with
+ * no class at all (review C6: the Afrezza kits, "INSULIN HUMAN", an inhaled insulin Part D covers).
+ * @param {{ rows: object[] }[]} products
+ * @returns {Set<string>}
+ */
+export function insulinNames(products) {
+  const out = new Set();
+  for (const p of Array.isArray(products) ? products : []) for (const r of rowsOf(p)) if (insulinRow(r) && fdaName(r)) out.add(fdaName(r));
+  return out;
+}
+
+/**
+ * True for an insulin: a row's identity.pharm_classes has "Insulin [EPC]" or "Insulin Analog
+ * [EPC]" exactly; or, when no row of the product has any FDA class, every row with an FDA name
+ * has one of `names` (insulinNames(): the names FDA classes as an insulin elsewhere in the data).
+ * A NADAC name is never used, and a product with another class is never one, so a
+ * Glucose-dependent Insulinotropic Polypeptide agonist is not one.
  * @param {{ rows: object[] }|object[]} product a product ({ name, rows }) or its rows
+ * @param {Set<string>} [names] insulinNames() of the whole data
  * @returns {boolean}
  */
-export function isInsulin(product) {
-  const rows = Array.isArray(product) ? product : product && Array.isArray(product.rows) ? product.rows : [];
-  return rows.some((r) => {
-    const list = r && r.identity && r.identity.pharm_classes;
-    return Array.isArray(list) && list.some((c) => typeof c === 'string' && INSULIN_CLASSES.includes(c.trim()));
-  });
+export function isInsulin(product, names) {
+  const rows = rowsOf(product);
+  if (rows.some(insulinRow)) return true;
+  if (!(names instanceof Set) || rows.some((r) => classesOf(r).length)) return false;
+  const named = rows.map(fdaName).filter(Boolean);
+  return named.length > 0 && named.every((n) => names.has(n));
 }
 
 /**

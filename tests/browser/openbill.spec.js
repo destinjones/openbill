@@ -756,6 +756,18 @@ test('help paying: an insulin card shows Medicare’s $35 line with its state, s
   await expect(page.locator('#card-title')).toHaveText(MOUNJARO);
   await expect(page.locator('#help .help-insulin')).toHaveCount(0);
   await expect(page.locator('#help-panel')).toHaveCount(1);
+  // Review CT-4: nor does its closed block carry the insulin route, the $35 table of /help/.
+  await expect(page.locator('#help [data-route="insulin"]')).toHaveCount(0);
+  await expect(page.locator('#help [data-route]')).toHaveCount(helpView(TODAY).routes.length);
+  // Review C6: an Afrezza kit FDA lists with no class is INSULIN HUMAN, an inhaled insulin, so its
+  // card has the line too.
+  const kit = products.find((p) => /^AFREZZA/.test(p.name) && !p.rows.some((r) => r.identity && Array.isArray(r.identity.pharm_classes) && r.identity.pharm_classes.length));
+  if (kit) {
+    await load(page, PAGE + hashFor(kit.name));
+    await expect(page.locator('#card-title')).toHaveText(kit.name);
+    await expect(page.locator('#help .help-insulin')).toContainText(INSULIN_LINE);
+    await expect(page.locator('#help > .not-yours')).toHaveText(NOT_YOURS);
+  }
 });
 
 // Review NUM-4: the panel showed Part B coinsurance (a Medicare figure) with no "Medicare's
@@ -1470,6 +1482,42 @@ test('F3: ELIQUIS 5 MG at 60 shows the negotiated price $248.70 with no multiple
   await expect(page.locator('#panel-body')).not.toContainText('file file');
   await seen.check();
 });
+
+// Decision 81 (review NUM-01): which negotiated price is in force is judged on the reader's own
+// calendar date, not the UTC one. At 20:00 on 31 December in Chicago (02:00 on 1 January UTC) the
+// card still shows 2026's price, with 2027's as a future price; at 05:00 on 1 January in Guam (19:00
+// on 31 December UTC) it shows 2027's. Tradjenta, whose price starts on 2027-01-01, follows suit.
+for (const [zone, instant, day] of [
+  ['America/Chicago', '2026-12-31T20:00:00-06:00', '2026-12-31'],
+  ['Pacific/Guam', '2027-01-01T05:00:00+10:00', '2027-01-01'],
+]) {
+  test.describe(`the negotiated price on the reader’s date, ${zone}`, () => {
+    test.use({ timezoneId: zone });
+    test(`at ${instant} the card judges the negotiated price on ${day}`, async ({ page }) => {
+      const pairs = [['ELIQUIS 5 MG TABLET', 60], ['TRADJENTA 5 MG TABLET', 30]].filter(([n]) => byName.has(n));
+      test.skip(!pairs.length, 'neither drug is in this data (decision 55)');
+      const utcDay = new Date(instant).toISOString().slice(0, 10);
+      expect(utcDay, 'the two calendars disagree at this instant').not.toBe(day);
+      await page.clock.setFixedTime(new Date(instant));
+      let differs = 0;
+      for (const [n, q] of pairs) {
+        const want = expected(n, q, { date: day });
+        if (want.medicareLabel !== expected(n, q, { date: utcDay }).medicareLabel) differs += 1;
+        await page.goto(PAGE + hashFor(n, q));
+        await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+        await expect(page.locator('#card-title')).toHaveText(n);
+        await expect(page.locator('.fig-medicare .fig-label')).toHaveText(want.medicareLabel);
+        // Every future negotiated price is in the Medicare figure (review NUM-03), none among the notes.
+        const future = want.s.reference.kind === 'mfp' ? want.s.mfp.notes.filter((x) => x.key === 'note.mfp.next' || x.key === 'note.mfp.later') : [];
+        await expect(page.locator('.fig-medicare .fig-note-small')).toHaveText(future.map((x) => x.text));
+        // Before a drug's first price starts, its later prices follow note.mfp.upcoming among the notes.
+        const laterInNotes = want.s.reference.kind === 'mfp' ? 0 : want.s.mfp.notes.filter((x) => x.key === 'note.mfp.later').length;
+        await expect(page.locator('#after .mfp-note').filter({ hasText: /^Medicare's negotiated price from / })).toHaveCount(laterInNotes);
+      }
+      expect(differs, 'the UTC date would have shown another price').toBeGreaterThan(0);
+    });
+  });
+}
 
 // Stage 2 review, behaviour F-A: "How to read a card" says what the spec's chip.* slots say (it used
 // the stage 1 summaries), it explains "your number" too, and every chip on the card points at its
@@ -2825,6 +2873,38 @@ test('the card arriving does not move the page: layout shift under 0.1, at 6× C
     info.annotations.push({ type: '6x + slow 4G', description: line });
     console.log(`[6x + slow 4G] ${line}`);
     expect(r.cls).toBeLessThan(0.1);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+// Review CT-2: decision 78's budget is no main-thread task over 600 ms, met by unpacking and indexing
+// in slices. A machine-independent check: at 6× CPU the longest task is a small share of the
+// unpacking and indexing work it was cut from (0.11 to 0.19 measured; 0.66 to 0.71 with one slice).
+test('start-up works in slices: at 6× CPU no task is more than 0.4 of the unpacking and indexing work', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile-light', 'CPU throttling is Chromium’s, and one phone is enough');
+  test.setTimeout(120_000);
+  const gz = zlib.gzipSync(readFileSync(path.join(ROOT, 'openbill.html')), { level: 9 });
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip', 'cache-control': 'no-store' });
+    res.end(gz);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    await page.addInitScript(recordLoadShifts);
+    await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'commit' });
+    await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 90_000 });
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => ({ longest: window.__longest, timings: JSON.parse(document.documentElement.dataset.timings) }));
+    const work = r.timings.unpack_docs_ms + r.timings.index_work_ms;
+    const line = `longest task ${r.longest} ms; unpacking ${r.timings.unpack_docs_ms} ms and indexing ${r.timings.index_work_ms} ms of work; ratio ${(r.longest / work).toFixed(2)}`;
+    info.annotations.push({ type: '6x slices', description: line });
+    console.log(`[6x slices] ${line}`);
+    expect(work, 'the work was measured').toBeGreaterThan(0);
+    expect(r.longest, line).toBeLessThan(0.4 * work);
   } finally {
     server.closeAllConnections();
     server.close();

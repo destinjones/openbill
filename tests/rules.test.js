@@ -2062,7 +2062,7 @@ test('summarizeProduct: a negotiated price on only some NDCs, not yet started, o
   assert.equal(soon.reference.kind, 'part_d');
   assert.deepEqual(soon.mfp.notes.map((n) => [n.key, n.text]), [
     ['note.mfp.upcoming', "Medicare's negotiated price for this drug starts on 2026-01-01: $4.145072 per tablet. Until then the card shows Part D's 2024 figure."],
-    ['note.mfp.later', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.later', "Medicare's negotiated price from 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set."],
   ]);
   // Selected with a start date but no price in the file (CMS's 2026-11-25 file prices every 2028
   // selection it kept, so no real row says this on 2026-12-02): one line, the same on every date,
@@ -2085,7 +2085,7 @@ test('summarizeProduct: a negotiated price on only some NDCs, not yet started, o
   assert.deepEqual([dec2.reference.kind, dec2.reference.label, dec2.reference.range.min.value], ['mfp', 'Medicare negotiated price, 2026', 4.145072]);
   assert.deepEqual(dec2.mfp.notes.map((n) => [n.key, n.text]), [
     ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
-    ['note.mfp.later', 'From 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set.'],
+    ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
     ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
   ]);
   assert.ok(!dec2.mfp.notes.some((n) => /not (yet )?(posted|published)|2026-11-30|don't know/.test(n.text)), 'nothing says a posted price is missing');
@@ -2100,7 +2100,7 @@ test('summarizeProduct: a negotiated price on only some NDCs, not yet started, o
   reneg.mfp.prices = reneg.mfp.prices.slice(1);
   assert.deepEqual(at([reneg], '2026-12-02').mfp.notes.map((n) => [n.key, n.text]), [
     ['note.mfp.upcoming', "Medicare's negotiated price for this drug starts on 2027-01-01: $4.257193 per tablet. Until then the card shows Part D's 2024 figure."],
-    ['note.mfp.later', 'From 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set.'],
+    ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
   ]);
   // Selected for 2028 only (Trulicity, Rexulti): before 2028 it is upcoming, as a 2027 drug was.
   const only2028 = clone(y2028);
@@ -2287,7 +2287,7 @@ test('the showcase cards on the real data: aripiprazole 10 mg × 30 and Eliquis 
   assert.deepEqual(e.reference.alternates.map((x) => [x.label, x.pack.min.value]), [['Medicare Part D gross cost, 2024', 578.22]]);
   assert.deepEqual(e.mfp.notes.map((n) => [n.key, n.text]), [
     ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
-    ['note.mfp.later', 'From 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set.'],
+    ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
     ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
   ]);
   assert.deepEqual(e.compare.lines.map((l) => l.key), ['compare.mfp.none', 'compare.mfp.below', 'compare.mfp.below.why']);

@@ -21,6 +21,7 @@ import {
   INSULIN_LINE,
   isHelpHost,
   isInsulin,
+  insulinNames,
   helpAmount,
   helpStale,
   helpView,
@@ -57,8 +58,17 @@ test('every figure is a valid record: published, from its page, for one calendar
     assert.equal(r.kind, 'usd', f.id);
     assert.equal(r.state, 'published', f.id);
     assert.equal(r.retrieved_date, HELP_RETRIEVED, f.id);
-    assert.equal(r.effective_date, `${f.year}-01-01`, f.id);
-    assert.deepEqual(parsePeriod(r.period), { start: `${f.year}-01-01`, end: `${f.year}-12-31` }, f.id);
+    if (f.id === 'insulin_35') {
+      // Review C4: the insulin page gives no year or date, so no period is claimed (it used to say
+      // "eff. 2026-01-01 to 2026-12-31"): in force on the day it was read, and the reason says so.
+      assert.equal(r.period, undefined, f.id);
+      assert.equal(r.effective_date, HELP_RETRIEVED, f.id);
+      assert.equal(r.as_of_date, HELP_RETRIEVED, f.id);
+      assert.match(r.reason, /gives no start or end date/, f.id);
+    } else {
+      assert.equal(r.effective_date, `${f.year}-01-01`, f.id);
+      assert.deepEqual(parsePeriod(r.period), { start: `${f.year}-01-01`, end: `${f.year}-12-31` }, f.id);
+    }
     const page = Object.values(HELP_PAGES).find((p) => p.url === r.source_url);
     assert.ok(page, `${f.id}: its source_url is one of the pages read`);
     assert.equal(r.source_name, page.site, f.id);
@@ -174,6 +184,10 @@ test('stale: a figure whose year has passed, judged on the date passed in (no cl
   assert.throws(() => helpStale(2026, '2026-13-01'), RangeError);
 
   const now = helpView('2026-12-02');
+  // Review CT-4: which routes the card shows and which only /help/ shows. The insulin route is never
+  // in a card's closed block (an insulin card shows INSULIN_LINE outside it instead).
+  assert.deepEqual(now.routes.map((r) => r.id), ['extra-help', 'part-d-limits', 'payment-plan', 'ship', 'medicaid', 'generics']);
+  assert.deepEqual(helpView('2026-12-02', { page: true }).routes.map((r) => r.id), ['extra-help', 'part-d-limits', 'payment-plan', 'insulin', 'ship', 'medicaid', 'generics']);
   const eh = now.routes.find((r) => r.id === 'extra-help').table;
   const pd = now.routes.find((r) => r.id === 'part-d-limits').table;
   assert.equal(eh.stale, false);
@@ -224,19 +238,37 @@ test('insulin: FDA’s Insulin or Insulin Analog class, exactly; never a GIP ago
   assert.equal(isInsulin({ name: 'INSULIN LISPRO 100 UNIT/ML VL', rows: [{ identity: null }] }), false, 'the name is never used');
   assert.equal(isInsulin({ rows: [] }), false);
   assert.equal(isInsulin(null), false);
+  // Review C6: a product FDA lists with no class is an insulin when every FDA name on it is one the
+  // data classes as an insulin; a product with any other class never is, whatever its name.
+  const named = (n, classes) => ({ identity: { nonproprietary_name: n, ...(classes ? { pharm_classes: classes } : {}) } });
+  const names = insulinNames([{ rows: [named('Insulin Human', ['Insulin [EPC]'])] }, { rows: [named('TIRZEPATIDE', ['Glucose-dependent Insulinotropic Polypeptide Receptor Agonist [EPC]'])] }]);
+  assert.deepEqual([...names], ['INSULIN HUMAN']);
+  assert.equal(isInsulin([named('INSULIN HUMAN')]), false, 'without the names, no class means no line');
+  assert.equal(isInsulin([named('INSULIN HUMAN')], names), true);
+  assert.equal(isInsulin([named('INSULIN HUMAN', [])], names), true, 'an empty class list is no class');
+  assert.equal(isInsulin([named('INSULIN HUMAN'), named('SODIUM CHLORIDE')], names), false, 'every FDA name must be an insulin');
+  assert.equal(isInsulin([named('TIRZEPATIDE')], names), false);
+  assert.equal(isInsulin([named('INSULIN HUMAN', ['Diluent [EPC]'])], names), false, 'another class decides');
+  assert.equal(isInsulin([{ identity: null }], names), false);
 
   // The real data: a LANTUS-class product has the line; a GIP agonist does not.
   const lantus = byName.get('LANTUS SOLOSTAR 100 UNIT/ML');
   if (lantus) assert.equal(isInsulin(lantus), true);
   for (const p of products.filter((x) => /^(MOUNJARO|ZEPBOUND) /.test(x.name))) assert.equal(isInsulin(p), false, p.name);
-  const insulins = products.filter(isInsulin);
-  assert.ok(insulins.length >= 60 && insulins.length <= 90, `${insulins.length} insulin products (72 on 2026-11-06)`);
-  // Afrezza kits FDA lists with no class get the general block, not the line.
-  for (const p of products.filter((x) => /^AFREZZA/.test(x.name) && !x.rows.some((r) => r.identity && Array.isArray(r.identity.pharm_classes) && r.identity.pharm_classes.length))) {
-    assert.equal(isInsulin(p), false, p.name);
+  const dataNames = insulinNames(products);
+  const insulins = products.filter((p) => isInsulin(p, dataNames));
+  assert.ok(insulins.length >= 60 && insulins.length <= 90, `${insulins.length} insulin products (75 on 2026-12-02: 72 by class, 3 Afrezza kits by name)`);
+  for (const p of products.filter((x) => /^(MOUNJARO|ZEPBOUND) /.test(x.name))) assert.equal(isInsulin(p, dataNames), false, p.name);
+  // The Afrezza kits FDA lists with no class are INSULIN HUMAN, an inhaled insulin Medicare.gov says
+  // Part D may cover, so they carry the line too (they used to get only the general block; review C6).
+  const kits = products.filter((x) => /^AFREZZA/.test(x.name) && !x.rows.some((r) => r.identity && Array.isArray(r.identity.pharm_classes) && r.identity.pharm_classes.length));
+  for (const p of kits) {
+    assert.equal(isInsulin(p), false, `${p.name}: no class`);
+    assert.equal(isInsulin(p, dataNames), true, `${p.name}: INSULIN HUMAN, by FDA's name`);
   }
   assert.equal(insulinView('2026-12-02').text, INSULIN_LINE);
-  assert.equal(INSULIN_LINE, 'Medicare limits covered insulin to no more than $35 for a one-month supply of each product.');
+  // Review C5: the page's own qualifier, "(other costs may apply)", stays with the $35.
+  assert.equal(INSULIN_LINE, 'Medicare limits covered insulin to no more than $35 for a one-month supply of each product. Other costs may apply.');
 });
 
 // ---------------------------------------------------------------- words
@@ -286,6 +318,12 @@ test('the help page: no script at all, the site CSP, no inline style, no form or
   assert.match(page.html, /<link rel="stylesheet" href="\.\.\/assets\/site\.css">/);
   assert.ok(HELP_TITLE.length <= TITLE_TARGET, HELP_TITLE);
   assert.ok(HELP_META.length <= META_MAX, `${HELP_META.length}`);
+  // Review C2: the Payment Plan "doesn't save you money or lower your drug costs" (Medicare.gov), so
+  // the page's own summary never promises a lower cost; the og and twitter copies are the same text.
+  for (const t of [HELP_TITLE, HELP_META]) assert.doesNotMatch(t, /lower|sav(e|ing)|cheaper|less/i, t);
+  const metas = [...page.html.matchAll(/<meta [^>]*(?:name|property)="(?:description|og:description|twitter:description)"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(metas.length, 3, 'description, og:description and twitter:description');
+  for (const m of metas) assert.doesNotMatch(m, /lower|sav(e|ing)|cheaper/i, m);
   assert.ok(page.html.includes(`<link rel="canonical" href="https://destinjones.github.io/openbill/help/">`));
 });
 

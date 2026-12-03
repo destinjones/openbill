@@ -22,7 +22,7 @@ import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
-import { isInsulin, insulinView } from '../core/help.js';
+import { isInsulin, insulinNames, insulinView } from '../core/help.js';
 
 /**
  * The date a person last rewrote what the static pages say. A page's sitemap lastmod is the later of
@@ -475,6 +475,7 @@ export function buildModel(doc, opts = {}) {
     letters,
     letterOrder,
     dataDate,
+    insulinNames: insulinNames(products), // for a product FDA lists with no class (help.js isInsulin)
     facts: new Map(),
   };
 }
@@ -595,8 +596,8 @@ function f4Facts(s) {
  * product's starting quantity (defaultQuantity()), with the state Medicaid fee table and the source
  * dates, and the text every renderer shares, so the page, its JSON-LD, its title and its preview
  * card can never disagree. There is no clock: a negotiated price is judged on the NADAC file date
- * (summarizeProduct's default), and so is which of the 2028 notes applies (note.mfp.ipay2028
- * before CMS's posting date, note.mfp.ipay2028.after once the NADAC file is past it).
+ * (summarizeProduct's default), and so is which of a drug's prices are future prices
+ * (note.mfp.next, note.mfp.later; decision 80).
  * @param {object} model buildModel()
  * @param {{ name: string, rows: object[] }} product
  * @returns {object}
@@ -788,13 +789,14 @@ function figMedicare(f) {
 </section>`;
   }
   const ended = m.kind === 'mfp' && f.s.mfp.chip ? html` <span class="chip chip-out-of-date">${f.s.mfp.chip}</span>` : '';
-  const next = m.kind === 'mfp' ? f.s.mfp.notes.find((n) => n.key === 'note.mfp.next') : null;
+  // Every future negotiated price goes with today's (review NUM-03): note.mfp.next, then each note.mfp.later.
+  const future = m.kind === 'mfp' ? f.s.mfp.notes.filter((n) => n.key === 'note.mfp.next' || n.key === 'note.mfp.later') : [];
   return html`<section class="fig fig-medicare" aria-labelledby="fig-md">
 <h2 id="fig-md" class="fig-label">${m.label}</h2>
 <p class="fig-value"><span class="amount${m.perUnitOnly ? ' amount-unit' : ''}" data-figure="medicare">${m.text}</span> ${chip(m.state)}${freshChips(f.stale.medicare)}${ended}</p>
 ${m.arith ? html`<p class="arith mono">${m.arith}</p>` : ''}
 ${m.hero ? html`<p class="fig-note">${m.hero}</p>` : ''}
-${next ? html`<p class="fig-note fig-note-small">${next.text}</p>` : ''}
+${future.map((n) => html`<p class="fig-note fig-note-small" data-note="${n.key}">${n.text}</p>`)}
 <p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>
 ${provLines('medicare', m.records, m.inputs)}
 </section>`;
@@ -1083,7 +1085,8 @@ function medicareSentence(f) {
 
 // The Medicare figure in words. Why its comparison with NADAC is estimated is the FAQ's question,
 // not repeated here, and a missing figure's reason is on the card, not repeated either (decision 52).
-// The negotiated-price notes (note.mfp.*) follow the figure; the next price is on the card.
+// The negotiated-price notes (note.mfp.*) follow the figure; on a page that leads with a negotiated
+// price, its future prices (note.mfp.next and .later) are in the figure above, not repeated here.
 function medicareProse(f) {
   const m = f.medicare;
   const s = f.s;
@@ -1108,7 +1111,7 @@ function medicareProse(f) {
     const vs = mfpVsPartD(f);
     if (vs) out.push(vs);
   }
-  for (const n of s.mfp.notes) if (n.key !== 'note.mfp.next' && n.key !== 'note.mfp.partd_moved') out.push(n.text);
+  for (const n of s.mfp.notes) if (n.key !== 'note.mfp.next' && n.key !== 'note.mfp.partd_moved' && !(n.key === 'note.mfp.later' && m.kind === 'mfp')) out.push(n.text);
   if (s.reference.without.length) {
     out.push(`${formatCount(s.reference.ndcs.length)} of the product’s ${formatCount(s.counts.rows)} NDCs have this Medicare figure; the other ${formatCount(s.reference.without.length)} do not, and the interactive card says why for each.`);
   }
@@ -1446,6 +1449,9 @@ function siblingTable(model, f, sibs) {
     return html`<tr${self ? new Html(' class="self"') : ''}><th scope="row">${nameCell}<br><span class="item-meta">${versionWords(sf.s)}${r.forms.length ? ` · ${r.forms.join(' / ')}` : ''}</span></th><td><span class="mono">${unitGroups(sf.s, sf.s.nadac_by_unit)}</span> ${chip(sf.s.nadac.state)}<br><span class="item-meta">eff. ${eff}</span></td><td>${med}</td></tr>`;
   });
   const partD = rows.some((r) => !r.f.medicare.missing && r.f.medicare.kind === 'part_d');
+  // Review C3: a page whose own product has no Medicare figure has no "Medicare's price is not your
+  // price." in its figure, so the table says it when it shows another product's Medicare figure.
+  const notYours = f.medicare.missing && rows.some((r) => !r.f.medicare.missing);
   return html`<section class="prose" aria-labelledby="h-siblings">
 <h2 id="h-siblings">Other strengths, forms and brands</h2>
 <p>${plural(sibs.length, 'other product')} in the NADAC file ${sibs.length === 1 ? 'shares' : 'share'} ${names.length === 1 ? `the FDA nonproprietary name ${names[0]}` : 'an FDA nonproprietary name'} with ${f.name}.${
@@ -1458,6 +1464,7 @@ ${joinHtml(body, '\n')}
 </tbody>
 </table>
 ${partD ? html`<p class="why">Part D is one average per brand and generic name, over every strength and form.</p>` : ''}
+${notYours ? html`<p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>` : ''}
 ${provLines('siblings', records, inputs)}
 </section>`;
 }
@@ -1528,12 +1535,13 @@ ${joinHtml(blocks, '\n')}
 }
 
 /**
- * On an insulin page (an FDA EPC class of Insulin or Insulin Analog, exactly: help.js isInsulin),
+ * On an insulin page (an FDA EPC class of Insulin or Insulin Analog, exactly, or with no class an
+ * FDA name the data classes as an insulin: help.js isInsulin),
  * the $35 line under the card (N6, decision 79): its state, stale once its year has passed by the
  * data's date, its source, "Medicare's price is not your price." and a link to the help page.
  */
 function insulinLine(model, product) {
-  if (!isInsulin(product)) return '';
+  if (!isInsulin(product, model.insulinNames)) return '';
   const v = insulinView(model.dataDate);
   return html`<div class="help-insulin-box">
 <p class="help-insulin" data-help="insulin_35">${v.text} ${chip(v.record.state)}${v.stale ? html` <span class="chip chip-stale">stale</span>` : ''}</p>

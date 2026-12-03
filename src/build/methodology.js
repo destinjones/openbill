@@ -405,6 +405,24 @@ ${PRICE_STATES.map(
 ${example(a)}`;
 }
 
+/**
+ * Why the joined NDCs without a price in force have none, naming only the reasons this build has
+ * (review NUM-02: a fixed list said some prices were not published when none was missing):
+ * ": it starts later", or ", for these reasons: 100 start later and 10 have ended".
+ */
+export function notLiveWhy(m) {
+  const n = m.notLive || {};
+  const said = [
+    ['upcoming', 'it starts later', 'start later'],
+    ['ended', 'it has ended', 'have ended'],
+    ['unpriced', 'CMS’s file gives a start date but no price', 'have a start date in CMS’s file but no price'],
+  ].filter(([k]) => n[k] > 0);
+  if (!said.length || m.rows - m.live === 0) return '';
+  if (said.length === 1) return `: ${said[0][1]}`;
+  const parts = said.map(([k, , many]) => `${formatCount(n[k])} ${many}`);
+  return `: ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 /** This build's numbers for a rule, after its description (null when the rule has none). */
 function ruleCoverage(r, a) {
   const cr = a.cards;
@@ -422,7 +440,7 @@ function ruleCoverage(r, a) {
     return html`<p>In this build ${plural(m.live, 'NDC')} have a negotiated price in force on ${m.date || 'the NADAC file date'}, the NADAC file’s date, and ${plural(
       m.cards,
       'card',
-    )} show one. ${formatCount(m.rows - m.live)} more NDCs join CMS’s file by NDC-9 with a price that is not in force on that date: it starts later, has ended, or is not published yet.</p>
+    )} show one. ${formatCount(m.rows - m.live)} more NDCs join CMS’s file by NDC-9 with a price that is not in force on that date${notLiveWhy(m)}.</p>
 `;
   }
   if (r.id === 'name-wide-average') {

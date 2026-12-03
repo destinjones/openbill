@@ -13,10 +13,10 @@ import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { issueUrl } from '../core/report.js';
 import { REPO_URL, SITE_URL } from '../core/config.js';
 import { siteSlugs } from '../core/slug.js';
-import { isoDate, parsePeriod } from '../core/dates.js';
+import { isoDate, localIsoDate, parsePeriod } from '../core/dates.js';
 import { sha256Hex } from '../core/sha256.js';
 import { parseHash, hashFor, nameKey, caselessNames, clipText } from '../core/hash.js';
-import { helpView, insulinView, isInsulin, isHelpHost } from '../core/help.js';
+import { helpView, insulinView, isInsulin, insulinNames, isHelpHost } from '../core/help.js';
 
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
@@ -38,7 +38,9 @@ const app = {
   caseless: new Map(), // nameKey(name) → name, for a retyped or lower-cased name in a link
   partDContext: null, // partDNameContext(rows): each Part D name's products, for nameOutlier()
   index: null,
-  today: null,
+  today: null, // the UTC date, for ages (decision 29)
+  priceDay: null, // the reader's own calendar date, for which negotiated price is in force (decision 81)
+  insulinNames: null, // help.js insulinNames(app.products), the first time a card needs it
   // { product, qty: string, paid: string, paidNote: string|null, ndc, summary }. `paid` is what the
   // reader typed as what they were charged: kept in memory and in the address after # only
   // (so the browser's history has it), never saved or sent by OpenBill. `ndc` is linkNdc()'s answer
@@ -423,6 +425,9 @@ function medicareValue(s, ref, refPack) {
   return ref.kind === 'mfp' ? unitRangeWords(s, ref.range, 6) : unitGroupsWords(s, rangesByUnit(ref.range.records));
 }
 
+/** The negotiated-price notes that give a future price: shown in the Medicare figure when it leads. */
+const FUTURE_MFP = new Set(['note.mfp.next', 'note.mfp.later']);
+
 function figureMedicare(s, refPack) {
   const ref = s.reference;
   if (isMissing(ref)) {
@@ -437,11 +442,13 @@ function figureMedicare(s, refPack) {
   const fresh = freshChip(worstFresh(freshnessFor(s, REF_SOURCES[ref.kind])));
   const ended = ref.kind === 'mfp' && s.mfp.chip ? ` <span class="chip chip-out-of-date" aria-describedby="legend-out-of-date">${esc(s.mfp.chip)}</span>` : '';
   const hero = ref.notes.find((n) => n.key !== 'honesty.not_your_price' && !/\.full$/.test(n.key));
-  const next = ref.kind === 'mfp' ? s.mfp.notes.find((n) => n.key === 'note.mfp.next') : null;
+  // Every future negotiated price goes with today's, before its source line (review NUM-03): the
+  // next one (note.mfp.next), then each after it (note.mfp.later), never among NADAC's notes.
+  const future = ref.kind === 'mfp' ? s.mfp.notes.filter((n) => FUTURE_MFP.has(n.key)) : [];
   return `<section class="fig fig-medicare" aria-labelledby="fig-md">
 <h2 id="fig-md" class="fig-label">${esc(medicareLabel(ref, refPack))}</h2>
 <p class="fig-value"><span class="amount${refPack ? '' : ' amount-unit'}" data-figure="medicare">${esc(medicareValue(s, ref, refPack))}</span> ${chip(r.state)}${fresh ? ` ${fresh}` : ''}${ended}</p>
-${ref.arith ? `<p class="arith mono">${esc(ref.arith)}</p>\n` : ''}${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${next ? `<p class="fig-note fig-note-small">${esc(next.text)}</p>\n` : ''}${notYoursHtml()}
+${ref.arith ? `<p class="arith mono">${esc(ref.arith)}</p>\n` : ''}${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${future.map((n) => `<p class="fig-note fig-note-small" data-note="${esc(n.key)}">${esc(n.text)}</p>\n`).join('')}${notYoursHtml()}
 ${provLines(r.records, ref.inputs)}</section>`;
 }
 
@@ -496,9 +503,9 @@ function notesHtml(s) {
     }
     for (const note of ref.setting_notes) out.push(why(note));
   }
-  // The negotiated-price notes (F3), except the next price, which is in the hero.
+  // The negotiated-price notes (F3), except the future prices that are in the Medicare figure.
   for (const n of s.mfp.notes) {
-    if (n.key === 'note.mfp.next') continue;
+    if (n.key === 'note.mfp.next' || (n.key === 'note.mfp.later' && !isMissing(ref) && ref.kind === 'mfp')) continue;
     out.push(n.key === 'fresh.mfp.ended' ? `<p class="fresh fresh-stale"><span class="chip chip-out-of-date" aria-describedby="legend-out-of-date">${esc(say('chip.out_of_date.label'))}</span> ${esc(n.text)}</p>` : why(n.text, 'mfp-note'));
   }
   if (!isMissing(s.medicaid_fee) && !s.medicaid_fee.held) {
@@ -1305,8 +1312,11 @@ ${notYoursHtml()}${provLines([v.record])}`;
 
 function helpHtml(product) {
   const v = helpView(app.today);
+  // The FDA names the data classes as an insulin, worked out the first time a card needs them, for a
+  // product FDA lists with no class (help.js isInsulin; review C6).
+  if (!app.insulinNames) app.insulinNames = insulinNames(app.products);
   return `<div id="help" class="help">
-${isInsulin(product) ? helpInsulinHtml(insulinView(app.today)) : ''}<details id="help-panel" class="help-panel"><summary>${esc(v.summary)}</summary><div class="help-body">
+${isInsulin(product, app.insulinNames) ? helpInsulinHtml(insulinView(app.today)) : ''}<details id="help-panel" class="help-panel"><summary>${esc(v.summary)}</summary><div class="help-body">
 <p class="help-intro">${esc(v.intro)}</p>
 ${v.routes.map(helpRouteHtml).join('\n')}
 </div></details>
@@ -1314,12 +1324,13 @@ ${v.routes.map(helpRouteHtml).join('\n')}
 }
 
 /**
- * summarizeProduct()'s options on the card: today's date for the negotiated price, the fee table
+ * summarizeProduct()'s options on the card: the reader's own calendar date for the negotiated
+ * price (decision 81: a price starts at the reader's midnight, not UTC's), the fee table
  * for F4, the sources for the years its sentences name, and whether the reader set the quantity
  * (typed it, or tapped a chip), which decides the quantity's words (qty.kicker.*, qty.phrase).
  */
 function cardOpts(set) {
-  return { partDContext: app.partDContext, fees: app.doc.medicaid_dispensing_fees, sources: app.doc.sources, date: app.today, set: Boolean(set) };
+  return { partDContext: app.partDContext, fees: app.doc.medicaid_dispensing_fees, sources: app.doc.sources, date: app.priceDay, set: Boolean(set) };
 }
 
 function summaryFor(product, qty, set) {
@@ -1634,7 +1645,7 @@ function runSearch(query) {
   const miss = q === app.missQuery ? 'No drug by that name. ' : '';
   // searchScreen() (FX-09) adds what the results need said: a brand priced under its generic, a
   // drug missing from NADAC, suggestions, and the hint.
-  const screen = searchScreen(app.index, q, { limit: COUNT_LIMIT, today: app.today });
+  const screen = searchScreen(app.index, q, { limit: COUNT_LIMIT, today: app.priceDay });
   const all = screen.results;
   const shown = all.slice(0, RESULT_LIMIT);
   app.allResults = all;
@@ -2188,7 +2199,9 @@ async function start() {
     await nextTask();
     app.byName = new Map(app.products.map((p) => [p.name, p]));
     app.caseless = caselessNames(app.byName.keys());
-    app.today = isoDate(new Date());
+    const now = new Date();
+    app.today = isoDate(now);
+    app.priceDay = localIsoDate(now);
     // The card first; the search index, which the card does not need, in a later task. Focus already
     // in the card (the skip link's target, the loading line's link) stays in it, at the same place.
     renderFromHash({ focus: $('card').contains(document.activeElement), scroll: false });

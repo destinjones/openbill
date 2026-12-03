@@ -507,6 +507,13 @@ export function analyzeDoc(doc) {
   // Negotiated prices (F3): the file, the join and what is in force on the NADAC file's date.
   const mfpRows = linked.filter((r) => r.mfp);
   const mfpLive = date ? linked.filter((r) => mfpStatus(r, date).status === 'live') : [];
+  // Why each joined row that is not live has no price in force on the date (review NUM-02): only
+  // the reasons that occur are said on methodology.html.
+  const mfpNotLive = { upcoming: 0, ended: 0, unpriced: 0, none: 0 };
+  if (date) for (const r of mfpRows) {
+    const st = mfpStatus(r, date).status;
+    if (st !== 'live') mfpNotLive[st] += 1;
+  }
   const mfpWithout = isPlainObject(doc.mfp_without_nadac) ? Object.values(doc.mfp_without_nadac) : [];
   const mfp = Object.freeze({
     date: date || null,
@@ -515,6 +522,7 @@ export function analyzeDoc(doc) {
     ndc9Joined: new Set(mfpRows.map((r) => r.mfp.ndc9)).size,
     products: new Set(mfpRows.map((r) => r.name)).size,
     live: mfpLive.length,
+    notLive: Object.freeze(mfpNotLive),
     liveProducts: mfpSomeProducts,
     cards: mfpCards,
     without: mfpWithout.length,

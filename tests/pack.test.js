@@ -250,6 +250,16 @@ test('packedText is the packed JSON with a chunk a line, and packedTextReader re
   const cut = packedTextReader();
   cut.push(text.slice(0, text.lastIndexOf('\n') - 5));
   assert.throws(() => cut.end());
+  // A chunk after the last line break is refused by how the tail must start (review CT-5) …
+  const late = packedTextReader();
+  late.push(text.slice(0, text.lastIndexOf('\n') + 1));
+  late.push(`${JSON.stringify(packed.chunks[0])}],"x":1}`);
+  assert.throws(() => late.end(), /does not end as packedText\(\) ends it/);
+  // … and a tail with a "chunks" key of its own, which would bring chunks back, by its own check.
+  const twice = packedTextReader();
+  twice.push(text.slice(0, text.lastIndexOf('\n') + 1));
+  twice.push(`],"chunks":[${JSON.stringify(packed.chunks[0])}]}`);
+  assert.throws(() => twice.end(), /a "chunks" key of its own/);
 });
 
 test('pack is small: under 35% of the full JSON', () => {

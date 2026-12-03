@@ -18,9 +18,13 @@ const UP = '../';
 
 export const HELP_PATH = 'help/';
 
-/** The page's title and meta description (each under its cap: 70 and 160 characters). */
+/**
+ * The page's title and meta description (each under its cap: 70 and 160 characters). They say
+ * "help you pay", never "lower": the Payment Plan, one of the routes, does not lower a cost, as
+ * Medicare.gov and the route itself say, and SHIP counseling lowers no price (review C2).
+ */
 export const HELP_TITLE = `Help paying for a drug: official routes | ${APP_NAME}`;
-export const HELP_META = 'Government programs that may lower what you pay for a drug: Extra Help, Part D limits, the Payment Plan, SHIP counseling and Medicaid, each with its source.';
+export const HELP_META = 'Government programs that may help you pay for a drug: Extra Help, Part D limits, the Payment Plan, SHIP counseling and Medicaid, each with its source.';
 
 function govLink(url, text) {
   if (!isHelpHost(url)) throw new Error(`helppage: refusing a link off the government hosts: ${JSON.stringify(url)}`);

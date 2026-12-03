@@ -308,6 +308,26 @@ function encoderCases() {
   return { cases, text };
 }
 
+// Review CT-3: the needle cases above sit in noise, so the planner stores them and no distance is
+// ever written. Here the filler compresses, so the block is coded and the second needle's match at
+// the window's edge is written: 32,768 bytes back is the farthest DEFLATE allows, 32,769 is not.
+test('deflateRaw: a match exactly at the 32 KB window edge is used, one byte beyond it never is', () => {
+  const needle = Buffer.from('needle-in-a-haystack');
+  const filler = (len) => Buffer.from('0123456789'.repeat(Math.ceil(len / 10)).slice(0, len));
+  const at = (d) => Buffer.concat([needle, filler(d - needle.length), needle]);
+  const size = {};
+  for (const d of [32767, 32768, 32769, 32770]) {
+    const c = at(d);
+    const z = Buffer.from(deflateRaw(c));
+    assert.equal((z[0] >> 1) & 3, 2, `distance ${d}: the first block is coded with dynamic codes, not stored`);
+    assert.ok(zlib.inflateRawSync(z).equals(c), `distance ${d}: round trip`);
+    size[d] = z.length;
+  }
+  // Within the window the second needle is one match, a few bytes; beyond it, 20 literals.
+  assert.ok(size[32768] + 8 <= size[32769], `the match at 32,768 is written (${size[32768]} bytes against ${size[32769]})`);
+  assert.ok(size[32767] + 8 <= size[32770], `the match at 32,767 is written (${size[32767]} bytes against ${size[32770]})`);
+});
+
 test('deflateRaw round-trips through zlib and is deterministic, edge cases included', () => {
   const { cases, text } = encoderCases();
   for (const c of cases) {

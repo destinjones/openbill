@@ -666,9 +666,12 @@ export function packedTextReader() {
       const rest = pending;
       pending = '';
       if (!started) return [JSON.parse(rest)];
+      // A chunk after the last line break makes the tail start with '{', not ']', and is refused here.
       if (!rest.startsWith(']')) throw new Error('packedTextReader: the text does not end as packedText() ends it');
       const { chunks, ...fields } = JSON.parse(`{"chunks":[${rest}`);
-      if (chunks.length) throw new Error('packedTextReader: a chunk after the last line break');
+      // The tail closes the chunks at once, so only a second "chunks" key in it can bring chunks back
+      // (JSON.parse keeps the last); the read would lose them, so it is refused (review CT-5).
+      if (chunks.length) throw new Error('packedTextReader: the tail after the chunks has a "chunks" key of its own');
       return [fields];
     },
   };
