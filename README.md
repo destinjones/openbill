@@ -80,9 +80,12 @@ Every number is in one of four states, shown on the card:
 - If a source is stale or a file is empty, show that rather than a zero.
 - Disclaimer footer: not medical advice, no warranty, other people's data can be wrong.
 
-Every number on the card shows its state, source, file, effective date and retrieved date,
-always visible. The provenance panel adds the reason, the NADAC explanation codes, the NDCs
-and the formula. A blank or unreadable cell in a source file is never shown as zero: the
+The card's NADAC figure and its Medicare figure each show their state, source, file, effective
+date and retrieved date, always visible. A figure OpenBill calculates from them, such as how the
+two compare or the estimate with a dispensing fee, shows its state and each input's own date or
+period. Search results and the "What were you charged?" line show a state and leave the dates to
+the card. The provenance panel adds the reason, the NADAC explanation codes, the NDCs and the
+formula. A blank or unreadable cell in a source file is never shown as zero: the
 card says "We don't know yet" and explains why.
 
 The sources, their licences and terms are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).

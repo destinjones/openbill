@@ -556,8 +556,11 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   a bare `#NAME` opens a card, and a plain fragment such as `#main` or `#utm_source=reddit` leaves
   the card alone ([decision 53](DECISIONS.md#53-the-address-the-live-regions-and-the-time-before-the-data-arrives)).
 - The state chip and the provenance line (source, file, effective date, retrieved date) are
-  on the card for every number, always visible. The provenance panel (reason, explanation
-  codes, NDCs, the formula) opens from the card.
+  on the card, always visible, for every figure read from a file: the NADAC figure and the
+  Medicare figure. A calculated figure (the comparison, the F4 estimate) shows its chip and each
+  input's own date or period (`calcText`, `f4SourceText` in app.js). A search result and the
+  paid line show a chip only; their dates are on the card (FX-12, W18). The provenance panel
+  (reason, explanation codes, NDCs, the formula) opens from the card.
 - Every card has "Wrong? Tell us", a prefilled `wrong-price.yml` issue.
 
 ## Issue-form field ids (shared by `.github/ISSUE_TEMPLATE/*.yml` and `src/core/report.js`)
