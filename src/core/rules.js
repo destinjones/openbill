@@ -3179,11 +3179,14 @@ function compareSummary(kind, perNdc, pack, ctx) {
   const notCompared = say('value.not_compared');
   const base = { kind, label: say('label.compare'), shown: false, multiple: null, hero: notCompared, words: null, headline: null };
   const done = (form, lines, extra = {}) => Object.freeze({ ...base, form, lines: Object.freeze(lines), ...extra });
-  // FX-01 on a placeholder: the section says why there is no comparison yet, whatever the Medicare
-  // figure. Decision 86 moved the line here from under the kicker, where it pushed the hero down.
+  // FX-01 on a placeholder: the section says why there is no comparison yet. Decision 86 moved the
+  // line here from under the kicker, where it pushed the hero down. It ends "to compare", so it is
+  // given only where the amount on the label would let the card compare: a Part D or Part B figure.
+  // With no Medicare figure, or a negotiated price (never compared as a multiple), it would promise
+  // a comparison that no amount brings, so those sections keep their own lines (decision 86).
   const held = ctx.quantity.placeholder ? [line(ctx.quantity.placeholder_key, ctx.quantity.placeholder_line)] : [];
-  if (kind === null) return done('none', [line('compare.none', say('compare.none')), ...held]);
-  if (kind === 'mfp') return done('mfp', [...mfpCompareLines(perNdc), ...held]);
+  if (kind === null) return done('none', [line('compare.none', say('compare.none'))]);
+  if (kind === 'mfp') return done('mfp', mfpCompareLines(perNdc));
   if (ctx.quantity.placeholder) return done('placeholder', held);
   if (!pack.missing && pack.max.value < 0.005) {
     return done('tiny', [line('qty.tiny', say('qty.tiny', { unit_word: ctx.unitWord, nadac_unit: formatUnitPrice(ctx.nadac.max.value) }))]);

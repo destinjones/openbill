@@ -16,7 +16,7 @@ import { groupProducts } from '../src/core/search.js';
 import { summarizeProduct, defaultQuantity, partDNameContext, paidLadder, paidComparison, LADDER_ORDER } from '../src/core/rules.js';
 import { siblings, genericOption } from '../src/core/related.js';
 import { askAtCounter, counterQuestions, nadacFileDate } from '../src/core/counter.js';
-import { say, NOT_YOUR_PRICE, SLOTS } from '../src/core/words.js';
+import { say, NOT_YOUR_PRICE, PAID_PRIVACY, SLOTS } from '../src/core/words.js';
 import { formatMoney, multiplyDecimal, subtractDecimal } from '../src/core/money.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json', import.meta.url), 'utf8'));
@@ -191,8 +191,11 @@ test('paidLadder: on a placeholder quantity it holds back, with FX-01’s senten
     assert.deepEqual(L.lines, [L.held_line]);
     // The page's ladder (no amount) holds back the same way.
     assert.equal(paidLadder(null, s, null).held, true);
-    // The compare section carries the same line whatever the Medicare figure (decision 86).
-    assert.ok(s.compare.lines.some((l) => l.text === s.quantity.placeholder_line), `${name}: ${s.compare.form}`);
+    // The compare section carries the same line where the amount would let the card compare, on a
+    // Part D or Part B figure; with no Medicare figure it keeps only its own line (decision 86).
+    const compares = ['part_d', 'part_b'].includes(s.compare.kind);
+    assert.equal(s.compare.lines.some((l) => l.text === s.quantity.placeholder_line), compares, `${name}: ${s.compare.kind}`);
+    if (!compares) assert.deepEqual(s.compare.lines.map((l) => l.key), ['compare.none'], name);
   }
 });
 
@@ -375,4 +378,30 @@ test('every product: the ladder sorted, gaps last, held only without a usable to
     assert.equal(a.questions[0].key === 'n2.q.cash' || a.questions[0].key === 'n2.q.cash.placeholder', true);
   }
   assert.ok(held > 0 && withGeneric > 0, `${held} held, ${withGeneric} with a generic row`);
+});
+
+test('every placeholder card: "How the two compare" says to enter the amount only where that would let it compare (decision 86)', () => {
+  const kinds = { part_d: 0, part_b: 0, mfp: 0, none: 0 };
+  for (const p of REAL) {
+    const { s } = realCard(p);
+    if (!s.quantity.placeholder) continue;
+    const kind = s.compare.kind || 'none';
+    kinds[kind] += 1;
+    const has = s.compare.lines.some((l) => l.key === s.quantity.placeholder_key && l.text === s.quantity.placeholder_line);
+    if (kind === 'part_d' || kind === 'part_b') {
+      assert.equal(has, true, `${p.name}: ${kind}`);
+      assert.equal(s.compare.form, 'placeholder', p.name);
+    } else {
+      // No Medicare figure, or a negotiated price, which is never compared as a multiple: no amount
+      // brings a comparison, so the line, which ends "to compare", is not there.
+      assert.equal(has, false, `${p.name}: ${kind}`);
+      assert.ok(s.compare.lines.every((l) => !/to compare\.$/.test(l.text)), p.name);
+    }
+  }
+  assert.ok(kinds.part_d > 0 && kinds.none > 0, JSON.stringify(kinds));
+});
+
+test('the quantity carries the amount’s privacy sentence, verbatim (the spec: PAID_PRIVACY extended to the quantity)', () => {
+  assert.equal(say('qty.privacy'), PAID_PRIVACY);
+  assert.ok(say('paid.hint', { qty_phrase: '30 tablets' }).endsWith(PAID_PRIVACY));
 });

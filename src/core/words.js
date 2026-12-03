@@ -309,6 +309,9 @@ export const SLOTS = Object.freeze({
   "qty.chip.fda.inner.aria": slot("{amount} {unit_plural}, one {inner_word} of an FDA pack", 60),
   // FX-01; facts: none (no factual claim)
   "qty.chips.hint": slot("Tap a number, or type your own.", 60),
+  // N2 (decision 85): PAID_PRIVACY, verbatim, for the quantity the reader sets, which rides in the
+  // address after # (&qty=) as the amount does; facts: none (no factual claim)
+  "qty.privacy": slot("OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 160),
   // FX-01; facts: none (no factual claim)
   "qty.tiny": slot("This total is under 1 cent. Compare the price for 1 {unit_word} instead: {nadac_unit}.", 140),
 
