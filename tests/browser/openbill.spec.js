@@ -12,7 +12,8 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
 import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidComparison, parsePaid, startingPrice, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidComparison, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
+import { siblings, genericOption } from '../../src/core/related.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, unitWords } from '../../src/core/words.js';
 import { formatMoney, formatMultiple, formatUnitPrice } from '../../src/core/money.js';
 import { formatNdc } from '../../src/core/ndc.js';
@@ -345,6 +346,140 @@ test('the hero: both figures, how they compare and their chips are visible witho
   }
   for (const sel of ['[data-figure="pharmacy"]', '[data-figure="medicare"]', '[data-figure="spread"]', '.fig-pharmacy .fig-value .chip', '.fig-medicare .fig-value .chip', '.spread .fig-value .chip', '.fig-pharmacy .fig-note', '.fig-medicare .fig-note', '.fig-medicare .not-yours']) await expect(page.locator(sel)).toBeInViewport({ ratio: 1 });
 });
+
+// N1 (decision 84): the generic row under a brand's title. Its words and figure come from core
+// (genericOption() over the page's own data), never written here.
+function genericRow(name, qty, set = false) {
+  const p = byName.get(name);
+  const q = qty === undefined ? defaultQuantity(p).qty : qty;
+  const s = summarizeProduct(p.rows, q, coreOpts({ set }));
+  return genericOption(p, () => siblings(p, products), q, { vars: s.quantity.vars, words: s.unit_words, placeholder: s.quantity.placeholder });
+}
+
+/** The row's box, whether the page scrolls sideways, and where the row sits among the card's parts. */
+async function rowLayout(page) {
+  return page.evaluate(() => {
+    const row = document.getElementById('generic');
+    const head = document.querySelector('#card .card-head');
+    const first = document.querySelector('#figures section');
+    return {
+      afterTitle: head.nextElementSibling === row,
+      beforeFigures: Boolean(row.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING),
+      sideways: document.documentElement.scrollWidth > window.innerWidth,
+      rowRight: row.getBoundingClientRect().right,
+      card: document.getElementById('card').getBoundingClientRect().right,
+    };
+  });
+}
+
+test('the generic row, class A: one link of 44px or more under the title, to the generic’s card at the same quantity', async ({ page }) => {
+  const name = 'LIPITOR 20 MG TABLET';
+  skipIfGone(name);
+  const g = genericRow(name, 60, true);
+  test.skip(!g || g.kind !== 'linked', `${name} links no generic in this data`);
+  const seen = await open(page, `${PAGE}${hashFor(name, 60)}`);
+  const row = page.locator('#generic');
+  await expect(row).toHaveAttribute('data-generic', 'linked');
+  const link = row.locator('a.generic-link');
+  await expect(link).toHaveCount(1);
+  // As a screen reader hears it: the lead, CMS's figure under F1's label, its state.
+  await expect(link).toHaveText(`${g.lead} ${g.figure} filed`);
+  await expect(link).toHaveAttribute('href', hashFor(g.sibling.name, 60));
+  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  const lay = await rowLayout(page);
+  expect(lay.afterTitle, 'directly under the title').toBe(true);
+  expect(lay.beforeFigures, 'before the first figure').toBe(true);
+  expect(lay.sideways, 'no sideways scroll').toBe(false);
+  expect(lay.rowRight).toBeLessThanOrEqual(lay.card + 0.5);
+  // The do-not-switch line and the figure's source line, first in the notes below the figures.
+  const notes = page.locator('#after .generic-source');
+  await expect(notes.locator('.generic-ask')).toHaveText(say('generic.ask'));
+  await expect(notes).toContainText(say('generic.source'));
+  await expect(notes.locator('.prov').first()).toContainText(g.range.min.source_file);
+  if (g.gap) await expect(notes.locator('.generic-gap')).toHaveText(`${g.gap_line} derived`);
+  // A new quantity moves the row's figure and its link with it.
+  await page.locator('#qty').fill('90');
+  const g90 = genericRow(name, '90', true);
+  await expect(link).toHaveText(`${g90.lead} ${g90.figure} filed`);
+  await expect(link).toHaveAttribute('href', hashFor(g.sibling.name, 90));
+  // The link opens the generic's card at the reader's quantity.
+  await link.click();
+  await expect(page.locator('#card-title')).toHaveText(g.sibling.name);
+  await expect(page.locator('#qty')).toHaveValue('90');
+  expect((await hashParams(page)).get('qty')).toBe('90');
+  await expect(page.locator('#generic')).toBeHidden();
+  await seen.check();
+});
+
+test('the generic row, classes B and C: CMS’s figure with no link and why; or the file lists none; a generic has no row', async ({ page }) => {
+  const b = ['ADVAIR 250-50 DISKUS', 'COSOPT EYE DROPS'].find((n) => byName.has(n) && genericRow(n) && genericRow(n).kind === 'filed');
+  const c = ['ELIQUIS 5 MG TABLET', 'ARMOUR THYROID 30 MG TABLET'].find((n) => byName.has(n) && genericRow(n) && genericRow(n).kind === 'none');
+  test.skip(!b || !c, 'no class B or class C card named here in this data');
+  const seen = await open(page, `${PAGE}${hashFor(b)}`);
+  const gb = genericRow(b);
+  const row = page.locator('#generic');
+  await expect(row).toHaveAttribute('data-generic', 'filed');
+  await expect(row.locator('a')).toHaveCount(0);
+  await expect(row.locator('p').first()).toHaveText(`${gb.lead} ${gb.figure} ${gb.state}`);
+  await expect(row.locator('.generic-why')).toHaveText(say('generic.filed.why'));
+  expect((await rowLayout(page)).sideways).toBe(false);
+  await page.evaluate((h) => { location.hash = h; }, hashFor(c, 60));
+  await expect(page.locator('#card-title')).toHaveText(c);
+  await expect(row).toHaveAttribute('data-generic', 'none');
+  await expect(row).toHaveText(genericRow(c, 60, true).text);
+  await expect(page.locator('#after .generic-source')).toHaveCount(0);
+  await page.evaluate((h) => { location.hash = h; }, hashFor(DEFAULT, DEFAULT_QTY));
+  await expect(page.locator('#card-title')).toHaveText(DEFAULT);
+  await expect(row).toBeHidden();
+  await seen.check();
+});
+
+test('a brand’s search result carries its generic row’s figure and chip on a second line; a generic’s does not', async ({ page }) => {
+  const name = 'LIPITOR 20 MG TABLET';
+  skipIfGone(name, 'ATORVASTATIN 20 MG TABLET');
+  const seen = await open(page, PAGE);
+  await page.locator('#q').fill('lipitor 20');
+  const brand = page.locator('#results button.result').filter({ has: page.locator('.result-name', { hasText: /^LIPITOR 20 MG TABLET$/ }) });
+  const sg = startingGeneric(byName.get(name).rows);
+  await expect(brand.locator('.result-generic')).toHaveText(`${sg.text} ${sg.state}`);
+  await page.locator('#q').fill('atorvastatin 20');
+  const generic = page.locator('#results button.result').filter({ has: page.locator('.result-name', { hasText: /^ATORVASTATIN 20 MG TABLET$/ }) });
+  await expect(generic).toHaveCount(1);
+  await expect(generic.locator('.result-generic')).toHaveCount(0);
+  await seen.check();
+});
+
+// Decision 70 holds with the row (decision 84): the default card and one brand card of each form
+// keep the first figure, and with a Medicare figure "Medicare's price is not your price.", on the
+// first screen. The sweep of every brand card is in decision 84.
+const FOLD_CARDS = [
+  ['Part D plain', ['ZOLOFT 50 MG TABLET', 'LIPITOR 10 MG TABLET'], (s) => s.compare.form === 'plain' && s.compare.kind === 'part_d'],
+  ['name-wide', ['LIPITOR 20 MG TABLET', 'ABILIFY 10 MG TABLET'], (s) => s.compare.form === 'name_wide'],
+  ['Part B', ['CELESTONE SOLUSPAN 30 MG/5 ML', 'CELLCEPT 500 MG TABLET'], (s) => s.compare.kind === 'part_b'],
+  ['negotiated price', ['FARXIGA 10 MG TABLET', 'ELIQUIS 5 MG TABLET'], (s) => s.compare.form === 'mfp'],
+  ['placeholder', ['ADVAIR 250-50 DISKUS', 'ADVAIR 100-50 DISKUS'], (s) => s.compare.form === 'placeholder'],
+];
+for (const [form, names, isForm] of FOLD_CARDS) {
+  test(`the generic row keeps a ${form} card’s first figure and its Medicare line on the first screen`, async ({ page }) => {
+    const name = names.find((n) => byName.has(n) && genericRow(n) && isForm(summarizeProduct(byName.get(n).rows, defaultQuantity(byName.get(n)).qty, coreOpts())));
+    test.skip(!name, `no ${form} brand card named here in this data`);
+    const seen = await open(page, `${PAGE}${hashFor(name)}`);
+    await expect(page.locator('#card-title')).toHaveText(name);
+    await expect(page.locator('#generic')).toHaveAttribute('data-generic', genericRow(name).kind);
+    const box = await page.evaluate(() => {
+      const bottom = (sel) => {
+        const el = document.querySelector(sel);
+        return el ? el.getBoundingClientRect().bottom : null;
+      };
+      return { h: window.innerHeight, y: window.scrollY, hero: bottom('[data-figure="pharmacy"]') ?? bottom('[data-figure="pharmacy-unit"]'), notYours: bottom('.fig-medicare .not-yours'), sideways: document.documentElement.scrollWidth > window.innerWidth };
+    });
+    expect(box.y).toBe(0);
+    expect(box.hero, `${name}: the first figure ends at ${box.hero}`).toBeLessThanOrEqual(box.h);
+    if (box.notYours !== null) expect(box.notYours, `${name}: "Medicare's price is not your price." ends at ${box.notYours}`).toBeLessThanOrEqual(box.h);
+    expect(box.sideways).toBe(false);
+    await seen.check();
+  });
+}
 
 test('the state chips are on the card as visible text', async ({ page }) => {
   await open(page, PAGE);

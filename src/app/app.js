@@ -4,7 +4,7 @@
 import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
 import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
@@ -17,6 +17,7 @@ import { isoDate, localIsoDate, parsePeriod } from '../core/dates.js';
 import { sha256Hex } from '../core/sha256.js';
 import { parseHash, hashFor, nameKey, caselessNames, clipText } from '../core/hash.js';
 import { helpView, insulinView, isInsulin, insulinNames, isHelpHost } from '../core/help.js';
+import { siblings, genericOption } from '../core/related.js';
 
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
@@ -48,6 +49,7 @@ const app = {
   current: null,
   cache: new Map(), // product name → summarizeProduct(rows) without a quantity
   priceCache: new Map(), // product name → startingPrice(): the card's opening total and unit prices, for search results
+  genericCache: new Map(), // product name → startingGeneric(): a brand result's second line, or null
   announce: null, // timer for the card's status message and, with it, the paid result
   paidTimer: null, // timer for the "What were you charged?" result while its box is typed in
   paidShown: '', // the paid result's current HTML, so an unchanged one is not written (and read out) again
@@ -469,11 +471,56 @@ function datesWords(dates) {
   return andList([...new Set(dates)].sort());
 }
 
+/**
+ * The generic row under a brand's name (N1, decision 84): genericOption() for the card's quantity,
+ * or null for a generic or a biologic. The siblings are looked up only when CMS files a figure.
+ */
+function genericFor(product, s, qty) {
+  return genericOption(product, () => siblings(product, app.products), qty === '' ? undefined : qty, {
+    vars: s.quantity.vars,
+    words: s.unit_words,
+    placeholder: s.quantity.placeholder,
+  });
+}
+
+/**
+ * The row itself, kept short so the figures stay on a phone's first screen (decision 70): class A
+ * is one link to the generic's card at the same quantity; class B the same figure, unlinked, and
+ * why; class C one line. The brand-lower line stays in the row, by the figure it qualifies. The
+ * do-not-switch line, the figure's source line and the multiple wait at the top of the notes below
+ * the figures (genericNotesHtml): in the row they pushed "Medicare's price is not your price." past
+ * a 360×780 screen on cards that kept it there before (decision 84).
+ */
+function genericHtml(g, qty) {
+  if (!g) return '<div id="generic" hidden></div>';
+  if (g.kind === 'none') return `<div id="generic" class="generic generic-none" data-generic="none"><p>${esc(g.text)}</p></div>`;
+  const figure = `<span class="generic-figure">${esc(g.figure)}</span> ${chip(g.state)}`;
+  const lower = g.lower_line ? `<p class="generic-lower">${esc(g.lower_line)}</p>` : '';
+  if (g.kind === 'linked') {
+    const href = hashFor(g.sibling.name, qty === QTY_UNREADABLE ? '' : qty);
+    return `<div id="generic" class="generic generic-linked" data-generic="linked"><a class="generic-link" href="${esc(href)}"><span class="generic-lead">${esc(g.lead)}</span> ${figure}</a>${lower}</div>`;
+  }
+  return `<div id="generic" class="generic generic-filed" data-generic="filed"><p><span class="generic-lead">${esc(g.lead)}</span> ${figure}</p><p class="generic-why">${esc(g.why)}</p>${lower}</div>`;
+}
+
+/**
+ * First in the notes below the figures: the generic row's do-not-switch line, where its figure
+ * comes from (with the source line), and the generic-gap multiple with its own.
+ */
+function genericNotesHtml(g) {
+  if (!g || g.kind === 'none') return '';
+  const gap = g.gap ? `\n<p class="generic-gap">${esc(g.gap_line)} ${chip(g.gap.state)}</p>\n${provLines([g.gap], g.gap_inputs)}` : '';
+  return `<div class="generic-source" data-generic-notes="${esc(g.kind)}"><p class="generic-ask">${esc(g.ask)}</p>
+<p class="about">${esc(say('generic.source'))}</p>
+${provLines(g.range.records)}${gap}</div>`;
+}
+
 /** Notes about the figures, after them: what they are, ages, carried-over prices, coverage, the FDA source. */
 function notesHtml(s) {
   const out = [];
   const why = (text, cls = 'why') => `<p class="${cls}">${esc(text)}</p>`;
   const ref = s.reference;
+  out.push(genericNotesHtml(app.current && app.current.summary === s ? app.current.generic : null));
   // What NADAC is, then (fold fallback) the hero notes that left the hero.
   if (!isMissing(s.pack)) {
     for (const n of s.pack.notes) if (n.key !== 'note.nadac.hero' || !HERO_NOTES) out.push(why(n.text, 'about'));
@@ -741,6 +788,8 @@ function rulesApplied(s) {
     if (!isMissing(x.reference) && (x.reference.kind === 'part_b' || x.reference.alternate)) used.add('part-b-per-nadac-unit');
     if (!isMissing(x.coinsurance)) used.add('part-b-coinsurance');
   }
+  const g = app.current && app.current.summary === s ? app.current.generic : null;
+  if (g) used.add('generic-gap');
   return RULES.filter((r) => used.has(r.id));
 }
 
@@ -896,6 +945,8 @@ function panelHtml(s, refPack) {
     parts.push(...m.panel.map((l) => aboutHtml(l.text)));
   }
   if (s.generic_nadac) parts.push(recordGroup(say('panel.group.generic'), s.generic_nadac.records));
+  const gen = app.current && app.current.summary === s ? app.current.generic : null;
+  if (gen && gen.gap) parts.push(recordGroup(say('panel.group.generic_gap'), [gen.gap], () => gen.gap_inputs));
 
   const ref = s.reference;
   if (isMissing(ref)) {
@@ -1326,10 +1377,12 @@ function renderCard({ focus = false, scroll = true } = {}) {
   const { product, qty } = app.current;
   const s = summaryFor(product, qty, app.current.set);
   app.current.summary = s;
+  app.current.generic = genericFor(product, s, qty);
   const f = figuresHtml(s);
   const share = pageUrl(product.name);
   dropAnnouncements();
   card.innerHTML = `${headHtml(s)}
+${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
@@ -1352,8 +1405,10 @@ function renderFigures() {
   const { product, qty } = app.current;
   const s = summaryFor(product, qty, app.current.set);
   app.current.summary = s;
+  app.current.generic = genericFor(product, s, qty);
   const f = figuresHtml(s);
   const fault = quantityFault(s, qty);
+  $('generic').outerHTML = genericHtml(app.current.generic, qty);
   $('figures').innerHTML = f.html;
   $('after').innerHTML = f.after;
   // A closed panel is built when it opens: writing it here cost more than the figures themselves
@@ -1509,6 +1564,12 @@ function summaryWithoutQty(product) {
   return s;
 }
 
+/** A brand result's second line (N1): its card's generic figure at the quantity the card opens with, or null. */
+function resultGeneric(product) {
+  if (!app.genericCache.has(product.name)) app.genericCache.set(product.name, startingGeneric(product.rows));
+  return app.genericCache.get(product.name);
+}
+
 /** A search result's price: the total its card opens with, then the per-unit prices (startingPrice, J11). */
 function resultPrices(product) {
   let p = app.priceCache.get(product.name);
@@ -1574,10 +1635,11 @@ function resultNote(r, query) {
 
 function resultItem(r, query) {
   const p = resultPrices(r.product);
+  const g = resultGeneric(r.product);
   return `<li><button type="button" class="result" data-name="${esc(r.product.name)}"${r.entered && !r.guess ? ` data-ndc="${esc(r.entered)}"` : ''}>
 <span class="result-name">${esc(r.product.name)}</span>
 <span class="result-meta">${p.pack ? `<span class="result-pack">${esc(p.pack)}</span> ` : ''}${chip(p.state)} <span class="result-price mono">${esc(p.unit)}</span></span>
-${resultNote(r, query)}
+${g ? `<span class="result-generic">${esc(g.text)} ${chip(g.state)}</span>\n` : ''}${resultNote(r, query)}
 </button></li>`;
 }
 
