@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-1HVJp/QTT6ZQA9MR9xp7VHgoxDiH2U+0LSOgPeKbPs0=&#39;; style-src &#39;sha256-YohYSBfDsA53WKfkubUJreQWT/O4iEAI0HB4mYON6Ls=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-glOCKGc8MwSMqdpPeeYPBVi/T3Jyyv25DRxhVOT9Xzk=&#39;; style-src &#39;sha256-q+gThQPp98HzzlNhzla7+TRkv7mgcOA/RrbWHQ2SZvU=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -332,6 +332,12 @@ pre {
   align-items: center;
   gap: 6px;
   font-size: 0.875rem;
+}
+
+/* The total the card opens with leads the row (J11); the per-unit prices follow, smaller. */
+.result-pack {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .result-price,
@@ -1630,6 +1636,7 @@ html[data-ready="error"] .try {
 </main>
 <footer class="site-footer">
 <p class="disclaimer">Disclaimer: not medical advice, no warranty, other people&#39;s data can be wrong.</p>
+<p class="footer-who">OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.</p>
 <p>A price is a <strong>range to expect</strong>, never a quote.</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">
@@ -1648,9 +1655,9 @@ html[data-ready="error"] .try {
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build c731c5544ef8</p>
+<p class="mono build-line">build 132cae25e625</p>
 </footer>
-<script type="application/json" id="openbill-build">{"build_id":"c731c5544ef8","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
+<script type="application/json" id="openbill-build">{"build_id":"132cae25e625","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
 <script>(function () {
 'use strict';
 const __m0 = (function () {
@@ -2807,6 +2814,8 @@ const SLOTS = Object.freeze({
 "card.subtitle.one": slot("1 package code (NDC) · priced per {unit_word}", 60),
 "card.coverage": slot("{n_with} of this product's {n_ndc} package codes have this Medicare figure. The others' reasons are in Sources and method.", 140),
 "card.coverage.one": slot("{n_with} of this product's {n_ndc} package codes has this Medicare figure. The others' reasons are in Sources and method.", 140),
+"card.coverage.other": slot("{n_with} of this product's {n_ndc} package codes have this Medicare figure. The other's reason is in Sources and method.", 140),
+"card.coverage.one.other": slot("{n_with} of this product's {n_ndc} package codes has this Medicare figure. The other's reason is in Sources and method.", 140),
 "chip.filed": slot("Filed: copied from a government file.", 80),
 "chip.published": slot("Published: from a rate a payer or provider posts.", 80),
 "chip.derived": slot("Derived: worked out from filed figures by a fixed rule.", 80),
@@ -2861,13 +2870,16 @@ const SLOTS = Object.freeze({
 "compare.none": slot("There is no Medicare figure to compare with.", 60),
 "arith.mfp": slot("{qty} × {mfp_unit} per {unit_word}", 60),
 "note.mfp.hero": slot("A Part D plan's price cannot be more than this, plus any dispensing fee.", 76),
-"note.mfp.next": slot("From {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 88),
+"note.mfp.next": slot("Medicare's negotiated price from {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 116),
 "note.mfp.later": slot("Medicare's negotiated price from {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 116),
-"note.mfp.ends": slot("This drug leaves Medicare's negotiation program on 2027-01-01, so this price applies only through 2026-12-31.", 140),
+"note.mfp.ends": slot("This drug leaves Medicare's negotiation program on {mfp_leave}, so this price applies only through {mfp_end}.", 140),
+"note.mfp.left": slot("This drug left Medicare's negotiation program on {mfp_leave}. Its negotiated price applied through {mfp_end}.", 140),
 "note.mfp.partial": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price, so the card shows Part D's figure.", 140),
 "note.mfp.partial.many": slot("Only {k} of this product's {n} NDCs have a Medicare negotiated price, so the card shows Part D's figure.", 140),
 "note.mfp.partial.none": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price. The others have none.", 140),
 "note.mfp.partial.none.many": slot("Only {k} of this product's {n} NDCs have a Medicare negotiated price. The others have none.", 140),
+"note.mfp.partial.none.other": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price. The other has none.", 140),
+"note.mfp.partial.none.many.other": slot("Only {k} of this product's {n} NDCs have a Medicare negotiated price. The other has none.", 140),
 "note.mfp.partd_moved": slot("Part D's {pd_year} figure is in Sources and method. It is from before this negotiated price began on {mfp_start}.", 140),
 "note.mfp.upcoming": slot("Medicare's negotiated price for this drug starts on {mfp_start}: {next_unit} per {unit_word}. Until then the card shows Part D's {pd_year} figure.", 150),
 "note.mfp.upcoming.none": slot("Medicare's negotiated price for this drug starts on {mfp_start}: {next_unit} per {unit_word}. Until then there is no Medicare figure on this card.", 150),
@@ -2945,12 +2957,17 @@ const SLOTS = Object.freeze({
 "reason.ndc.none": slot("No Medicare figure. Part D: {partd_reason} Part B: {partb_reason}", null),
 "fresh.masthead": slot("NADAC file of {nadac_asof}", 40),
 "fresh.loading": slot("Loading the NADAC file of {nadac_asof}…", 60),
+"result.pack": slot("{nadac_pack} for {qty_phrase}", 80),
+"result.unit": slot("NADAC {nadac_units}", 120),
+"footer.who": slot("OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.", 200),
 "fresh.nadac.ok": slot("NADAC file of {nadac_asof}: {age} days old. CMS posts a new file every week.", 140),
 "fresh.nadac.ok.one": slot("NADAC file of {nadac_asof}: 1 day old. CMS posts a new file every week.", 140),
 "fresh.nadac.stale": slot("The NADAC file of {nadac_asof} is {age} days old. CMS posts a new one every week, so this price may have changed.", 140),
 "fresh.nadac.out_of_date": slot("The NADAC file of {nadac_asof} is {age} days old. Do not rely on this price.", 140),
 "fresh.partd": slot("{pd_year} is the newest data year in CMS's Part D Spending by Drug file of {partd_file_date}.", 140),
 "fresh.partd.stale": slot("The Part D file of {partd_file_date} is {age} days old. CMS posts a new data year once a year, so this figure may have changed.", 140),
+"fresh.fda": slot("FDA NDC Directory file of {fda_asof}: {age} days old. OpenBill takes only names, forms and package sizes from it.", 140),
+"fresh.fda.one": slot("FDA NDC Directory file of {fda_asof}: 1 day old. OpenBill takes only names, forms and package sizes from it.", 140),
 "fresh.partb": slot("Part B limits are set for one quarter. These are for {quarter}.", 140),
 "fresh.partb.stale": slot("Past its quarter: these Part B limits applied {quarter}. A newer CMS file should be in use.", 140),
 "fresh.code4": slot("This price was carried over from an earlier file (CMS code 4). It took effect on {date}.", 140),
@@ -3088,7 +3105,7 @@ const SLOTS = Object.freeze({
 "readme.gif_alt": slot("A six-second clip of the OpenBill card: the search box types aripiprazole, the card for ARIPIPRAZOLE 10 MG TABLET resolves, the average invoice price (NADAC) appears, a rule draws, Medicare Part D's 2024 gross cost lands, the comparison between them counts up, and the source lines fade in. It is rendered from the live site's data on every deploy.", null),
 "readme.showcase": slot("**For 30 aripiprazole 10 mg tablets, the average invoice price is $3.71 (CMS NADAC, file of 2026-12-02). Medicare Part D's 2024 gross cost, one average per tablet across all strengths, comes to $46.50 for 30: 12.5 times as much, `estimated`.** The two figures are from different years. Part D's includes the dispensing fee, sales tax and the patient's share, before drug-maker rebates; NADAC leaves out discounts and rebates paid off the invoice. No public file says who keeps the difference. Medicare's price is not your price. [See the card](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30).", null, M),
 "readme.what": slot("OpenBill is one offline page that sets CMS's average invoice price for a drug (NADAC) beside Medicare's figures for it. Data as of: NADAC file of 2026-12-02; Medicare Part D data year 2024; Medicare Part B Oct 1 to Dec 31, 2026; Medicare negotiated prices, CMS file of 2026-11-25.", null),
-"readme.screenshot_alt": slot("The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, {n_ndc} package codes (NDCs), priced per tablet. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” NADAC + median Medicaid fee $14.21, estimated: $3.71 NADAC + $10.50 median Medicaid dispensing fee. How the two compare: 12.5×, estimated.", null, M),
+"readme.screenshot_alt": slot("The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, {n_ndc} package codes (NDCs), priced per tablet, for 30 tablets. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” How the two compare: 12.5 times, estimated.", null, M),
 "readme.list": slot("1. the average invoice price: CMS NADAC, a survey average of retail pharmacies' invoice prices, without discounts and rebates paid off the invoice | 2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit | 3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price | 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price | 5. if you type what you were charged, how many dollars it is above or below the average invoice price for the same amount", null),
 "readme.f4": slot("**NADAC + median Medicaid fee is not a cash price.** No source of cash prices may be reused: the companies and pharmacies that publish them forbid storing or copying them. So OpenBill adds one public figure to NADAC: $10.50, the median professional dispensing fee that state Medicaid programs set (49 states and DC; Texas has no dollar figure), from CMS's table for the quarter ending September 2026. It follows the shape of a Medicaid fee-for-service payment: an ingredient cost, with a fee added for each fill. It copies no price from anyone, and it is not compared with NADAC or with Medicare's figure as a multiple, because it is built from NADAC ({decision_link}).", null),
 "readme.state_derived": slot("- `derived`: worked out from filed figures by a stated rule (for example, quantity × price per unit).", null),
@@ -4320,7 +4337,7 @@ const { multiplyMoney, roundMoney, divideMoney, multiplyDecimal, subtractDecimal
 const { daysBetween, isIsoDate, parsePeriod } = __m7;
 const { SOURCE_INFO } = __m11;
 const { formatNdc, isNdc11 } = __m2;
-const { SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, quarterText, unitWords, qtyWords, dayWords } = __m8;
+const { SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, fill, swap, quarterText, unitWords, qtyWords, dayWords } = __m8;
 const DEFAULT_EA_QUANTITY = 30;
 const DEFAULT_EA_OTHER_QUANTITY = 1;
 const WHOLESALE_MIN_UNITS = 10;
@@ -5043,10 +5060,28 @@ if (isPenUnderPumpCode(row)) return missing(say('reason.partb.pen_insulin'), { r
 return partBPerNadacUnit(row, quarter);
 }
 const priced = (e) => e && usable(e.unit_price, 'usd') && isIsoDate(e.effective_date);
+function leavesAfter(price, prices) {
+const end = price.end_date;
+if (!isIsoDate(end) || end.slice(5) !== '12-31' || prices.some((e) => e.effective_date > end)) return null;
+return `${Number(end.slice(0, 4)) + 1}-01-01`;
+}
+const MFP_CYCLES = Object.freeze({
+2026: Object.freeze({ n_cycle: 'ten', cms_net: '22' }),
+2027: Object.freeze({ n_cycle: 'fifteen', cms_net: '44' }),
+2028: Object.freeze({ n_cycle: 'thirteen', cms_net: '45' }),
+});
+const MFP_CYCLE_SENTENCE = / CMS estimated that the \{n_cycle\} \{mfp_year\} negotiated prices together would have meant \{cms_net\}% lower net spending\./;
+function mfpVsPartDText(v, ipay) {
+const cycle = MFP_CYCLES[ipay] || null;
+const words = SLOTS['panel.mfp_vs_partd'].text;
+if (!cycle) return fill(swap(words, MFP_CYCLE_SENTENCE, ''), v);
+return fill(words, { ...v, mfp_year: String(ipay), n_cycle: cycle.n_cycle, cms_net: cycle.cms_net });
+}
 function mfpStatus(row, date) {
 if (!isIsoDate(date)) throw new RangeError(`mfpStatus needs a date as YYYY-MM-DD, got ${JSON.stringify(date)}`);
 const mfp = row && row.mfp ? row.mfp : null;
-const out = (status, price = null, later = [], ends = false) => Object.freeze({ status, date, price, next: later[0] || null, later: Object.freeze(later), ends, mfp });
+const out = (status, price = null, later = [], leaves = null) =>
+Object.freeze({ status, date, price, next: later[0] || null, later: Object.freeze(later), ends: status === 'live' && leaves !== null, leaves, mfp });
 if (!mfp || !Array.isArray(mfp.prices)) return out('none');
 const prices = mfp.prices.filter(priced).sort((a, b) => cmp(a.effective_date, b.effective_date));
 if (!prices.length) return out(mfp.prices.some((e) => e && isIsoDate(e.effective_date)) ? 'unpriced' : 'none');
@@ -5055,12 +5090,14 @@ const live = prices.filter(covers);
 const later = prices.filter((e) => e.effective_date > date);
 if (live.length) {
 const price = live[live.length - 1];
-const ends = price.end_date === '2026-12-31' && !prices.some((e) => e.effective_date > price.end_date);
-return out('live', price, later, ends);
+return out('live', price, later, leavesAfter(price, prices));
 }
 if (later.length) return out('upcoming', null, later);
 const ended = prices.filter((e) => e.end_date && e.end_date < date);
-return ended.length ? out('ended', ended[ended.length - 1]) : out('none');
+if (!ended.length) return out('none');
+const last = ended[ended.length - 1];
+const leaves = leavesAfter(last, prices);
+return leaves ? out('left', last, [], leaves) : out('ended', last);
 }
 function mfpReference(row, st) {
 const rec = st.price.unit_price;
@@ -5353,7 +5390,7 @@ const nadacDate = row.nadac.as_of_date || row.nadac.effective_date;
 const outlier = nameOutlier(row, context);
 const caveats = [
 ...(outlier ? [outlier.text] : []),
-`Part D averages every strength and form sold under ${partDNames(pd) || 'one brand and generic name'} into one figure, so it is not specific to this NDC.`,
+`Part D averages every strength and form sold under ${partDNames(pd) || 'one brand and generic name'} into one figure, so it is not specific to any one product or package code (NDC).`,
 `The Part D figure covers ${periodText(rec)}; the NADAC price is from the file of ${nadacDate}.`,
 `Part D spending basis, as the Part D record states it: ${rec.reason}`,
 ];
@@ -5541,6 +5578,9 @@ return say('fresh.partd.stale', { partd_file_date: fileDate, age: formatCount(Ma
 }
 if (info.id === 'asp_limits' && p) {
 return say(tier === 'ok' ? 'fresh.partb' : 'fresh.partb.stale', { quarter: quarterText(record.period) });
+}
+if (info.id === 'fda_ndc' && fileDate && tier === 'ok') {
+return age === 1 ? say('fresh.fda.one', { fda_asof: fileDate }) : say('fresh.fda', { fda_asof: fileDate, age: ageText });
 }
 return tier === 'ok'
 ? `${what}: ${days(age)} old. New ${sourceName(info)} files come out ${CADENCE_PHRASE[info.cadence] || info.cadence}.`
@@ -5997,7 +6037,23 @@ return Object.freeze({ qty: pack.qty, min, max, same: min.value === max.value })
 }
 const MFP_DP = NEGOTIATED_PRICE_DP;
 const priceText = (kind, v) => (kind === 'mfp' ? formatUnitPrice(v, MFP_DP) : formatUnitPrice(v));
-const rangeText = (kind, range) => (range.same ? priceText(kind, range.min.value) : `${priceText(kind, range.min.value)} to ${priceText(kind, range.max.value)}`);
+function workingUnitPrice(kind, value, qty, total) {
+const start = kind === 'mfp' ? MFP_DP : 5;
+const want = formatMoney(total);
+for (let dp = start; dp <= 10; dp++) {
+const text = formatUnitPrice(value, dp);
+const shown = Number(text.replace(/[$,]/g, ''));
+if (!Number.isFinite(shown)) continue;
+const exact = multiplyMoney(shown, qty);
+const rounded = roundMoney(exact);
+if (formatMoney(rounded > 0 ? rounded : exact) === want) return text;
+}
+return priceText(kind, value);
+}
+const workingText = (kind, range, rpack) => {
+const lo = workingUnitPrice(kind, range.min.value, rpack.qty, rpack.min.value);
+return range.same ? lo : `${lo} to ${workingUnitPrice(kind, range.max.value, rpack.qty, rpack.max.value)}`;
+};
 function productYears(list, sources) {
 const pd = list.map((x) => x.row.part_d && x.row.part_d.avg_per_unit).find(Boolean);
 const pb = list.map((x) => x.row.part_b && x.row.part_b.payment_limit).find((r) => r && parsePeriod(r.period));
@@ -6021,7 +6077,7 @@ let labelUnit = null;
 let arith = null;
 if (kind === 'mfp') {
 notes.push(line('note.mfp.hero', say('note.mfp.hero')));
-if (!rpack.missing && qv) arith = say('arith.mfp', { qty: qv.qty, mfp_unit: rangeText(kind, range), unit_word: ctx.unitWord });
+if (!rpack.missing && qv) arith = say('arith.mfp', { qty: qv.qty, mfp_unit: workingText(kind, range, rpack), unit_word: ctx.unitWord });
 } else if (kind === 'part_d') {
 if (rpack.missing || !unit) labelUnit = say('label.partd.unit', { pd_year: ctx.years.pd_year });
 notes.push(line('note.partd.hero', say('note.partd.hero')));
@@ -6029,11 +6085,11 @@ const pd = list[0].row.part_d;
 const name = partDName(pd);
 const full = name ? say('note.partd.full', { partd_name: name }) : '';
 notes.push(line('note.partd.full', full && full.length <= SLOTS['note.partd.full'].max ? full : say('note.partd.full.short')));
-if (!rpack.missing && qv) arith = say('arith.partd', { qty: qv.qty, partd_unit: rangeText(kind, range), unit_word: ctx.unitWord, pd_year: ctx.years.pd_year });
+if (!rpack.missing && qv) arith = say('arith.partd', { qty: qv.qty, partd_unit: workingText(kind, range, rpack), unit_word: ctx.unitWord, pd_year: ctx.years.pd_year });
 } else {
 const coins = list.map((x) => x.row.part_b.coinsurance_pct).find((r) => usable(r, 'percent'));
 notes.push(coins && coins.value > 0 ? line('note.partb.hero', say('note.partb.hero', { coins: formatDecimal(coins.value) })) : line('note.partb.hero.zero', say('note.partb.hero.zero')));
-if (!rpack.missing && qv && ctx.years.quarter) arith = say('arith.partb', { qty: qv.qty, partb_unit: rangeText(kind, range), unit_word: ctx.unitWord, quarter: ctx.years.quarter });
+if (!rpack.missing && qv && ctx.years.quarter) arith = say('arith.partb', { qty: qv.qty, partb_unit: workingText(kind, range, rpack), unit_word: ctx.unitWord, quarter: ctx.years.quarter });
 }
 notes.push(line('honesty.not_your_price', NOT_YOUR_PRICE));
 return Object.freeze({
@@ -6066,7 +6122,9 @@ let status = 'none';
 if (kind === 'mfp') {
 status = 'live';
 if (live.every((s) => s.ends)) {
-notes.push(line('note.mfp.ends', say('note.mfp.ends')));
+const last = live.map((s) => s.price.end_date).sort(cmp).pop();
+const leave = live.map((s) => s.leaves).sort(cmp).pop();
+notes.push(line('note.mfp.ends', say('note.mfp.ends', { mfp_leave: leave, mfp_end: last })));
 } else {
 const lead = live.find((s) => s.next);
 if (lead && qv) lead.later.forEach((e, i) => notes.push(futureLine(i ? 'note.mfp.later' : 'note.mfp.next', e)));
@@ -6077,7 +6135,7 @@ notes.push(line('note.mfp.partd_moved', say('note.mfp.partd_moved', { pd_year: c
 }
 } else if (k > 0) {
 status = 'partial';
-const key = `note.mfp.partial${kind ? '' : '.none'}${k > 1 ? '.many' : ''}`;
+const key = `note.mfp.partial${kind ? '' : '.none'}${k > 1 ? '.many' : ''}${!kind && n - k === 1 ? '.other' : ''}`;
 notes.push(line(key, say(key, { k: formatCount(k), n: formatCount(n) })));
 } else {
 const lead = st.filter((s) => s.status === 'upcoming').sort((a, b) => cmp(a.next.effective_date, b.next.effective_date))[0];
@@ -6096,10 +6154,16 @@ const start = st.filter((s) => s.status === 'unpriced').flatMap((s) => s.mfp.pri
 notes.push(line('note.mfp.unpriced', say('note.mfp.unpriced', { mfp_start: start })));
 } else {
 const ended = st.filter((s) => s.status === 'ended').map((s) => s.price.end_date).sort(cmp);
+const left = st.filter((s) => s.status === 'left');
 if (ended.length) {
 status = 'ended';
 chip = say('chip.out_of_date.label');
 notes.push(line('fresh.mfp.ended', say('fresh.mfp.ended', { end: ended[ended.length - 1] })));
+} else if (left.length) {
+status = 'left';
+const last = left.map((s) => s.price.end_date).sort(cmp).pop();
+const leave = left.map((s) => s.leaves).sort(cmp).pop();
+notes.push(line('note.mfp.left', say('note.mfp.left', { mfp_leave: leave, mfp_end: last })));
 }
 }
 }
@@ -6245,6 +6309,32 @@ const r = reasonLine('reason.partb.not_in_crosswalk', v);
 if (r) return r;
 }
 return line('reason.fallback', say('reason.fallback'));
+}
+function startingPrice(rows) {
+if (!Array.isArray(rows) || rows.length === 0) throw new Error('startingPrice needs at least one row');
+const sorted = [...rows].sort((a, b) => cmp(a.ndc, b.ndc));
+const dq = defaultQuantity(sorted);
+const nadacs = sorted.map((r) => r.nadac);
+const groups = rangesByUnit(nadacs);
+const one = groups.length === 1;
+const words = (g) => (one ? dq.unit_words.word : unitWords(g.unit).word);
+const unitText = groups
+.map((g) => {
+const a = formatUnitPrice(g.range.min.value);
+const b = formatUnitPrice(g.range.max.value);
+return `${a === b ? a : `${a} to ${b}`} per ${words(g)}`;
+})
+.join('; ');
+const unit = say('result.unit', { nadac_units: unitText });
+const nadac = rangeOf(nadacs);
+if (!one || dq.qty === null || quantityProblem(dq.qty)) return Object.freeze({ pack: null, unit, state: nadac.state });
+const min = unitTotal(nadac.min, dq.qty);
+const max = unitTotal(nadac.max, dq.qty);
+const lo = formatMoney(min.value);
+const hi = formatMoney(max.value);
+const vars = qtyWords(dq.start, dq.qty, dq.unit_words, dq.start === 'package' ? dq.inner : null);
+const state = min.state === max.state ? min.state : nadac.state;
+return Object.freeze({ pack: say('result.pack', { nadac_pack: lo === hi ? lo : `${lo} – ${hi}`, qty_phrase: vars.qty_phrase }), unit, state });
 }
 function summarizeProduct(rows, qty, opts = {}) {
 const o = opts || {};
@@ -6455,7 +6545,7 @@ part_d_outlier_flag_blank: sorted.filter((r) => r.part_d && r.part_d.outlier ===
 }),
 });
 }
-return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, summarizeProduct };
+return { DEFAULT_EA_QUANTITY, DEFAULT_EA_OTHER_QUANTITY, WHOLESALE_MIN_UNITS, QUANTITY_CHIPS, EXTREME_HIGH, EXTREME_LOW, NAME_OUTLIER_FACTOR, FEW_CLAIMS, NAME_WIDE_PRODUCT_FACTOR, NAME_WIDE_MAKER_FACTOR, TIME_GAP_FACTOR, MEDICAID_FEE_TYPES, MEDICAID_FEE_TIER, MEDICAID_FEE_OTHER_TIER, formatSpreadMultiple, multipleNumber, multipleWords, PAID_MAX_USD, RULES, unitTotal, medicaidFeeMedian, medicaidFormula, PAID_MAX_CHARS, parsePaid, paidComparison, partBPerNadacUnit, partBPackTotal, partBCoinsurance, PART_B_SETTING_NOTE, PART_B_SETTING_NOTES, partBSettingKind, partBSettingNote, PART_D_BLANK_FLAG_NOTE, PART_D_REASON_CODES, partDName, isPenUnderPumpCode, MFP_CYCLES, mfpVsPartDText, mfpStatus, referencePrice, inputDates, spread, partDNameContext, nameOutlier, nameWideTests, nameWide, timeGap, labelerKey, distinctLabelers, isExtremeSpread, compareVars, spreadForRow, describeSpread, describeSpreadRange, freshness, sourceName, packageAmount, packageStart, eaForm, packageCount, defaultQuantity, rangesByUnit, workingUnitPrice, startingPrice, summarizeProduct };
 })();
 const __m13 = (function () {
 const K = new Uint32Array([
@@ -6864,7 +6954,7 @@ const __m16 = (function () {
 const { esc, safeHref } = __m0;
 const { createUnpacker, packedTextReader, linkRows } = __m1;
 const { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } = __m9;
-const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, RULES } = __m12;
+const { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, RULES } = __m12;
 const { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } = __m8;
 const { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } = __m6;
 const { formatValue, formatRecordPrice, validateRecord, STATE_INFO } = __m10;
@@ -6986,15 +7076,6 @@ function moneyRange(min, max, same) {
 const a = formatMoney(min.value);
 const b = formatMoney(max.value);
 return same || a === b ? a : `${a} – ${b}`;
-}
-function unitRange(range) {
-const a = formatUnitPrice(range.min.value);
-const b = formatUnitPrice(range.max.value);
-const per = range.units.length === 1 ? ` per ${range.units[0]}` : '';
-return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-function unitGroups(groups) {
-return groups.map((g) => unitRange(g.range)).join('; ');
 }
 function uniqueCaseless(list, max) {
 const out = [];
@@ -7222,7 +7303,8 @@ if (/\.full$/.test(n.key) || !HERO_NOTES) out.push(why(n.text, 'about'));
 }
 if (ref.without.length > 0) {
 const v = { n_with: formatCount(ref.ndcs.length), n_ndc: formatCount(s.counts.rows) };
-out.push(why(say(ref.ndcs.length === 1 ? 'card.coverage.one' : 'card.coverage', v), 'cover'));
+const key = `card.coverage${ref.ndcs.length === 1 ? '.one' : ''}${ref.without.length === 1 ? '.other' : ''}`;
+out.push(why(say(key, v), 'cover'));
 }
 for (const note of ref.setting_notes) out.push(why(note));
 }
@@ -7483,7 +7565,6 @@ const p = parsePeriod(range.min.period);
 return p ? p.end.slice(0, 4) : null;
 }
 const ASP_DATA_QUARTER = Object.freeze({ '2026-10-01': 'the second quarter of 2026' });
-const MFP_CYCLES = Object.freeze({ 2026: { n_cycle: 'ten', cms_net: '22' }, 2027: { n_cycle: 'fifteen', cms_net: '44' } });
 function partBAbout(s, ref) {
 const r = ref.range.min;
 const p = parsePeriod(r.period);
@@ -7522,10 +7603,9 @@ return out;
 function mfpVsPartD(s, alt) {
 const year = dataYear(alt.range);
 const live = s.per_ndc.map((x) => x.mfp).filter((m) => m && m.status === 'live');
-const cycle = live.length ? MFP_CYCLES[live[0].mfp.ipay] : null;
-if (!year || isMissing(alt.pack) || !cycle || !s.quantity.vars) return '';
+if (!year || isMissing(alt.pack) || !live.length || !s.quantity.vars) return '';
 const start = live.map((m) => m.price.effective_date).sort()[0];
-return aboutHtml(say('panel.mfp_vs_partd', { pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start, mfp_year: String(live[0].mfp.ipay), ...cycle }));
+return aboutHtml(mfpVsPartDText({ pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start }, live[0].mfp.ipay));
 }
 function panelHtml(s, refPack) {
 const parts = [];
@@ -8019,9 +8099,7 @@ return s;
 function resultPrices(product) {
 let p = app.priceCache.get(product.name);
 if (!p) {
-const groups = rangesByUnit(product.rows.map((r) => r.nadac));
-const states = groups.map((g) => g.range.state);
-p = { text: unitGroups(groups), state: states.find((x) => x === 'estimated') || states.find((x) => x === 'derived') || states.find((x) => x === 'published') || states[0] };
+p = startingPrice(product.rows);
 app.priceCache.set(product.name, p);
 }
 return p;
@@ -8072,7 +8150,7 @@ function resultItem(r, query) {
 const p = resultPrices(r.product);
 return `<li><button type="button" class="result" data-name="${esc(r.product.name)}"${r.entered && !r.guess ? ` data-ndc="${esc(r.entered)}"` : ''}>
 <span class="result-name">${esc(r.product.name)}</span>
-<span class="result-meta"><span class="result-price mono">NADAC ${esc(p.text)}</span> ${chip(p.state)}</span>
+<span class="result-meta">${p.pack ? `<span class="result-pack">${esc(p.pack)}</span> ` : ''}${chip(p.state)} <span class="result-price mono">${esc(p.unit)}</span></span>
 ${resultNote(r, query)}
 </button></li>`;
 }

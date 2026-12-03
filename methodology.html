@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-YohYSBfDsA53WKfkubUJreQWT/O4iEAI0HB4mYON6Ls=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-q+gThQPp98HzzlNhzla7+TRkv7mgcOA/RrbWHQ2SZvU=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -332,6 +332,12 @@ pre {
   align-items: center;
   gap: 6px;
   font-size: 0.875rem;
+}
+
+/* The total the card opens with leads the row (J11); the per-unit prices follow, smaller. */
+.result-pack {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .result-price,
@@ -1631,7 +1637,7 @@ html[data-ready="error"] .try {
 <section id="reading-a-card">
 <h2>How to read a card</h2>
 <p>A card is one product: every NDC (the 11-digit National Drug Code printed on the package) that NADAC lists under the same description. This build has 5,950 products made of 30,157 NDCs.</p>
-<p>Every number on a card has a state label and a provenance line, always visible: the source, the file it was read from, the date it applies from (the effective date) and the date OpenBill downloaded the file (retrieved). A figure that covers a period, such as a Part D data year or a Part B quarter, shows the period; its effective date is the first day of that period. A figure OpenBill calculates from others, such as a comparison, shows each input’s own date or period beside it (for example “NADAC eff. 2026-09-23 · Part D 2024-01-01 to 2024-12-31”), never only the oldest. The provenance panel, opened from the card, adds the reason for the state, the NADAC explanation codes, the NDCs and the formula.</p>
+<p>Every figure on a card that is read from a file has a state label and a provenance line, always visible: the source, the file it was read from, the date it applies from (the effective date) and the date OpenBill downloaded the file (retrieved). A figure that covers a period, such as a Part D data year or a Part B quarter, shows the period; its effective date is the first day of that period. A figure OpenBill calculates from others, such as a comparison, shows its state label and each input’s own date or period beside it (for example “NADAC eff. 2026-09-23 · Part D 2024-01-01 to 2024-12-31”), never only the oldest. A search result shows the NADAC price’s state label; its dates are on the card. The provenance panel, opened from the card, adds the reason for the state, the NADAC explanation codes, the NDCs and the formula.</p>
 <p>When a figure is missing the card says “We don’t know yet” and why. It never shows a zero instead. When a source is older than its limit (<a href="#freshness">freshness</a>), the card labels it stale and still shows it.</p>
 <h3 id="states">The four states</h3>
 <p>Strongest first:</p>
@@ -2014,7 +2020,7 @@ html[data-ready="error"] .try {
 </section>
 <section id="explanation-codes">
 <h2>NADAC explanation codes</h2>
-<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Codes 4 mean the price was carried forward from an earlier file rather than set by the latest survey; OpenBill marks those rows and shows every code in the provenance panel.</p>
+<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Code 4 means the price was carried forward from an earlier file rather than set by the latest survey; OpenBill marks those rows and shows every code in the provenance panel.</p>
 <table class="codes">
 <caption>NADAC explanation codes in this build</caption>
 <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th><th scope="col">Rows</th></tr></thead>
@@ -2063,6 +2069,7 @@ node --test</code></pre>
 </main>
 <footer class="site-footer">
 <p class="disclaimer">Disclaimer: not medical advice, no warranty, other people&#39;s data can be wrong.</p>
+<p class="footer-who">OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.</p>
 <p>A price is a <strong>range to expect</strong>, never a quote.</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">
@@ -2082,7 +2089,7 @@ node --test</code></pre>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build c731c5544ef8</p>
+<p class="mono build-line">build 132cae25e625</p>
 </footer>
 </body>
 </html>
