@@ -1,0 +1,111 @@
+// The phone fold sweep (decision 86, review F-C): node tools/fold_sweep.mjs [--engine=chromium]
+//   [--width=360] [--height=780] [--out=file.json] [--today=YYYY-MM-DD]
+//
+// Opens openbill.html from a file:// URL in one browser page and visits every product's card by
+// changing location.hash, as a link would, at its starting quantity. For each card it records
+// where, in CSS px from the top of the page, these end: the first figure (the average invoice
+// price), the Medicare figure or its "We don't know yet", "Medicare's price is not your price.",
+// how the two compare, and "Told a price?". It prints how many cards have the first figure, the
+// Medicare figure or the not-your-price line below the first screen (decision 70 wants none), the
+// worst of each, and the comparison's count for the record. With --out it writes every card's row.
+//
+// Run `node build.js` first. Needs the dev dependency (`npm ci`, `npx playwright install`). Takes
+// about four minutes for 5,950 cards in Chromium. The clock is fixed to the NADAC file's retrieved
+// date (or --today), so the same build gives the same numbers.
+
+import { chromium, webkit, firefox } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { linkRows } from '../src/core/pack.js';
+import { groupProducts } from '../src/core/search.js';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const PAGE = pathToFileURL(path.join(ROOT, 'openbill.html')).href;
+const ENGINES = { chromium, webkit, firefox };
+const BATCH = 250;
+
+function arg(name, fallback) {
+  const a = process.argv.find((x) => x.startsWith(`--${name}=`));
+  return a ? a.slice(name.length + 3) : fallback;
+}
+
+/** Where each part of the card ends, in page px, for each name: run in the page. */
+async function measureBatch(page, names) {
+  return page.evaluate(async (batch) => {
+    const out = [];
+    const bottom = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width === 0 && r.height === 0 ? null : Math.round(r.bottom + window.scrollY);
+    };
+    for (const name of batch) {
+      await new Promise((resolve) => {
+        window.addEventListener('hashchange', () => resolve(), { once: true });
+        location.hash = `#drug=${encodeURIComponent(name)}`;
+      });
+      const title = document.getElementById('card-title');
+      out.push({
+        name,
+        shown: Boolean(title && title.textContent === name),
+        hero: bottom('[data-figure="pharmacy"]') ?? bottom('[data-figure="pharmacy-unit"]'),
+        medicare: bottom('[data-figure="medicare"]') ?? bottom('.fig-medicare .unknown'),
+        not_yours: bottom('.fig-medicare .not-yours'),
+        compare: bottom('[data-figure="spread"]'),
+        told: bottom('#told'),
+        sideways: document.documentElement.scrollWidth > window.innerWidth,
+      });
+    }
+    return out;
+  }, names);
+}
+
+async function main() {
+  const engine = arg('engine', 'chromium');
+  const width = Number(arg('width', '360'));
+  const height = Number(arg('height', '780'));
+  const out = arg('out', null);
+  const doc = JSON.parse(readFileSync(path.join(ROOT, 'data', 'drugs.json'), 'utf8'));
+  const today = arg('today', doc.sources.nadac.retrieved_date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error(`not an ISO date: ${today}`);
+  if (!ENGINES[engine]) throw new Error(`no such engine: ${engine}`);
+  const names = groupProducts(linkRows(doc)).map((p) => p.name);
+  const phone = width < 700;
+  const browser = await ENGINES[engine].launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width, height }, isMobile: phone && engine !== 'firefox', hasTouch: phone, deviceScaleFactor: phone ? 2 : 1 });
+    const page = await ctx.newPage();
+    page.on('request', (r) => {
+      if (!/^(file|data):/.test(r.url())) throw new Error(`the page asked for ${r.url()}`);
+    });
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
+    await page.goto(PAGE);
+    await page.locator('html[data-ready="true"]').waitFor({ timeout: 120_000 });
+    const rows = [];
+    for (let i = 0; i < names.length; i += BATCH) {
+      rows.push(...(await measureBatch(page, names.slice(i, i + BATCH))));
+      process.stderr.write(`${rows.length} of ${names.length}\r`);
+    }
+    process.stderr.write('\n');
+    if (out) writeFileSync(out, `${JSON.stringify(rows)}\n`);
+    const over = (k) => rows.filter((r) => r[k] !== null && r[k] > height);
+    const worst = (k) => rows.reduce((w, r) => (r[k] !== null && (!w || r[k] > w[k]) ? r : w), null);
+    console.log(`${rows.length} cards at ${width}×${height} in ${engine}; not shown ${rows.filter((r) => !r.shown).length}; sideways ${rows.filter((r) => r.sideways).length}`);
+    for (const k of ['hero', 'medicare', 'not_yours', 'compare', 'told']) {
+      const w = worst(k);
+      const o = over(k);
+      console.log(`${k.padEnd(9)} below the first screen: ${String(o.length).padStart(5)}; lowest ${w ? `${w[k]} (${w.name})` : 'none'}${o.length && k !== 'compare' ? `\n  ${o.map((r) => `${r.name} ${r[k]}`).join('\n  ')}` : ''}`);
+    }
+    const bad = ['hero', 'medicare', 'not_yours'].reduce((n, k) => n + over(k).length, 0);
+    process.exitCode = bad ? 1 : 0;
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

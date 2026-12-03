@@ -244,6 +244,7 @@ function whatItShows(a, doc) {
 <li>${rich(say('method.shows.compare'))}</li>
 <li>${rich(say('method.shows.f4'), { 'the rule': '#medicaid-fee-estimate' })}</li>
 <li>${rich(say('method.shows.paid'), { 'the rule': '#what-you-paid' })}</li>
+<li>${rich(say('method.shows.ask'))}</li>
 </ul>
 <p>Every one of those numbers carries its state, the file it came from and its dates.</p>
 <p>What it does not show:</p>
