@@ -17,7 +17,7 @@ import { isoDate, localIsoDate, parsePeriod } from '../core/dates.js';
 import { sha256Hex } from '../core/sha256.js';
 import { parseHash, hashFor, nameKey, caselessNames, clipText } from '../core/hash.js';
 import { helpView, insulinView, isInsulin, insulinNames, isHelpHost } from '../core/help.js';
-import { siblings, genericOption } from '../core/related.js';
+import { siblings, genericOption, SIBLING_LIMIT } from '../core/related.js';
 import { askAtCounter } from '../core/counter.js';
 
 const SCRIPT_START = performance.now();
@@ -1071,11 +1071,15 @@ function syncQtyField(qty, fault) {
   else input.removeAttribute('aria-invalid');
 }
 
-/** The quantity note (qty.reason.*, while the starting amount is unchanged) and the chips' hint. */
+/**
+ * The quantity note (qty.reason.*, while the starting amount is unchanged), the chips' hint, and
+ * PAID_PRIVACY for the quantity (qty.privacy), which the address keeps after # as it keeps the
+ * amount (decision 85).
+ */
 function qtyNoteHtml(s) {
   const q = s.quantity;
   const note = q.note && !q.placeholder ? `<p class="why qty-note">${esc(q.note.text)}</p>` : '';
-  return `<p class="qty-hint">${esc(say('qty.chips.hint'))}</p>${note}`;
+  return `<p class="qty-hint">${esc(say('qty.chips.hint'))} <span class="qty-privacy">${esc(say('qty.privacy'))}</span></p>${note}`;
 }
 
 /** A chip's label: the number, or for FDA's own package reading "1 (FDA package)" (qty.chip.fda). */
@@ -1181,8 +1185,55 @@ function renderPaid() {
   }
   const ladder = $('ladder');
   if (ladder && ladder.innerHTML !== parts.ladder) ladder.innerHTML = parts.ladder;
+  syncOthers();
   const input = $('paid');
   if (input) input.setAttribute('aria-invalid', paidInvalid(c.paid) ? 'true' : 'false');
+}
+
+// ---- Other strengths, forms and brands (J17, decision 86): siblings() of the product, the list the
+// drug pages give, as links to their cards. Closed after the quantity, so the figures keep the
+// first screen. Up to SIBLING_LIMIT - 1, in siblings() order, as on the drug pages.
+
+/** A product's one NADAC unit, or null when its NDCs are priced in more than one. */
+function oneUnit(product) {
+  const u = product.rows.length ? product.rows[0].unit : null;
+  return u && product.rows.every((r) => r.unit === u) ? u : null;
+}
+
+/**
+ * Where a link to another strength goes: its card at the quantity the reader set, with any amount
+ * they typed, when it is priced in the same unit as this card; otherwise its card at its own start.
+ * A starting quantity is not carried: the other card has its own (decision 86).
+ */
+function otherHash(other, s) {
+  const c = app.current;
+  const keep = s.quantity.start === 'reader' && s.unit !== null && oneUnit(other) === s.unit;
+  return keep ? hashFor(other.name, c.qty, paidForHash(c.paid)) : hashFor(other.name);
+}
+
+function othersHtml(product, s) {
+  const all = siblings(product, app.products);
+  if (!all.length) return '';
+  const shown = all.slice(0, SIBLING_LIMIT - 1);
+  const more = all.length - shown.length;
+  const keeps = s.unit ? ` ${say('others.keeps', { unit_word: s.unit_words.word })}` : '';
+  return `<details id="others" class="others"><summary>${esc(say('others.summary', { n: formatCount(all.length) }))}</summary>
+<p class="others-intro">${esc(say('others.intro'))}${esc(keeps)}</p>
+<ul class="others-list">${shown.map((o) => `<li><a href="${esc(otherHash(o, s))}" data-other="${esc(o.name)}">${esc(o.name)}</a></li>`).join('')}</ul>${
+    more > 0 ? `
+<p class="others-more">${esc(say('others.more', { n: formatCount(more) }))}</p>` : ''
+  }
+</details>`;
+}
+
+/** The links follow the quantity and the amount as they change, without closing the list. */
+function syncOthers() {
+  const s = app.current && app.current.summary;
+  if (!s) return;
+  for (const a of document.querySelectorAll('#others a[data-other]')) {
+    const other = app.byName.get(a.dataset.other);
+    if (other) a.setAttribute('href', otherHash(other, s));
+  }
 }
 
 // ---- What to ask (askAtCounter() in src/core/counter.js, decision 85): on every card, with or
@@ -1484,6 +1535,7 @@ ${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
+${othersHtml(product, s)}
 ${paidControls(s)}
 ${askHtml(s, app.current.generic, product)}
 <div id="after" class="after">${f.after}</div>
@@ -1511,6 +1563,7 @@ function renderFigures() {
   $('figures').innerHTML = f.html;
   $('ask').outerHTML = askHtml(s, app.current.generic, product);
   $('after').innerHTML = f.after;
+  syncOthers();
   // A closed panel is built when it opens: writing it here cost more than the figures themselves
   // on a product with many NDCs.
   if ($('panel').open) fillPanel();

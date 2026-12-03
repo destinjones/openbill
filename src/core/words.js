@@ -900,6 +900,16 @@ export const SLOTS = Object.freeze({
   "n2.static_link": slot("Check a price you were told", 34),
   // N2: under a drug page ladder, whose rows are figures the card gives above with their sources (decision 85); facts: none (no factual claim)
   "n2.static.sources": slot("Each figure's source, state and dates are given with it on the card above.", 100),
+
+  // J17 (decision 86): the card's other strengths, forms and brands, siblings() in src/core/related.js
+  // J17; facts: none (no factual claim)
+  "others.summary": slot("Other strengths, forms and brands ({n})", 48),
+  // J17: siblings() share an FDA nonproprietary name (the generic name on the label); facts: none (no factual claim)
+  "others.intro": slot("Products that share a generic name with this one in FDA's NDC Directory. Each opens its own card.", 120),
+  // J17: a link keeps the quantity and amount only within one NADAC unit; facts: none (no factual claim)
+  "others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set and an amount you typed.", 120),
+  // J17: past the drug pages' SIBLING_LIMIT; facts: none (no factual claim)
+  "others.more": slot("{n} more share that name; search for them above.", 80),
 });
 
 /**

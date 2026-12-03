@@ -13,10 +13,10 @@ import zlib from 'node:zlib';
 import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
 import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
 import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidLadder, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
-import { siblings, genericOption } from '../../src/core/related.js';
+import { siblings, genericOption, SIBLING_LIMIT } from '../../src/core/related.js';
 import { askAtCounter } from '../../src/core/counter.js';
-import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, unitWords } from '../../src/core/words.js';
-import { formatMoney, formatMultiple, formatUnitPrice } from '../../src/core/money.js';
+import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, PAID_PRIVACY, say, unitWords } from '../../src/core/words.js';
+import { formatMoney, formatMultiple, formatUnitPrice, formatCount } from '../../src/core/money.js';
 import { formatNdc } from '../../src/core/ndc.js';
 import { SOURCE_INFO } from '../../src/core/sources.js';
 import { STATE_INFO } from '../../src/core/provenance.js';
@@ -1917,6 +1917,9 @@ test('Told a price: a valid amount gives the core’s sentence and ladder, "your
   await expect(page.locator('#paid-result')).toHaveAttribute('aria-live', 'polite');
   await expect(page.locator('.paid-hint')).toContainText('OpenBill never sends or saves it');
   await expect(page.locator('.paid-hint')).toContainText('your browser’s history keeps it');
+  // The same promise for the quantity, which the address keeps after # too (the spec: PAID_PRIVACY
+  // extended to the quantity; decision 85).
+  await expect(page.locator('.qty .qty-privacy')).toHaveText(PAID_PRIVACY);
   const s = expected(DEFAULT, DEFAULT_QTY).s;
   await input.fill('12');
   const r = paidLadder('12', s, null);
@@ -2093,6 +2096,44 @@ test('What to ask: with no navigator.clipboard the older copy command is used, a
   await page.locator('#ask-copy').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#ask-status')).toHaveText(say('n2.copy_failed'));
+  await seen.check();
+});
+
+// J17 (decision 86): other strengths, forms and brands on the card, closed after the quantity, in
+// the drug pages' order (siblings() in core). A link keeps a quantity and an amount the reader set,
+// and only to a product priced in the same unit; a starting quantity is never carried.
+test('Other strengths, forms and brands: closed after the quantity, core’s list, and a quantity and amount you set carried within one unit', async ({ page }) => {
+  const NAME = 'METFORMIN HCL 500 MG TABLET';
+  const OTHER = 'METFORMIN HCL 1,000 MG TABLET';
+  test.skip(!byName.has(NAME) || !byName.has(OTHER), 'metformin 500 or 1,000 mg is not in this data');
+  const sibs = siblings(byName.get(NAME), products);
+  const shown = sibs.slice(0, SIBLING_LIMIT - 1);
+  expect(shown.map((p) => p.name)).toContain(OTHER);
+  const unitOf = (p) => (p.rows.every((r) => r.unit === p.rows[0].unit) ? p.rows[0].unit : null);
+  expect(shown.some((p) => unitOf(p) !== 'EA'), 'a sibling in another unit, to check it carries nothing').toBe(true);
+  const seen = await open(page, PAGE + hashFor(NAME, '30'));
+  await expect(page.locator('#card-title')).toHaveText(NAME);
+  const others = page.locator('#others');
+  expect(await page.evaluate(() => document.querySelector('.qty').nextElementSibling.id)).toBe('others');
+  expect(await others.evaluate((el) => el.open)).toBe(false);
+  await expect(others.locator('summary')).toHaveText(say('others.summary', { n: formatCount(sibs.length) }));
+  const hrefs = () => others.locator('.others-list a').evaluateAll((els) => els.map((a) => [a.dataset.other, a.getAttribute('href')]));
+  // The starting 30 is the card's own, not the reader's: every link opens the other card at its start.
+  expect(await hrefs()).toEqual(shown.map((p) => [p.name, hashFor(p.name)]));
+  await others.locator('summary').click();
+  await expect(others.locator('.others-list a')).toHaveText(shown.map((p) => p.name));
+  await expect(others.locator('.others-intro')).toHaveText(`${say('others.intro')} ${say('others.keeps', { unit_word: 'tablet' })}`);
+  for (const h of await others.locator('.others-list a').evaluateAll((els) => els.map((a) => a.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44);
+  // A quantity and an amount the reader sets follow into the links, and the list stays open.
+  await page.locator('#qty').fill('90');
+  await expect.poll(hrefs).toEqual(shown.map((p) => [p.name, unitOf(p) === 'EA' ? hashFor(p.name, '90') : hashFor(p.name)]));
+  await page.locator('#paid').fill('87');
+  await expect.poll(hrefs).toEqual(shown.map((p) => [p.name, unitOf(p) === 'EA' ? hashFor(p.name, '90', '87.00') : hashFor(p.name)]));
+  expect(await others.evaluate((el) => el.open)).toBe(true);
+  await others.locator(`a[data-other="${OTHER}"]`).click();
+  await expect(page.locator('#card-title')).toHaveText(OTHER);
+  await expect(page.locator('#qty')).toHaveValue('90');
+  await expect(page.locator('#paid')).toHaveValue('87.00');
   await seen.check();
 });
 

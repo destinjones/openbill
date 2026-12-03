@@ -557,9 +557,10 @@ test('a pruned module keeps only the declarations its importers reach', () => {
   const page = bundle().code;
   const from = page.indexOf('// ---- src/core/related.js');
   const rel = page.slice(from, page.indexOf('\n// ---- src/', from + 1));
-  for (const kept of ['function siblings(', 'function genericOption(', 'function exactGenericSiblings(', 'function cmpNatural(']) assert.ok(rel.includes(kept), kept);
-  for (const gone of ['function classStanding(', 'function related(', 'function classIndex(', 'function partDClaims(', 'const SIBLING_LIMIT']) assert.ok(!rel.includes(gone), gone);
-  assert.match(rel, /return \{ cmpNatural, epcName, siblings, exactGenericSiblings, genericOption \};/);
+  // SIBLING_LIMIT is kept since the card lists other strengths up to it (J17, decision 86).
+  for (const kept of ['function siblings(', 'function genericOption(', 'function exactGenericSiblings(', 'function cmpNatural(', 'const SIBLING_LIMIT']) assert.ok(rel.includes(kept), kept);
+  for (const gone of ['function classStanding(', 'function related(', 'function classIndex(', 'function partDClaims(']) assert.ok(!rel.includes(gone), gone);
+  assert.match(rel, /return \{ cmpNatural, epcName, siblings, SIBLING_LIMIT, exactGenericSiblings, genericOption \};/);
 });
 
 // Decision 53: one lookbehind stopped the whole page from parsing in Safari below 16.4, which then

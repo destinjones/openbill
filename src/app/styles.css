@@ -966,6 +966,31 @@ html[data-ready="error"] .try {
   font-size: 0.8125rem;
 }
 
+/* J17 (decision 86): other strengths, forms and brands, closed after the quantity; its summary is
+   the help panel's 44px bar (below), and each link a 44px row. */
+.others {
+  margin-top: 12px;
+}
+
+.others-intro,
+.others-more {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+
+.others-list {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.others-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
 /* N2, what to ask (decision 85): on every card, with or without an amount. */
 .ask {
   padding: 10px 0;
@@ -1108,7 +1133,8 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
-.help-panel > summary {
+.help-panel > summary,
+.others > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1120,17 +1146,20 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.help-panel > summary::-webkit-details-marker {
+.help-panel > summary::-webkit-details-marker,
+.others > summary::-webkit-details-marker {
   display: none;
 }
 
-.help-panel > summary::after {
+.help-panel > summary::after,
+.others > summary::after {
   content: '+';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.help-panel[open] > summary::after {
+.help-panel[open] > summary::after,
+.others[open] > summary::after {
   content: '\2212';
 }
 
