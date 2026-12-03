@@ -18,6 +18,7 @@ import {
   pageScript,
   parseModule,
   pruneModule,
+  declaresMore,
   PRUNED,
   codeLineStarts,
   cspFor,
@@ -551,6 +552,27 @@ test('a pruned module keeps only the declarations its importers reach', () => {
   assert.throws(withStatement('console.log(TABLE);\n'), /not a declaration: console\.log/);
   assert.throws(withStatement('const { d } = big;\n'), /not a declaration/, 'one name per declaration');
   assert.throws(withStatement('function a() {}\n'), /a is declared twice/);
+  // Decision 89: a name used only through a spread is kept, and a declaration of two names is
+  // refused rather than dropped with its first.
+  const spread = ["const DEFAULTS = Object.freeze(['a', 'b']);", 'const OTHER = 1;', '', 'export function keys(extra) {', '  return [...DEFAULTS, ...extra];', '}', ''].join('\n');
+  const spreadFiles = { 'a/entry.js': "import { keys } from './lib.js';\nglobalThis.out = keys(['c']).join();\n", 'a/lib.js': spread };
+  assert.deepEqual(pruneModule(parseModule('a/lib.js', spread), ['keys']).dropped, ['OTHER']);
+  const spreadCtx = vm.createContext({});
+  new vm.Script(bundle('a/entry.js', reader(spreadFiles), ['a/lib.js']).code).runInContext(spreadCtx);
+  assert.equal(spreadCtx.out, 'a,b,c');
+  assert.deepEqual(pruneModule(parseModule('a/lib.js', 'const NAME = 1;\nexport function f(o) {\n  return o.NAME;\n}\n'), ['f']).dropped, ['NAME'], 'a property of that name is not a use');
+  assert.throws(() => pruneModule(parseModule('a/lib.js', 'const A = 1, B = [2];\nexport function f() {\n  return B;\n}\n'), ['f']), /more than one name: const A = 1, B = \[2\];/);
+  for (const [code, more] of [
+    ['const A = 1, B = [2];', true],
+    ['let a = 1,\n  b = 2;', true],
+    ['const RE = /a,b/, X = 1;', true],
+    ['const t = `x${f(1, 2)}y`, U = 1;', true],
+    ['const A = Object.freeze({ a: 1, b: 2 });', false],
+    ['const f = (a, b) => a + b;', false],
+    ['const r = /[,;]/g;', false],
+    ["const s = 'a, b';", false],
+    ['const t = `x${f(1, 2)}y`;', false],
+  ]) assert.equal(declaresMore(code), more, code);
 
   // The page: related.js without the drug pages' class tables.
   assert.deepEqual(PRUNED, ['src/core/related.js']);

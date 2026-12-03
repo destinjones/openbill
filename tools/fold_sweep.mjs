@@ -1,8 +1,11 @@
 // The phone fold sweep (decision 86, review F-C): node tools/fold_sweep.mjs [--engine=chromium]
-//   [--width=360] [--height=780] [--out=file.json] [--today=YYYY-MM-DD]
+//   [--width=360] [--height=780] [--out=file.json] [--today=YYYY-MM-DD] [--suffix=&asof=YYYY-MM-DD]
 //
-// Opens openbill.html from a file:// URL in one browser page and visits every product's card by
-// changing location.hash, as a link would, at its starting quantity. For each card it records
+// Opens openbill.html from a file:// URL and visits every product's card by changing
+// location.hash, as a link would, at its starting quantity. --suffix is added to each card's
+// address, so a dated link (&asof=) or an NDC (&ndc=) can be swept too (decision 89). WebKit blocks
+// every navigation after the 200th in one page ("Excessive navigation attempts blocked."), so a
+// fresh page is opened every RELOAD cards (decision 89, BLL-7). For each card it records
 // where, in CSS px from the top of the page, these end: the first figure (the average invoice
 // price), the Medicare figure or its "We don't know yet", "Medicare's price is not your price.",
 // how the two compare, and "Told a price?". It prints how many cards have the first figure, the
@@ -24,7 +27,8 @@ import { groupProducts } from '../src/core/search.js';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PAGE = pathToFileURL(path.join(ROOT, 'openbill.html')).href;
 const ENGINES = { chromium, webkit, firefox };
-const BATCH = 250;
+const BATCH = 150;
+const RELOAD = 150; // under WebKit's 200 navigations per page
 
 function arg(name, fallback) {
   const a = process.argv.find((x) => x.startsWith(`--${name}=`));
@@ -32,8 +36,8 @@ function arg(name, fallback) {
 }
 
 /** Where each part of the card ends, in page px, for each name: run in the page. */
-async function measureBatch(page, names) {
-  return page.evaluate(async (batch) => {
+async function measureBatch(page, names, suffix) {
+  return page.evaluate(async ([batch, suffix]) => {
     const out = [];
     const bottom = (sel) => {
       const el = document.querySelector(sel);
@@ -44,7 +48,7 @@ async function measureBatch(page, names) {
     for (const name of batch) {
       await new Promise((resolve) => {
         window.addEventListener('hashchange', () => resolve(), { once: true });
-        location.hash = `#drug=${encodeURIComponent(name)}`;
+        location.hash = `#drug=${encodeURIComponent(name)}${suffix}`;
       });
       const title = document.getElementById('card-title');
       out.push({
@@ -59,7 +63,7 @@ async function measureBatch(page, names) {
       });
     }
     return out;
-  }, names);
+  }, [names, suffix]);
 }
 
 async function main() {
@@ -67,6 +71,8 @@ async function main() {
   const width = Number(arg('width', '360'));
   const height = Number(arg('height', '780'));
   const out = arg('out', null);
+  const suffix = arg('suffix', '');
+  if (suffix && !/^(&[a-z]+=[\w.-]*)+$/.test(suffix)) throw new Error(`not an address suffix: ${suffix}`);
   const doc = JSON.parse(readFileSync(path.join(ROOT, 'data', 'drugs.json'), 'utf8'));
   const today = arg('today', doc.sources.nadac.retrieved_date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error(`not an ISO date: ${today}`);
@@ -76,23 +82,30 @@ async function main() {
   const browser = await ENGINES[engine].launch();
   try {
     const ctx = await browser.newContext({ viewport: { width, height }, isMobile: phone && engine !== 'firefox', hasTouch: phone, deviceScaleFactor: phone ? 2 : 1 });
-    const page = await ctx.newPage();
-    page.on('request', (r) => {
-      if (!/^(file|data):/.test(r.url())) throw new Error(`the page asked for ${r.url()}`);
-    });
-    await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
-    await page.goto(PAGE);
-    await page.locator('html[data-ready="true"]').waitFor({ timeout: 120_000 });
+    let page = null;
+    const fresh = async () => {
+      if (page) await page.close();
+      page = await ctx.newPage();
+      page.on('request', (r) => {
+        if (!/^(file|data):/.test(r.url())) throw new Error(`the page asked for ${r.url()}`);
+      });
+      await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
+      await page.goto(PAGE);
+      await page.locator('html[data-ready="true"]').waitFor({ timeout: 120_000 });
+    };
     const rows = [];
     for (let i = 0; i < names.length; i += BATCH) {
-      rows.push(...(await measureBatch(page, names.slice(i, i + BATCH))));
+      if (i % RELOAD === 0) await fresh();
+      rows.push(...(await measureBatch(page, names.slice(i, i + BATCH), suffix)));
       process.stderr.write(`${rows.length} of ${names.length}\r`);
     }
+    await page.close();
+    await ctx.close();
     process.stderr.write('\n');
     if (out) writeFileSync(out, `${JSON.stringify(rows)}\n`);
     const over = (k) => rows.filter((r) => r[k] !== null && r[k] > height);
     const worst = (k) => rows.reduce((w, r) => (r[k] !== null && (!w || r[k] > w[k]) ? r : w), null);
-    console.log(`${rows.length} cards at ${width}×${height} in ${engine}; not shown ${rows.filter((r) => !r.shown).length}; sideways ${rows.filter((r) => r.sideways).length}`);
+    console.log(`${rows.length} cards at ${width}×${height} in ${engine}${suffix ? ` with ${suffix}` : ''}; not shown ${rows.filter((r) => !r.shown).length}; sideways ${rows.filter((r) => r.sideways).length}`);
     for (const k of ['hero', 'medicare', 'not_yours', 'compare', 'told']) {
       const w = worst(k);
       const o = over(k);

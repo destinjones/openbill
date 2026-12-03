@@ -340,11 +340,77 @@ export function parseModule(rel, source) {
 }
 
 /**
+ * Whether a `const` or `let` declaration (comments stripped) names more than one binding: a comma
+ * outside every bracket, string, template literal and regular expression before the statement's
+ * first top-level semicolon. pruneModule() keeps or drops a declaration by its first name, so
+ * `const A = 1, B = 2;` would lose B along with an unused A (decision 89).
+ * @param {string} code
+ * @returns {boolean}
+ */
+export function declaresMore(code) {
+  const templates = []; // the bracket depth outside each ${…} being read inside a template literal
+  let depth = 0;
+  let prev = '';
+  const n = code.length;
+  for (let i = 0; i < n; i++) {
+    const c = code[i];
+    if (/\s/.test(c)) continue;
+    if (/[\w$]/.test(c)) {
+      let j = i;
+      while (j + 1 < n && /[\w$]/.test(code[j + 1])) j++;
+      prev = code.slice(i, j + 1);
+      i = j;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      for (i++; i < n && code[i] !== c; i++) if (code[i] === '\\') i++;
+      prev = 'x';
+      continue;
+    }
+    if (c === '`' || (c === '}' && depth === 0 && templates.length)) {
+      // A template literal, or the rest of one after a ${…}: to its end or to its next ${.
+      if (c === '}') depth = templates.pop();
+      let j = i + 1;
+      for (; j < n && code[j] !== '`' && !(code[j] === '$' && code[j + 1] === '{'); j++) if (code[j] === '\\') j++;
+      if (code[j] === '$') {
+        templates.push(depth);
+        depth = 0;
+        i = j + 1;
+        prev = '(';
+      } else {
+        i = j;
+        prev = 'x';
+      }
+      continue;
+    }
+    if (c === '/' && (prev === '' || /^[(,=:[!&|?{};+\-*%<>~^]$/.test(prev) || REGEX_AFTER_WORDS.has(prev))) {
+      let inClass = false;
+      for (i++; i < n; i++) {
+        if (code[i] === '\\') i++;
+        else if (inClass) inClass = code[i] !== ']';
+        else if (code[i] === '[') inClass = true;
+        else if (code[i] === '/') break;
+      }
+      prev = 'x';
+      continue;
+    }
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (depth === 0 && templates.length === 0 && c === ',') return true;
+    else if (depth === 0 && templates.length === 0 && c === ';') return false;
+    prev = c;
+  }
+  return false;
+}
+
+/**
  * Keep only the top-level declarations of a parsed module that `roots` reach: a declaration is
  * kept when a root names it, or when the code of a kept one (its comments aside) mentions its name.
  * A declaration runs from its first line to the next top-level declaration; the lines before the
  * first one are kept. One name per declaration: a top-level line that is neither a declaration, a
- * comment nor a closing bracket throws, since dropping the declaration above it would drop it too.
+ * comment nor a closing bracket throws, since dropping the declaration above it would drop it too,
+ * and so does a `const` or `let` that declares more than one name (declaresMore()). A name counts
+ * as used after a spread (`...NAME`), never after any other dot (decision 89).
  * @param {{ rel: string, exports: string[], body: string }} mod parseModule()'s result
  * @param {Iterable<string>} roots the names other modules import from it
  * @returns {{ body: string, exports: string[], dropped: string[] }}
@@ -363,8 +429,10 @@ export function pruneModule(mod, roots) {
   decls.forEach((d, k) => {
     d.end = k + 1 < decls.length ? decls[k + 1].start : lines.length;
     d.code = stripComments(lines.slice(d.start, d.end).join('\n'));
+    if (/^(const|let) /.test(lines[d.start]) && declaresMore(d.code)) throw new Error(`${mod.rel}:${d.start + 1}: cannot prune a declaration of more than one name: ${lines[d.start].trim()}`);
   });
-  const named = (text, name) => new RegExp(`(^|[^\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(text);
+  // A use: the name not after a word character, $ or a dot, except the three dots of a spread.
+  const named = (text, name) => new RegExp(`(^|[^\\w$.]|\\.\\.\\.)${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(text);
   const keep = new Set();
   const todo = [...roots];
   while (todo.length) {
