@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-tMKABw4LojdhVGzAVtQ8jnSJgiE7U0fxjOneuIg+tVQ=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-YohYSBfDsA53WKfkubUJreQWT/O4iEAI0HB4mYON6Ls=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -937,6 +937,105 @@ html[data-ready="error"] .try {
   outline-offset: 1px;
 }
 
+/* Help paying for this (N6, decision 79): official routes in a closed block after the figures,
+   its summary the same 44px bar as the panel's. On an insulin card the $35 line shows above it. */
+
+.help {
+  margin-top: 16px;
+}
+
+.help-insulin {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.help-panel > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 14px;
+  font-weight: 600;
+  border: 1px solid var(--rule-strong);
+  cursor: pointer;
+  list-style: none;
+}
+
+.help-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.help-panel > summary::after {
+  content: '+';
+  font-family: var(--mono);
+  font-size: 1.25rem;
+}
+
+.help-panel[open] > summary::after {
+  content: '\2212';
+}
+
+.help-body {
+  padding: 4px 0 8px;
+}
+
+.help-body p {
+  margin: 4px 0;
+  font-size: 0.875rem;
+}
+
+.help-body .help-intro {
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+
+.help-route h3 {
+  margin: 20px 0 8px;
+  padding-top: 12px;
+  font-size: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.help-table {
+  width: 100%;
+  margin: 8px 0 2px;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.help-table caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.help-table th,
+.help-table td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 1px solid var(--rule);
+}
+
+.help-table thead th {
+  font-weight: 600;
+}
+
+.help-table tbody th {
+  font-weight: 400;
+}
+
+.help-table td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.help-links {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* Card foot: the two controls */
 
 .card-foot {
@@ -1487,12 +1586,12 @@ html[data-ready="error"] .try {
 <body>
 <header class="masthead">
 <a class="stamp" href="openbill.html" aria-label="OpenBill drug price receipt, home"><span class="stamp-name">OpenBill</span><span class="stamp-sub">drug price receipt</span></a>
-<p class="mono masthead-line">NADAC file of 2026-11-04</p>
+<p class="mono masthead-line">NADAC file of 2026-12-02</p>
 </header>
 <main id="main" class="doc">
 <header class="page-head">
 <h1>How OpenBill works out its numbers</h1>
-<p class="lead">This page is generated from the rules the OpenBill page runs (src/core/rules.js) and from data/drugs.json, built from the NADAC file as of 2026-11-04. Every count on it is computed from that file. Medicare&#39;s price is not your price.</p>
+<p class="lead">This page is generated from the rules the OpenBill page runs (src/core/rules.js) and from data/drugs.json, built from the NADAC file as of 2026-12-02. Every count on it is computed from that file. Medicare&#39;s price is not your price.</p>
 <nav class="toc" aria-label="On this page">
 <ol>
 <li><a href="#what-it-shows">What OpenBill shows</a></li>
@@ -1531,7 +1630,7 @@ html[data-ready="error"] .try {
 </section>
 <section id="reading-a-card">
 <h2>How to read a card</h2>
-<p>A card is one product: every NDC (the 11-digit National Drug Code printed on the package) that NADAC lists under the same description. This build has 5,955 products made of 30,102 NDCs.</p>
+<p>A card is one product: every NDC (the 11-digit National Drug Code printed on the package) that NADAC lists under the same description. This build has 5,950 products made of 30,157 NDCs.</p>
 <p>Every number on a card has a state label and a provenance line, always visible: the source, the file it was read from, the date it applies from (the effective date) and the date OpenBill downloaded the file (retrieved). A figure that covers a period, such as a Part D data year or a Part B quarter, shows the period; its effective date is the first day of that period. A figure OpenBill calculates from others, such as a comparison, shows each input’s own date or period beside it (for example “NADAC eff. 2026-09-23 · Part D 2024-01-01 to 2024-12-31”), never only the oldest. The provenance panel, opened from the card, adds the reason for the state, the NADAC explanation codes, the NDCs and the formula.</p>
 <p>When a figure is missing the card says “We don’t know yet” and why. It never shows a zero instead. When a source is older than its limit (<a href="#freshness">freshness</a>), the card labels it stale and still shows it.</p>
 <h3 id="states">The four states</h3>
@@ -1546,21 +1645,21 @@ html[data-ready="error"] .try {
 <dt id="state-estimated"><span class="chip chip-estimated">estimated</span></dt>
 <dd>Inferred, with the reason recorded.</dd>
 </dl>
-<p>In this build all 99,610 records in data/drugs.json are filed: each is a number printed in a government file. The numbers the page calculates from them, such as a Part B price per NADAC unit, a comparison or the NADAC + median Medicaid fee estimate, are derived or estimated: every one of the 19,710 comparisons on cards is estimated, for the reasons in <a href="#rules">the rules</a>. A pack total is the exception: multiplying a price by your quantity is arithmetic, so the total keeps the state of the price it multiplies.</p>
+<p>In this build all 100,132 records in data/drugs.json are filed: each is a number printed in a government file. The numbers the page calculates from them, such as a Part B price per NADAC unit, a comparison or the NADAC + median Medicaid fee estimate, are derived or estimated: every one of the 19,748 comparisons on cards is estimated, for the reasons in <a href="#rules">the rules</a>. A pack total is the exception: multiplying a price by your quantity is arithmetic, so the total keeps the state of the price it multiplies.</p>
 <h3 id="example">An example from this build</h3>
 <p>ARIPIPRAZOLE 10 MG TABLET, 31 NDCs:</p>
 <dl class="example">
 <dt>Average invoice price (NADAC)</dt>
-<dd>$0.11861 per EA <span class="chip chip-filed">filed</span> <span class="mono">CMS NADAC · nadac-<wbr>national-<wbr>average-<wbr>drug-<wbr>acquisition-<wbr>cost-<wbr>11-<wbr>04-<wbr>2026.<wbr>csv · effective 2026-10-21 · retrieved 2026-11-08</span></dd>
+<dd>$0.12366 per EA <span class="chip chip-filed">filed</span> <span class="mono">CMS NADAC · nadac-<wbr>national-<wbr>average-<wbr>drug-<wbr>acquisition-<wbr>cost-<wbr>12-<wbr>02-<wbr>2026.<wbr>csv · effective 2026-11-18 · retrieved 2026-12-03</span></dd>
 <dt>For 30 tablets, our starting number</dt>
-<dd>$3.56 <span class="chip chip-filed">filed</span> (the state of the price it multiplies: <a href="#unit-total">pack total</a>)</dd>
+<dd>$3.71 <span class="chip chip-filed">filed</span> (the state of the price it multiplies: <a href="#unit-total">pack total</a>)</dd>
 <dt>Medicare Part D gross cost, 2024</dt>
 <dd>$1.54994 per EA; $46.50 for 30 tablets <span class="chip chip-filed">filed</span> <span class="mono">Medicare Part D · DSD_<wbr>PTD_<wbr>RY26_<wbr>P04_<wbr>V10_<wbr>DY24_<wbr>BGM.<wbr>csv · 2024-01-01 to 2024-12-31 · retrieved 2026-10-18</span></dd>
 <dd>Medicare&#39;s price is not your price.</dd>
 <dt>How the two compare</dt>
-<dd>Medicare Part D&#39;s 2024 average gross cost per tablet is 13.1 times the average invoice price in the NADAC file of 2026-11-04. <span class="chip chip-estimated">estimated</span> (<a href="#spread">why it is always estimated</a>)</dd>
+<dd>Medicare Part D&#39;s 2024 average gross cost per tablet is 12.5 times the average invoice price in the NADAC file of 2026-12-02. <span class="chip chip-estimated">estimated</span> (<a href="#spread">why it is always estimated</a>)</dd>
 <dt>NADAC + median Medicaid fee for 30 tablets</dt>
-<dd>$14.06 <span class="chip chip-estimated">estimated</span>: $3.56 NADAC + $10.50 median Medicaid dispensing fee = $14.06 (<a href="#medicaid-fee-estimate">how it is worked out</a>)</dd>
+<dd>$14.21 <span class="chip chip-estimated">estimated</span>: $3.71 NADAC + $10.50 median Medicaid dispensing fee = $14.21 (<a href="#medicaid-fee-estimate">how it is worked out</a>)</dd>
 </dl>
 </section>
 <section id="rules">
@@ -1575,7 +1674,7 @@ html[data-ready="error"] .try {
 <h3>Starting quantity</h3>
 <p>Before you type a quantity, each card fills one in for you. Below, CMS is the Centers for Medicare &amp; Medicaid Services, FDA is the U.S. Food and Drug Administration, and an NDC (National Drug Code) is the number that identifies one drug package. NADAC (National Average Drug Acquisition Cost, CMS&#39;s survey average of retail pharmacies&#39; invoice prices, posted weekly) prices each drug per EA (each: one tablet, capsule, patch or other single unit), per ML (milliliter) or per GM (gram). For an oral tablet or capsule priced per EA it starts at 30, a starting number, not your prescription, with buttons for 30, 60, 90. When every NDC of the product that FDA&#39;s NDC Directory lists gives the same count in one package, and that count is under 30, the card starts at that count instead and offers it first, before 30, 60 and 90. An oral tablet or capsule means that every NDC of the product the FDA NDC Directory (the U.S. Food and Drug Administration’s list of drug packages, each identified by its NDC, the National Drug Code printed on the package) lists has a tablet or capsule dosage form of any kind (film coated, extended or delayed release, orally disintegrating, chewable), or is a lozenge or troche, with the route ORAL, or is a tablet or film with the route SUBLINGUAL or BUCCAL (taken under the tongue or against the cheek, and counted like one that is swallowed). When more than half of those NDCs are such a form and the product’s NADAC description says tablet or capsule, the others are treated as errors in FDA’s listing: the card starts at 30 and its explanation names each of them. For a product FDA does not list, its NADAC description must name such a form (TABLET, CAPSULE, CAPLET, SOFTGEL, ODT …) and no other form or route, except SL, SUBLINGUAL or BUCCAL next to a tablet or film. Anything else priced per EA, such as a kit, pen, syringe, vial, patch, inhaler or suppository, starts at 1, with buttons for 1, 2, 3: 30 of them could be many months of supply, and for some of them NADAC’s EA is the whole package, for others one dose in it. When neither FDA nor the NADAC description says what the product is, the card starts at 1 too and says so. For ML and GM it starts at the amount in one package, read from the package description in the FDA NDC Directory: “5 SYRINGE in 1 CARTON / 3 mL in 1 SYRINGE” is 15 mL. When that package is a wholesale pack (a shipping case, or a carton, box, package or tray of at least 10 identical bottles, tubes, vials, jars or ampules), it counts the amount in one of them instead: “40 CARTON in 1 CASE / 1 BOTTLE in 1 CARTON / 60 g in 1 BOTTLE” is 60 g, not 2,400 g. That is used only when every NDC of the product listed there gives the same amount; otherwise the whole packages decide, and when those differ too the card starts at 1. When the card starts at 1 because nothing says how much one package holds, that 1 is a placeholder: the card says so, shows the price for 1 unit, and shows no multiple, no NADAC + median Medicaid fee estimate and no paid difference until you set the amount on your label. It is a starting point, not your prescription: change it to match what you were given.</p>
 <p class="formula">Formula: <code>per EA, an oral tablet, capsule, lozenge or troche, or a tablet or film taken under the tongue or against the cheek: the count in one package when every FDA-listed NDC gives the same count under 30, else 30; anything else per EA: 1, a placeholder; per ML or GM: the amount in one package (in one inner unit of a wholesale case or multi-pack), when every package description of the product agrees; otherwise 1, a placeholder</code></p>
-<p>In this build 1,170 products start on a placeholder quantity, and 229 oral tablet or capsule products start at one FDA package count under 30.</p>
+<p>In this build 1,170 products start on a placeholder quantity, and 223 oral tablet or capsule products start at one FDA package count under 30.</p>
 </section>
 <section id="reference-price" class="rule-entry">
 <h3>Which Medicare figure is shown</h3>
@@ -1588,7 +1687,7 @@ html[data-ready="error"] .try {
 <h3>Medicare negotiated price (maximum fair price)</h3>
 <p>The per-unit maximum fair price CMS lists for the package&#39;s NDC-9, in force today on the card and on the NADAC file date on the static pages, times the quantity; shown as information, never divided by NADAC. Formula: negotiated price total = quantity × the NDC-9 per-unit price in force, rounded half-up to the cent. Rows whose end date is before their start date are void and ignored. A price is attached to an NDC only through its own NDC-9, never to every NDC of a product. CMS&#39;s 30-day figure is shown only as CMS&#39;s own number, never as a package price. How a pharmacy is paid for this drug. CMS&#39;s name for the negotiated price is the maximum fair price (MFP). The Part D plan handles the claim at the counter, whether or not the pharmacy has signed up with CMS&#39;s Medicare Transaction Facilitator, and the plan&#39;s price can be no more than the negotiated price plus any dispensing fee. CMS set no rule for that fee. By law the drug maker, not Medicare, must make the negotiated price available to the pharmacy: it can sell at that price up front, or refund the difference after the fill. By default the refund is the list price (WAC) on the date of service minus the negotiated price, and the plan tells the pharmacy an estimated refund for each claim. The facilitator passes the claim data to the maker, which must pay within 14 days of receiving it, through the facilitator&#39;s optional payment module or outside it. CMS says refunds have reached pharmacies within 21 days of the date of service on average so far. NADAC counts invoice prices and leaves out money paid off the invoice, so it does not show a refund. Your Part D cost sharing is based on a price capped the same way. Medicare&#39;s price is not your price.</p>
 <p class="formula">Formula: <code>negotiated price total = quantity × the NDC-9 per-unit price in force, rounded half-up to the cent</code></p>
-<p>In this build 76 NDCs have a negotiated price in force on 2026-11-04, the NADAC file’s date, and 37 cards show one. 113 more NDCs join CMS’s file by NDC-9 with a price that is not in force on that date: it starts later, has ended, or is not published yet.</p>
+<p>In this build 76 NDCs have a negotiated price in force on 2026-12-02, the NADAC file’s date, and 37 cards show one. 110 more NDCs join CMS’s file by NDC-9 with a price that is not in force on that date: it starts later, has ended, or is not published yet.</p>
 </section>
 <section id="part-b-per-nadac-unit" class="rule-entry">
 <h3>Part B payment limit per NADAC unit</h3>
@@ -1616,13 +1715,13 @@ html[data-ready="error"] .try {
 <h3>When one Part D average does not fit every product under its name</h3>
 <p>Part D gives one claims-weighted average for every strength and form under a name. The card shows no multiple for a product when the name&#39;s products read in opposite directions against it, when their middle invoice prices are three or more times apart, or when the average is 1.5 or more times the average of the maker at the middle of the name&#39;s claims. It shows both figures and says which test applied.</p>
 <p class="formula">Formula: <code>no multiple when, under one Part D name, some product reads ≥ 1.05 times and another &lt; 0.95 times; or the highest product’s middle NADAC ÷ the lowest’s ≥ 3; or the Part D average ÷ the average of the maker at the middle of the name’s claims ≥ 1.5</code></p>
-<p>In this build 267 of the 1,490 Part D names tested meet the rule, covering 1,052 products; 978 cards show no multiple because of it once the quantity is set.</p>
+<p>In this build 269 of the 1,488 Part D names tested meet the rule, covering 1,057 products; 978 cards show no multiple because of it once the quantity is set.</p>
 </section>
 <section id="time-gap" class="rule-entry">
 <h3>When NADAC moved a lot</h3>
 <p>A Part D figure is a past year&#39;s. When any NDC of a product, or the product&#39;s weekly middle NADAC, moved threefold or more across the weekly files of the current NADAC year, the card shows both figures and no multiple, with the lowest and highest weekly values and their dates. It never says why a price moved. This test sees only the current year&#39;s files, so every Part D sentence also names both years.</p>
 <p class="formula">Formula: <code>no multiple against Part D when any NDC’s highest weekly NADAC ÷ its lowest, or the product’s weekly lower-median NADAC’s highest ÷ lowest, is ≥ 3 across the current NADAC year’s weekly files</code></p>
-<p>In this build 34 products meet the rule, and 13 cards show no multiple because of it once the quantity is set.</p>
+<p>In this build 39 products meet the rule, and 14 cards show no multiple because of it once the quantity is set.</p>
 </section>
 <section id="medicaid-fee-estimate" class="rule-entry">
 <h3>NADAC plus the median Medicaid dispensing fee</h3>
@@ -1645,8 +1744,8 @@ html[data-ready="error"] .try {
 <li>It is not a Medicare or insurance price.</li>
 <li>It is not compared with NADAC or with Medicare&#39;s figure as a multiple. It is NADAC plus a fee, so a multiple would only measure the fee.</li>
 </ul>
-<p>In this build, for 30 tablets of ARIPIPRAZOLE 10 MG TABLET: the NADAC total is $3.56; with the $10.50 median Medicaid dispensing fee the estimate is $14.06.</p>
-<p>4,785 of 5,955 products have this estimate at their starting quantity. The others show “We don&#39;t know yet”, because their quantity is a placeholder or they have no pack total.</p>
+<p>In this build, for 30 tablets of ARIPIPRAZOLE 10 MG TABLET: the NADAC total is $3.71; with the $10.50 median Medicaid dispensing fee the estimate is $14.21.</p>
+<p>4,780 of 5,950 products have this estimate at their starting quantity. The others show “We don&#39;t know yet”, because their quantity is a placeholder or they have no pack total.</p>
 </section>
 <section id="what-you-paid" class="rule-entry">
 <h3>What you were charged</h3>
@@ -1658,7 +1757,7 @@ html[data-ready="error"] .try {
 <li>The arithmetic runs in your browser. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. It is written there as <code>&amp;paid=12.00</code>; browsers do not send that part to the website. That lets you share your own card. A link you share carries your amount, so share it only if you mean to.</li>
 <li>Only the interactive card has this box. The <a href="#drug-pages">drug pages</a> have no script.</li>
 </ul>
-<p>For example, if you type $12.00 on the card for 30 tablets of ARIPIPRAZOLE 10 MG TABLET, it says: “For 30 tablets, $12.00 is $8.44 more than the average invoice price ($3.56).” and asks: “This compares with 30 tablets, our starting number. Is that how many you got?” The amount is an illustration, not anyone’s price.</p>
+<p>For example, if you type $12.00 on the card for 30 tablets of ARIPIPRAZOLE 10 MG TABLET, it says: “For 30 tablets, $12.00 is $8.29 more than the average invoice price ($3.71).” and asks: “This compares with 30 tablets, our starting number. Is that how many you got?” The amount is an illustration, not anyone’s price.</p>
 </section>
 <section id="freshness" class="rule-entry">
 <h3>Freshness</h3>
@@ -1682,7 +1781,7 @@ html[data-ready="error"] .try {
 <h2>The drug pages</h2>
 <p>On the website, each product also has a page of its own, and there is a page for each drug class and an A to Z index. These pages are built from data/drugs.json with the same rules as the card each time the site is published; they are not kept in the repository. They have no script. Their numbers are in the page itself, each with its state and source line, and each page links to the interactive card for its product, where you can change the quantity or enter what you were charged. Start from the <a href="https://destinjones.github.io/openbill/drugs/a/">A to Z index of every drug</a>.</p>
 <ul>
-<li><strong>Drug classes</strong> are the U.S. Food and Drug Administration’s Established Pharmacologic Classes (the “[EPC]” entries of PHARM_CLASSES in the FDA NDC Directory), read for each NDC’s exact package. A product’s classes come from its NDCs that have an FDA identity. In this build 24,912 of the 27,105 NDCs with an FDA identity have classes listed, 24,093 of them an established class; there are 329 classes, and 4,808 of 5,955 products belong to at least one. Where FDA lists none, the page shows no class rather than a guess.</li>
+<li><strong>Drug classes</strong> are the U.S. Food and Drug Administration’s Established Pharmacologic Classes (the “[EPC]” entries of PHARM_CLASSES in the FDA NDC Directory), read for each NDC’s exact package. A product’s classes come from its NDCs that have an FDA identity. In this build 24,999 of the 27,178 NDCs with an FDA identity have classes listed, 24,175 of them an established class; there are 327 classes, and 4,802 of 5,950 products belong to at least one. Where FDA lists none, the page shows no class rather than a guess.</li>
 <li><strong>Other strengths, forms and brands</strong> are the products that share an FDA nonproprietary name (the generic name on the label) with this one. They stay separate products. A drug page lists up to 24 of them, itself included, in a table with each one’s FDA dosage form, whether NADAC classes it brand or generic, the average invoice price per unit and its Medicare figure per unit, each with its state and source line. Products under one Part D name show the same Part D average, because Part D gives one figure for all of them.</li>
 <li><strong>Compared with its class.</strong> For each of a product’s classes, its page says how many of the class’s other products priced in the same unit (EA, ML or GM) have a higher or lower NADAC price, and which product is in the middle. Each product is represented by the middle of its own NDCs’ NADAC prices, and the class by the middle of those; when there is an even number of prices, the lower of the two middle ones is taken, so the price shown is always one real filed NADAC price, never an average of two. A product whose NDCs are priced in different units, or whose class has fewer than 3 other products in its unit, gets no comparison. A unit is one tablet, capsule, milliliter or gram whatever its strength, so this compares prices per unit, not per dose.</li>
 <li><strong>Shared explanations live here.</strong> What NADAC and Part D measure, how the starting quantity, the comparison and the NADAC + median Medicaid fee estimate are worked out, and the rules every price follows are the same for every product, so a drug page links to them on this page instead of repeating them; the page keeps what is particular to its product. Its questions answer only what the rest of the page does not already say.</li>
@@ -1703,15 +1802,15 @@ html[data-ready="error"] .try {
 <tr><th scope="row">Published by</th><td>Centers for Medicare &amp; Medicaid Services, on data.medicaid.gov</td></tr>
 <tr><th scope="row">Publisher in the file’s metadata</th><td>data.medicaid.gov</td></tr>
 <tr><th scope="row">Dataset page</th><td><a href="https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704">data.medicaid.gov</a></td></tr>
-<tr><th scope="row">File</th><td>nadac-<wbr>national-<wbr>average-<wbr>drug-<wbr>acquisition-<wbr>cost-<wbr>11-<wbr>04-<wbr>2026.<wbr>csv (116,510,291 bytes)</td></tr>
-<tr><th scope="row">sha256</th><td><code>d81d184cee9b…</code></td></tr>
+<tr><th scope="row">File</th><td>nadac-<wbr>national-<wbr>average-<wbr>drug-<wbr>acquisition-<wbr>cost-<wbr>12-<wbr>02-<wbr>2026.<wbr>csv (125,632,731 bytes)</td></tr>
+<tr><th scope="row">sha256</th><td><code>2e9367b84b21…</code></td></tr>
 <tr><th scope="row">Period</th><td>none: not period data</td></tr>
-<tr><th scope="row">File date (as of)</th><td>2026-11-04</td></tr>
-<tr><th scope="row">Retrieved (UTC)</th><td>2026-11-08</td></tr>
+<tr><th scope="row">File date (as of)</th><td>2026-12-02</td></tr>
+<tr><th scope="row">Retrieved (UTC)</th><td>2026-12-03</td></tr>
 <tr><th scope="row">New file</th><td>every week</td></tr>
 <tr><th scope="row">Stale after</th><td>14 days, counted from the file date. NADAC is published every week. A file more than 14 days old means at least one weekly update was missed, so the price may have changed; more than 60 days old, it is out of date and the card says not to rely on it.</td></tr>
 <tr><th scope="row">Licence</th><td><a href="https://www.usa.gov/publicdomain/label/1.0/">www.<wbr>usa.<wbr>gov/<wbr>publicdomain/<wbr>label/<wbr>1.<wbr>0/</a></td></tr>
-<tr><th scope="row">Weekly files in the download</th><td>44; OpenBill uses the newest</td></tr>
+<tr><th scope="row">Weekly files in the download</th><td>48; OpenBill uses the newest</td></tr>
 </tbody>
 </table>
 </section>
@@ -1724,15 +1823,15 @@ html[data-ready="error"] .try {
 <tr><th scope="row">Published by</th><td>U.S. Food and Drug Administration</td></tr>
 <tr><th scope="row">Publisher in the file’s metadata</th><td>U.S. Food and Drug Administration (FDA), Center for Drug Evaluation and Research</td></tr>
 <tr><th scope="row">Dataset page</th><td><a href="https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory">www.fda.gov</a></td></tr>
-<tr><th scope="row">File</th><td>ndctext.<wbr>zip (10,848,303 bytes)</td></tr>
-<tr><th scope="row">sha256</th><td><code>643f00bad1f7…</code></td></tr>
+<tr><th scope="row">File</th><td>ndctext.<wbr>zip (10,889,575 bytes)</td></tr>
+<tr><th scope="row">sha256</th><td><code>b5084b5b4fda…</code></td></tr>
 <tr><th scope="row">Period</th><td>none: not period data</td></tr>
-<tr><th scope="row">File date (as of)</th><td>2026-11-06</td></tr>
-<tr><th scope="row">Retrieved (UTC)</th><td>2026-11-08</td></tr>
+<tr><th scope="row">File date (as of)</th><td>2026-12-02</td></tr>
+<tr><th scope="row">Retrieved (UTC)</th><td>2026-12-03</td></tr>
 <tr><th scope="row">New file</th><td>every day</td></tr>
 <tr><th scope="row">Stale after</th><td>30 days, counted from the file date. The FDA updates the directory every business day. It only supplies names and package details, which change slowly, so it is shown as stale after 30 days rather than after one missed day.</td></tr>
 <tr><th scope="row">Licence</th><td><a href="https://www.fda.gov/about-fda/about-website/website-policies">www.<wbr>fda.<wbr>gov/<wbr>about-<wbr>fda/<wbr>about-<wbr>website/<wbr>website-<wbr>policies</a></td></tr>
-<tr><th scope="row">Directory size</th><td>116,594 products, 219,121 packages</td></tr>
+<tr><th scope="row">Directory size</th><td>117,103 products, 219,886 packages</td></tr>
 </tbody>
 </table>
 </section>
@@ -1802,19 +1901,19 @@ html[data-ready="error"] .try {
 <section id="source-mfp" class="source">
 <h3>CMS Medicare negotiated price file</h3>
 <p>The maximum fair price Medicare negotiated for each selected drug, per unit for each NDC-9, with the dates each price applies.</p>
-<p>Medicare&#39;s drug price negotiation sets a maximum fair price for selected drugs; this page calls it the negotiated price. CMS publishes it per unit, such as per tablet, for each NDC-9, the first nine digits of the NDC. Its 30-day price divided by the average units in a 30-day supply gives that unit price, so the 30-day price is not a package price. OpenBill matches it by NDC-9 and shows it only for the NDCs it covers, on the dates it applies: 10 drugs have prices in force in 2026 and 21 will on 2027-01-01, when prices change (Eliquis&#39;s, for one, rises for inflation). Stelara, Entresto, Xarelto and NovoLog/Fiasp leave the program on 2027-01-01. Prices for the drugs selected for 2028 are not published yet; CMS&#39;s deadline is 2026-11-30. A discount off list price is not the same as lower spending: CMS estimated the ten 2026 prices together would have meant 22% lower net spending. There is no multiple against the negotiated price.</p>
+<p>Medicare&#39;s drug price negotiation sets a maximum fair price for selected drugs; this page calls it the negotiated price. CMS publishes it per unit, such as per tablet, for each NDC-9, the first nine digits of the NDC. Its 30-day price divided by the average units in a 30-day supply gives that unit price, so the 30-day price is not a package price. OpenBill matches it by NDC-9 and shows it only for the NDCs it covers, on the dates it applies: 10 drugs have prices in force in 2026, 21 will on 2027-01-01 and 28 on 2028-01-01, and a price can change each January 1 (Eliquis&#39;s, for one, rises for inflation). Stelara, Entresto, Xarelto and NovoLog/Fiasp leave the program on 2027-01-01, and Farxiga, Januvia, Janumet, Ofev and Pomalyst on 2028-01-01. Of the 15 drugs selected for 2028, 12 have prices from 2028-01-01, Tradjenta has a renegotiated one, and Xeljanz and Xolair were dropped before a price was set. A discount off list price is not the same as lower spending: CMS estimated the ten 2026 prices together would have meant 22% lower net spending. There is no multiple against the negotiated price.</p>
 <table class="source-facts">
 <tbody>
 <tr><th scope="row">Dataset</th><td>Selected Drug List and Negotiated Prices, also known as Maximum Fair Prices in Statute (ZIP)</td></tr>
 <tr><th scope="row">Published by</th><td>Centers for Medicare &amp; Medicaid Services, on cms.gov</td></tr>
 <tr><th scope="row">Publisher in the file’s metadata</th><td>Centers for Medicare &amp; Medicaid Services (CMS)</td></tr>
 <tr><th scope="row">Dataset page</th><td><a href="https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices">www.cms.gov</a></td></tr>
-<tr><th scope="row">File</th><td>cms-<wbr>negotiation-<wbr>program-<wbr>selected-<wbr>drug-<wbr>list-<wbr>maximum-<wbr>fair-<wbr>price-<wbr>data-<wbr>file-<wbr>20261102.<wbr>zip (44,196 bytes); read from CMS_<wbr>Negotiation_<wbr>Program_<wbr>Selected_<wbr>Drug_<wbr>List_<wbr>and_<wbr>Maximum_<wbr>Fair_<wbr>Price_<wbr>Data_<wbr>File_<wbr>20261102.<wbr>csv</td></tr>
-<tr><th scope="row">sha256</th><td><code>49fbb15dbf06…</code></td></tr>
+<tr><th scope="row">File</th><td>selected-<wbr>drug-<wbr>list-<wbr>mfp-<wbr>data-<wbr>file-<wbr>20261125.<wbr>zip (60,269 bytes); read from CMS_<wbr>Negotiation_<wbr>Program_<wbr>Selected_<wbr>Drug_<wbr>List_<wbr>and_<wbr>Maximum_<wbr>Fair_<wbr>Price_<wbr>Data_<wbr>File_<wbr>20261125.<wbr>csv</td></tr>
+<tr><th scope="row">sha256</th><td><code>70b90c5daa3e…</code></td></tr>
 <tr><th scope="row">Period</th><td>none: not period data</td></tr>
-<tr><th scope="row">File date (as of)</th><td>2026-11-02</td></tr>
-<tr><th scope="row">Retrieved (UTC)</th><td>2026-11-08</td></tr>
-<tr><th scope="row">New file</th><td>as CMS updates it</td></tr>
+<tr><th scope="row">File date (as of)</th><td>2026-11-25</td></tr>
+<tr><th scope="row">Retrieved (UTC)</th><td>2026-12-03</td></tr>
+<tr><th scope="row">New file</th><td>when CMS adds, changes or ends a price</td></tr>
 <tr><th scope="row">Stale after</th><td>92 days, counted from the file date. CMS replaces the negotiated price file when prices are added, changed or end. A price is shown only on the dates its row covers; a row whose end date has passed is out of date and a newer CMS file is needed.</td></tr>
 <tr><th scope="row">Licence</th><td><a href="https://www.usa.gov/government-copyright">www.<wbr>usa.<wbr>gov/<wbr>government-<wbr>copyright</a></td></tr>
 </tbody>
@@ -1845,11 +1944,11 @@ html[data-ready="error"] .try {
 </section>
 <section id="joins">
 <h2>How the files are joined</h2>
-<p>The NADAC file is the spine: one row per NDC in its newest week, 30,102 rows in this build. The other files are joined to it on exact keys. A join that is not certain is left empty rather than guessed; each empty join is counted below and explained on the card.</p>
+<p>The NADAC file is the spine: one row per NDC in its newest week, 30,157 rows in this build. The other files are joined to it on exact keys. A join that is not certain is left empty rather than guessed; each empty join is counted below and explained on the card.</p>
 <h3 id="join-identity">Identity: the FDA NDC Directory</h3>
 <p>Each NDC is looked up, digit for digit, in the FDA NDC Directory’s package list. FDA writes package NDCs with hyphens in three layouts (4-4-2, 5-3-2 and 5-4-1); the short segment is padded with a zero to make the 11 digits NADAC uses. A match gives the brand and generic names, dosage form, route, strength, labeler and package description.</p>
-<p>27,105 of 30,102 rows (90.0%) match. The other 2,997 rows have no identity: their NDC is not in the directory’s package list (discontinued products leave it, for example), its package has no product record, or its FDA entries conflict with each other (0 NDCs in this build).</p>
-<p>For the Part D name join only, a row with no identity can be matched using FDA’s record for its 9-digit product code, when that code has one product record and a sibling NDC of the same description is in the directory, or the NADAC description begins with FDA’s trade name or prints its name and strength. That record is not an identity: the row’s identity stays empty. Its route is used for one thing only: the multi-route rule below, for a Part D name marked *. In this build it was tried for 2,055 rows, and 1,441 of them joined a Part D name.</p>
+<p>27,178 of 30,157 rows (90.1%) match. The other 2,979 rows have no identity: their NDC is not in the directory’s package list (discontinued products leave it, for example), its package has no product record, or its FDA entries conflict with each other (0 NDCs in this build).</p>
+<p>For the Part D name join only, a row with no identity can be matched using FDA’s record for its 9-digit product code, when that code has one product record and a sibling NDC of the same description is in the directory, or the NADAC description begins with FDA’s trade name or prints its name and strength. That record is not an identity: the row’s identity stays empty. Its route is used for one thing only: the multi-route rule below, for a Part D name marked *. In this build it was tried for 2,053 rows, and 1,449 of them joined a Part D name.</p>
 <h3 id="join-part-d">Medicare Part D: by name</h3>
 <p>Part D Spending by Drug has no NDCs. CMS lists each drug by brand name and generic name, with every strength and form together, so this join is by name: the NADAC description and, when the NDC has an FDA identity, FDA’s brand and generic names, against the names CMS uses. It is strict on purpose. A row gets no Part D figure when:</p>
 <ul>
@@ -1865,53 +1964,53 @@ html[data-ready="error"] .try {
 <li>FDA lists the NDC as first marketed after the Part D data year, so CMS’s average cannot include it, and its unit is not the name’s;</li>
 <li id="multi-route">the Part D name carries CMS’s *, which marks one average over several routes of administration (tablets and injections, say), and this NDC is not on the route the name’s rows share. A row joins such a name only when its FDA route is known and includes the route that covers the most of the name’s rows, so every row that keeps the figure shares one route. The route is the one in the row’s FDA identity. A row the FDA NDC Directory does not list as a package of its own takes the route of FDA’s record for the same product (labeler and product code), and only of the record the name join already accepted for it with the checks above: one product record for the code, and either a listed sibling NDC of the same description, FDA’s trade name at the start of the description, or FDA’s name and strength printed in it. Such a row follows the route the rows with an FDA identity choose and does not count toward choosing it, because it is often a second package (a blister or pouch inside a carton) of a product whose listed package already counts; it keeps the figure only when its route includes the whole chosen route. Only when none of the name’s rows has an FDA identity with a route do those rows choose among themselves. A row with no known route, or on another route, is left out; if two routes cover as many rows but not the same rows, every row is left out. Routes are FDA’s own words, so PARENTERAL is not merged with INTRAVENOUS.</li>
 </ul>
-<p>In this build 317 rows with no FDA identity took their route from the product record for a name marked *, and 160 of them kept the Part D figure because of it. Each of those rows says so in its provenance panel, naming the route, FDA’s product NDC as FDA writes it and, where FDA prints this NDC inside one of the product’s listed packages, that package; the name’s reason says how many of its NDCs took their route this way. The others were left out: 95 priced in a unit that is not the one nearly all of the name’s rows share, 58 on another route than the one the name’s rows share, 4 in a name whose rows tie between routes. 137 rows still have no known route and stay out.</p>
+<p>In this build 319 rows with no FDA identity took their route from the product record for a name marked *, and 163 of them kept the Part D figure because of it. Each of those rows says so in its provenance panel, naming the route, FDA’s product NDC as FDA writes it and, where FDA prints this NDC inside one of the product’s listed packages, that package; the name’s reason says how many of its NDCs took their route this way. The others were left out: 97 priced in a unit that is not the one nearly all of the name’s rows share, 57 on another route than the one the name’s rows share, 2 in a name whose rows tie between routes. 149 rows still have no known route and stay out.</p>
 
-<p>19,902 of 30,102 rows (66.1%) match, pointing at 1,557 Part D names. For 17,521 rows CMS’s brand name is the generic name itself; for 2,381 rows it is a trade name. The exact rules are in tools/build_drugs.py, and the cases they were written for are in <a href="https://github.com/destinjones/openbill/blob/main/docs/DATA_SOURCES.md#partd--medicare-part-d-spending-by-drug">DATA_SOURCES.md</a>. Each row with no Part D figure carries its own reason, and the card turns it into one line.</p>
+<p>19,937 of 30,157 rows (66.1%) match, pointing at 1,554 Part D names. For 17,581 rows CMS’s brand name is the generic name itself; for 2,356 rows it is a trade name. The exact rules are in tools/build_drugs.py, and the cases they were written for are in <a href="https://github.com/destinjones/openbill/blob/main/docs/DATA_SOURCES.md#partd--medicare-part-d-spending-by-drug">DATA_SOURCES.md</a>. Each row with no Part D figure carries its own reason, and the card turns it into one line.</p>
 <table class="reasons">
 <caption>Rows with no Part D figure, by reason</caption>
 <thead><tr><th scope="col">Why</th><th scope="col">Rows</th><th scope="col">Share</th></tr></thead>
 <tbody>
-<tr><td>NADAC prices the NDCs joined to this Part D name in more than one unit and this NDC’s unit is not the one nearly all of them share, so CMS’s average per dosage unit is not in this NDC’s unit</td><td>3,329</td><td>11.1%</td></tr>
-<tr><td>no Part D row with this generic name and release form</td><td>1,931</td><td>6.4%</td></tr>
-<tr><td>OTC product sold under an FDA OTC monograph; Part D excludes OTC drugs, so a Part D row of this name is a different product</td><td>1,324</td><td>4.4%</td></tr>
-<tr><td>OTC product with no Part D row of exactly this name (Part D excludes OTC drugs)</td><td>934</td><td>3.1%</td></tr>
+<tr><td>NADAC prices the NDCs joined to this Part D name in more than one unit and this NDC’s unit is not the one nearly all of them share, so CMS’s average per dosage unit is not in this NDC’s unit</td><td>3,338</td><td>11.1%</td></tr>
+<tr><td>no Part D row with this generic name and release form</td><td>1,943</td><td>6.4%</td></tr>
+<tr><td>OTC product sold under an FDA OTC monograph; Part D excludes OTC drugs, so a Part D row of this name is a different product</td><td>1,317</td><td>4.4%</td></tr>
+<tr><td>OTC product with no Part D row of exactly this name (Part D excludes OTC drugs)</td><td>931</td><td>3.1%</td></tr>
 <tr><td>the Part D name carries CMS’s * (an average over several routes of administration) and this NDC’s FDA route is not the one most NDCs joined to the name share</td><td>612</td><td>2.0%</td></tr>
-<tr><td>more than one Part D row carries this product name and release form</td><td>502</td><td>1.7%</td></tr>
+<tr><td>more than one Part D row carries this product name and release form</td><td>507</td><td>1.7%</td></tr>
 <tr><td>a Part D row has this name but its generic name disagrees with FDA’s nonproprietary name</td><td>334</td><td>1.1%</td></tr>
 <tr><td>FDA’s dosage form or name states a release form (extended or delayed release) the NADAC description does not, or the reverse</td><td>301</td><td>1.0%</td></tr>
-<tr><td>Part D has rows for this substance under different salts (for example Buprenorphine and Buprenorphine HCl) and neither the NADAC description nor FDA’s nonproprietary name settles which</td><td>194</td><td>0.6%</td></tr>
-<tr><td>OTC product whose name matches only a Part D row named by the generic name, which is the prescription product (Part D excludes OTC drugs)</td><td>168</td><td>0.6%</td></tr>
-<tr><td>brand product with no Part D row of this brand name and release form</td><td>167</td><td>0.6%</td></tr>
-<tr><td>the Part D name carries CMS’s * (an average over several routes of administration) and this NDC has no FDA identity with a route, and no accepted FDA product record for its product code with one, so its route is unknown</td><td>137</td><td>0.5%</td></tr>
-<tr><td>more than one Part D generic row could match</td><td>108</td><td>0.4%</td></tr>
-<tr><td>OTC product with no FDA record, so the check that it is not sold under an FDA OTC monograph cannot run (Part D excludes OTC drugs)</td><td>85</td><td>0.3%</td></tr>
-<tr><td>the Part D name carries CMS’s * (an average over several routes of administration) and the NDCs joined to it split evenly between routes, so no route is shared by most of them</td><td>42</td><td>0.1%</td></tr>
-<tr><td>the Part D row was picked by its presentation words among several rows of the same base name, and the NADAC prices per unit of the NDCs joined to it differ by 1.5 times or more, so the pick is not trusted</td><td>18</td><td>0.1%</td></tr>
+<tr><td>Part D has rows for this substance under different salts (for example Buprenorphine and Buprenorphine HCl) and neither the NADAC description nor FDA’s nonproprietary name settles which</td><td>191</td><td>0.6%</td></tr>
+<tr><td>OTC product whose name matches only a Part D row named by the generic name, which is the prescription product (Part D excludes OTC drugs)</td><td>170</td><td>0.6%</td></tr>
+<tr><td>brand product with no Part D row of this brand name and release form</td><td>168</td><td>0.6%</td></tr>
+<tr><td>the Part D name carries CMS’s * (an average over several routes of administration) and this NDC has no FDA identity with a route, and no accepted FDA product record for its product code with one, so its route is unknown</td><td>149</td><td>0.5%</td></tr>
+<tr><td>more than one Part D generic row could match</td><td>111</td><td>0.4%</td></tr>
+<tr><td>OTC product with no FDA record, so the check that it is not sold under an FDA OTC monograph cannot run (Part D excludes OTC drugs)</td><td>83</td><td>0.3%</td></tr>
+<tr><td>the Part D name carries CMS’s * (an average over several routes of administration) and the NDCs joined to it split evenly between routes, so no route is shared by most of them</td><td>32</td><td>0.1%</td></tr>
+<tr><td>the Part D row was picked by its presentation words among several rows of the same base name, and the NADAC prices per unit of the NDCs joined to it differ by 1.5 times or more, so the pick is not trusted</td><td>19</td><td>0.1%</td></tr>
 <tr><td>FDA lists this NDC as first marketed after the Part D data year, so CMS’s average for the name cannot include it, and its unit (or its release-marked presentation) is not the name’s</td><td>13</td><td>&lt;0.1%</td></tr>
 <tr><td>Part D lists presentations of this name separately (for example vial and pen) and the NADAC description does not settle which one this NDC is</td><td>1</td><td>&lt;0.1%</td></tr>
 </tbody>
 </table>
-<p>CMS flags 67 Part D names as outliers: the average is substantially affected by unusual records. The 783 rows pointing at them keep the figure in the data but do not use it as their Medicare figure. The flag is blank for 1 name (1 row); a blank flag counts as not flagged, and the provenance panel says so in the figure’s reason.</p>
+<p>CMS flags 66 Part D names as outliers: the average is substantially affected by unusual records. The 785 rows pointing at them keep the figure in the data but do not use it as their Medicare figure. The flag is blank for 1 name (1 row); a blank flag counts as not flagged, and the provenance panel says so in the figure’s reason.</p>
 <h3 id="join-part-b">Medicare Part B: by exact NDC</h3>
 <p>The CMS NDC-HCPCS crosswalk lists which NDCs are billed to Part B under which HCPCS code, and how many billing units one package holds. An NDC is joined to it digit for digit; an NDC on crosswalk lines that disagree with each other is left out. The HCPCS code then gives the payment limit and the coinsurance percentage from the payment limit file.</p>
 <p>To compare a payment limit with NADAC, the package has to be measured in NADAC’s unit. The crosswalk does not say which unit its package size is in, so OpenBill accepts it only when FDA’s package description for the same NDC gives the same total (milliliters, grams, or a count of tablets, vials and so on) and the crosswalk’s two billing-unit columns agree with each other. A kit that NADAC prices per EA is counted as whole kits. Where the two billing-unit columns disagree, one is used only when FDA’s strength × the package amount ÷ the HCPCS dosage gives exactly that number. Otherwise the package size is shown as the crosswalk prints it, a number with no unit, and the NDC gets no Part B price per NADAC unit.</p>
-<p>1,421 of 30,102 rows (4.7%) are on the crosswalk, under 138 HCPCS codes; 1,332 of them (93.7%) have the package unit reconciled and can be converted to a price per NADAC unit: 1,283 because FDA’s package description gives the same total as the crosswalk; 32 because the NDC is a kit NADAC prices per EA, so the count is of whole kits; 17 because the crosswalk’s billing-unit columns disagree and FDA’s strength × amount ÷ the HCPCS dosage settles them exactly.</p>
+<p>1,428 of 30,157 rows (4.7%) are on the crosswalk, under 138 HCPCS codes; 1,343 of them (94.0%) have the package unit reconciled and can be converted to a price per NADAC unit: 1,294 because FDA’s package description gives the same total as the crosswalk; 32 because the NDC is a kit NADAC prices per EA, so the count is of whole kits; 17 because the crosswalk’s billing-unit columns disagree and FDA’s strength × amount ÷ the HCPCS dosage settles them exactly.</p>
 <table class="reasons">
 <caption>Rows with no Part B figure, by reason</caption>
 <thead><tr><th scope="col">Why</th><th scope="col">Rows</th><th scope="col">Share</th></tr></thead>
 <tbody>
-<tr><td>the NDC is not on the current quarter’s NDC-HCPCS crosswalk (most drugs filled at a pharmacy are not billed to Part B)</td><td>28,664</td><td>95.2%</td></tr>
-<tr><td>the NDC is on more than one crosswalk line, and the lines disagree on the HCPCS code or the package figures</td><td>17</td><td>0.1%</td></tr>
+<tr><td>the NDC is not on the current quarter’s NDC-HCPCS crosswalk (most drugs filled at a pharmacy are not billed to Part B)</td><td>28,711</td><td>95.2%</td></tr>
+<tr><td>the NDC is on more than one crosswalk line, and the lines disagree on the HCPCS code or the package figures</td><td>18</td><td>0.1%</td></tr>
 </tbody>
 </table>
-<p>A payment limit is one figure per code. 38 of the 138 codes have a single labeler (the company named on the label) on the crosswalk, and 79 rows point at them. For the others the limit covers every labeler’s product billed under the code, and the card says it is not this product’s own price. CMS spells some labeler names more than one way on the crosswalk: 6 codes list one company under names that differ only in capitals, punctuation or a suffix such as Inc or LLC. OpenBill counts each company once, and the provenance panel quotes every spelling; 2 of those codes have a single labeler only once the spellings are counted together.</p>
+<p>A payment limit is one figure per code. 37 of the 138 codes have a single labeler (the company named on the label) on the crosswalk, and 79 rows point at them. For the others the limit covers every labeler’s product billed under the code, and the card says it is not this product’s own price. CMS spells some labeler names more than one way on the crosswalk: 6 codes list one company under names that differ only in capitals, punctuation or a suffix such as Inc or LLC. OpenBill counts each company once, and the provenance panel quotes every spelling; 2 of those codes have a single labeler only once the spellings are counted together.</p>
 <h3 id="join-mfp">Medicare negotiated prices: by NDC-9</h3>
-<p>CMS’s negotiated price file lists each price by NDC-9, the labeler and product digits of the NDC, with the dates it applies. A NADAC row joins it when its own first nine digits are in the file, never through another NDC of the same product. Rows of the file that end before they start are void and dropped (70 of 556 in this build).</p>
-<p>189 of 30,102 rows join, under 120 NDC-9s; 76 have a price in force on 2026-11-04, and 37 cards show the negotiated price because every NDC of the product has one. 90 NDC-9s in CMS’s file have no NADAC row: 48 because the NADAC file has no row with any NDC-9 of this selected drug; 42 because the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug. They are kept in data/drugs.json, so a search for one of those drugs can say that NADAC does not have it and that Medicare has a negotiated price for it.</p>
+<p>CMS’s negotiated price file lists each price by NDC-9, the labeler and product digits of the NDC, with the dates it applies. A NADAC row joins it when its own first nine digits are in the file, never through another NDC of the same product. Rows of the file that end before they start are void and dropped (70 of 736 in this build).</p>
+<p>186 of 30,157 rows join, under 117 NDC-9s; 76 have a price in force on 2026-12-02, and 37 cards show the negotiated price because every NDC of the product has one. 83 NDC-9s in CMS’s file have no NADAC row: 44 because the NADAC file has no row with any NDC-9 of this selected drug; 39 because the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug. They are kept in data/drugs.json, so a search for one of those drugs can say that NADAC does not have it and that Medicare has a negotiated price for it.</p>
 <h3 id="coverage">What the cards end up showing</h3>
-<p>With these joins and <a href="#reference-price">the rule for which Medicare figure is shown</a>: 76 rows (0.3%) have a negotiated price in force, 19,046 (63.3%) a Part D figure, 694 (2.3%) a Part B one and 10,286 (34.2%) none. By product: 37 negotiated price, 3,258 Part D, 147 Part B, 2,513 none, of 5,955. 627 rows with a Part D figure also show a Part B figure in the provenance panel.</p>
-<p>Every comparison is estimated: 19,047 against Part D and 663 against Part B. 387 comparisons at or beyond 20× or 0.2× carry the <a href="#extreme-gap">large-gap warning</a>; where the card shows the multiple, the headline is “These two figures may not measure the same thing” instead of the plain comparison sentence, with the multiple beside it. The full tables are in <a href="https://github.com/destinjones/openbill/blob/main/docs/DATA-QUALITY.md">DATA-QUALITY.md</a>.</p>
+<p>With these joins and <a href="#reference-price">the rule for which Medicare figure is shown</a>: 76 rows (0.3%) have a negotiated price in force, 19,079 (63.3%) a Part D figure, 706 (2.3%) a Part B one and 10,296 (34.1%) none. By product: 37 negotiated price, 3,262 Part D, 147 Part B, 2,504 none, of 5,950. 626 rows with a Part D figure also show a Part B figure in the provenance panel.</p>
+<p>Every comparison is estimated: 19,080 against Part D and 668 against Part B. 430 comparisons at or beyond 20× or 0.2× carry the <a href="#extreme-gap">large-gap warning</a>; where the card shows the multiple, the headline is “These two figures may not measure the same thing” instead of the plain comparison sentence, with the multiple beside it. The full tables are in <a href="https://github.com/destinjones/openbill/blob/main/docs/DATA-QUALITY.md">DATA-QUALITY.md</a>.</p>
 </section>
 <section id="explanation-codes">
 <h2>NADAC explanation codes</h2>
@@ -1920,23 +2019,23 @@ html[data-ready="error"] .try {
 <caption>NADAC explanation codes in this build</caption>
 <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th><th scope="col">Rows</th></tr></thead>
 <tbody>
-<tr><td id="code-1">1</td><td>calculated from the most recent monthly survey</td><td>29,245</td></tr>
-<tr><td id="code-2">2</td><td>CMS&#39;s methodology says this code is not currently used, but the file still carries it, so we show it as filed</td><td>56</td></tr>
-<tr><td id="code-3">3</td><td>the survey-based NADAC was adjusted for changes in published pricing, or after a help-desk inquiry</td><td>6</td></tr>
-<tr><td id="code-4">4</td><td>carried forward from the previous file (carried forward)</td><td>795</td></tr>
-<tr><td id="code-5">5</td><td>calculated based on package size</td><td>5,985</td></tr>
-<tr><td id="code-6">6</td><td>the CMS Covered Outpatient Drug Product File S/I/N drug category was not applied when grouping drugs for the calculation</td><td>1,294</td></tr>
+<tr><td id="code-1">1</td><td>calculated from the most recent monthly survey</td><td>29,320</td></tr>
+<tr><td id="code-2">2</td><td>CMS&#39;s methodology says this code is not currently used, but the file still carries it, so we show it as filed</td><td>19</td></tr>
+<tr><td id="code-3">3</td><td>the survey-based NADAC was adjusted for changes in published pricing, or after a help-desk inquiry</td><td>3</td></tr>
+<tr><td id="code-4">4</td><td>carried forward from the previous file (carried forward)</td><td>815</td></tr>
+<tr><td id="code-5">5</td><td>calculated based on package size</td><td>6,014</td></tr>
+<tr><td id="code-6">6</td><td>the CMS Covered Outpatient Drug Product File S/I/N drug category was not applied when grouping drugs for the calculation</td><td>1,283</td></tr>
 </tbody>
 </table>
 </section>
 <section id="limitations">
 <h2>Known limitations</h2>
 <ul class="limitations">
-<li id="limit-part-d"><strong>Part D is a yearly average for a whole name.</strong> CMS averages every strength, form and maker sold under one brand and generic name, weighted by claims, for data year 2024 (2024-01-01 to 2024-12-31). It is gross spending as CMS defines it: ingredient cost, dispensing fees, sales tax and vaccine administration fees, whether the plan or the patient paid them, and before the rebates drug makers pay back, which CMS may not disclose. So it can sit far from the NADAC of one NDC, and prices may have moved since 2024-12-31. That is why every comparison with it is estimated, and why the card shows no multiple when <a href="#name-wide-average">one average does not fit every product under the name</a>. 2,327 rows point at names CMS marks with *, an average across routes of administration that can have different unit prices. Only NDCs on the route the name’s rows share keep such a figure (<a href="#multi-route">the multi-route rule</a>), but the average itself still includes the other routes’ spending, so a tablet can be compared with a figure that is mostly injections or gels.</li>
-<li id="limit-dosage-unit"><strong>The Part D unit is assumed.</strong> CMS reports spending per dosage unit but does not say which unit each drug uses. OpenBill takes it to be NADAC’s unit (EA, ML or GM) for the NDCs joined to that name. Where NADAC prices those NDCs in more than one unit, only the NDCs in the unit nearly all of them share get the figure; 3,329 rows got none for that reason. A multiple far from 1× can still mean the units differ, which is why comparisons at or beyond 20× or 0.2× carry a warning.</li>
-<li id="limit-part-b"><strong>Part B pays only in some settings.</strong> Medicare Part B pays for a drug like this only in specific settings, such as a drug given in a clinic or doctor’s office or used with certain medical equipment; most prescriptions filled at a pharmacy are paid by Part D. The payment limit file’s own description of each code is in the provenance panel. A code shared by several labelers has one limit for all their products, and the card says it is not this product’s own price (100 of the 138 codes here). Billing units are whole numbers, so a price per unit can be slightly off for odd package sizes.</li>
-<li id="limit-carried-forward"><strong>Some NADAC prices are carried forward.</strong> 795 of 30,102 rows (2.6%) carry explanation code 4: CMS carried the price forward from an earlier file instead of setting it from the latest survey. They are shown with their codes, not dropped.</li>
-<li id="limit-recall"><strong>Low recall, by design.</strong> 19,902 of 30,102 rows (66.1%) match a Part D name, and 10,286 (34.2%) have no Medicare figure at all. A wrong Medicare figure is worse than none, so an uncertain match is left empty and the card says “We don’t know yet” with the reason. Brand and generic versions of a drug are separate products, because OpenBill has no RxNorm identity yet. The 2,997 rows without an FDA identity have only the NADAC description and, for some, FDA’s record for their product code to match on, and they join a Part D name marked * only when that product record’s route is the one the name’s rows share.</li>
+<li id="limit-part-d"><strong>Part D is a yearly average for a whole name.</strong> CMS averages every strength, form and maker sold under one brand and generic name, weighted by claims, for data year 2024 (2024-01-01 to 2024-12-31). It is gross spending as CMS defines it: ingredient cost, dispensing fees, sales tax and vaccine administration fees, whether the plan or the patient paid them, and before the rebates drug makers pay back, which CMS may not disclose. So it can sit far from the NADAC of one NDC, and prices may have moved since 2024-12-31. That is why every comparison with it is estimated, and why the card shows no multiple when <a href="#name-wide-average">one average does not fit every product under the name</a>. 2,367 rows point at names CMS marks with *, an average across routes of administration that can have different unit prices. Only NDCs on the route the name’s rows share keep such a figure (<a href="#multi-route">the multi-route rule</a>), but the average itself still includes the other routes’ spending, so a tablet can be compared with a figure that is mostly injections or gels.</li>
+<li id="limit-dosage-unit"><strong>The Part D unit is assumed.</strong> CMS reports spending per dosage unit but does not say which unit each drug uses. OpenBill takes it to be NADAC’s unit (EA, ML or GM) for the NDCs joined to that name. Where NADAC prices those NDCs in more than one unit, only the NDCs in the unit nearly all of them share get the figure; 3,338 rows got none for that reason. A multiple far from 1× can still mean the units differ, which is why comparisons at or beyond 20× or 0.2× carry a warning.</li>
+<li id="limit-part-b"><strong>Part B pays only in some settings.</strong> Medicare Part B pays for a drug like this only in specific settings, such as a drug given in a clinic or doctor’s office or used with certain medical equipment; most prescriptions filled at a pharmacy are paid by Part D. The payment limit file’s own description of each code is in the provenance panel. A code shared by several labelers has one limit for all their products, and the card says it is not this product’s own price (101 of the 138 codes here). Billing units are whole numbers, so a price per unit can be slightly off for odd package sizes.</li>
+<li id="limit-carried-forward"><strong>Some NADAC prices are carried forward.</strong> 815 of 30,157 rows (2.7%) carry explanation code 4: CMS carried the price forward from an earlier file instead of setting it from the latest survey. They are shown with their codes, not dropped.</li>
+<li id="limit-recall"><strong>Low recall, by design.</strong> 19,937 of 30,157 rows (66.1%) match a Part D name, and 10,296 (34.1%) have no Medicare figure at all. A wrong Medicare figure is worse than none, so an uncertain match is left empty and the card says “We don’t know yet” with the reason. Brand and generic versions of a drug are separate products, because OpenBill has no RxNorm identity yet. The 2,979 rows without an FDA identity have only the NADAC description and, for some, FDA’s record for their product code to match on, and they join a Part D name marked * only when that product record’s route is the one the name’s rows share.</li>
 <li id="limit-nadac"><strong>NADAC is a survey average.</strong> It averages retail community pharmacies&#39; invoice prices in CMS&#39;s survey, leaving out discounts and rebates paid off the invoice. A given pharmacy may buy for more or less, and NADAC says nothing about what a patient pays.</li>
 <li id="limit-medicaid-fee"><strong>The NADAC + median Medicaid fee figure is a model.</strong> It adds one median state fee to NADAC, which is a survey average of retail pharmacies&#39; invoice prices. Real fees run from $8.30 to $22.17 by state and tier, real ingredient payments follow each state&#39;s own rule, and cash prices are set by each pharmacy. So it shows the shape of one public payment method, not what you will be charged (<a href="#medicaid-fee-estimate">the rule</a>).</li>
 <li id="limit-dates"><strong>Dates are UTC calendar dates.</strong> The page counts every age against today’s UTC date, read from the viewer’s device clock, so the time zone never changes an age; near midnight UTC an age can differ by a day from the viewer’s local calendar. A device clock set behind can make a file look dated tomorrow; its age is then shown as 0 days. <a href="https://github.com/destinjones/openbill/blob/main/docs/DATA-QUALITY.md#dates">DATA-QUALITY.md</a> gives each source’s age on the day it was retrieved.</li>
@@ -1967,12 +2066,12 @@ node --test</code></pre>
 <p>A price is a <strong>range to expect</strong>, never a quote.</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">
-<li><a href="https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704" rel="noopener">CMS NADAC</a> <span class="mono">nadac-national-average-drug-acquisition-cost-11-04-2026.csv · as of 2026-11-04 · retrieved 2026-11-08</span></li>
-<li><a href="https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory" rel="noopener">FDA NDC Directory</a> <span class="mono">ndctext.zip · as of 2026-11-06 · retrieved 2026-11-08</span></li>
+<li><a href="https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704" rel="noopener">CMS NADAC</a> <span class="mono">nadac-national-average-drug-acquisition-cost-12-02-2026.csv · as of 2026-12-02 · retrieved 2026-12-03</span></li>
+<li><a href="https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory" rel="noopener">FDA NDC Directory</a> <span class="mono">ndctext.zip · as of 2026-12-02 · retrieved 2026-12-03</span></li>
 <li><a href="https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug" rel="noopener">Medicare Part D</a> <span class="mono">DSD_PTD_RY26_P04_V10_DY24_BGM.csv · period 2024-01-01 to 2024-12-31 · as of 2026-06-25 · retrieved 2026-10-18</span></li>
 <li><a href="https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files" rel="noopener">Medicare Part B</a> <span class="mono">october-2026-medicare-part-b-payment-limit-files-final.zip · period 2026-10-01 to 2026-12-31 · as of 2026-09-17 · retrieved 2026-10-18</span></li>
 <li><a href="https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files" rel="noopener">Medicare Part B crosswalk</a> <span class="mono">october-2026-ndc-hcpcs-crosswalk-final.zip · period 2026-10-01 to 2026-12-31 · as of 2026-09-17 · retrieved 2026-10-18</span></li>
-<li><a href="https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices" rel="noopener">CMS Medicare negotiated price file</a> <span class="mono">cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip · as of 2026-11-02 · retrieved 2026-11-08</span></li>
+<li><a href="https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices" rel="noopener">CMS Medicare negotiated price file</a> <span class="mono">selected-drug-list-mfp-data-file-20261125.zip · as of 2026-11-25 · retrieved 2026-12-03</span></li>
 <li><a href="https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources" rel="noopener">CMS state Medicaid reimbursement table</a> <span class="mono">medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf · as of 2026-10-22 · retrieved 2026-11-08</span></li>
 </ul>
 <ul class="footer-links">
@@ -1981,8 +2080,9 @@ node --test</code></pre>
 <li><a href="https://github.com/destinjones/openbill" rel="noopener">Source code on GitHub</a></li>
 <li><a href="data/drugs.json">data/drugs.json</a></li>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
+<li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build 9070f5ad2c43</p>
+<p class="mono build-line">build e77ab0cdb2a4</p>
 </footer>
 </body>
 </html>
