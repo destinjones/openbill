@@ -573,6 +573,10 @@ the page now checks the sha256, and the browser checks run in Firefox and WebKit
 *Amended by
 [decision 53](#53-the-address-the-live-regions-and-the-time-before-the-data-arrives):
 the script no longer fails to parse below Safari 16.4, and the message links the plain pages.*
+*Amended by [decision 78](#78-owner-call-a-load-budget-for-the-page): the encoder writes blocks
+with their own Huffman codes (`deflateRaw`), the packed JSON is `openbill.pack/3` with one chunk of
+items a line, and the page reads the block as it arrives where it can. The inflated text still
+unpacks to exactly `data/drugs.json`, and nothing is used before its length and sha256 check out.*
 
 **Context.** Decision 6 inlined the JSON text of `packDrugs(doc)` in the page. That text is 6.5
 MB (6,502,204 bytes for the first build, 6,515,285 for the rebuilt data), which is a lot to put
@@ -2561,8 +2565,61 @@ The budget is an owner call. Default: no budget, so nothing fails on load time. 
 budget for the time to the first card on that profile, checked in CI; or unpacking FDA's names and
 building the search index after the first card paints.
 
-**Consequences.** The load-time regression is recorded but not fixed. A budget, when the owner sets
-one, needs a test that measures it.
+**Resolution (2026-12-02).** The budget is set at what the page now reaches: the first card no
+later than at ada6232, no main-thread task over 600 ms, layout shift under 0.1, and the fewest bytes
+that allow it. Every figure, record, reason and sentence on every card is unchanged (below). Measured
+on one machine in one run, Chromium at 360×780, 6× CPU slowdown and slow 4G (562.5 ms, 188,744
+bytes/s), median of 5 loads, on the data of 2026-12-02 (so the times differ from the review's above):
+
+| | ada6232 | Stage 2 (592ecfa) | Now | Budget |
+|---|---|---|---|---|
+| Bytes served | 1,267,835 | 1,742,404 | 1,129,061 | `openbill.html` gzipped at most 1,067,296 + 5% |
+| First card, ms after navigation | 8,269 | 11,531 | 7,232 | no later than ada6232 |
+| Longest task, ms | 607 | 791 | 217 | 600 |
+| Layout shift | 0 | 0 | 0 | under 0.1 |
+| Search ready, ms after navigation | 8,932 | 12,406 | 8,485 | none |
+
+With no network slowdown (6× CPU alone) the first card comes at 1,642, 2,259 and 2,265 ms, and the
+longest task is 506, 685 and 177 ms; on a desktop with no slowdown, 243, 324 and 333 ms, and 58, 95
+and 82 ms. Search is ready later there than at stage 2 (3,366 ms against 3,016 with 6× CPU alone),
+because the page now hands the main thread back while it builds the index.
+
+What changed, with what each step did to `openbill.html` gzipped (1,680,639 bytes at 592ecfa):
+
+| Step | Bytes gzipped | Change |
+|---|---|---|
+| build.js's encoder writes blocks with their own Huffman codes (`deflateRaw`), cut where the estimated size is least; it leaves out 3-byte matches, and 4-byte matches more than 1,024 bytes back, which cost more than they save. Still deterministic, and zlib inflates it. | 1,381,384 | −299,255 |
+| The page's script without its comments (`stripComments`; the build runs the result against an empty page) | 1,319,327 | −62,057 |
+| `openbill.pack/3`: an item writes once what it repeats (the package NDC's dashes, a quoted name as a mark, and the year's lowest and highest NADAC and their dates as `true` where they are the current ones) | 1,032,416 | −286,911 |
+| The packed items in chunks of 2,000, one chunk a line | 1,064,817 | +32,401 |
+| The page reads the data block as it arrives, and does its start-up work in slices | 1,067,296 | +2,479 |
+
+The data block now comes after the script. Where it can (Chromium, over a network), the script
+inflates the base64 that has arrived and unpacks each chunk it completes while the rest downloads,
+so on slow 4G most of the unpacking is done when the last byte comes. Nothing read that way is used
+until the whole block's length and sha256 have been checked; if anything is not as the block says,
+or the whole block was there at the first look, or the browser does not hand the block over as it
+arrives (WebKit, in these checks), the page reads it whole as before. Unpacking and the search index run in slices
+of at most 80 ms, with the index after the first card. Chunks of 2,000 items cost 32 KB against one
+chunk, and buy over a second: with one chunk, read whole, the first card came at 9,817 and 9,881 ms
+in two runs where ada6232's came at 9,283 and 8,926. Chunks of 4,000 and 8,000 items saved 12.5 KB
+and 21 KB more, and came at 8,901 and 8,949 ms against 8,576 for 2,000 and 9,300 for ada6232 in one
+run.
+
+The cards are proved unchanged: for all 5,950 products at the starting quantity, the core's output
+(summary, records, reasons, comparison lines) from the page's own data block hashes the same before
+and after, as do the search screens of 3,508 queries; every card and its Sources and method panel,
+opened in Chromium, hashes the same; `tools/sweep_rules.mjs` prints the same counts; and the static
+site's 5,950 drug pages, 327 class pages and 27 A–Z pages are byte-identical.
+
+**Consequences.** `tests/perf.test.js` fails if `openbill.html` gzipped grows past the budget by
+more than 5%, if the work before the first card costs more than 15 parses of the data text (about
+7.5 now), or if one slice of unpacking or of the index costs more than one; it measures against
+parsing the same text in the same run, so a slower or busy machine moves both alike.
+`tests/browser/load.spec.js` checks that the card read as the block arrives is the card read whole,
+and that a damaged early read is set aside. The layout-shift check at 6× CPU on slow 4G stays. The
+phone times need throttling that CI cannot hold steady, so they are measured by hand: a change that
+moves them is measured again against ada6232 and recorded here.
 
 ## 79. Help paying: official routes only, read on government pages (N6)
 

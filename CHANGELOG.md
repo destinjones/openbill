@@ -199,6 +199,9 @@ Data refreshes are listed too, with the source dates they bring in.
   from 851 (decision 76).
 - The page works out each Part D name's name-wide test when a card first needs it, not every name
   at start (decision 78).
+- The page loads faster on a slow phone and no longer freezes while it loads: 1.07 MB gzipped
+  instead of 1.68 MB, the first card in 7.2 s instead of 11.5 s on slow 4G at 6× CPU, and no task
+  over 0.6 s; every card reads exactly as before (decision 78).
 - The archive descriptions in `.zenodo.json` and `CITATION.cff` use the stage 2 wording.
 - The wrong-price issue template names the figures with the card's own labels.
 

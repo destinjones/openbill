@@ -162,7 +162,9 @@ file to both. In short:
   are of the 2026-11-04 week: 75.5 MB (75,521,015 bytes) with the stage 2 data; 38.7 MB
   (38,653,626 bytes) before it, and 38.1 MB (38,075,195 bytes) for that week in
   `/3`, without the negotiated prices and fees. Inlined in the page (packed, deflated, base64) the
-  data is 1,945,908 bytes, 1,438,056 before the stage 2 data (the page's limit is 5 MiB). Each new
+  data is 1,945,908 bytes, 1,438,056 before the stage 2 data (the page's limit is 5 MiB); for the
+  2026-12-02 build, with the `openbill.pack/3` packing in chunks of 2,000 items and the
+  dynamic-Huffman encoder of decision 78, it is 1,187,877 bytes (890,780 bytes of deflate). Each new
   field, measured by leaving it out: `nadac_history` 226.4 KB (of which `series` 22.3 KB),
   `makers` 135.8 KB, `fda_names` 98.8 KB, `part_d_unmatched` 11.7 KB, `counts.part_d_top` 9.4 KB,
   `part_b_unmatched` 0.5 KB, the other new counts 0.3 KB and the new source fields 0.4 KB; all of

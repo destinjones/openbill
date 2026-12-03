@@ -350,9 +350,9 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 | `sources.js` | `SOURCE_INFO` (label, cadence, `stale_after_days`, `out_of_date_after_days` for NADAC, `age_from`, what it measures), `NADAC_STALE_AFTER_DAYS` (14), `NADAC_OUT_OF_DATE_AFTER_DAYS` (60), `NADAC_EXPLANATION_CODES` |
 | `words.js` | `SLOTS` (every sentence and label the page, methodology.html, the static pages, the press kit and the clip show, by key), `say(key, vars)` (a slot filled; throws on a missing value), `fill`, `choices` (a slot's ` \| ` alternatives), `tableRows`, `strongParts`, `plainText`, `NOT_YOUR_PRICE` ("Medicare's price is not your price."), `PAID_PRIVACY`, `EXTREME_HEADLINE`, `HONESTY` (verbatim wording), `unitWords`, `qtyWords`, `dayWords`, `quarterText` |
 | `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })` |
-| `search.js` | `normalizeQuery`, `groupProducts(rows)`, `searchTables(doc)` (FDA's names and the negotiated-price drugs NADAC has no row for), `buildIndex(products, { aliases, negotiated, nadacAsOf })`, `search(index, query, { limit })`, `enterChoice(results)` (what Enter may open, or null to stay on the list), `suggest(index, query, { limit })`, `editDistance` |
+| `search.js` | `normalizeQuery`, `groupProducts(rows)`, `searchTables(doc)` (FDA's names and the negotiated-price drugs NADAC has no row for), `buildIndex(products, { aliases, negotiated, nadacAsOf })` (and `buildIndexSteps`, the same as a generator that pauses every 500 items, which the page runs a slice at a time), `search(index, query, { limit })`, `enterChoice(results)` (what Enter may open, or null to stay on the list), `suggest(index, query, { limit })`, `editDistance` |
 | `hash.js` | `parseHash(hash, { isName })` → `{ kind: 'default' \| 'card' \| 'anchor' \| 'bad', ... }`, the one reader of the address after `#`; `hashFor(name, qty, paid, ndc)`, `HASH_KEYS`, `clipText`, `nameKey`, `caselessNames` |
-| `pack.js` | `packDrugs(doc) → compact`, `unpackDrugs(compact) → doc` — lossless: `unpackDrugs(packDrugs(doc))` deep-equals `doc`; `linkRows(doc) → rows` with `part_d`/`part_b` expanded from the tables |
+| `pack.js` | `packDrugs(doc) → compact` (format `openbill.pack/3`: columns, interned strings, and `TRANSFORMS`, which write once what an item repeats: the package NDC's dashes, a quoted string as a mark, a repeated value as `true`), `unpackDrugs(compact) → doc`, `createUnpacker(compact)`, the same a slice at a time and a chunk at a time (the items are in chunks of `CHUNK_ITEMS`, 2,000), `packedText(compact)` (the JSON text with one chunk a line) and `packedTextReader()` (reads that text as it arrives, a line at a time) — lossless: `unpackDrugs(packDrugs(doc))` deep-equals `doc`; `linkRows(doc) → rows` with `part_d`/`part_b` expanded from the tables |
 | `report.js` | `issueUrl({ template, title, fields })` → prefilled GitHub issue-form URL |
 | `help.js` | `HELP_ROUTES`, `HELP_PAGES`, `HELP_FIGURES` (the help-paying routes: each figure a published price record with the sentence it was read from), `HELP_RETRIEVED`, `HELP_HOSTS`, `isHelpHost(url)`, `isInsulin(product)` (FDA class `Insulin [EPC]` or `Insulin Analog [EPC]`, exactly), `helpView(today)`, `insulinView(today)` ([decision 79](DECISIONS.md#79-help-paying-official-routes-only-read-on-government-pages-n6)) |
 | `esc.js` | `esc(value)` — HTML-escapes `& < > " '` and backtick; everything rendered goes through it |
@@ -522,11 +522,17 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   its own function scope that returns its exports, and wires imports by destructuring. No
   third-party tooling.
 - Inlines: CSS (`src/app/styles.css`), fonts (`src/app/fonts/*.woff2` as `data:` URIs), the packed
-  data, and the bundled script. The packed JSON is ~6.5 MB, so it is deflate-raw compressed and
-  base64-encoded inside `<script type="application/json" id="openbill-data">` as
-  `{ format: "openbill.inline/1", encoding, json_bytes, sha256, data }`. The page inflates it with
-  the browser's built-in `DecompressionStream("deflate-raw")` (Chrome/Edge 103+, Firefox 113+,
-  Safari 16.4+), checks the sha256, and says plainly if the browser cannot unpack it.
+  data, and the bundled script without its comments (`stripComments`; the build runs the result
+  against an empty page). The packed JSON (`packedText`, one chunk a line) is ~7.9 MB, so
+  build.js's own deterministic DEFLATE encoder (dynamic Huffman codes, decision 78) compresses it,
+  and it is base64-encoded inside `<script type="application/json" id="openbill-data">` as
+  `{ format: "openbill.inline/1", encoding, json_bytes, sha256, data }`. The data block comes
+  after the script, so the script starts before the block arrives: where it can (Chromium, over a
+  network), it inflates the base64 that has come and unpacks each chunk it completes while the rest
+  downloads, and uses none of it until the whole block's length and sha256 check out; otherwise it
+  reads the block whole when the page is parsed. Both use the browser's built-in
+  `DecompressionStream("deflate-raw")` (Chrome/Edge 103+, Firefox 113+, Safari 16.4+), and the page
+  says plainly if the browser cannot unpack it.
 - Every page gets a CSP meta tag built from hashes of its own inline script and style:
   `default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`.
   So: no inline `style=""` attributes, no inline event handlers, no `eval`.
