@@ -886,7 +886,11 @@ file to both. In short:
   - A price applies for its own period: the 2026 prices stop on 2026-12-31 and the 2027 prices
     on 2027-12-31, and the 2027 and 2028 entries are already in the file. A page that shows a
     negotiated price must say which period it is for, and shows a later one as a future price,
-    "From 2028-01-01: ...", never as today's ([decision 80](DECISIONS.md#80-negotiated-prices-for-2028-from-the-cms-file-of-2026-11-25)).
+    "Medicare's negotiated price from 2028-01-01: ...", never as today's ([decision 80](DECISIONS.md#80-negotiated-prices-for-2028-from-the-cms-file-of-2026-11-25),
+    [decision 82](DECISIONS.md#82-negotiated-prices-a-drugs-leaving-date-and-each-cycles-figures-come-from-the-data)).
+  - A price that ends on a 31 December with none starting after it is the drug's last: the drug
+    leaves the program the next 1 January (mfp-52), and the card says so before and after that day
+    ([decision 82](DECISIONS.md#82-negotiated-prices-a-drugs-leaving-date-and-each-cycles-figures-come-from-the-data)). CMS closes a continuing drug's price only when it adds the next one.
 
 ## `medicaid_fees` — State Medicaid dispensing fees (hand transcription)
 

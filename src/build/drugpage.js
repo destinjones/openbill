@@ -10,19 +10,26 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, RULES } from '../core/rules.js';
-import { say, fill, swap, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText, unitWords } from '../core/words.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
+import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
 import { formatNdc, isNdc11 } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { uniqueSlugs, siteSlugs } from '../core/slug.js';
-import { epcClasses, classIndex, siblings, related, epcName, classStanding, SIBLING_LIMIT } from '../core/related.js';
+import { epcClasses, classIndex, siblings, related, epcName, classStanding, SIBLING_LIMIT, cmpNatural, genericOption } from '../core/related.js';
+// exactGenericSiblings() moved to src/core/related.js with the card's generic row (decision 84); drug
+// pages and tools still import it from here. src/build is not bundled into the page, so the
+// bundler's rule against re-exports (docs/ARCHITECTURE.md, src/core) does not apply to this file.
+export { exactGenericSiblings } from '../core/related.js';
 import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
 import { isInsulin, insulinNames, insulinView } from '../core/help.js';
+import { askAtCounter } from '../core/counter.js';
+import { citeNumber } from '../core/cite.js';
+import { listView } from '../core/list.js';
 
 /**
  * The date a person last rewrote what the static pages say. A page's sitemap lastmod is the later of
@@ -30,7 +37,7 @@ import { isInsulin, insulinNames, insulinView } from '../core/help.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-02'; // the help links and the insulin line (decision 79)
+export const PAGES_REWRITTEN = '2026-12-03'; // the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -128,6 +135,9 @@ const LINKED_ANCHORS = Object.freeze([
   'source-mfp',
   'part-b-per-nadac-unit',
   'spread',
+  'generic-gap',
+  'what-to-ask',
+  'use-this-number',
 ]);
 
 /**
@@ -146,17 +156,6 @@ function methodLinks(list) {
 
 function cmp(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** Names in reading order, numbers by value: "… 2 MG TABLET" before "… 10 MG TABLET". */
-function cmpNatural(a, b) {
-  const pa = String(a).split(/(\d+(?:\.\d+)?)/);
-  const pb = String(b).split(/(\d+(?:\.\d+)?)/);
-  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
-    const d = i % 2 ? Number(pa[i]) - Number(pb[i]) : cmp(pa[i], pb[i]);
-    if (d) return d;
-  }
-  return pa.length - pb.length || cmp(a, b);
 }
 
 function uniqueCaseless(list) {
@@ -216,29 +215,11 @@ function moneyRange(min, max, same) {
   return same || a === b ? a : `${a} – ${b}`;
 }
 
-/** The product's word for a unit (as the card's): its own unit word for its own unit, else core's word for that unit. */
-function unitWordFor(s, unit) {
-  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
-  return unitWords(unit).word;
-}
-
-/** "$0.11861 per tablet", or "$0.10 to $0.12 per tablet" across NDCs; a negotiated price keeps 6 places. */
-function unitRange(s, range, dp = 5) {
-  const a = formatUnitPrice(range.min.value, dp);
-  const b = formatUnitPrice(range.max.value, dp);
-  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
-  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-
 /** The unit price alone, for a template that writes its own "per {unit_word}": "$0.11861", "$0.10 to $0.12". */
 function unitAmount(range, dp = 5) {
   const a = formatUnitPrice(range.min.value, dp);
   const b = formatUnitPrice(range.max.value, dp);
   return a === b ? a : `${a} to ${b}`;
-}
-
-function unitGroups(s, groups) {
-  return groups.map((g) => unitRange(s, g.range)).join('; ');
 }
 
 /** The year a Medicare record is for: "2024" for Part D's data year, "2026" for a negotiated price. */
@@ -443,7 +424,7 @@ function letterLabel(letter) {
  * the A–Z letters. `dataDate` (ISO) is the date the page's data was last changed (git, or the NADAC
  * file date when history is unavailable); stale labels are judged on it, never on a clock.
  * @param {object} doc data/drugs.json, parsed
- * @param {{ dataDate?: string }} [opts]
+ * @param {{ dataDate?: string, buildId?: string }} [opts]
  * @returns {object}
  */
 export function buildModel(doc, opts = {}) {
@@ -476,6 +457,9 @@ export function buildModel(doc, opts = {}) {
     letterOrder,
     dataDate,
     insulinNames: insulinNames(products), // for a product FDA lists with no class (help.js isInsulin)
+    // openbill.html's build id (tools/site.mjs reads it), named in each page's citations; null
+    // when the pages are built without the app (they then say "not recorded").
+    buildId: typeof opts.buildId === 'string' && opts.buildId ? opts.buildId : null,
     facts: new Map(),
   };
 }
@@ -503,6 +487,11 @@ function letterPath(letter) {
 /** The app card for a product: "#drug=<name>&qty=<n>" on the site root. */
 export function appHash(name, qty) {
   return `#drug=${encodeURIComponent(name)}${qty === undefined || qty === null ? '' : `&qty=${encodeURIComponent(String(qty))}`}`;
+}
+
+/** "Add to my list" (N3, decision 88): "#add=<name>&qty=<n>" on the site root opens the list with it. */
+export function addHash(name, qty) {
+  return `#add=${encodeURIComponent(name)}${qty === undefined || qty === null ? '' : `&qty=${encodeURIComponent(String(qty))}`}`;
 }
 
 // ---------------------------------------------------------------- one product's facts
@@ -547,7 +536,7 @@ function medicareFacts(s, product) {
   if (isMissing(ref)) return { missing: true, reason: s.medicare_reason ? s.medicare_reason.text : ref.reason };
   const refPack = !isMissing(ref.pack) ? ref.pack : null;
   const dp = ref.kind === 'mfp' ? 6 : 5;
-  const unitText = ref.kind === 'mfp' ? unitRange(s, ref.range, dp) : unitGroups(s, rangesByUnit(ref.range.records));
+  const unitText = ref.kind === 'mfp' ? unitRangeWords(s, ref.range, dp) : unitGroupsWords(s, rangesByUnit(ref.range.records));
   const hero = ref.notes.find((n) => n.key !== 'honesty.not_your_price' && !/\.full$/.test(n.key));
   return {
     missing: false,
@@ -614,7 +603,7 @@ export function drugFacts(model, product) {
 
   let pharmacy;
   if (isMissing(s.pack)) {
-    pharmacy = { kind: 'unit', text: unitGroups(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: s.nadac.records };
+    pharmacy = { kind: 'unit', text: unitGroupsWords(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: s.nadac.records };
   } else {
     const hero = s.pack.notes.find((n) => n.key === 'note.nadac.hero');
     pharmacy = {
@@ -849,17 +838,97 @@ ${c.shown && !isMissing(sp) ? provLines('spread', sp.range.records, sp.inputs) :
 </section>`;
 }
 
-function cardHtml(f) {
+/**
+ * The generic row at the top of a brand's card, right under the page's title (N1, decision 84):
+ * genericOption()'s row, as the interactive card shows it, with a plain link to the generic's own
+ * page when one product is linked, and no script. '' when there is no row (a generic or a
+ * biologic). Unlike the interactive card, which keeps the phone's first screen for the figures, the
+ * page gives the figure's source line in the row itself, as each of its figures does.
+ */
+function genericRowHtml(model, g) {
+  if (!g) return '';
+  if (g.kind === 'none') return html`<p class="generic generic-none" data-generic="none">${g.text}</p>`;
+  const figure = html`<span class="generic-figure">${g.figure}</span> ${chip(g.state)}`;
+  const lead =
+    g.kind === 'linked'
+      ? link(`${UP}${drugPath(model, g.sibling.name)}`, html`<span class="generic-lead">${g.lead}</span> ${figure}`, ' class="generic-link"')
+      : html`<p class="generic-lead">${g.lead} ${figure}</p>
+<p class="generic-why">${g.why}</p>`;
+  return html`<div class="generic generic-${g.kind}" data-generic="${g.kind}">
+${lead}
+${g.lower_line ? html`<p class="generic-lower">${g.lower_line}</p>` : ''}
+<p class="generic-ask">${g.ask}</p>
+${provLines('generic', g.range.records)}
+</div>`;
+}
+
+/**
+ * The ladder without the reader's row (N2, decision 85): the card's figures for its quantity,
+ * lowest first, and what we don't know yet, last. Each row is a figure the card shows a few lines
+ * above with its full source line, so the key under the rows points there (n2.static.sources)
+ * instead of repeating the lines, which cost the pages 0.6 points of their own prose (decision 52;
+ * owner call in decision 85). No script: "Check a price you were told" opens the interactive card at the same quantity, where the
+ * reader's own number joins the rows. On a placeholder quantity there are no rows, as on the card
+ * (FX-01): "How the two compare" says why, and only the link is given.
+ */
+function ladderHtml(f, g) {
+  const L = paidLadder(null, f.s, g);
+  const told = html`<p class="ladder-cta">${link(`${UP}${appHash(f.name, f.qty)}`, say('n2.static_link'), ' class="button"')}</p>`;
+  if (L.held) return told;
+  const rows = L.rows.map(
+    (r) => html`<li class="ladder-row" data-row="${r.id}"><span class="ladder-label">${r.label}</span> <span class="ladder-value">${r.text}</span> ${chip(r.state)}${r.note ? html`<span class="ladder-note">${r.note.text}</span>` : ''}</li>`,
+  );
+  const missing = L.missing.map((m) => html`<li data-missing="${m.id}"><span class="ladder-label">${m.label}</span> ${m.text}</li>`);
+  return html`<section class="ladder" aria-labelledby="h-ladder">
+<h2 id="h-ladder" class="fig-label">${L.title.text}</h2>
+<ol class="ladder-rows">${joinHtml(rows, '\n')}</ol>
+<p class="prov ladder-prov">${say('n2.static.sources')}</p>
+${missing.length ? html`<ul class="ladder-missing">${joinHtml(missing, '\n')}</ul>` : ''}
+${told}
+</section>`;
+}
+
+function cardHtml(f, row = '', g = null) {
   return html`<section class="card" aria-label="The figures">
+${row}
 <p class="card-kicker">${quantityKicker(f)}</p>
-${f.placeholder && f.s.quantity.placeholder_line ? html`<p class="why qty-placeholder">${f.s.quantity.placeholder_line}</p>` : ''}
 ${figPharmacy(f)}
 ${figMedicare(f)}
 <hr class="rule">
 ${figCompare(f)}
 ${figF4(f)}
+${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
+<p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.qty)}`, say('list.add'), ' class="button"')}</p>
 </section>`;
+}
+
+/**
+ * The page on paper (N3, decision 88; site.css @media print): a one-medicine sheet, the row "My
+ * list" prints, from the same listView() (src/core/list.js), with the two blank columns "Cash price
+ * they quote" and "My plan's copay" for the reader's pen, then "Medicare's price is not your
+ * price." when it shows a Medicare figure, and the build. Never seen on screen. It sits outside
+ * <main>, so the unique-prose measure (decision 52) reads the page as before.
+ */
+function sheetHtml(model, f) {
+  const opts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources };
+  const v = listView([{ name: f.name, qty: String(f.qty) }], {
+    find: () => f.product,
+    summarize: (p, q) => (q === String(f.qty) ? f.s : summarizeProduct(p.rows, q, opts)),
+    asOf: model.doc.sources.nadac.as_of_date,
+    buildId: model.buildId || undefined,
+  });
+  const r = v.rows[0];
+  const n = r.nadac;
+  const m = r.medicare;
+  const medicare = m.unknown ? html`${m.label}: ${m.text}` : html`${m.label}: <span class="mono">${m.text}</span> ${chip(m.state)}`;
+  return html`<div class="print-sheet">
+<table class="list-table"><thead><tr>${choices('list.sheet.cols').map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
+<tbody><tr><th scope="row">${r.name}</th><td>${r.qty_phrase || `${r.qty_text} ${r.unit_plural}`}${r.standin ? html`<br><span class="why">${r.standin.text}</span>` : ''}</td><td><span class="mono">${n.text}</span> ${chip(n.state)}${n.reason ? html`<br><span class="why">${n.reason}</span>` : ''}</td><td>${medicare}</td><td class="list-blank"></td><td class="list-blank"></td></tr></tbody></table>
+<p class="list-sheet-note">${say('list.sheet.note')}</p>
+${v.medicare ? html`<p class="not-yours"><strong>${NOT_YOUR_PRICE}</strong></p>` : ''}
+${v.build ? html`<p class="mono list-build">${v.build}</p>` : ''}
+</div>`;
 }
 
 // ---------------------------------------------------------------- the prose
@@ -986,7 +1055,7 @@ function priceDates(f) {
       const at = f.s.per_ndc.filter((x) => x.nadac.effective_date === date);
       const cf = at.filter((x) => x.row.carried_forward).length;
       const groups = rangesByUnit(at.map((x) => x.nadac));
-      return html`<li><span class="mono">${date}</span> · ${plural(at.length, 'NDC')}${cf ? `, ${cf === at.length ? (cf === 1 ? 'carried over' : 'all carried over') : `${formatCount(cf)} carried over`} from an earlier file` : ''} · <span class="mono">${unitGroups(f.s, groups)}</span> ${chip(weakestState(groups.map((g) => g.range.state)))}</li>`;
+      return html`<li><span class="mono">${date}</span> · ${plural(at.length, 'NDC')}${cf ? `, ${cf === at.length ? (cf === 1 ? 'carried over' : 'all carried over') : `${formatCount(cf)} carried over`} from an earlier file` : ''} · <span class="mono">${unitGroupsWords(f.s, groups)}</span> ${chip(weakestState(groups.map((g) => g.range.state)))}</li>`;
     });
 }
 
@@ -1006,7 +1075,7 @@ function labelerTable(f) {
   const rows = [...groups.values()].sort((a, b) => b.listed - a.listed || b.recs.length - a.recs.length || cmp(a.name, b.name));
   const body = rows.map((g) => {
     const r = rangesByUnit(g.recs);
-    return html`<tr><th scope="row">${g.name}</th><td class="num">${formatCount(g.recs.length)}</td><td><span class="mono">${unitGroups(f.s, r)}</span> ${chip(weakestState(r.map((x) => x.range.state)))}</td></tr>`;
+    return html`<tr><th scope="row">${g.name}</th><td class="num">${formatCount(g.recs.length)}</td><td><span class="mono">${unitGroupsWords(f.s, r)}</span> ${chip(weakestState(r.map((x) => x.range.state)))}</td></tr>`;
   });
   return html`<h3>${rows.length === 1 ? 'The labeler' : `The ${formatCount(rows.filter((g) => g.listed).length)} labelers`}</h3>
 <table class="compare">
@@ -1049,16 +1118,10 @@ function mfpVsPartD(f) {
   if (!alt || isMissing(alt.pack) || !s.quantity.vars) return null;
   const year = recordYear(alt.range.min);
   const live = s.per_ndc.map((x) => x.mfp).filter((x) => x && x.status === 'live');
-  const cycle = live.length ? MFP_CYCLES[live[0].mfp.ipay] : null;
-  if (!year || !cycle) return null;
+  if (!year || !live.length) return null;
   const start = live.map((x) => x.price.effective_date).sort()[0];
-  return say('panel.mfp_vs_partd', { pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start, mfp_year: String(live[0].mfp.ipay), ...cycle });
+  return mfpVsPartDText({ pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start }, live[0].mfp.ipay);
 }
-
-// Each negotiation cycle's count of prices and CMS's estimate of their effect on net spending, for
-// panel.mfp_vs_partd. facts: mfp-05 (the ten 2026 prices, 22% lower net spending), mfp-12 (the 15
-// second-cycle prices, 44%).
-const MFP_CYCLES = Object.freeze({ 2026: { n_cycle: 'ten', cms_net: '22' }, 2027: { n_cycle: 'fifteen', cms_net: '44' } });
 
 /**
  * The Medicare figure in one sentence: static.partd_sentence (pd-01 to pd-04, pd-14, pd-20),
@@ -1104,7 +1167,7 @@ function medicareProse(f) {
     for (const note of s.reference.setting_notes) out.push(note);
     if (s.coinsurance) {
       const pcts = uniqueCaseless(f.product.rows.filter((r) => r.part_b && r.part_b.coinsurance_pct).map((r) => formatPercent(r.part_b.coinsurance_pct.value)));
-      out.push(`The patient’s share under Part B (coinsurance${pcts.length ? `, ${andList(pcts)} of the limit` : ''}, before deductibles and other coverage) is ${unitRange(s, s.coinsurance)}.`);
+      out.push(`The patient’s share under Part B (coinsurance${pcts.length ? `, ${andList(pcts)} of the limit` : ''}, before deductibles and other coverage) is ${unitRangeWords(s, s.coinsurance)}.`);
     }
   } else {
     out.push(say('panel.mfp.how_paid'));
@@ -1113,7 +1176,11 @@ function medicareProse(f) {
   }
   for (const n of s.mfp.notes) if (n.key !== 'note.mfp.next' && n.key !== 'note.mfp.partd_moved' && !(n.key === 'note.mfp.later' && m.kind === 'mfp')) out.push(n.text);
   if (s.reference.without.length) {
-    out.push(`${formatCount(s.reference.ndcs.length)} of the product’s ${formatCount(s.counts.rows)} NDCs have this Medicare figure; the other ${formatCount(s.reference.without.length)} do not, and the interactive card says why for each.`);
+    // Said in the singular when one NDC has it, and when one is without (W22).
+    const k = s.reference.ndcs.length;
+    const others = s.reference.without.length;
+    const rest = others === 1 ? 'the other does not, and the interactive card says why' : `the other ${formatCount(others)} do not, and the interactive card says why for each`;
+    out.push(`${formatCount(k)} of the product’s ${formatCount(s.counts.rows)} NDCs ${k === 1 ? 'has' : 'have'} this Medicare figure; ${rest}.`);
   }
   return out;
 }
@@ -1159,94 +1226,6 @@ function compareAnswer(f) {
   const said = c.lines.map((l) => l.text).join(' ');
   const kept = why.split(/(?<=[.!?])\s+(?=[A-Z“"])/).filter((x) => !said.includes(x));
   return kept.length ? `The records give these reasons: ${kept.join(' ')}` : null;
-}
-
-// Generic siblings that match the product exactly by FDA: the same set of dosage forms
-// ("TABLET, EXTENDED RELEASE" is not "TABLET"; only a coating, "TABLET, FILM COATED", is set
-// aside, since labelers of one generic list it both ways), routes and strengths (the strength
-// carries the concentration: "100 [iU]/mL" is not "300 [iU]/mL"), read from the NDCs of each
-// product that have an FDA identity. Only such a product is named as an example of a generic
-// version; a near match (another strength, release form or concentration) is not, since naming it
-// would suggest a switch.
-const MATCH_KEYS = ['dosage_form', 'route', 'strength'];
-
-function matchValue(key, v) {
-  const t = v.replace(/\s+/g, ' ').trim().toUpperCase();
-  return key === 'dosage_form' ? t.replace(/, (FILM |SUGAR )?COATED\b/g, '') : t;
-}
-
-function identitySet(p, key) {
-  const listed = p.rows.filter((r) => r.identity);
-  if (!listed.length) return null;
-  const vals = listed.map((r) => r.identity[key]);
-  if (vals.some((v) => typeof v !== 'string' || !v.trim())) return null;
-  return [...new Set(vals.map((v) => matchValue(key, v)))].sort().join(' | ');
-}
-
-// FDA's fields alone miss some differences (FDA lists GRALISE ER as "TABLET, FILM COATED", like
-// immediate-release gabapentin; insulin mixes share one strength string), so NADAC's own names
-// must agree too: both or neither mark a modified release, and every number in the product's name
-// appears in the generic's ("HUMALOG MIX 50-50" is not "INSULIN LISPRO MIX 75-25").
-const RELEASE_RE = /\b(ER|XR|SR|CR|XL|DR|LA|CD|ODT|\d+ ?HRS?)\b/;
-
-function nameNumbers(name) {
-  return new Set(String(name).match(/\d+(?:\.\d+)?/g) || []);
-}
-
-// The device a NADAC name states, which FDA's dosage form does not (a pen and a vial are both
-// "INJECTION, SOLUTION"): both names must state the same one, or neither.
-function presentation(name) {
-  const n = String(name).toUpperCase();
-  if (/\b(KWIKPEN|KWKPN|PEN|PENS|FLEXPEN|FLEXTOUCH|SOLOSTAR|AUTOINJECTOR|AUTO-INJECTOR)\b/.test(n)) return 'pen';
-  if (/\b(VIAL|VL)\b/.test(n)) return 'vial';
-  if (/\b(CARTRIDGE|CART)\b/.test(n)) return 'cartridge';
-  if (/\b(SYRINGE|SYRG|SYR)\b/.test(n)) return 'syringe';
-  return null;
-}
-
-export function exactGenericSiblings(product, sibs) {
-  const want = MATCH_KEYS.map((k) => identitySet(product, k));
-  if (want.some((x) => x === null)) return [];
-  const release = RELEASE_RE.test(product.name);
-  const numbers = nameNumbers(product.name);
-  const device = presentation(product.name);
-  return sibs.filter(
-    (p) =>
-      p !== product &&
-      p.rows.length > 0 &&
-      p.rows.every((r) => r.rate_class === 'G') &&
-      MATCH_KEYS.every((k, i) => identitySet(p, k) === want[i]) &&
-      RELEASE_RE.test(p.name) === release &&
-      presentation(p.name) === device &&
-      [...numbers].every((n) => nameNumbers(p.name).has(n)),
-  );
-}
-
-// The questions are the spec's n2.q.* slots where one says it (stage 2 review S2C-06: the page
-// had its own copies, and one had drifted: "through my insurance" for the slot's "with my
-// insurance"). The questions only a static page asks (the generic sibling, the OTC shelf price)
-// stay here.
-function askAtCounter(f, sibs) {
-  const s = f.s;
-  const out = [];
-  out.push(f.pharmacy.kind === 'pack' && !f.placeholder ? say('n2.q.cash', { qty_phrase: f.qtyText }) : say('n2.q.cash.placeholder'));
-  if (!s.nadac.same && s.nadac.units.length === 1) out.push(say('static.ndc_question', { unit_range: unitRange(s, s.nadac) }));
-  const isBrand = s.rate_classes.some((rc) => rc !== 'G');
-  const generics = isBrand ? exactGenericSiblings(f.product, sibs) : [];
-  if (generics.length) out.push(`Is a generic version available, and would it suit me? NADAC lists a generic with the same ingredient, strength and dosage form by FDA: ${generics[0].name}. Ask your pharmacist or prescriber; do not switch on your own.`);
-  if (s.otc === true) out.push('It is sold over the counter, so shelf prices vary from store to store: what does it cost per unit here?');
-  if (s.unit === 'ML' || s.unit === 'GM') out.push(`${say('n2.q.amount')} This page uses ${f.qtyText}; your package may hold a different amount.`);
-  if (!f.medicare.missing) {
-    out.push(
-      f.medicare.kind === 'part_d'
-        ? `${say('n2.q.partd')} The Part D average on this page is not what you pay.`
-        : f.medicare.kind === 'mfp'
-        ? `${say('n2.q.partd')} The negotiated price on this page is not what you pay.`
-        : say('n2.q.partb'),
-    );
-  }
-  out.push(say('n2.not_advice'));
-  return out;
 }
 
 /**
@@ -1342,6 +1321,7 @@ export function sourceList(model) {
 export function footer(model, up = UP) {
   return html`<footer class="site-footer">
 <p class="disclaimer">${disclaimerText()}</p>
+<p class="footer-who">${say('footer.who')}</p>
 <p>${honestyLine('range')}</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">
@@ -1377,7 +1357,7 @@ function letterNav(model, current) {
 function productItem(model, product) {
   const f = drugFacts(model, product);
   const groups = f.s.nadac_by_unit;
-  return html`<li>${link(`${UP}${f.path}`, product.name)} <span class="item-meta"><span class="mono">${unitGroups(f.s, groups)} · eff. ${f.nadacEff.length === 1 ? f.nadacEff[0] : `${f.nadacEff[0]} to ${f.nadacEff[f.nadacEff.length - 1]}`}</span> ${chip(f.s.nadac.state)}${f.medicare.missing ? '' : html` <span class="item-flag">Medicare figure</span>`}</span></li>`;
+  return html`<li>${link(`${UP}${f.path}`, product.name)} <span class="item-meta"><span class="mono">${unitGroupsWords(f.s, groups)} · eff. ${f.nadacEff.length === 1 ? f.nadacEff[0] : `${f.nadacEff[0]} to ${f.nadacEff[f.nadacEff.length - 1]}`}</span> ${chip(f.s.nadac.state)}${f.medicare.missing ? '' : html` <span class="item-flag">Medicare figure</span>`}</span></li>`;
 }
 
 function listSource(model) {
@@ -1446,7 +1426,7 @@ function siblingTable(model, f, sibs) {
     }
     const nameCell = self ? html`<strong>${r.p.name}</strong> <span class="item-flag">this page</span>` : link(`${UP}${drugPath(model, r.p.name)}`, r.p.name);
     const eff = sf.nadacEff.length === 1 ? sf.nadacEff[0] : `${sf.nadacEff[0]} to ${sf.nadacEff[sf.nadacEff.length - 1]}`;
-    return html`<tr${self ? new Html(' class="self"') : ''}><th scope="row">${nameCell}<br><span class="item-meta">${versionWords(sf.s)}${r.forms.length ? ` · ${r.forms.join(' / ')}` : ''}</span></th><td><span class="mono">${unitGroups(sf.s, sf.s.nadac_by_unit)}</span> ${chip(sf.s.nadac.state)}<br><span class="item-meta">eff. ${eff}</span></td><td>${med}</td></tr>`;
+    return html`<tr${self ? new Html(' class="self"') : ''}><th scope="row">${nameCell}<br><span class="item-meta">${versionWords(sf.s)}${r.forms.length ? ` · ${r.forms.join(' / ')}` : ''}</span></th><td><span class="mono">${unitGroupsWords(sf.s, sf.s.nadac_by_unit)}</span> ${chip(sf.s.nadac.state)}<br><span class="item-meta">eff. ${eff}</span></td><td>${med}</td></tr>`;
   });
   const partD = rows.some((r) => !r.f.medicare.missing && r.f.medicare.kind === 'part_d');
   // Review C3: a page whose own product has no Medicare figure has no "Medicare's price is not your
@@ -1675,6 +1655,102 @@ function drugLd(model, f, crumbList, faq) {
  * @param {{ name: string, rows: object[] }} product
  * @returns {{ path: string, file: string, html: string, title: string, description: string, facts: object, links: object }}
  */
+/**
+ * After the pharmacy prose's generic paragraph: the generic-gap multiple (RULES 'generic-gap') when
+ * the brand's lowest NADAC is above the generic's highest, or the line that says the brand is lower,
+ * and the link to how the row is chosen.
+ */
+function genericGapHtml(g) {
+  if (!g || g.kind === 'none') return '';
+  const gap = g.gap
+    ? html`
+<p class="generic-gap">${g.gap_line} ${chip(g.gap.state)}</p>
+${provLines('generic-gap', [g.gap], g.gap_inputs)}`
+    : g.lower_line
+      ? html`
+<p class="generic-gap">${g.lower_line}</p>`
+      : '';
+  return html`${gap}
+${methodLinks([['generic-gap', 'How the generic row is chosen']])}`;
+}
+
+/**
+ * "What to ask at the counter", right after the card (N2, decision 85): askAtCounter() in
+ * src/core/counter.js, the same questions as the interactive card's, with no copy button, since
+ * the page runs no script.
+ */
+function askSection(model, product, f, g) {
+  const a = askAtCounter(f.s, g, { insulin: isInsulin(product, model.insulinNames) });
+  return html`<section class="prose ask-section" aria-labelledby="h-ask">
+<h2 id="h-ask">${say('static.h2.ask')}</h2>
+<p>${a.context.text}</p>
+<ol class="ask">${joinHtml(
+    a.questions.map((q) => html`<li>${q.text}</li>`),
+    '\n',
+  )}</ol>
+<p class="ask-note">${a.not_advice.text}</p>
+${methodLinks([['what-to-ask', 'How the questions are chosen']])}
+</section>`;
+}
+
+/**
+ * "Use this number" (N8, decision 87), closed after the questions: citeNumber() in src/core/cite.js,
+ * the same sentences, citations and links as the card's control, as plain text and links. No copy
+ * buttons, since the page runs no script; the links are only links. What every page would say
+ * alike is a link instead (decision 52): the claims "You cannot say" are listed, and their reasons
+ * are in methodology.html#use-this-number, with what NADAC is; the card's intro and the line about
+ * new tabs are left out.
+ */
+function citeSection(model, f) {
+  const x = citeNumber(f.s, { build_id: model.buildId, page_url: `${SITE_URL}${f.path}` });
+  const [linkLabel, footLabel, apaLabel, bibLabel] = choices('cite.label');
+  // The claim alone: a "You cannot say" line's <strong> run.
+  const claim = (text) =>
+    joinHtml(
+      strongParts(text)
+        .filter((p) => p.strong)
+        .map((p) => html`<strong>${p.text}</strong>`),
+      ' ',
+    );
+  const items = (list, render) =>
+    joinHtml(
+      list.map((l) => html`<li>${render(l)}</li>`),
+      '\n',
+    );
+  return html`<details class="cite" id="use-this-number">
+<summary><h2 id="h-cite">${x.summary}</h2></summary>
+<div class="prose cite-body">
+<h3>${say('cite.h.quote')}</h3>
+${joinHtml(
+    x.quote.lines.map((l) => html`<p>${l.text}</p>`),
+    '\n',
+  )}
+<h3>${say('cite.h.can')}</h3>
+<ul class="cite-list">${items(
+    x.can.filter((l) => l.key !== 'note.nadac.full'),
+    (l) => html`${l.text}`,
+  )}</ul>
+<h3>${say('cite.h.cannot')}</h3>
+<p>${say('cite.cannot.intro')}</p>
+<ul class="cite-list">${items(x.cannot, (l) => claim(l.text))}</ul>
+${methodLinks([['use-this-number', say('cite.cannot.why')]])}
+<h3>${say('cite.h.cite')}</h3>
+<h4>${linkLabel}</h4>
+<p class="cite-text mono">${x.link.url}</p>
+<p>${x.link.note}</p>
+<h4>${footLabel}</h4>
+<p class="cite-text">${x.footnote}</p>
+<h4>${apaLabel}</h4>
+<p class="cite-text">${x.apa}</p>
+<h4>${bibLabel}</h4>
+<pre class="cite-text cite-bibtex">${x.bibtex}</pre>
+<h3>${say('cite.h.check')}</h3>
+<ul class="cite-list cite-checks">${items(x.checks, (c) => html`${link(c.href, c.text, ' rel="noopener"')} <span class="cite-says">${c.says}</span>`)}</ul>
+${methodLinks([['use-this-number', say('cite.method')]])}
+</div>
+</details>`;
+}
+
 export function renderDrugPage(model, product) {
   const f = drugFacts(model, product);
   const { title, description } = drugMeta(f);
@@ -1686,12 +1762,14 @@ export function renderDrugPage(model, product) {
     { name: f.name, href: '', url: canonical },
   ];
   const sibs = siblings(product, model.products);
+  // The generic row and the generic in the questions (N1, decision 84), for the page's quantity.
+  const g = genericOption(product, sibs, f.qty, { vars: f.s.quantity.vars, words: f.s.unit_words, placeholder: f.placeholder });
   const rel = related(product, model.products, model.classes, RELATED_LIMIT);
   const faq = faqItems(f);
   // static.generic_nadac: a brand's rows can carry NADAC's price for a corresponding generic (nadac-25).
   const genericNadac = f.s.generic_nadac
     ? html`<p>${say('static.generic_nadac', { generic_unit: unitAmount(f.s.generic_nadac), unit_word: f.s.unit_words.word })} ${chip(f.s.generic_nadac.state)}</p>
-${provLines('generic-nadac', f.s.generic_nadac.records)}`
+${provLines('generic-nadac', f.s.generic_nadac.records)}${genericGapHtml(g)}`
     : '';
   const staleNotes = [...f.stale.nadac, ...f.stale.medicare].map((x) => html`<p class="fresh fresh-stale">${freshChip(x)} As of ${model.dataDate}, the date this page’s data last changed: ${x.message}</p>`);
   const body = html`<a class="skip" href="#main">Skip to the figures</a>
@@ -1700,8 +1778,10 @@ ${crumbs(crumbList)}
 <main id="main">
 <h1 class="page-title">${f.name}</h1>
 ${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
-${cardHtml(f)}
+${cardHtml(f, genericRowHtml(model, g), g)}
+${askSection(model, product, f, g)}
 ${insulinLine(model, product)}
+${citeSection(model, f)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
 <h2 id="h-what">What it is</h2>
@@ -1726,14 +1806,6 @@ ${medicareLinks(f)}
 ${paragraphs(f4Prose(f))}
 ${methodLinks([['medicaid-fee-estimate', 'How the estimate is worked out']])}
 </section>
-<section class="prose" aria-labelledby="h-ask">
-<h2 id="h-ask">${say('static.h2.ask')}</h2>
-<p>None of these figures is your price: what you pay depends on your pharmacy, your insurance, coupons and discounts.</p>
-<ul class="ask">${joinHtml(
-    askAtCounter(f, sibs).map((t) => html`<li>${t}</li>`),
-    '\n',
-  )}</ul>
-</section>
 ${faq.length
     ? html`<section class="prose faq" aria-labelledby="h-faq">
 <h2 id="h-faq">Questions</h2>
@@ -1745,6 +1817,7 @@ ${faq.length
     : ''}
 ${linksSection(model, f, rel)}
 </main>
+${sheetHtml(model, f)}
 ${footer(model)}`;
   const head = headHtml({
     title,

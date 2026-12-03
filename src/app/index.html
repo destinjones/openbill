@@ -18,7 +18,10 @@
 <main id="main">
 <section class="search" aria-label="Find a drug">
 <label class="search-label" for="q">Drug name or the NDC on your label</label>
+<div class="search-row">
 <input id="q" class="search-input" type="search" name="q" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="search-status" aria-controls="results" maxlength="200" placeholder="Search starts when the data loads">
+<a id="my-list" class="my-list" href="#list=" hidden></a>
+</div>
 <p id="search-status" class="search-status" aria-live="polite"></p>
 <div id="search-help" class="search-help"></div>
 <ul id="results" class="results" aria-label="Matching drugs"></ul>

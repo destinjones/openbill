@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { SHOWCASE } from '../src/build/drugpage.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple } from '../src/core/rules.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, multipleWords } from '../src/core/rules.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,6 +44,8 @@ export function showcaseFigures(doc) {
     pharmacy: formatMoney(s.pack.min.value),
     medicare: formatMoney(s.reference.pack.min.value),
     spread: formatSpreadMultiple(s.spread.range.min.value),
+    // The multiple as the README's sentences and its screenshot's alt text say it ("12.5 times").
+    spreadWords: multipleWords(s.spread.range.min.value),
     f4: lost(s.medicaid_fee) || s.medicaid_fee.held ? null : formatMoney(s.medicaid_fee.min.value),
     ndcs: s.counts.rows,
     nadacUnit: formatUnitPrice(s.nadac.min.value),
@@ -62,14 +64,16 @@ export function showcaseFigures(doc) {
  * ("NADAC file of", or "NADAC week of" before stage 2): until the refresh updates the README, it
  * describes the file before, and that is true of that file.
  * @param {string} readme
- * @param {{ asOf: string, pharmacy: string, medicare: string, spread: string }} f
+ * The multiple is held in words ("12.5 times"), as the README says it in sentences and in its
+ * screenshot's alt text (decision 73); the hero form "12.5×" is drawn only on the card.
+ * @param {{ asOf: string, pharmacy: string, medicare: string, spreadWords: string }} f
  * @returns {{ week: string|null, current: boolean, missing: string[] }}
  */
 export function readmeCheck(readme, f) {
   const m = /NADAC (?:week|file) of (\d{4}-\d{2}-\d{2})/.exec(readme);
   const week = m ? m[1] : null;
   const current = week === f.asOf;
-  return { week, current, missing: current ? [f.pharmacy, f.medicare, f.spread].filter((v) => !readme.includes(v)) : [] };
+  return { week, current, missing: current ? [f.pharmacy, f.medicare, f.spreadWords].filter((v) => !readme.includes(v)) : [] };
 }
 
 /** Markdown for the refresh pull request body. */

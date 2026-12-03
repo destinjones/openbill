@@ -20,6 +20,7 @@ import { validateRecord, RECORD_FIELDS, OPTIONAL_RECORD_FIELDS, KINDS } from '..
 import { isNdc11, normalizeNdc } from '../src/core/ndc.js';
 import { isIsoDate, parsePeriod } from '../src/core/dates.js';
 import { NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES } from '../src/core/sources.js';
+import { MFP_CYCLES } from '../src/core/rules.js';
 
 const DATA_URL = new URL('../data/drugs.json', import.meta.url);
 const MANIFEST_URL = new URL('../tools/cache/manifest.json', import.meta.url);
@@ -1086,6 +1087,31 @@ test("row.mfp and mfp_without_nadac hold every row of CMS's negotiated price fil
     if (c[k] !== v) problems.push(`counts.${k} is ${JSON.stringify(c[k])}, the file gives ${v}`);
   }
   noProblems(problems, 'negotiated prices vs the file');
+});
+
+// Decision 82: panel.mfp_vs_partd names a cycle's count of prices and CMS's estimate from one table,
+// MFP_CYCLES in rules.js (the card and the drug pages had a copy each, with 2026 and 2027 only).
+// Every cycle the data has is in it, and its count is the number of selected drugs the file prices
+// for that year: a cycle CMS adds in a refresh fails here until its fact sheet's figures are added.
+test('negotiated prices: every cycle in the data is in MFP_CYCLES, with the count of drugs it prices', () => {
+  const blocks = [...rows.filter((r) => isObj(r.mfp)).map((r) => r.mfp), ...Object.values(mfpWithout)];
+  const priced = new Map(); // the IPAY a price's record names -> the selected drugs it prices
+  for (const b of blocks) {
+    for (const p of Array.isArray(b.prices) ? b.prices : []) {
+      const y = isObj(p.unit_price) ? /initial price applicability year (\d{4})\./.exec(p.unit_price.reason)?.[1] : null;
+      if (!y) continue;
+      if (!priced.has(y)) priced.set(y, new Set());
+      priced.get(y).add(b.selected_drug);
+    }
+  }
+  const years = [...new Set([...blocks.map((b) => String(b.ipay)), ...priced.keys()])].sort();
+  assert.ok(years.length >= 3, `the data has the 2026, 2027 and 2028 cycles: ${years}`);
+  assert.deepEqual(years.filter((y) => !hasOwn(MFP_CYCLES, y)), [], 'a cycle the data has is missing from MFP_CYCLES');
+  const NUMBER_WORDS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
+  for (const [y, drugs] of priced) {
+    assert.equal(NUMBER_WORDS[MFP_CYCLES[y].n_cycle], drugs.size, `${y}: MFP_CYCLES says ${MFP_CYCLES[y].n_cycle} prices; the data prices ${drugs.size} drugs for it`);
+    assert.match(MFP_CYCLES[y].cms_net, /^\d{1,2}$/, `${y}: CMS's estimate is a whole percent`);
+  }
 });
 
 // ---------------------------------------------------------------------------------------

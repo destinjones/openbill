@@ -17,6 +17,9 @@ import {
   stripComments,
   pageScript,
   parseModule,
+  pruneModule,
+  declaresMore,
+  PRUNED,
   codeLineStarts,
   cspFor,
   DEFAULT_PRODUCT,
@@ -32,6 +35,7 @@ import { unpackDrugs, linkRows } from '../src/core/pack.js';
 import { RULES, summarizeProduct, partDNameContext } from '../src/core/rules.js';
 import { formatMoney } from '../src/core/money.js';
 import { SITE_URL } from '../src/core/config.js';
+import { say } from '../src/core/words.js';
 
 const root = new URL('../', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
@@ -186,6 +190,11 @@ test('the build block carries the build id, the source dates, the default card a
   assert.equal(info.try.length, 4);
   for (const n of info.try) assert.ok(names.has(n), `${n} is a product in the data`);
   assert.ok(html.includes(`build ${built.buildId}`), 'the footer shows the build id');
+  // FX-12 (W20, SITE-17): both pages say who runs OpenBill and what it does not do, in the footer.
+  for (const rel of PAGES) {
+    const foot = built.files[rel].slice(built.files[rel].indexOf('<footer'));
+    assert.ok(foot.includes(`<p class="footer-who">${say('footer.who')}</p>`), `${rel}: the footer says who runs OpenBill`);
+  }
 });
 
 // docs/ARCHITECTURE.md, "Showcase", and the owner's decision of 2026-10-18.
@@ -492,6 +501,88 @@ test('the bundler refuses imports outside the entry folder and a bundle that fai
   assert.throws(() => bundle('a/entry.js', reader({ 'a/entry.js': 'undefinedName();\n' })), /the bundle fails when it runs: .*undefinedName/);
   // The real page bundle runs against an empty page without throwing.
   assert.ok(bundle().code.length > 1000);
+});
+
+// Decision 84: the card uses siblings() and genericOption() from src/core/related.js, which also
+// holds the drug pages' class tables; the page carries only what the card reaches.
+test('a pruned module keeps only the declarations its importers reach', () => {
+  const reader = (map) => (rel) => {
+    if (!(rel in map)) throw new Error('no such file');
+    return map[rel];
+  };
+  const lib = [
+    '// A header comment, kept.',
+    "import { c } from './c.js';",
+    'const TABLE = [1, 2];',
+    '',
+    '/** Used by a(). */',
+    'function helper(x) {',
+    '  return x + TABLE.length + c;',
+    '}',
+    '',
+    'export function a(x) {',
+    '  return helper(x);',
+    '}',
+    '',
+    '// big is named here, in a comment only',
+    'export function unused() {',
+    '  return big.n;',
+    '}',
+    'export const big = Object.freeze({',
+    '  n: 1,',
+    '});',
+    '',
+  ].join('\n');
+  const files = { 'a/entry.js': "import { a } from './lib.js';\nglobalThis.out = a(1);\n", 'a/lib.js': lib, 'a/c.js': 'export const c = 10;\n' };
+  const { code } = bundle('a/entry.js', reader(files), ['a/lib.js']);
+  assert.match(code, /return \{ a \};/);
+  assert.match(code, /function helper\(x\)/);
+  assert.match(code, /const TABLE = /);
+  assert.match(code, /A header comment, kept\./);
+  assert.doesNotMatch(code, /function unused|const big/);
+  const ctx = vm.createContext({});
+  new vm.Script(code).runInContext(ctx);
+  assert.equal(ctx.out, 13, 'the pruned module still runs');
+  assert.match(bundle('a/entry.js', reader(files), []).code, /function unused/, 'a module not listed is kept whole');
+
+  const parsed = parseModule('a/lib.js', lib);
+  assert.deepEqual(pruneModule(parsed, ['unused']).dropped, ['TABLE', 'helper', 'a'], 'unused reaches big, and nothing else');
+  assert.throws(() => pruneModule(parsed, ['nope']), /nope is imported but not declared/);
+  const withStatement = (extra) => () => bundle('a/entry.js', reader({ ...files, 'a/lib.js': lib + extra }), ['a/lib.js']);
+  assert.throws(withStatement('console.log(TABLE);\n'), /not a declaration: console\.log/);
+  assert.throws(withStatement('const { d } = big;\n'), /not a declaration/, 'one name per declaration');
+  assert.throws(withStatement('function a() {}\n'), /a is declared twice/);
+  // Decision 89: a name used only through a spread is kept, and a declaration of two names is
+  // refused rather than dropped with its first.
+  const spread = ["const DEFAULTS = Object.freeze(['a', 'b']);", 'const OTHER = 1;', '', 'export function keys(extra) {', '  return [...DEFAULTS, ...extra];', '}', ''].join('\n');
+  const spreadFiles = { 'a/entry.js': "import { keys } from './lib.js';\nglobalThis.out = keys(['c']).join();\n", 'a/lib.js': spread };
+  assert.deepEqual(pruneModule(parseModule('a/lib.js', spread), ['keys']).dropped, ['OTHER']);
+  const spreadCtx = vm.createContext({});
+  new vm.Script(bundle('a/entry.js', reader(spreadFiles), ['a/lib.js']).code).runInContext(spreadCtx);
+  assert.equal(spreadCtx.out, 'a,b,c');
+  assert.deepEqual(pruneModule(parseModule('a/lib.js', 'const NAME = 1;\nexport function f(o) {\n  return o.NAME;\n}\n'), ['f']).dropped, ['NAME'], 'a property of that name is not a use');
+  assert.throws(() => pruneModule(parseModule('a/lib.js', 'const A = 1, B = [2];\nexport function f() {\n  return B;\n}\n'), ['f']), /more than one name: const A = 1, B = \[2\];/);
+  for (const [code, more] of [
+    ['const A = 1, B = [2];', true],
+    ['let a = 1,\n  b = 2;', true],
+    ['const RE = /a,b/, X = 1;', true],
+    ['const t = `x${f(1, 2)}y`, U = 1;', true],
+    ['const A = Object.freeze({ a: 1, b: 2 });', false],
+    ['const f = (a, b) => a + b;', false],
+    ['const r = /[,;]/g;', false],
+    ["const s = 'a, b';", false],
+    ['const t = `x${f(1, 2)}y`;', false],
+  ]) assert.equal(declaresMore(code), more, code);
+
+  // The page: related.js without the drug pages' class tables.
+  assert.deepEqual(PRUNED, ['src/core/related.js']);
+  const page = bundle().code;
+  const from = page.indexOf('// ---- src/core/related.js');
+  const rel = page.slice(from, page.indexOf('\n// ---- src/', from + 1));
+  // SIBLING_LIMIT is kept since the card lists other strengths up to it (J17, decision 86).
+  for (const kept of ['function siblings(', 'function genericOption(', 'function exactGenericSiblings(', 'function cmpNatural(', 'const SIBLING_LIMIT']) assert.ok(rel.includes(kept), kept);
+  for (const gone of ['function classStanding(', 'function related(', 'function classIndex(', 'function partDClaims(']) assert.ok(!rel.includes(gone), gone);
+  assert.match(rel, /return \{ cmpNatural, epcName, siblings, SIBLING_LIMIT, exactGenericSiblings, genericOption \};/);
 });
 
 // Decision 53: one lookbehind stopped the whole page from parsing in Safari below 16.4, which then

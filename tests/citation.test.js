@@ -55,3 +55,17 @@ test('.zenodo.json and CITATION.cff say what the zenodo.description slot says, w
   assert.deepEqual(retiredIn(cff), []);
   assert.deepEqual(retiredIn(JSON.stringify(zenodo)), []);
 });
+
+// N8 (decision 87): "Use this number" cites OpenBill from src/core/config.js CITATION, which the
+// page carries; CITATION.cff stays the source, so the two must say the same.
+test('config.js CITATION says what CITATION.cff says: title, authors, version, release date and DOI', async () => {
+  const { CITATION } = await import('../src/core/config.js');
+  assert.equal(CITATION.title, field('title'));
+  assert.equal(CITATION.version, field('version'));
+  assert.equal(CITATION.released, field('date-released'));
+  assert.equal(CITATION.doi, field('doi'));
+  const given = [...cff.matchAll(/given-names:\s*"([^"]+)"/g)].map((m) => m[1]);
+  const family = [...cff.matchAll(/family-names:\s*"([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(CITATION.authors.map((a) => [a.given, a.family]), given.map((g, i) => [g, family[i]]));
+  assert.ok(Object.isFrozen(CITATION) && CITATION.authors.every((a) => Object.isFrozen(a)));
+});

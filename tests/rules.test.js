@@ -43,6 +43,10 @@ import {
   parsePaid,
   paidComparison,
   mfpStatus,
+  mfpVsPartDText,
+  MFP_CYCLES,
+  workingUnitPrice,
+  startingPrice,
   isPenUnderPumpCode,
   medicaidFeeMedian,
   medicaidFormula,
@@ -140,6 +144,10 @@ test('RULES: one entry per rule the page applies, all fields in plain words', ()
       'time-gap',
       'medicaid-fee-estimate',
       'what-you-paid',
+      // N1 (decision 84): the generic row and its multiple
+      'generic-gap',
+      // N3 (decision 88): My list's one sum
+      'list-total',
       'freshness',
     ],
   );
@@ -174,7 +182,7 @@ test('RULES: abbreviations are explained where they first appear; thresholds mat
   const text = RULES.map((r) => r.description).join(' ');
   // 'labeler' left with the single-labeler rule (W05); the card's Part B line says "companies".
   for (const word of ['outlier', 'crosswalk', 'derived', 'estimated', 'Part D', 'Part B', 'negotiated price', 'Medicaid']) assert.ok(text.includes(word), word);
-  assert.ok(!/labeler/.test(text), 'no rule needs the word labeler now');
+  assert.ok(!/\blabeler/.test(text), 'no rule needs the word labeler now');
   const byId = Object.fromEntries(RULES.map((r) => [r.id, r]));
   // The spec's wording (method.rule.freshness, method.rule.extreme), with the code's numbers.
   assert.ok(byId.freshness.description.includes(`stale after ${SOURCE_INFO.nadac.stale_after_days} days`));
@@ -421,6 +429,63 @@ test('referencePrice: Part D first, Part B as the alternate, both reasons when n
   assert.equal(referencePrice(APAP).missing, true);
 });
 
+// FX-12 (OB-15): the card's working must reproduce its total. Part D's averages carry 10 decimals;
+// at 5, DESCOVY's "30 × $72.19217" came to $2,165.77 beside a total of $2,165.76.
+test('workingUnitPrice: the fewest decimals, from 5 (6 for a negotiated price) up to 10, that reproduce the total', () => {
+  assert.equal(workingUnitPrice('part_d', 72.192166535, 30, 2165.76), '$72.1921665');
+  assert.equal(workingUnitPrice('part_d', 1.5499398, 30, 46.5), '$1.54994', 'the usual 5 when they already agree');
+  assert.equal(workingUnitPrice('mfp', 4.145072, 60, 248.7), '$4.145072', 'a negotiated price keeps its 6');
+  assert.equal(workingUnitPrice('part_d', 0.6561663, 30, 19.68), '$0.656166', 'like ETHAMBUTOL: 30 × $0.65617 is $19.69');
+  assert.equal(workingUnitPrice('part_d', 0.00397, 1, 0.00397), '$0.00397', 'a total under half a cent, as unitTotal() keeps it');
+  // Every end of the working, multiplied out, gives the total shown beside it.
+  const row = clone(METFORMIN);
+  row.part_d = { ...row.part_d, avg_per_unit: { ...row.part_d.avg_per_unit, value: 72.192166535 } };
+  const s = summarizeProduct([row], 30, { set: true });
+  assert.equal(s.reference.kind, 'part_d');
+  assert.equal(formatMoney(s.reference.pack.min.value), '$2,165.76');
+  assert.equal(s.reference.arith, '30 × $72.1921665 per tablet, 2024 average');
+});
+
+// FX-12 (J11): a search result showed only NADAC per unit ("NADAC $331.99085 per ML"), which a
+// reader could not set against the card's total ($995.70). It now leads with that total.
+test('startingPrice: a search result leads with the total its card opens with, then unit prices in the card’s words', () => {
+  const metformin = groupProducts(rowsNamed('METFORMIN HCL 500 MG TABLET'))[0];
+  assert.deepEqual({ ...startingPrice(metformin.rows) }, { pack: '$0.44 – $0.48 for 30 tablets', unit: 'NADAC $0.01451 to $0.016 per tablet', state: 'filed' });
+  let packs = 0;
+  for (const p of groupProducts(LINKED)) {
+    const sp = startingPrice(p.rows);
+    const s = summarizeProduct(p.rows, defaultQuantity(p).qty);
+    assert.doesNotMatch(sp.unit, /per (EA|ML|GM)\b/, `${p.name}: ${sp.unit}`);
+    if (s.pack.missing) {
+      assert.equal(sp.pack, null, p.name);
+      continue;
+    }
+    packs += 1;
+    const lo = formatMoney(s.pack.min.value);
+    const hi = formatMoney(s.pack.max.value);
+    assert.equal(sp.pack, `${lo === hi ? lo : `${lo} – ${hi}`} for ${s.quantity.vars.qty_phrase}`, `${p.name}: the card's opening total`);
+  }
+  assert.ok(packs > 10, `${packs} products with a total`);
+  assert.throws(() => startingPrice([]), /at least one row/);
+});
+
+// Decision 82: one table of negotiation cycles (it was two copies, 2026 and 2027 only), and a cycle
+// missing from it loses only CMS's estimate, never the warning that the gap is no saving.
+test('mfpVsPartDText: the CMS estimate of each cycle from MFP_CYCLES, 2028 included; a missing cycle loses only that sentence', () => {
+  assert.deepEqual(Object.keys(MFP_CYCLES), ['2026', '2027', '2028']);
+  assert.deepEqual({ ...MFP_CYCLES[2028] }, { n_cycle: 'thirteen', cms_net: '45' });
+  const v = { pd_year: '2024', partd_pack: '$578.22', qty_phrase: 'the 60 tablets you set', mfp_start: '2028-01-01' };
+  const with2028 = mfpVsPartDText(v, 2028);
+  assert.ok(with2028.includes('CMS estimated that the thirteen 2028 negotiated prices together would have meant 45% lower net spending.'), with2028);
+  assert.ok(mfpVsPartDText(v, '2026').includes('the ten 2026 negotiated prices together would have meant 22% lower net spending.'));
+  assert.ok(mfpVsPartDText(v, 2027).includes('the fifteen 2027 negotiated prices together would have meant 44% lower net spending.'));
+  const unknown = mfpVsPartDText(v, 2029);
+  assert.ok(!/CMS estimated|\{/.test(unknown), unknown);
+  assert.ok(unknown.includes('Do not read the gap between the two as a saving'), 'the warning stays');
+  assert.ok(unknown.endsWith(NOT_YOUR_PRICE), 'and the honesty line');
+  assert.equal(unknown, with2028.replace(' CMS estimated that the thirteen 2028 negotiated prices together would have meant 45% lower net spending.', ''));
+});
+
 // F3: the negotiated price in force on the date leads; Part D's figure moves to the alternates.
 test('referencePrice and mfpStatus: the Medicare negotiated price in force on a date comes first', () => {
   assert.equal(ELIQUIS.mfp.prices.length, 2, 'linkRows passes row.mfp through');
@@ -457,12 +522,27 @@ test('referencePrice and mfpStatus: the Medicare negotiated price in force on a 
   // A drug leaving the program: the row in force ends 2026-12-31 and nothing follows.
   const leaving = clone(ELIQUIS);
   leaving.mfp.prices = [leaving.mfp.prices[0]];
-  assert.equal(mfpStatus(leaving, '2026-11-08').ends, true);
-  // The data was not refreshed after the price ended: no negotiated price is used.
-  const ended = mfpStatus(leaving, '2027-02-01');
-  assert.equal(ended.status, 'ended');
-  assert.equal(ended.price.end_date, '2026-12-31');
+  assert.deepEqual([mfpStatus(leaving, '2026-11-08').ends, mfpStatus(leaving, '2026-11-08').leaves], [true, '2027-01-01']);
+  assert.deepEqual([live.ends, live.leaves], [false, null], 'a staying drug leaves on no date');
+  // After its last day the drug has left the program (decision 82): not stale data, and no
+  // negotiated price is used. It used to be 'ended' with the out-of-date chip.
+  const left = mfpStatus(leaving, '2027-02-01');
+  assert.deepEqual([left.status, left.price.end_date, left.leaves, left.ends], ['left', '2026-12-31', '2027-01-01', false]);
   assert.equal(referencePrice(leaving, { date: '2027-02-01' }).kind, 'part_d');
+  // In any year, not only 2026 (decision 82): a 2028 leaver's 2027 price ends 2027-12-31 with
+  // nothing after it (Farxiga, Januvia, Janumet, Ofev, Pomalyst in CMS's file of 2026-11-25: mfp-51).
+  const leaving2028 = clone(ELIQUIS);
+  leaving2028.mfp.prices = leaving2028.mfp.prices.map((e, i) => (i === 1 ? { ...e, end_date: '2027-12-31' } : e));
+  assert.deepEqual([mfpStatus(leaving2028, '2026-12-02').ends, mfpStatus(leaving2028, '2026-12-02').leaves], [false, null], 'in 2026 a 2027 price follows');
+  assert.deepEqual([mfpStatus(leaving2028, '2027-06-01').ends, mfpStatus(leaving2028, '2027-06-01').leaves], [true, '2028-01-01']);
+  assert.deepEqual([mfpStatus(leaving2028, '2028-01-01').status, mfpStatus(leaving2028, '2028-01-01').leaves], ['left', '2028-01-01']);
+  // The data was not refreshed after a price that ended on another day: 'ended', no price used.
+  const stale = clone(ELIQUIS);
+  stale.mfp.prices = [{ ...stale.mfp.prices[0], end_date: '2026-09-30' }];
+  const ended = mfpStatus(stale, '2026-11-08');
+  assert.deepEqual([ended.status, ended.price.end_date, ended.leaves], ['ended', '2026-09-30', null]);
+  assert.equal(referencePrice(stale, { date: '2026-11-08' }).kind, 'part_d');
+  assert.equal(mfpStatus(stale, '2026-08-01').ends, false, 'an end on another day is not the drug leaving');
   // A selection with a start date and no price in the file: 'unpriced', whatever the year (no
   // CMS deadline is built in), on any date; a row with no dated entry at all is 'none'.
   const unpriced = clone(ELIQUIS);
@@ -671,7 +751,8 @@ test('spreadForRow: Part D is always estimated with the caveats, quoting the Par
   assert.equal(s.sentence, "Medicare Part D's 2024 average gross cost per tablet is 4.9 times the average invoice price in the NADAC file of 2026-10-14.");
   assert.equal(s.headline, null);
   const reason = s.record.reason;
-  assert.match(reason, /every strength and form sold under “Metformin Hcl” into one figure/);
+  assert.match(reason, /every strength and form sold under “Metformin Hcl” into one figure, so it is not specific to any one product or package code \(NDC\)\./);
+  assert.doesNotMatch(reason, /this NDC/, 'FX-12 (W24): no NDC the reader never chose');
   assert.match(reason, /covers 2024-01-01 to 2024-12-31; the NADAC price is from the file of 2026-10-14/);
   assert.ok(reason.includes(`Part D spending basis, as the Part D record states it: ${METFORMIN.part_d.avg_per_unit.reason}`));
   assert.ok(!reason.includes(PART_D_BLANK_FLAG_NOTE));
@@ -839,6 +920,14 @@ test('freshness: Part D from the end of the data year, Part B from the start of 
   // The new sources: the negotiated price file and the state fee table, by their file dates.
   assert.equal(freshness(FIXTURE.sources.mfp, SOURCE_INFO.mfp, '2026-11-08').age_days, 6);
   assert.equal(freshness(FIXTURE.sources.medicaid_fees, SOURCE_INFO.medicaid_fees, '2026-11-08').tier, 'ok');
+  // FX-12 (W23): the FDA file's line says what OpenBill takes from it, not that a new file comes
+  // out every day, which made a few days' age read as overdue. Past 30 days it is stale as before.
+  const fda = { as_of_date: '2026-12-02', effective_date: '2026-12-02' };
+  assert.equal(freshness(fda, SOURCE_INFO.fda_ndc, '2026-12-10').message, 'FDA NDC Directory file of 2026-12-02: 8 days old. OpenBill takes only names, forms and package sizes from it.');
+  assert.equal(freshness(fda, SOURCE_INFO.fda_ndc, '2026-12-03').message, 'FDA NDC Directory file of 2026-12-02: 1 day old. OpenBill takes only names, forms and package sizes from it.');
+  const fdaOld = freshness(fda, SOURCE_INFO.fda_ndc, '2027-01-02');
+  assert.deepEqual([fdaOld.tier, fdaOld.stale], ['stale', true]);
+  assert.match(fdaOld.message, /^Stale: FDA NDC Directory file dated 2026-12-02 is 31 days old/);
 });
 
 test('freshness: a date after today counts as 0 days and is never stale; the clock is blamed only for a day', () => {
@@ -2005,7 +2094,7 @@ test('summarizeProduct: a negotiated price in force leads the card, with no mult
   assert.equal(s.counts.with_mfp, 1);
   assert.deepEqual([s.mfp.status, s.mfp.live, s.mfp.ndcs, s.mfp.chip], ['live', 1, 1, null]);
   assert.deepEqual(s.mfp.notes.map((n) => [n.key, n.text]), [
-    ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.next', "Medicare's negotiated price from 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set."],
     ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
   ]);
   // No multiple, ever: the hero says so, and the lines say which side NADAC is on.
@@ -2031,11 +2120,36 @@ test('summarizeProduct: a negotiated price in force leads the card, with no mult
     'note.mfp.ends',
     "This drug leaves Medicare's negotiation program on 2027-01-01, so this price applies only through 2026-12-31.",
   ]);
-  // The data was not refreshed after the price ended: Part D on the card, and the out-of-date chip.
-  const ended = at([leaving], '2027-02-01');
+  // The same line names its own dates in any year (decision 82; it named only 2026-12-31): a 2028
+  // leaver, whose 2027 price ends 2027-12-31 with nothing after it (mfp-51).
+  const leaving2028 = clone(ELIQUIS);
+  leaving2028.mfp.prices = leaving2028.mfp.prices.map((e, i) => (i === 1 ? { ...e, end_date: '2027-12-31' } : e));
+  assert.deepEqual(at([leaving2028], '2027-06-01').mfp.notes.map((n) => [n.key, n.text])[0], [
+    'note.mfp.ends',
+    "This drug leaves Medicare's negotiation program on 2028-01-01, so this price applies only through 2027-12-31.",
+  ]);
+  assert.equal(at([leaving2028], '2027-06-01').mfp.ends, true);
+  // In 2026 its 2027 price is still to come, said as a future price, not as the drug leaving.
+  assert.deepEqual(at([leaving2028], '2026-12-02').mfp.notes.map((n) => n.key), ['note.mfp.next', 'note.mfp.partd_moved']);
+  // After it left: Part D on the card and a plain line, with no out-of-date chip (decision 82). It
+  // used to say "Out of date ... A newer CMS file is needed." about a drug that left on schedule.
+  const left = at([leaving], '2027-02-01');
+  assert.equal(left.reference.kind, 'part_d');
+  assert.deepEqual([left.mfp.status, left.mfp.chip], ['left', null]);
+  assert.deepEqual(left.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.left', "This drug left Medicare's negotiation program on 2027-01-01. Its negotiated price applied through 2026-12-31."],
+  ]);
+  assert.deepEqual(at([leaving2028], '2028-03-01').mfp.notes.map((n) => n.text), [
+    "This drug left Medicare's negotiation program on 2028-01-01. Its negotiated price applied through 2027-12-31.",
+  ]);
+  // The data was not refreshed after a price that ended on another day: Part D on the card, and
+  // the out-of-date chip.
+  const stale = clone(ELIQUIS);
+  stale.mfp.prices = [{ ...stale.mfp.prices[0], end_date: '2026-09-30' }];
+  const ended = at([stale], '2026-11-08');
   assert.equal(ended.reference.kind, 'part_d');
   assert.deepEqual([ended.mfp.status, ended.mfp.chip], ['ended', 'out of date']);
-  assert.deepEqual(ended.mfp.notes.map((n) => n.text), ['Out of date: this negotiated price ended on 2026-12-31. A newer CMS file is needed.']);
+  assert.deepEqual(ended.mfp.notes.map((n) => n.text), ['Out of date: this negotiated price ended on 2026-09-30. A newer CMS file is needed.']);
   // The default date is the NADAC file's (static pages): 2026-10-14 in the fixture.
   assert.equal(summarizeProduct(rowsNamed('ELIQUIS'), 60).reference.kind, 'mfp');
   assert.equal(summarizeProduct(rowsNamed('ELIQUIS'), 60).mfp.date, '2026-10-14');
@@ -2056,6 +2170,20 @@ test('summarizeProduct: a negotiated price on only some NDCs, not yet started, o
     ['note.mfp.partial', "Only 1 of this product's 2 NDCs has a Medicare negotiated price, so the card shows Part D's figure."],
   ]);
   assert.ok(partial.reference.alternates.some((a) => a.kind === 'mfp'), 'the negotiated price is in the panel');
+  // With no Part D or Part B figure, the line says who is left without, in the singular when one
+  // NDC is (W22: it said "The others have none." of one NDC).
+  const bare = (r) => ({ ...clone(r), part_d: null, part_b: null });
+  const one = at([bare(ELIQUIS), bare(other)], '2026-11-08');
+  assert.equal(one.reference.missing, true);
+  assert.deepEqual(one.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.partial.none.other', "Only 1 of this product's 2 NDCs has a Medicare negotiated price. The other has none."],
+  ]);
+  const third = { ...bare(other), ndc: '90003000398' };
+  assert.deepEqual(at([bare(ELIQUIS), bare(other), third], '2026-11-08').mfp.notes.map((n) => n.text), [
+    "Only 1 of this product's 3 NDCs has a Medicare negotiated price. The others have none.",
+  ]);
+  const twin = { ...bare(ELIQUIS), ndc: '00003089431' };
+  assert.deepEqual(at([bare(ELIQUIS), twin, bare(other)], '2026-11-08').mfp.notes.map((n) => n.key), ['note.mfp.partial.none.many.other']);
   // Before it starts. The price after the first one (2027's) is a future price too, so it follows,
   // said the way note.mfp.next says it (it used to be left out).
   const soon = at([ELIQUIS], '2025-12-31');
@@ -2078,20 +2206,21 @@ test('summarizeProduct: a negotiated price on only some NDCs, not yet started, o
     ], d);
   }
   // A 2028 price, as CMS's file of 2026-11-25 gives it, is a future price on 2026-12-02: after the
-  // next (2027) line, "From 2028-01-01: ..." the same way, and the card's price stays 2026's.
+  // next (2027) line and said the same way, each naming itself ("Medicare's negotiated price from
+  // 2027-01-01: ...", then "... from 2028-01-01: ..."; decision 82), and the card's price stays 2026's.
   const y2028 = clone(ELIQUIS);
   y2028.mfp.prices = [...y2028.mfp.prices.map((e, i) => (i === 1 ? { ...e, end_date: '2027-12-31' } : e)), { ...y2028.mfp.prices[1], effective_date: '2028-01-01', end_date: null, unit_price: { ...y2028.mfp.prices[1].unit_price, value: 4.40044 } }];
   const dec2 = at([y2028], '2026-12-02');
   assert.deepEqual([dec2.reference.kind, dec2.reference.label, dec2.reference.range.min.value], ['mfp', 'Medicare negotiated price, 2026', 4.145072]);
   assert.deepEqual(dec2.mfp.notes.map((n) => [n.key, n.text]), [
-    ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.next', "Medicare's negotiated price from 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set."],
     ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
     ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
   ]);
   assert.ok(!dec2.mfp.notes.some((n) => /not (yet )?(posted|published)|2026-11-30|don't know/.test(n.text)), 'nothing says a posted price is missing');
   // In 2027 the 2028 price is the next one; from 2028-01-01 it is the card's price.
   assert.deepEqual(at([y2028], '2027-06-01').mfp.notes.map((n) => n.key), ['note.mfp.next', 'note.mfp.partd_moved']);
-  assert.match(at([y2028], '2027-06-01').mfp.notes[0].text, /^From 2028-01-01: \$4\.40044 per tablet/);
+  assert.match(at([y2028], '2027-06-01').mfp.notes[0].text, /^Medicare's negotiated price from 2028-01-01: \$4\.40044 per tablet/);
   const in2028 = at([y2028], '2028-01-01');
   assert.deepEqual([in2028.reference.label, in2028.reference.range.min.value, in2028.mfp.notes.map((n) => n.key)], ['Medicare negotiated price, 2028', 4.40044, ['note.mfp.partd_moved']]);
   // Not started yet, with a renegotiated price after the first (Tradjenta: 2027, then 2028): the
@@ -2286,7 +2415,7 @@ test('the showcase cards on the real data: aripiprazole 10 mg × 30 and Eliquis 
   assert.deepEqual([e.reference.kind, e.reference.label, e.reference.pack.min.value, e.reference.arith], ['mfp', 'Medicare negotiated price, 2026', 248.7, '60 × $4.145072 per tablet']);
   assert.deepEqual(e.reference.alternates.map((x) => [x.label, x.pack.min.value]), [['Medicare Part D gross cost, 2024', 578.22]]);
   assert.deepEqual(e.mfp.notes.map((n) => [n.key, n.text]), [
-    ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.next', "Medicare's negotiated price from 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set."],
     ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
     ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
   ]);

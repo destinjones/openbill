@@ -509,7 +509,7 @@ export function analyzeDoc(doc) {
   const mfpLive = date ? linked.filter((r) => mfpStatus(r, date).status === 'live') : [];
   // Why each joined row that is not live has no price in force on the date (review NUM-02): only
   // the reasons that occur are said on methodology.html.
-  const mfpNotLive = { upcoming: 0, ended: 0, unpriced: 0, none: 0 };
+  const mfpNotLive = { upcoming: 0, left: 0, ended: 0, unpriced: 0, none: 0 };
   if (date) for (const r of mfpRows) {
     const st = mfpStatus(r, date).status;
     if (st !== 'live') mfpNotLive[st] += 1;

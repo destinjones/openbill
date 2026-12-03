@@ -5,3 +5,16 @@ export const APP_NAME = 'OpenBill';
 
 /** The live website (GitHub Pages, deployed from main); canonical URLs start here. Ends in "/". */
 export const SITE_URL = 'https://destinjones.github.io/openbill/';
+
+/**
+ * How to cite OpenBill: the CITATION.cff fields that "Use this number" puts in a footnote, an APA
+ * reference and a BibTeX entry (N8, decision 87). CITATION.cff stays the source; tests/citation.test.js
+ * holds these equal to it. doi is the all-versions DOI, which resolves to the newest release.
+ */
+export const CITATION = Object.freeze({
+  title: 'OpenBill',
+  authors: Object.freeze([Object.freeze({ given: 'Destin', family: 'Jones' })]),
+  version: '0.1.0',
+  released: '2026-10-18',
+  doi: '10.5281/zenodo.23457871',
+});

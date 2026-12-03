@@ -11,10 +11,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateRecord } from '../src/core/provenance.js';
 import { isoDate } from '../src/core/dates.js';
-import { PAID_MAX_USD, distinctLabelers, formatSpreadMultiple, summarizeProduct, defaultQuantity, paidComparison, medicaidFeeMedian } from '../src/core/rules.js';
+import { PAID_MAX_USD, distinctLabelers, formatSpreadMultiple, summarizeProduct, defaultQuantity, paidComparison, paidLadder, medicaidFeeMedian } from '../src/core/rules.js';
 import { EXTREME_HEADLINE, HONESTY, PAID_PRIVACY, NOT_YOUR_PRICE, say, choices, tableRows } from '../src/core/words.js';
 import { formatMoney } from '../src/core/money.js';
-import { renderMethodology, BROWSER_FLOOR, notLiveWhy } from '../src/build/methodology.js';
+import { renderMethodology, BROWSER_FLOOR, notLiveWhy, exampleGeneric } from '../src/build/methodology.js';
+import { CANNOT_KEYS } from '../src/core/cite.js';
 import {
   analyzeDoc,
   checkFloors,
@@ -341,9 +342,12 @@ test('the built pages carry no retired phrase anywhere in their source, comments
 test('methodology.html describes NADAC + the median Medicaid fee from the slots, with its table and what it is not', () => {
   const { bodyHtml } = renderMethodology({ doc: DOC });
   const text = plain(bodyHtml);
-  for (const id of ['medicaid-fee-estimate', 'what-you-paid', 'drug-pages', 'limit-medicaid-fee', 'who-keeps', 'join-mfp', 'negotiated-price', 'name-wide-average', 'time-gap']) {
+  for (const id of ['medicaid-fee-estimate', 'what-you-paid', 'what-to-ask', 'drug-pages', 'limit-medicaid-fee', 'who-keeps', 'join-mfp', 'negotiated-price', 'name-wide-average', 'time-gap']) {
     assert.match(bodyHtml, new RegExp(`id="${id}"`), `#${id}`);
   }
+  // What to ask (N2, decision 85): each question's condition, and the counter's own context line.
+  for (const [k, v] of tableRows('method.ask.when')) assert.ok(text.includes(k + v), `what to ask: ${k}`);
+  assert.ok(text.includes(say('n2.context')), 'the context line, from the counter’s slot');
   for (const gone of ['cost-plus', 'limit-cost-plus']) assert.doesNotMatch(bodyHtml, new RegExp(`id="${gone}"`), `#${gone} is gone`);
   assert.deepEqual(bannedIn(text), [], 'phrases stage 2 retired');
   for (const [k, v] of tableRows('method.f4.params')) assert.ok(text.includes(k + v), `parameter ${k}`);
@@ -406,6 +410,42 @@ test('the fee figures written into the slots are the fee table’s', () => {
   has('method.rule.f4.summary', `${m.counts.used} state Medicaid fees (49 states and DC`);
 });
 
+// N8 (decision 87): "Use this number" in methodology.html, from the slots: its parts, every claim
+// "You cannot say" with its reason (the drug pages list the claims and link here, decision 52), and
+// what a dated link does.
+test('methodology.html says how "Use this number" is written: its parts, every claim with its reason, the dated link', () => {
+  const { bodyHtml } = renderMethodology({ doc: DOC });
+  const text = plain(bodyHtml);
+  assert.match(bodyHtml, /<section id="use-this-number"/);
+  assert.ok(bodyHtml.indexOf('id="what-to-ask"') < bodyHtml.indexOf('id="use-this-number"'), 'after what to ask');
+  assert.ok(text.includes(plain(say('method.cite.intro'))));
+  for (const [k, v] of tableRows('method.cite.parts')) assert.ok(text.includes(k + plain(v)), `part ${k}`);
+  assert.ok(text.includes(plain(say('method.cite.cannot'))));
+  for (const k of CANNOT_KEYS) assert.ok(text.includes(plain(say(k))), `the claim and reason ${k}`);
+  assert.ok(text.includes(plain(say('method.cite.after'))));
+  assert.ok(text.includes(say('cite.asof.unknown')), 'the dated link: what the page says of another file');
+  assert.ok(text.includes(NOT_YOUR_PRICE));
+  assert.deepEqual(bannedIn(text), []);
+});
+
+// N3 (decision 88): "My list" in methodology.html, from the slots: where the list lives, what a link
+// may hold, a name no longer in the file, the one sum and its rule, the sheet, and the drug pages' link.
+test('methodology.html says how "My list" works: the address, its bounds, the one sum and its rule, the sheet', () => {
+  const { bodyHtml } = renderMethodology({ doc: DOC });
+  const text = plain(bodyHtml);
+  assert.match(bodyHtml, /<section id="my-list"/);
+  assert.ok(bodyHtml.indexOf('id="use-this-number"') < bodyHtml.indexOf('id="my-list"'), 'after "Use this number"');
+  const section = plain(bodyHtml.slice(bodyHtml.indexOf('<section id="my-list"'), bodyHtml.indexOf('</section>', bodyHtml.indexOf('<section id="my-list"'))));
+  assert.ok(section.includes(plain(say('method.list.intro'))));
+  for (const [k, v] of tableRows('method.list.parts')) assert.ok(section.includes(k + plain(v)), `part ${k}`);
+  assert.ok(section.includes(plain(say('method.list.static'))));
+  assert.ok(bodyHtml.includes('<a href="#list-total">'), 'the rule of the sum');
+  assert.match(bodyHtml, /id="list-total"/);
+  assert.ok(text.includes(plain(say('method.rule.list'))), 'the rule, in "The rules"');
+  for (const words of ['20 medicines', '6,000 characters', 'never asks for them', 'never added up']) assert.ok(section.includes(words), words);
+  assert.deepEqual(bannedIn(text), []);
+});
+
 test('methodology.html says what happens to what you were charged, and gives the honesty lines verbatim', () => {
   const { bodyHtml } = renderMethodology({ doc: DOC });
   const text = plain(bodyHtml);
@@ -414,16 +454,21 @@ test('methodology.html says what happens to what you were charged, and gives the
   assert.match(text, /your browser’s history keeps it/);
   assert.doesNotMatch(text, /stored, logged or sent|stays only in/, 'no claim that the amount leaves no trace');
   assert.match(text, /A link you share carries your amount/);
-  // The worked example: a difference in dollars against NADAC only, never a multiple, and the
-  // check on the starting number of 30 (FX-01).
-  const { s } = showcaseExample(DOC);
-  const paid = paidComparison(12, s);
-  assert.equal(paid.valid, true);
-  assert.equal(paid.held, false);
-  assert.match(paid.sentence, /^For 30 tablets, \$12\.00 is \$\d+\.\d\d (more|less) than the average invoice price \(\$\d+\.\d\d\)\.$/);
-  assert.doesNotMatch(paid.sentence, /×|times/);
-  assert.ok(text.includes(`“${paid.sentence}”`), 'the worked example sentence, from the core');
-  assert.ok(text.includes(`“${paid.check_rule}”`), 'the check on the starting number');
+  // The worked example: a difference in dollars, never a multiple, and the check on the starting
+  // number of 30 (FX-01). The quote is the card's own sentence: paidLadder() with the card's
+  // generic row (decision 85, F1), not the older paidComparison() wording the card no longer shows.
+  const ex = showcaseExample(DOC);
+  const a = analyzeDoc(DOC);
+  const p = a.productList.find((x) => x.name === 'ARIPIPRAZOLE 10 MG TABLET');
+  const L = paidLadder(12, ex.s, exampleGeneric(a, { p, dq: ex.dq, s: ex.s }));
+  assert.equal(L.valid, true);
+  assert.equal(L.held, false);
+  assert.match(L.sentence.text, /^For 30 tablets, \$12\.00 is (\$\d+\.\d\d (more|less) than|the same, to the cent, as) this product['’]s average invoice price\.$/);
+  assert.doesNotMatch(L.sentence.text, /×|times/);
+  assert.ok(text.includes(`“${L.sentence.text}”`), 'the worked example sentence, as the card says it');
+  assert.ok(text.includes(`“${L.check_rule.text}”`), 'the check on the starting number');
+  const old = paidComparison(12, ex.s);
+  assert.ok(!text.includes(`“${old.sentence}”`), 'not the sentence the card no longer shows');
   for (const h of HONESTY) assert.ok(text.includes(h.text), `honesty line: ${h.text}`);
 });
 
@@ -474,13 +519,14 @@ test('pct and plural never show a real count as nothing', () => {
 test('negotiated prices not in force: methodology names only the reasons this build has', () => {
   const m = analyzeDoc(DOC).mfp;
   const n = m.notLive;
-  assert.equal(n.upcoming + n.ended + n.unpriced + n.none, m.rows - m.live, 'every joined row that is not live has one reason');
+  assert.equal(n.upcoming + n.left + n.ended + n.unpriced + n.none, m.rows - m.live, 'every joined row that is not live has one reason');
   const { bodyHtml: html } = renderMethodology({ doc: DOC });
   const text = html.replace(/<[^>]+>/g, '');
   const sentence = text.match(/more NDCs join CMS’s file by NDC-9 with a price that is not in force on that date[^.]*\./);
   assert.ok(sentence, 'the sentence is on the page');
   assert.equal(sentence[0].includes('not published'), n.unpriced > 0, sentence[0]);
   assert.equal(sentence[0].includes('ended'), n.ended > 0, sentence[0]);
+  assert.equal(sentence[0].includes('left the negotiation program'), n.left > 0, sentence[0]);
   assert.equal(sentence[0].includes('start'), n.upcoming > 0 || n.unpriced > 0, sentence[0]);
   // The sentence for each mix of reasons.
   assert.equal(notLiveWhy({ rows: 186, live: 76, notLive: { upcoming: 110, ended: 0, unpriced: 0, none: 0 } }), ': it starts later');
@@ -490,4 +536,18 @@ test('negotiated prices not in force: methodology names only the reasons this bu
     ': 10 start later, 5 have ended and 3 have a start date in CMS’s file but no price',
   );
   assert.equal(notLiveWhy({ rows: 5, live: 5, notLive: { upcoming: 0, ended: 0, unpriced: 0, none: 0 } }), '');
+  // Decision 82: a drug whose last price ended on a 31 December left the program; it is not "ended".
+  assert.equal(notLiveWhy({ rows: 9, live: 4, notLive: { upcoming: 0, left: 5, ended: 0, unpriced: 0, none: 0 } }), ': the drug has left the negotiation program');
+  assert.equal(
+    notLiveWhy({ rows: 20, live: 5, notLive: { upcoming: 10, left: 5, ended: 0, unpriced: 0, none: 0 } }),
+    ': 10 start later and 5 are for drugs that have left the negotiation program',
+  );
+});
+
+// Decision 76 left code 4 the only carried-forward code, and methodology.html then read "Codes 4
+// mean the price was carried forward" (FX-12, W15). One code is said in the singular.
+test('methodology: the carried-forward explanation code is named in the right number', () => {
+  const text = renderMethodology({ doc: DOC }).bodyHtml.replace(/<[^>]+>/g, '');
+  assert.ok(text.includes('Code 4 means the price was carried forward from an earlier file rather than set by the latest survey'), 'the singular');
+  assert.ok(!/Codes \d+ mean/.test(text), 'no "Codes 4 mean"');
 });

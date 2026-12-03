@@ -93,17 +93,124 @@ Data refreshes are listed too, with the source dates they bring in.
   agonist (decisions 79 and 81).
 - The site has a help page, `/help/`, with the same routes. Every drug page and the footer link it,
   and it is in the sitemap (decision 79).
+- Every page's footer says who runs OpenBill: "OpenBill is an independent open-source project by
+  Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen
+  funnel." (decision 83).
+- A card whose negotiated price is the drug's last says when the drug leaves Medicare's negotiation
+  program, in any year: Entresto, NovoLog, Fiasp, Stelara and Xarelto on 2027-01-01, and Farxiga,
+  Januvia and Janumet on 2028-01-01. After that day it says the drug left, with no out-of-date chip
+  (decision 82).
+- A brand's card opens with a row under its name for the generic CMS lists on its NADAC rows:
+  "Generic, a different product: ATORVASTATIN 20 MG TABLET. Average invoice price (NADAC) $0.85 for
+  30 tablets", a link to that generic's card at the same quantity when one product in the file
+  matches it exactly (452 brands), the figure without a link when none does (232), and a line saying
+  the file lists none (987). Generics and biologics get no row (decision 84).
+- Below a brand's figures: "Ask your pharmacist or prescriber; do not switch on your own.", where the
+  generic's figure comes from, and the brand's lowest average invoice price as a multiple of the
+  generic's highest ("671 times" for LIPITOR 20 MG), never on a placeholder quantity; when the brand
+  is lower, the row says so (decision 84).
+- Search results for a brand with a generic figure add a second line with it (decision 84).
+- Drug pages show the same row under the title, with a plain link to the generic's page, and give
+  the multiple after the generic's paragraph (decision 84).
+- methodology.html: "A brand's generic on file" (`#generic-gap`), which says no pharmacist has yet
+  read the pairs it links.
+- `docs/GENERIC-CHECK.md`: thirty linked pairs for a pharmacist to read, drawn by
+  `tools/generic_check.mjs` with seed 84. No clinical review has been done (decision 84).
+- "Told a price?" under a card's title jumps to the field, now "What were you quoted or charged?"
+  (decision 85).
+- An amount typed on the card is listed among the card's figures for the same quantity, lowest
+  first, with each figure's state and "your number" on the reader's own. One sentence gives the
+  difference in dollars from this product's average invoice price, and from the generic's on a
+  brand that has one. There is still no multiple (decision 85).
+- "What to ask" on every card: questions for the pharmacy about that product and quantity, with
+  "Copy these questions" and, where the browser can share, "Share these questions". The copied
+  text never includes the amount typed (decision 85).
+- Drug pages list the card's figures lowest first under the card, with "Check a price you were
+  told", a link to the app card at the same quantity, and "What to ask" right after the card
+  (decision 85).
+- "How to read a card" spells out NADAC and NDC once (decision 86).
+- "Other strengths, forms and brands" on the card, closed after the quantity: links to the products
+  that share its generic name, which keep a quantity and an amount you set when they are priced in
+  the same unit (decision 86).
+- methodology.html: "What to ask at the counter" says which question is asked when; each drug
+  page's questions link to it (decision 85).
+- The press kit gives the base rate: of the 1,847 products with a Part D multiple, the middle one is
+  1.3 times; 2% are at or above the showcase's 12.5 times, and 397 are below 0.95 times (decision 86).
+- `tools/fold_sweep.mjs` counts the cards whose figures or "Medicare's price is not your price."
+  end below a 360×780 phone's first screen (decision 86).
+- "Use this number" on every card, after "Wrong? Tell us": the card's figures as sentences with
+  their state and file dates, what you can and cannot say from them, a dated link, a footnote, an
+  APA reference and a BibTeX entry, each with a copy button, and links to the government's own
+  records to check each figure (decision 87).
+- A dated link (`&asof=`) says whether the page still holds the NADAC file it names. When it holds
+  another, it gives both dates, says "We don't know yet what this file said." and links that file's
+  record on data.medicaid.gov (decision 87).
+- Drug pages have "Use this number" too, closed after "What to ask", as plain text and links
+  (decision 87).
+- methodology.html: "Use this number" (`#use-this-number`) gives its parts and every claim the
+  figures do not support, with its reason (decision 87).
+- "Add to my list" on every card, and "My list (n)" beside the search box once the list holds
+  anything (decision 88).
+- The list screen: up to 20 medicines, each with its amount, its average invoice price total and
+  Medicare's figure with their states and dates, and Remove; one sum of the average invoice prices
+  only; "Copy link", "Copy text" and "Print". The list lives only in the page's address (decision 88).
+- A name no longer in the NADAC file stays on the list as "We don't know yet: … is not in the NADAC
+  file of …", with a search link, and is left out of the sum (decision 88).
+- The list prints as one letter sheet with two blank columns to fill in at the pharmacy, "Cash price
+  they quote" and "My plan's copay", then the sources, file dates and build id (decision 88).
+- Drug pages: an "Add to my list" link to the app, and a one-medicine sheet with the same blank
+  columns when printed (decision 88).
+- methodology.html: "My list" (`#my-list`) says where the list lives, what it holds and how its sum
+  is worked out, with the rule "My list's sum" (`#list-total`) (decision 88).
 
 ### Changed
 
+- "Other strengths, forms and brands" carries a quantity you set to the other card, never the amount
+  you typed, and that card keeps the quantity as yours (decision 89).
+- On a brand card whose generic row links to the generic's card, "Ask your pharmacist or prescriber;
+  do not switch on your own." is in the row, under the link. On 2 cards it stays in the notes, so
+  "Medicare's price is not your price." stays on a 360×780 screen (decision 89).
+- The line that insurance, coupons and discounts change what people pay comes right under the list
+  of figures with your number, as well as in "What to ask" (decision 89).
+- A dated link's note ("This link names the NADAC file of ...") comes after the figures, not above
+  them, so "Medicare's price is not your price." stays on a phone's first screen (decision 89).
+- "You can say" gives a negotiated price's last day: "... per tablet from 2026-01-01 through
+  2026-12-31." (37 cards; decision 89).
+- "You cannot say" no longer says no government file publishes cash prices; it says none of the
+  files OpenBill uses does (decision 89).
+- My list leaves a medicine at a stand-in amount out of the sum, and the printed sheet and copied
+  text say "a stand-in amount, not read from a package" after its amount (decision 89).
+- The README says every number has a state, and gives the source and dates for each figure read
+  from a file, not for every number (decision 89).
+- On a quantity we can't read, "We don't know how much one package holds…" is in "How the two
+  compare", not a line above the figures, and only on a card with a Part D or Part B figure, where
+  the amount on the label lets the card compare. "Medicare's price is not your price." now ends on
+  the first screen of every card on a 360×780 phone (decision 86).
+- The quantity's hint says OpenBill never sends or saves the quantity either (decision 85).
+- methodology.html: the what-you-paid rule describes the list of figures, and "What OpenBill shows"
+  adds what to ask at the counter.
+- The press kit no longer says the multiple is "not so large that the two may not measure the same
+  thing" (decision 86).
+- Search results lead with the total the card opens with, for its quantity ("$0.44 for 30 tablets"),
+  then NADAC per unit in the card's words ("per tablet", "per mL"), not "per EA" (decision 83).
+- The FDA line on the card says what OpenBill takes from FDA's file: "FDA NDC Directory file of
+  2026-12-02: 1 day old. OpenBill takes only names, forms and package sizes from it." (decision 83).
+- Part D's caveat says its average is "not specific to any one product or package code (NDC)",
+  not "this NDC" (decision 83).
+- The README's screenshot alt text describes only what the picture shows, and says the multiple in
+  words: "12.5 times" (decision 83).
+- The README and the methodology page say which figures carry their file and dates on the card,
+  rather than every number (decision 83).
+- The panel's line on Part D's older figure gives CMS's estimate for the 2028 prices too (thirteen
+  prices, 45% lower net spending), and keeps its warning for any cycle (decision 82).
 - Data refresh: the NADAC file of 2026-12-02 (was 2026-11-04), 30,157 NDCs in 5,950 products (was
   30,102 in 5,955), the FDA NDC Directory of 2026-12-02 and Medicare's negotiated price file of
   2026-11-25 (was 2026-11-02), which adds the prices from 2028-01-01. Part D (data year 2024), the
   Part B limits (October 2026 quarter) and the fee table (quarter ending September 2026) did not
   change.
 - A card with a negotiated price lists every later price beside it, each from its own start
-  date ("From 2027-01-01: ...", then "Medicare's negotiated price from 2028-01-01: ..."), and never
-  as today's price (decision 81). The
+  date ("Medicare's negotiated price from 2027-01-01: ...", then "... from 2028-01-01: ..."), and
+  never as today's price (decisions 81 and 82). The
   line that said CMS had not posted the 2028 prices is gone; Xeljanz and Xolair, dropped before
   CMS set a price, show none (decision 80).
 - Data refresh: the NADAC file of 2026-11-04 (was 2026-10-14), 30,102 NDCs in 5,955 products (was
@@ -212,6 +319,37 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Fixed
 
+- In dark mode, a printed list, a drug page's printed sheet and a printed card came out as pale text
+  on white paper. Every printed page now uses dark ink (decision 89).
+- A printed card no longer shows "Told a price?", "Add to my list" or "Other strengths, forms and
+  brands" (decision 89).
+- A tap at the bottom of a brand's link to its generic opens the generic's card, not the "What were
+  you quoted or charged?" box (decision 89).
+- Enter pressed in My list's "Add a medicine" box while the search was loading adds the medicine
+  once search is ready, as the main search box does (decision 89).
+- A list link too long to read whole says it had more medicines than a list can hold, with no count
+  of the part it never read (decision 89).
+- A list link with characters such as "!" or "," in its names comes back whole after the page
+  rewrites the address; it could lose rows on the next read (decision 89).
+- Screen readers hear "Use this number", "Other strengths, forms and brands (11)", "Help paying for
+  this" and "Sources and method" without a "+" or "−" after them (decision 89).
+- An amount you type that equals one end of a range by NDC says "the same, to the cent, as the low
+  end of" (or the high end), and a range whose ends show as one figure gives one difference: "$0.01
+  more", never "$0.01 to $0.01 more" (decision 89).
+- The fee estimate's working shows a NADAC total under half a cent as "<$0.01", never "$0.00"
+  (decision 89).
+- methodology.html's "What you were quoted or charged" example quotes the sentence the card says
+  (decision 89).
+- A drug page's questions at the counter name a generic only when its row links one. 41 pages no
+  longer name one: CMS lists no corresponding generic for 34 (EDLUAR 10 MG SL named a zolpidem
+  tablet that is swallowed), 5 have a figure no product matches (NEXIUM DR 20 MG named a store
+  brand), and 2 are biologics. 10 name the one whose prices match CMS's figure (MEDROL 4 MG, the
+  tablet, not the dose pack; decision 84).
+- A card's working ("30 × $72.1921665 per tablet") gives the unit price to as many decimals as it
+  takes to come to the total beside it; on 18 cards it was a cent off (decision 83).
+- One package code without the Medicare figure is "the other", in the singular: "The other's reason
+  is in Sources and method." (83 products; decision 83).
+- The methodology page says "Code 4 means", not "Codes 4 mean" (decision 83).
 - An arrow key pressed straight after typing stays in the search list; before, the list could be
   replaced under it and the focus lost.
 - Selecting the search text by dragging past the edge of the box no longer closes the list.

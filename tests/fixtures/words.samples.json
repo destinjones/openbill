@@ -35,6 +35,14 @@
   "n_with": "1",
   "n_ndc": "#"
  },
+ "card.coverage.other": {
+  "n_with": "#",
+  "n_ndc": "#"
+ },
+ "card.coverage.one.other": {
+  "n_with": "1",
+  "n_ndc": "2"
+ },
  "chip.filed": {},
  "chip.published": {},
  "chip.derived": {},
@@ -245,7 +253,14 @@
   "next_pack": "$264.03",
   "qty_phrase": "the 60 tablets you set"
  },
- "note.mfp.ends": {},
+ "note.mfp.ends": {
+  "mfp_leave": "2029-01-01",
+  "mfp_end": "2028-12-31"
+ },
+ "note.mfp.left": {
+  "mfp_leave": "2027-01-01",
+  "mfp_end": "2026-12-31"
+ },
  "note.mfp.partial": {
   "k": "1",
   "n": "21"
@@ -260,6 +275,14 @@
  },
  "note.mfp.partial.none.many": {
   "k": "2",
+  "n": "21"
+ },
+ "note.mfp.partial.none.other": {
+  "k": "1",
+  "n": "2"
+ },
+ "note.mfp.partial.none.many.other": {
+  "k": "20",
   "n": "21"
  },
  "note.mfp.partd_moved": {
@@ -355,6 +378,7 @@
   "unit_plural": "mL"
  },
  "qty.chips.hint": {},
+ "qty.privacy": {},
  "qty.tiny": {
   "unit_word": "mL",
   "nadac_unit": "$0.00###"
@@ -481,6 +505,21 @@
  "fresh.loading": {
   "nadac_asof": "2026-11-04"
  },
+ "result.pack": {
+  "nadac_pack": "$0.44",
+  "qty_phrase": "30 tablets"
+ },
+ "result.unit": {
+  "nadac_units": "$0.01451 per tablet"
+ },
+ "result.generic": {
+  "generic_pack": "$0.84",
+  "qty_phrase": "30 tablets"
+ },
+ "result.generic.unit": {
+  "generic_unit": "$0.02788 per tablet"
+ },
+ "footer.who": {},
  "fresh.nadac.ok": {
   "nadac_asof": "2026-11-04",
   "age": "4"
@@ -504,6 +543,13 @@
   "partd_file_date": "####-##-##",
   "age": "914"
  },
+ "fresh.fda": {
+  "fda_asof": "2026-12-02",
+  "age": "8"
+ },
+ "fresh.fda.one": {
+  "fda_asof": "2026-12-02"
+ },
  "fresh.partb": {
   "quarter": "Oct 1 to Dec 31, 2026"
  },
@@ -521,6 +567,7 @@
  "app.title": {},
  "app.meta": {},
  "app.intro": {},
+ "app.terms": {},
  "status.text": {
   "name": "ARIPIPRAZOLE 10 MG TABLET",
   "qty_phrase": "30 tablets",
@@ -619,6 +666,30 @@
  "panel.group.nadac_unit": {},
  "panel.group.f4": {},
  "panel.group.generic": {},
+ "generic.lead": {
+  "generic_name": "ATORVASTATIN 20 MG TABLET"
+ },
+ "generic.lead.filed": {},
+ "generic.figure": {
+  "nadac_label": "Average invoice price (NADAC)",
+  "generic_pack": "$0.84",
+  "qty_phrase": "30 tablets"
+ },
+ "generic.figure.unit": {
+  "nadac_label": "Average invoice price (NADAC)",
+  "generic_unit": "$0.02788 per tablet"
+ },
+ "generic.filed.why": {},
+ "generic.none": {
+  "nadac_asof": "2026-12-02"
+ },
+ "generic.ask": {},
+ "generic.brand_lower": {},
+ "generic.gap": {
+  "multiple": "671"
+ },
+ "generic.source": {},
+ "panel.group.generic_gap": {},
  "panel.group.compare": {},
  "panel.code2": {},
  "panel.code1": {},
@@ -811,6 +882,10 @@
  "method.rule.time_gap": {},
  "method.rule.paid.summary": {},
  "method.rule.paid": {},
+ "method.rule.generic.title": {},
+ "method.rule.generic.summary": {},
+ "method.rule.generic.formula": {},
+ "method.rule.generic": {},
  "method.rule.freshness": {},
  "method.qty.summary": {},
  "method.qty.nadac_gloss": {},
@@ -827,6 +902,7 @@
  "method.shows.compare": {},
  "method.shows.f4": {},
  "method.shows.paid": {},
+ "method.shows.ask": {},
  "method.notshown.your_price": {},
  "method.notshown.cash": {},
  "method.example.nadac_dt": {},
@@ -836,6 +912,11 @@
   "unit_plural": "tablets"
  },
  "method.f4.params": {},
+ "method.ask.intro": {},
+ "method.ask.when": {},
+ "method.ask.after": {
+  "context": "Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake."
+ },
  "method.f4.worked": {
   "qty": "30",
   "unit_plural": "tablets",
@@ -896,8 +977,10 @@
  },
  "press.base_rate": {
   "n_partd": "#,###",
-  "median_multiple": "#.#×",
-  "top_pct": "##%"
+  "median_multiple": "#.# times",
+  "at_or_above_pct": "##%",
+  "showcase_multiple": "##.# times",
+  "n_below": "###"
  },
  "press.mfp_example": {
   "mfp_name": "Eliquis 5 mg",
@@ -992,11 +1075,6 @@
  },
  "n2.q.cash.placeholder": {},
  "n2.q.generic": {},
- "n2.q.quantity": {
-  "unit_word": "tablet",
-  "alt_qty": "90",
-  "unit_plural": "tablets"
- },
  "n2.q.ndc": {
   "nadac_unit_lo": "$0.#####",
   "nadac_unit_hi": "$0.#####",
@@ -1013,5 +1091,434 @@
  "n2.context": {},
  "n2.not_advice": {},
  "n2.copy": {},
- "n2.static_link": {}
+ "n2.static_link": {},
+ "n2.static.sources": {},
+ "others.summary": {
+  "n": "11"
+ },
+ "others.intro": {},
+ "others.keeps": {
+  "unit_word": "tablet"
+ },
+ "others.more": {
+  "n": "41"
+ },
+ "n2.row.generic": {},
+ "n2.row.nadac": {},
+ "n2.row.partb": {
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "n2.row.yours": {},
+ "n2.ladder.title": {
+  "qty_phrase": "the 1,000 tablets you set"
+ },
+ "n2.d.more": {
+  "diff": "$99,999.99"
+ },
+ "n2.d.less": {
+  "diff": "$99,999.99"
+ },
+ "n2.d.same": {},
+ "n2.d.same.low": {},
+ "n2.d.same.high": {},
+ "n2.d.range": {
+  "diff_lo": "$99,999.99",
+  "diff_hi": "$99,999.99"
+ },
+ "n2.d.range.less": {
+  "diff_lo": "$99,999.99",
+  "diff_hi": "$99,999.99"
+ },
+ "n2.d.span": {
+  "diff_less": "$99,999.99",
+  "diff_more": "$99,999.99"
+ },
+ "n2.told": {},
+ "n2.copy.head": {
+  "name": "ABILIFY MAINTENA ER 400 MG PREFILLED SYRINGE KIT",
+  "qty_phrase": "1 package (1 kit)",
+  "nadac_asof": "2026-12-02"
+ },
+ "n2.copy.head.noqty": {
+  "name": "ABILIFY MAINTENA ER 400 MG PREFILLED SYRINGE KIT",
+  "nadac_asof": "2026-12-02"
+ },
+ "n2.share": {},
+ "n2.copied": {},
+ "n2.copy_failed": {},
+ "n2.q.generic.linked": {
+  "generic_name": "METHYLPHENIDATE HCL ER 54 MG TABLET (OSMOTIC RELEASE ORAL SYSTEM)"
+ },
+ "n2.q.otc": {},
+ "n2.q.amount.qty": {
+  "qty_phrase": "1 package (2 x 120 mL)"
+ },
+ "n2.q.partd.average": {},
+ "n2.q.partial": {},
+ "cite.summary": {},
+ "cite.intro": {},
+ "cite.h.quote": {},
+ "cite.h.can": {},
+ "cite.h.cannot": {},
+ "cite.cannot.intro": {},
+ "cite.h.cite": {},
+ "cite.h.check": {},
+ "cite.amount": [
+  {
+   "unit_price": "$0.12366",
+   "unit_word": "tablet",
+   "total": "$3.71",
+   "qty_text": "30 tablets"
+  },
+  {
+   "unit_price": "$0.12366",
+   "unit_word": "tablet"
+  },
+  {
+   "unit_price": "$1,234.56789 to $2,345.67891",
+   "unit_word": "capsule",
+   "total": "$123,456.79 to $234,567.89",
+   "qty_text": "100 capsules"
+  },
+  {
+   "unit_price": "$1,234.56789 to $2,345.67891",
+   "unit_word": "capsule"
+  }
+ ],
+ "cite.quote.nadac": {
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "amount": "$1,234.56789 to $2,345.67891 per capsule, $123,456.79 to $234,567.89 for 100 capsules, depending on the NDC",
+  "state": "filed",
+  "nadac_asof": "2026-12-02",
+  "nadac_eff": "2026-11-04 and 2026-11-18"
+ },
+ "cite.quote.partd": {
+  "partd_name": "Dextroamphetamine-Amphetamine ER*",
+  "pd_year": "2024",
+  "amount": "$1.54994 per tablet, $46.50 for 30 tablets",
+  "state": "filed",
+  "pd_asof": "2026-06-25"
+ },
+ "cite.quote.mfp": {
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "mfp_year": "2026",
+  "amount": "$4.145072 per tablet, $248.70 for 60 tablets",
+  "state": "filed",
+  "mfp_asof": "2026-11-25",
+  "mfp_eff": "2026-01-01"
+ },
+ "cite.quote.partb": {
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "amount": "$2,236.80 per each, $2,236.80 for 1 each",
+  "state": "derived",
+  "pb_asof": "2026-09-17"
+ },
+ "cite.quote.compare": {
+  "compare_line": "Medicare Part D's 2024 average gross cost per tablet is 0.86 to 2.8 times the average invoice price in the NADAC file of 2026-12-02, depending on the NDC."
+ },
+ "cite.quote.extreme": {
+  "headline": "These two figures may not measure the same thing"
+ },
+ "cite.quote.not_compared": {
+  "why": "One Part D average covers every strength and form of Dextroamphetamine-Amphetamine ER*. Set against that one average, some products under this name come out above their average invoice price and some below."
+ },
+ "cite.can.nadac": {
+  "nadac_asof": "2026-12-02",
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "unit_amount": "$1,234.56789 to $2,345.67891 per capsule, depending on the NDC"
+ },
+ "cite.can.partd": {
+  "pd_year": "2024",
+  "partd_name": "Dextroamphetamine-Amphetamine ER*",
+  "unit_price": "$1.54994",
+  "unit_word": "tablet"
+ },
+ "cite.can.mfp": {
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "unit_price": "$4.145072",
+  "unit_word": "tablet",
+  "mfp_eff": "2026-01-01"
+ },
+ "cite.can.mfp.through": {
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "unit_price": "$4.145072",
+  "unit_word": "tablet",
+  "mfp_eff": "2026-01-01",
+  "mfp_end": "2026-12-31"
+ },
+ "cite.can.partb": {
+  "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE",
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "unit_price": "$2,236.80",
+  "unit_word": "each"
+ },
+ "cite.can.compare": {
+  "compare_words": "0.86 to 2.8 times"
+ },
+ "cite.cannot.pay": {},
+ "cite.cannot.keep": {},
+ "cite.cannot.cash": {},
+ "cite.cannot.fill.partd": {},
+ "cite.cannot.fill.mfp": {},
+ "cite.cannot.fill.partb": {},
+ "cite.cannot.strength": {},
+ "cite.cannot.multiple": {},
+ "cite.cannot.loss": {},
+ "cite.cannot.f4": {},
+ "cite.title": [
+  {
+   "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE"
+  },
+  {
+   "name": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE"
+  }
+ ],
+ "cite.source.nadac": {
+  "nadac_asof": "2026-12-02",
+  "file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+  "nadac_eff": "2026-11-04 and 2026-11-18",
+  "retrieved": "2026-12-03"
+ },
+ "cite.source.partd": {
+  "pd_year": "2024",
+  "file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+  "asof": "2026-06-25",
+  "retrieved": "2026-10-18"
+ },
+ "cite.source.mfp": {
+  "asof": "2026-11-25",
+  "file": "selected-drug-list-mfp-data-file-20261125.zip",
+  "eff": "2026-01-01",
+  "retrieved": "2026-12-03"
+ },
+ "cite.source.partb": {
+  "quarter": "Oct 1 to Dec 31, 2026",
+  "file": "october-2026-medicare-part-b-payment-limit-files-final.zip + october-2026-ndc-hcpcs-crosswalk-final.zip",
+  "asof": "2026-09-17",
+  "retrieved": "2026-10-18"
+ },
+ "cite.footnote": {
+  "author": "Destin Jones",
+  "title": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE: average invoice price (NADAC) and Medicare figure",
+  "version": "0.1.0",
+  "build_id": "1dd9031f9303",
+  "link": "https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30&asof=2026-12-02",
+  "sources": "CMS, NADAC file of 2026-12-02 (nadac-national-average-drug-acquisition-cost-12-02-2026.csv), effective 2026-11-18, retrieved 2026-12-03",
+  "doi": "10.5281/zenodo.23457871"
+ },
+ "cite.apa": {
+  "author": "Jones, D.",
+  "year": "2026",
+  "title": "DEXTROAMPHETAMINE-AMPHETAMINE ER 30 MG CAPSULE: average invoice price (NADAC) and Medicare figure",
+  "version": "0.1.0",
+  "build_id": "1dd9031f9303",
+  "link": "https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30&asof=2026-12-02",
+  "doi": "10.5281/zenodo.23457871",
+  "sources": "CMS, NADAC file of 2026-12-02 (nadac-national-average-drug-acquisition-cost-12-02-2026.csv), effective 2026-11-18, retrieved 2026-12-03"
+ },
+ "cite.bibtex.how": {
+  "version": "0.1.0",
+  "build_id": "1dd9031f9303"
+ },
+ "cite.bibtex.note": {
+  "sources": "CMS, NADAC file of 2026-12-02 (nadac-national-average-drug-acquisition-cost-12-02-2026.csv), effective 2026-11-18, retrieved 2026-12-03",
+  "link": "https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30&asof=2026-12-02"
+ },
+ "cite.build.none": {},
+ "cite.label": {},
+ "cite.copy": {},
+ "cite.link.note": [
+  {
+   "qty_text": "100 capsules",
+   "nadac_asof": "2026-12-02"
+  },
+  {
+   "nadac_asof": "2026-12-02"
+  }
+ ],
+ "cite.copied": {},
+ "cite.copy_failed": {},
+ "cite.check.intro": {},
+ "cite.check.nadac": {
+  "ndc": "00904-7368-06",
+  "nadac_asof": "2026-12-02"
+ },
+ "cite.check.nadac.says": {
+  "value": "2345.67891",
+  "unit": "EA",
+  "eff": "2026-11-18"
+ },
+ "cite.check.fda": {
+  "package_ndc": "0904-7368-06"
+ },
+ "cite.check.fda.says": {
+  "brand": "Dextroamphetamine Saccharate, Amphetamine Aspartate Monohydrate",
+  "labeler": "Major Pharmaceuticals",
+  "package_ndc": "0904-7368-06"
+ },
+ "cite.check.partd": {
+  "pd_year": "2024",
+  "partd_name": "Adalimumab-Aaty(Cf) Autoinj(2) / Adalimumab-Aaty"
+ },
+ "cite.check.partd.says": {
+  "pd_year": "2024",
+  "value": "1.5499353611"
+ },
+ "cite.check.mfp": {
+  "mfp_asof": "2026-11-25"
+ },
+ "cite.check.mfp.says": {
+  "ndc9": "00003-0894",
+  "eff_file": "1/1/2026",
+  "value": "4.145072"
+ },
+ "cite.check.partb": {},
+ "cite.check.partb.says": {
+  "file": "october-2026-medicare-part-b-payment-limit-files-final.zip",
+  "hcpcs": "J0401",
+  "value": "7.456",
+  "dosage": "1 MG"
+ },
+ "cite.asof.same": {
+  "asof": "2026-12-02"
+ },
+ "cite.asof.differs": {
+  "asof": "2026-11-25",
+  "held": "2026-12-02"
+ },
+ "cite.asof.unknown": {},
+ "cite.asof.link": {
+  "ndc": "00904-7368-06",
+  "asof": "2026-11-25"
+ },
+ "cite.asof.link.none": {},
+ "cite.asof.bad": {
+  "asof": "yesterday",
+  "held": "2026-12-02"
+ },
+ "cite.fallback": {},
+ "cite.method": {},
+ "cite.cannot.why": {},
+ "method.cite.intro": {},
+ "method.cite.parts": {},
+ "method.cite.cannot": {},
+ "method.cite.after": {},
+ "cite.range": {
+  "lo": "$123,456.79",
+  "hi": "$234,567.89"
+ },
+ "cite.and": {
+  "a": "2026-11-04",
+  "b": "2026-11-18"
+ },
+ "list.h1": {},
+ "list.link": {
+  "n": "3"
+ },
+ "list.add": {},
+ "list.privacy": {},
+ "list.empty": {},
+ "list.add.label": {},
+ "list.add.hint": {},
+ "list.add.result": {},
+ "list.add.found": {
+  "n": "12",
+  "query": "eliquis",
+  "name": "ELIQUIS 5 MG TABLET"
+ },
+ "list.added": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "count": "3 medicines on the list."
+ },
+ "list.updated": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "qty_phrase": "the 60 tablets you set"
+ },
+ "list.removed": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "count": "2 medicines on the list."
+ },
+ "list.count": {
+  "n": "3"
+ },
+ "list.full": {
+  "max": "20"
+ },
+ "list.over": {
+  "n": "4",
+  "max": "20"
+ },
+ "list.unreadable": {
+  "n": "2"
+ },
+ "list.repeated": {
+  "n": "2"
+ },
+ "list.cut": {},
+ "list.qty.label": {},
+ "list.qty.aria": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "unit_plural": "tablets"
+ },
+ "list.remove": {},
+ "list.remove.aria": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET"
+ },
+ "list.gone": {
+  "name": "OLDDRUG 10 MG TABLET",
+  "nadac_asof": "2026-12-02"
+ },
+ "list.gone.search": {},
+ "list.gone.search.aria": {
+  "name": "OLDDRUG 10 MG TABLET"
+ },
+ "list.nadac.when": {
+  "nadac_asof": "2026-12-02"
+ },
+ "list.medicare.partb": {
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "list.sum.h": {},
+ "list.sum.label": {
+  "n": "2",
+  "m": "3"
+ },
+ "list.sum.left": {},
+ "list.sum.none": {},
+ "list.sum.only": {},
+ "list.copy_link": {},
+ "list.copy_text": {},
+ "list.print": {},
+ "list.copied": {},
+ "list.copy_failed": {},
+ "list.sheet.cols": {},
+ "list.sheet.note": {},
+ "list.sheet.build": {
+  "build_id": "e98c9adf8b6b",
+  "nadac_asof": "2026-12-02"
+ },
+ "list.sources.h": {},
+ "list.text.head": {
+  "nadac_asof": "2026-12-02"
+ },
+ "list.text.nadac": {
+  "name": "ARIPIPRAZOLE 10 MG TABLET",
+  "qty_phrase": "30 tablets",
+  "amount": "$3.71",
+  "state": "filed"
+ },
+ "list.text.sum": {
+  "amount": "$335.27",
+  "state": "derived"
+ },
+ "method.list.intro": {},
+ "method.list.parts": {},
+ "method.list.static": {},
+ "method.rule.list.title": {},
+ "method.rule.list.summary": {},
+ "method.rule.list.formula": {},
+ "method.rule.list": {},
+ "list.qty.placeholder": {},
+ "list.qty.standin": {}
 }

@@ -15,7 +15,7 @@ OpenBill is one offline page that sets CMS's average invoice price for a drug (N
 
 Not medical advice. Not a lead-gen funnel. No account, no ads, no tracking, no paywall.
 
-![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 package codes (NDCs), priced per tablet. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” NADAC + median Medicaid fee $14.21, estimated: $3.71 NADAC + $10.50 median Medicaid dispensing fee. How the two compare: 12.5×, estimated.](docs/img/card-360.png)
+![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 package codes (NDCs), priced per tablet, for 30 tablets. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” How the two compare: 12.5 times, estimated.](docs/img/card-360.png)
 
 ## What it shows
 
@@ -25,9 +25,12 @@ Search a drug. The card shows:
 2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit
 3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price
 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price
-5. if you type what you were charged, how many dollars it is above or below the average invoice price for the same amount
-6. the state, source, file, effective date and retrieved date of every number
-7. "Wrong? Tell us", a link that opens a prefilled GitHub issue
+5. if you type what you were quoted or charged, where it sits among those figures for the same amount, lowest first, and how many dollars it is above or below the average invoice price
+6. what to ask at the pharmacy counter about that product and amount, with a button that copies the questions
+7. the state of every number, and for each figure read from a file its source, file, effective date and retrieved date (see below)
+8. "Wrong? Tell us", a link that opens a prefilled GitHub issue
+9. "Use this number": the figures as sentences you can quote, what they do not show, a dated link, a footnote, an APA reference and a BibTeX entry, and links to the government records that hold each figure ([decision 87](docs/DECISIONS.md#87-use-this-number-a-quote-that-survives-scrutiny-n8))
+10. "Add to my list": up to 20 medicines on one screen, each at its own amount, with one sum of their average invoice prices, and a printed sheet with two blank columns for what the pharmacy quotes and your plan's copay. The list lives only in the page's address ([decision 88](docs/DECISIONS.md#88-my-list-one-list-one-sheet-to-bring-n3))
 
 **NADAC + median Medicaid fee is not a cash price.** No source of cash prices may be reused: the companies and pharmacies that publish them forbid storing or copying them. So OpenBill adds one public figure to NADAC: $10.50, the median professional dispensing fee that state Medicaid programs set (49 states and DC; Texas has no dollar figure), from CMS's table for the quarter ending September 2026. It follows the shape of a Medicaid fee-for-service payment: an ingredient cost, with a fee added for each fill. It copies no price from anyone, and it is not compared with NADAC or with Medicare's figure as a multiple, because it is built from NADAC ([decision 61](docs/DECISIONS.md#61-nadac-plus-the-median-state-medicaid-dispensing-fee-in-place-of-decision-39s-estimate)).
 
@@ -80,9 +83,13 @@ Every number is in one of four states, shown on the card:
 - If a source is stale or a file is empty, show that rather than a zero.
 - Disclaimer footer: not medical advice, no warranty, other people's data can be wrong.
 
-Every number on the card shows its state, source, file, effective date and retrieved date,
-always visible. The provenance panel adds the reason, the NADAC explanation codes, the NDCs
-and the formula. A blank or unreadable cell in a source file is never shown as zero: the
+The card's NADAC figure and its Medicare figure each show their state, source, file, effective
+date and retrieved date, always visible. On a brand's card, the generic's figure CMS lists shows
+its state under the name, and its source, file and dates at the top of the notes below the figures.
+A figure OpenBill calculates from them, such as how the two compare or the estimate with a
+dispensing fee, shows its state and each input's own date or period. Search results and the reader's own row ("your number") show a state and leave the dates to
+the card. The provenance panel adds the reason, the NADAC explanation codes, the NDCs and the
+formula. A blank or unreadable cell in a source file is never shown as zero: the
 card says "We don't know yet" and explains why.
 
 The sources, their licences and terms are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).

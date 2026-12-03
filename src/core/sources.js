@@ -151,3 +151,33 @@ export const NADAC_EXPLANATION_CODES = Object.freeze({
  * @type {readonly string[]}
  */
 export const NADAC_CARRIED_FORWARD_CODES = Object.freeze(['4']);
+
+/**
+ * data.medicaid.gov publishes each calendar year's NADAC files as one dataset, and its datastore
+ * answers /api/1/datastore/query/<id>/0 by ndc and as_of_date. The ids, by year, as the
+ * data.medicaid.gov metastore listed them on 2026-12-03; each was queried by hand that day for
+ * NDC 00003089421 in its December file (decision 87). A dated link (#…&asof=) to a NADAC file
+ * this page does not hold points at its year's dataset; a year not listed gets the dataset page
+ * the data was built from.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const NADAC_DATASETS = Object.freeze({
+  2021: 'd5eaf378-dcef-5779-83de-acdd8347d68e',
+  2022: 'dfa2ab14-06c2-457a-9e36-5cb6d80f8d93',
+  2023: '4a00010a-132b-4e4d-a611-543c9521280f',
+  2024: '99315a95-37ac-4eee-946a-3c523b4c481e',
+  2025: 'f38d0706-1239-442c-a3cc-40ef1b686ac0',
+  2026: 'fbb83258-11c7-47f5-8b18-5f8e79f7e704',
+});
+
+/**
+ * The data.cms.gov API distribution of Medicare Part D Spending by Drug, by data year: the same
+ * dataset as the CSV, read row by row (/data-api/v1/dataset/<id>/data, filtered by Brnd_Name,
+ * Gnrc_Name and Mftr_Name). tools/reverify_spotchecks.py finds it in the CMS catalog; the id for
+ * the data year in data/drugs.json must be here (tests/cite.test.js), or the card gives no Part D
+ * link to check (decision 87).
+ * @type {Readonly<Record<string, string>>}
+ */
+export const PARTD_API_DATASETS = Object.freeze({
+  2024: '7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b',
+});
