@@ -2844,7 +2844,8 @@ function mfpSummary(perNdc, kind, ctx) {
     }
   } else if (k > 0) {
     status = 'partial';
-    const key = `note.mfp.partial${kind ? '' : '.none'}${k > 1 ? '.many' : ''}`;
+    // "The other has none" when one NDC is left without (W22), "The others" otherwise.
+    const key = `note.mfp.partial${kind ? '' : '.none'}${k > 1 ? '.many' : ''}${!kind && n - k === 1 ? '.other' : ''}`;
     notes.push(line(key, say(key, { k: formatCount(k), n: formatCount(n) })));
   } else {
     const lead = st.filter((s) => s.status === 'upcoming').sort((a, b) => cmp(a.next.effective_date, b.next.effective_date))[0];

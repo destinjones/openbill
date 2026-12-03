@@ -85,6 +85,10 @@ export const SLOTS = Object.freeze({
   "card.coverage": slot("{n_with} of this product's {n_ndc} package codes have this Medicare figure. The others' reasons are in Sources and method.", 140),
   // variant: card.coverage when n_with is 1; facts: none (no factual claim)
   "card.coverage.one": slot("{n_with} of this product's {n_ndc} package codes has this Medicare figure. The others' reasons are in Sources and method.", 140),
+  // variant: card.coverage when one package code is without (W22); facts: none (no factual claim)
+  "card.coverage.other": slot("{n_with} of this product's {n_ndc} package codes have this Medicare figure. The other's reason is in Sources and method.", 140),
+  // variant: card.coverage.one when one package code is without (1 of 2; W22); facts: none (no factual claim)
+  "card.coverage.one.other": slot("{n_with} of this product's {n_ndc} package codes has this Medicare figure. The other's reason is in Sources and method.", 140),
   // FX-12; facts: none (no factual claim)
   "chip.filed": slot("Filed: copied from a government file.", 80),
   // FX-12; facts: none (no factual claim)
@@ -217,6 +221,10 @@ export const SLOTS = Object.freeze({
   "note.mfp.partial.none": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price. The others have none.", 140),
   // variant: note.mfp.partial without a Part D figure, k > 1; facts: mfp-25, mfp-33
   "note.mfp.partial.none.many": slot("Only {k} of this product's {n} NDCs have a Medicare negotiated price. The others have none.", 140),
+  // variant: note.mfp.partial.none when one NDC is left without (W22); facts: mfp-25, mfp-33
+  "note.mfp.partial.none.other": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price. The other has none.", 140),
+  // variant: note.mfp.partial.none.many when one NDC is left without (W22); facts: mfp-25, mfp-33
+  "note.mfp.partial.none.many.other": slot("Only {k} of this product's {n} NDCs have a Medicare negotiated price. The other has none.", 140),
   // F3; facts: mfp-35, pd-15
   "note.mfp.partd_moved": slot("Part D's {pd_year} figure is in Sources and method. It is from before this negotiated price began on {mfp_start}.", 140),
   // F3; facts: mfp-08, mfp-10, mfp-11

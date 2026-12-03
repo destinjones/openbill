@@ -2115,6 +2115,20 @@ test('summarizeProduct: a negotiated price on only some NDCs, not yet started, o
     ['note.mfp.partial', "Only 1 of this product's 2 NDCs has a Medicare negotiated price, so the card shows Part D's figure."],
   ]);
   assert.ok(partial.reference.alternates.some((a) => a.kind === 'mfp'), 'the negotiated price is in the panel');
+  // With no Part D or Part B figure, the line says who is left without, in the singular when one
+  // NDC is (W22: it said "The others have none." of one NDC).
+  const bare = (r) => ({ ...clone(r), part_d: null, part_b: null });
+  const one = at([bare(ELIQUIS), bare(other)], '2026-11-08');
+  assert.equal(one.reference.missing, true);
+  assert.deepEqual(one.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.partial.none.other', "Only 1 of this product's 2 NDCs has a Medicare negotiated price. The other has none."],
+  ]);
+  const third = { ...bare(other), ndc: '90003000398' };
+  assert.deepEqual(at([bare(ELIQUIS), bare(other), third], '2026-11-08').mfp.notes.map((n) => n.text), [
+    "Only 1 of this product's 3 NDCs has a Medicare negotiated price. The others have none.",
+  ]);
+  const twin = { ...bare(ELIQUIS), ndc: '00003089431' };
+  assert.deepEqual(at([bare(ELIQUIS), twin, bare(other)], '2026-11-08').mfp.notes.map((n) => n.key), ['note.mfp.partial.none.many.other']);
   // Before it starts. The price after the first one (2027's) is a future price too, so it follows,
   // said the way note.mfp.next says it (it used to be left out).
   const soon = at([ELIQUIS], '2025-12-31');

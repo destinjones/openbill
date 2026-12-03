@@ -1107,7 +1107,11 @@ function medicareProse(f) {
   }
   for (const n of s.mfp.notes) if (n.key !== 'note.mfp.next' && n.key !== 'note.mfp.partd_moved' && !(n.key === 'note.mfp.later' && m.kind === 'mfp')) out.push(n.text);
   if (s.reference.without.length) {
-    out.push(`${formatCount(s.reference.ndcs.length)} of the product’s ${formatCount(s.counts.rows)} NDCs have this Medicare figure; the other ${formatCount(s.reference.without.length)} do not, and the interactive card says why for each.`);
+    // Said in the singular when one NDC has it, and when one is without (W22).
+    const k = s.reference.ndcs.length;
+    const others = s.reference.without.length;
+    const rest = others === 1 ? 'the other does not, and the interactive card says why' : `the other ${formatCount(others)} do not, and the interactive card says why for each`;
+    out.push(`${formatCount(k)} of the product’s ${formatCount(s.counts.rows)} NDCs ${k === 1 ? 'has' : 'have'} this Medicare figure; ${rest}.`);
   }
   return out;
 }

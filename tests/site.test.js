@@ -69,7 +69,8 @@ const CASES = [
   ['brand with a generic sibling', (p, s) => s.rate_classes.includes('B') && siblings(p, products).some((q) => q.rows.some((r) => r.rate_class === 'G'))],
   ['generic NADAC on a brand row', (p, s) => s.generic_nadac !== null, 1],
   ['no FDA identity', (p, s) => s.counts.with_identity === 0],
-  ['some NDCs without the Medicare figure', (p, s) => !miss(s.reference) && s.reference.without.length > 0, 1],
+  // One NDC without it, so the singular of W22 ("the other does not") is on a page in the sample.
+  ['some NDCs without the Medicare figure', (p, s) => !miss(s.reference) && s.reference.without.length === 1, 1],
   ['name with characters to escape', (p) => /[&'"()%/]/.test(p.name), 1],
 ];
 
@@ -1070,6 +1071,25 @@ test('decision 49: a sublingual tablet starts at 30 and its page gives the reaso
   const estPack = formatMoney(estSum.pack.min.value);
   assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(est)[1]).includes(`: ${estPack} average invoice price for 42.5 grams`), 'the title quotes the pack, from the core');
   assert.match(sectionText(est, 'h-faq'), /is a shipping case of 36 cartons, 1,530 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it\. So the card starts at one carton: 42\.5 GM\./);
+});
+
+// W22: one NDC without the Medicare figure is "the other", in the singular, never "the other 1 do
+// not"; and one NDC with it "has" the figure.
+test('W22: the Medicare section counts the NDCs with and without the figure in the right number', () => {
+  let one = 0;
+  for (const [name, { rel, html }] of pages) {
+    const ref = sum(site.model.byName.get(name)).reference;
+    if (miss(ref) || !ref.without.length) continue;
+    const text = sectionText(html, 'h-medicare');
+    assert.ok(!/the other 1 do not|1 of the product’s [\d,]+ NDCs have/.test(text), `${rel}: ${text}`);
+    if (ref.without.length === 1) {
+      one += 1;
+      assert.match(text, /NDCs (has|have) this Medicare figure; the other does not, and the interactive card says why\./, rel);
+    } else {
+      assert.match(text, /; the other [\d,]+ do not, and the interactive card says why for each\./, rel);
+    }
+  }
+  assert.ok(one >= 1, 'the sample has a product with one NDC without the figure');
 });
 
 test('decision 79: every drug page links the help page; an insulin page carries Medicare’s insulin line, no other page does', (t) => {

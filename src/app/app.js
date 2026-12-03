@@ -499,7 +499,9 @@ function notesHtml(s) {
     }
     if (ref.without.length > 0) {
       const v = { n_with: formatCount(ref.ndcs.length), n_ndc: formatCount(s.counts.rows) };
-      out.push(why(say(ref.ndcs.length === 1 ? 'card.coverage.one' : 'card.coverage', v), 'cover'));
+      // "The other's reason is" when one package code is without (W22), "The others' reasons are" otherwise.
+      const key = `card.coverage${ref.ndcs.length === 1 ? '.one' : ''}${ref.without.length === 1 ? '.other' : ''}`;
+      out.push(why(say(key, v), 'cover'));
     }
     for (const note of ref.setting_notes) out.push(why(note));
   }

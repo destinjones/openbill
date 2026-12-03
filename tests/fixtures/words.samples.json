@@ -35,6 +35,14 @@
   "n_with": "1",
   "n_ndc": "#"
  },
+ "card.coverage.other": {
+  "n_with": "#",
+  "n_ndc": "#"
+ },
+ "card.coverage.one.other": {
+  "n_with": "1",
+  "n_ndc": "2"
+ },
  "chip.filed": {},
  "chip.published": {},
  "chip.derived": {},
@@ -267,6 +275,14 @@
  },
  "note.mfp.partial.none.many": {
   "k": "2",
+  "n": "21"
+ },
+ "note.mfp.partial.none.other": {
+  "k": "1",
+  "n": "2"
+ },
+ "note.mfp.partial.none.many.other": {
+  "k": "20",
   "n": "21"
  },
  "note.mfp.partd_moved": {
