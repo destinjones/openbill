@@ -2245,46 +2245,53 @@ test('summarizeProduct: why there is no Medicare figure, in the spec’s words (
   assert.equal(long[1], "Products under Part D's name Acetaminophen-Codeine Phosphate mix units, and tablet is not the clear majority, so we do not use it.");
 });
 
-// ---- The showcase cards on the real data (data/drugs.json of 2026-11-04) ----
+// ---- The showcase cards on the real data (data/drugs.json of 2026-12-02) ----
 
+// The figures of the NADAC file of 2026-12-02 and CMS's negotiated price file of 2026-11-25, on
+// 2026-12-02. Moved since the 2026-11-04 build (the same core over that file still gives its
+// figures: $3.56, 13.1×, $14.06; Eliquis $331.29): aripiprazole's NADAC rose from $0.11861 to
+// $0.12366 a tablet (eff. 2026-11-18), so $3.71, 12.5× and $14.21; Eliquis's from $5.52144 to
+// $5.52099, so $331.26. The 2026-11-25 file adds Eliquis's 2028 price, a future price after the
+// 2027 one (note.mfp.later), never the card's.
 test('the showcase cards on the real data: aripiprazole 10 mg × 30 and Eliquis 5 mg × 60', (t) => {
   const real = realProducts(t);
   if (!real) return;
   const { doc, products } = real;
-  if (doc.sources.nadac.as_of_date !== '2026-11-04' || doc.sources.mfp.as_of_date !== '2026-11-02') {
-    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-11-04 build these figures are from`);
+  if (doc.sources.nadac.as_of_date !== '2026-12-02' || doc.sources.mfp.as_of_date !== '2026-11-25') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these figures are from`);
     return;
   }
   real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
   const card = (name, qty) => {
     const p = products.find((x) => x.name === name);
     assert.ok(p, name);
-    return summarizeProduct(p.rows, qty, { partDContext: real.context, date: '2026-11-08', fees: doc.medicaid_dispensing_fees, sources: doc.sources });
+    return summarizeProduct(p.rows, qty, { partDContext: real.context, date: '2026-12-02', fees: doc.medicaid_dispensing_fees, sources: doc.sources });
   };
   const a = card('ARIPIPRAZOLE 10 MG TABLET', 30);
   assert.deepEqual([a.quantity.start, a.quantity.kicker], ['rule30', 'For 30 tablets, our starting number']);
-  assert.deepEqual([a.pack.label, a.pack.min.value, a.pack.arith], ['Average invoice price (NADAC)', 3.56, '30 × $0.11861 per tablet']);
+  assert.deepEqual([a.pack.label, a.pack.min.value, a.pack.arith], ['Average invoice price (NADAC)', 3.71, '30 × $0.12366 per tablet']);
   assert.deepEqual([a.reference.label, a.reference.pack.min.value, a.reference.arith], ['Medicare Part D gross cost, 2024', 46.5, '30 × $1.54994 per tablet, 2024 average']);
   assert.deepEqual(a.reference.notes.map((n) => n.key), ['note.partd.hero', 'note.partd.full', 'honesty.not_your_price']);
-  assert.deepEqual([a.compare.form, a.compare.hero, a.compare.words], ['plain', '13.1×', '13.1 times']);
+  assert.deepEqual([a.compare.form, a.compare.hero, a.compare.words], ['plain', '12.5×', '12.5 times']);
   assert.deepEqual(a.compare.lines.map((l) => [l.key, l.text]), [
-    ['compare.partd.plain.more', "Medicare Part D's 2024 average gross cost per tablet is 13.1 times the average invoice price in the NADAC file of 2026-11-04."],
+    ['compare.partd.plain.more', "Medicare Part D's 2024 average gross cost per tablet is 12.5 times the average invoice price in the NADAC file of 2026-12-02."],
     ['compare.partd.years', "Part D's 2024 figure and this 2026 NADAC are from different years, and only Part D's includes dispensing fees and tax."],
     ['compare.f2', 'No public file says who keeps the difference. It could be the pharmacy, the plan or its pharmacy benefit manager (PBM).'],
     ['compare.f2.rebates', 'Drug-maker rebates are in neither figure.'],
   ]);
-  assert.equal(a.medicaid_fee.formula, '$3.56 NADAC + $10.50 median Medicaid dispensing fee = $14.06');
-  assert.equal(a.medicaid_fee.min.value, 14.06);
+  assert.equal(a.medicaid_fee.formula, '$3.71 NADAC + $10.50 median Medicaid dispensing fee = $14.21');
+  assert.equal(a.medicaid_fee.min.value, 14.21);
   const e = card('ELIQUIS 5 MG TABLET', 60);
-  assert.deepEqual([e.pack.min.value, e.pack.arith], [331.29, '60 × $5.52144 per tablet']);
+  assert.deepEqual([e.pack.min.value, e.pack.arith], [331.26, '60 × $5.52099 per tablet']);
   assert.deepEqual([e.reference.kind, e.reference.label, e.reference.pack.min.value, e.reference.arith], ['mfp', 'Medicare negotiated price, 2026', 248.7, '60 × $4.145072 per tablet']);
   assert.deepEqual(e.reference.alternates.map((x) => [x.label, x.pack.min.value]), [['Medicare Part D gross cost, 2024', 578.22]]);
-  assert.deepEqual(e.mfp.notes.map((n) => n.text), [
-    'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.',
-    "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01.",
+  assert.deepEqual(e.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.later', 'From 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set.'],
+    ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
   ]);
   assert.deepEqual(e.compare.lines.map((l) => l.key), ['compare.mfp.none', 'compare.mfp.below', 'compare.mfp.below.why']);
-  assert.equal(e.medicaid_fee.formula, '$331.29 NADAC + $10.50 median Medicaid dispensing fee = $341.79');
+  assert.equal(e.medicaid_fee.formula, '$331.26 NADAC + $10.50 median Medicaid dispensing fee = $341.76');
 });
 
 // ---- FX-05: one Part D average across a name's products; FX-04: NADAC that moved a lot ----
@@ -2452,37 +2459,53 @@ test('summarizeProduct: NADAC that moved a lot shows both figures and no multipl
   assert.notEqual(summarizeProduct([pb], 4).compare.form, 'time_gap');
 });
 
-test('FX-04 and FX-05 on the real data: 34 products moved, and the named cards', (t) => {
+test('FX-04 and FX-05 on the real data: 39 products moved, and the named cards', (t) => {
   const real = realProducts(t);
   if (!real) return;
   const { doc, products } = real;
-  if (doc.sources.nadac.as_of_date !== '2026-11-04') {
-    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-11-04 build these counts are from`);
+  if (doc.sources.nadac.as_of_date !== '2026-12-02') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these counts are from`);
     return;
   }
   real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
-  // The stage 2 measurement: 34 products moved 3 times or more (31 with an NDC that moved by itself, 3 only by the weekly median).
+  // The stage 2 measurement on the 2026-11-04 build was 34 products moved 3 times or more (3 only
+  // by the weekly median); the same core over that file still gives 34. The yearly file of
+  // 2026-12-02 stacks 48 weeks, not 44, and 5 more products moved within them (Eslicarbazepine
+  // 600 mg, Isotretinoin 40 mg, Prednisolone 5 mg/5 mL, Verapamil ER and SR 240 mg): 39, none lost.
   const moved = products.filter((p) => timeGap(p.rows, doc.sources));
-  assert.equal(moved.length, 34);
+  assert.equal(moved.length, 39);
   assert.equal(moved.filter((p) => timeGap(p.rows, doc.sources).moved === 'median' && timeGap(p.rows, doc.sources).ndcs_moved === 0).length, 3);
-  const card = (name) => summarizeProduct(products.find((p) => p.name === name).rows, 30, { partDContext: real.context, set: true, sources: doc.sources, date: '2026-11-08' });
+  const card = (name) => summarizeProduct(products.find((p) => p.name === name).rows, 30, { partDContext: real.context, set: true, sources: doc.sources, date: '2026-12-02' });
   const tresiba = card('TRESIBA FLEXTOUCH 100 UNIT/ML');
   assert.equal(tresiba.compare.form, 'time_gap');
-  assert.equal(tresiba.compare.lines[0].text, "In NADAC files from 2026-01-07 to 2026-11-04, it ran from $9.02986 to $32.51903 per mL. Part D's figure is from 2024, so we do not compare them.");
+  assert.equal(tresiba.compare.lines[0].text, "In NADAC files from 2026-01-07 to 2026-12-02, it ran from $9.02986 to $32.51903 per mL. Part D's figure is from 2024, so we do not compare them.");
   assert.deepEqual([card('COLCHICINE 0.6 MG TABLET').compare.form, card('COLCHICINE 0.6 MG TABLET').compare.name_wide.test], ['name_wide', 'flip']);
   const carb = card('CARBINOXAMINE MALEATE 4 MG TAB').compare;
   assert.deepEqual([carb.form, carb.name_wide.test, carb.name_wide.maker_ratio], ['name_wide', 'maker', 6.0146310192087675]);
   assert.equal(card('ARIPIPRAZOLE 10 MG TABLET').compare.form, 'plain');
 });
 
-// tools/sweep_rules.mjs over the real data, against the stage 2 measurement of the 2026-11-04
-// build (measure.json, "fresh"). Where a count differs, the data's joins moved since, not the rule:
+// tools/sweep_rules.mjs over the real data. The counts were first pinned to the stage 2
+// measurement of the 2026-11-04 build (measure.json, "fresh"); they are now the 2026-12-02 build's
+// (NADAC file of 2026-12-02, FDA directory of 2026-12-02, negotiated price file of 2026-11-25). The
+// same core over the 2026-11-04 file still gives every 2026-11-04 count below, so each move is the
+// data's, not a rule's. Moved with the 2026-12-02 data (+325 rows, -270; 43 product names gone, 38
+// new): FX-01 placeholders 1,170 (EA 658 -> 659, ML 284 -> 283), ML or GM package readings 1,211 ->
+// 1,213; FX-02 package-count starts 229 -> 223 (10 left: 8 are names gone from NADAC, such as
+// STROMECTOL 3 MG TABLET and SUTAB 1.479-0.225-0.188 GM TAB, now SUTAB TABLET; DUAL ACTION PAIN
+// 250-125 MG gained an NDC and GNP SLEEP AID 25 MG CAPLET's second NDC an FDA listing of 100, so
+// both start at 30. 4 came, among them XOCOVA 125 MG at 7); FX-04 34 -> 39 products and 13 -> 14
+// time-gap cards (48 weekly files, not 44); FX-05 267 -> 269 names, 1,052 -> 1,057 products,
+// 7,500 -> 7,442 rows, 978 cards both (Diazepam* is a new maker-only name); FX-11 2,513 -> 2,504
+// cards with no Medicare figure. The negotiated price counts on the NADAC file's date did not move
+// (76 NDCs, 39 and 37 products): the 2026-11-25 file adds 2028 prices, which start after it.
+// The notes from the 2026-11-04 build, kept:
 // - FX-05: measured 255 names, 985 products, 7,248 rows, 918 cards. On the rows whose Part D key
 //   and spread are what they were then, the core flags 252 names, 980 products and 7,240 rows,
 //   and agrees name by name on 1,392 of the 1,395 names; the other 3 (Ciprofloxacin HCl*,
 //   Metronidazole*, Prednisolone Sodium Phosphate*: 5 products, 8 rows) lost every Part D row to
 //   the later join checks (multi_route_minority, mixed_units). Those joins added 696 rows and 95
-//   names, so 267 names, 1,052 products and 7,500 rows today. Cards: 909 of the 918 are still
+//   names, so 267 names, 1,052 products and 7,500 rows on 2026-11-04. Cards: 909 of the 918 are still
 //   name-wide; Ciprofloxacin (3) and Metronidazole (1) have no Medicare figure now, and Xarelto (5)
 //   is a negotiated-price card; 69 more are new, mostly cards that had no Part D figure then.
 // - FX-04: 34 products, as measured; of the 16 that showed a plain Part D sentence then, 13 are
@@ -2492,57 +2515,58 @@ test('sweep_rules: the stage 2 rules over every product of the real data, as mea
   const real = realProducts(t);
   if (!real) return;
   const { doc, products } = real;
-  if (doc.sources.nadac.as_of_date !== '2026-11-04' || doc.sources.mfp.as_of_date !== '2026-11-02') {
-    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-11-04 build these counts are from`);
+  if (doc.sources.nadac.as_of_date !== '2026-12-02' || doc.sources.mfp.as_of_date !== '2026-11-25') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these counts are from`);
     return;
   }
   const { sweep } = await import('../tools/sweep_rules.mjs');
   const s = sweep(doc);
   // FX-01: 1,170 placeholder starts; none shows a multiple, and the reader's number is held on every one.
-  assert.deepEqual([s.fx01.placeholder, s.fx01.placeholder_by_unit], [1170, { EA: 658, GM: 216, ML: 284, mixed: 12 }]);
+  assert.deepEqual([s.fx01.placeholder, s.fx01.placeholder_by_unit], [1170, { EA: 659, GM: 216, ML: 283, mixed: 12 }]);
   assert.deepEqual([s.fx01.multiple_shown_on_placeholder, s.fx01.paid_held_on_placeholder], [0, 1170]);
-  assert.equal(s.fx01.is_package, 229 + 1211, 'FX-02 counts and the 1,211 ML or GM package readings');
-  // FX-02: 229 oral solids start at one FDA package count, with the measured spread of counts.
-  assert.equal(s.fx02.package_count_starts, 229);
-  assert.deepEqual(s.fx02.by_count, { 1: 9, 2: 1, 3: 4, 4: 9, 6: 8, 8: 5, 9: 6, 10: 8, 12: 12, 14: 13, 15: 2, 16: 10, 18: 5, 20: 34, 21: 3, 24: 73, 25: 11, 28: 16 });
+  assert.equal(s.fx01.is_package, 223 + 1213, 'FX-02 counts and the 1,213 ML or GM package readings');
+  // FX-02: 223 oral solids start at one FDA package count, with this build's spread of counts.
+  assert.equal(s.fx02.package_count_starts, 223);
+  assert.deepEqual(s.fx02.by_count, { 1: 9, 2: 1, 3: 4, 4: 9, 6: 8, 7: 1, 8: 5, 9: 6, 10: 8, 12: 11, 14: 13, 15: 2, 16: 10, 18: 4, 20: 31, 21: 3, 24: 71, 25: 11, 28: 16 });
   assert.deepEqual(s.fx02.fda_chip_over_cap, []);
-  for (const want of ['XOFLUZA 80 MG TABLET: 1', 'XOFLUZA 40 MG TABLET: 1', 'NURTEC ODT 75 MG TABLET: 8', 'DIFICID 200 MG TABLET: 20', 'METHYLPREDNISOLONE 4 MG DOSEPK: 21']) assert.ok(s.fx02.list.includes(want), want);
-  // FX-04: 34 products; every Part D comparison still names its data year.
-  assert.equal(s.fx04.products, 34);
-  assert.equal(s.fx04.cards_time_gap_set, 13);
+  for (const want of ['XOFLUZA 80 MG TABLET: 1', 'XOFLUZA 40 MG TABLET: 1', 'NURTEC ODT 75 MG TABLET: 8', 'DIFICID 200 MG TABLET: 20', 'METHYLPREDNISOLONE 4 MG DOSEPK: 21', 'XOCOVA 125 MG TABLET: 7']) assert.ok(s.fx02.list.includes(want), want);
+  // FX-04: 39 products; every Part D comparison still names its data year.
+  assert.equal(s.fx04.products, 39);
+  assert.equal(s.fx04.cards_time_gap_set, 14);
   assert.deepEqual(s.fx04.part_d_cards_without_a_year, []);
   for (const name of ['TRESIBA FLEXTOUCH 100 UNIT/ML', 'DAPAGLIFLOZIN-METFORMIN ER 10-1,000 MG TABLET']) assert.ok(s.fx04.list.includes(`${name}: part_d:time_gap`), name);
   assert.ok(s.fx04.list.includes('BIMATOPROST 0.03% EYE DROPS: part_d:name_wide'));
-  // FX-05 today (see above for the measured 255 / 985 / 7,248 / 918).
-  assert.deepEqual([s.fx05.names_flagged, s.fx05.products_flagged, s.fx05.rows_flagged, s.fx05.cards_name_wide_set], [267, 1052, 7500, 978]);
+  // FX-05 today (see above for the measured 255 / 985 / 7,248 / 918, and 267 / 1,052 / 7,500 / 978 on 2026-11-04).
+  assert.deepEqual([s.fx05.names_flagged, s.fx05.products_flagged, s.fx05.rows_flagged, s.fx05.cards_name_wide_set], [269, 1057, 7442, 978]);
   assert.ok(s.fx05.maker_only.includes('Carbinoxamine Maleate'));
-  // MFP: 76 NDCs in force, 39 products with one on some NDC, 37 with one on every NDC (the two
-  // dapagliflozin products have NDCs outside the negotiated price).
+  // MFP: 76 NDCs in force on the NADAC file's date, 39 products with one on some NDC, 37 with one
+  // on every NDC (the two dapagliflozin products have NDCs outside the negotiated price).
   assert.deepEqual([s.mfp.rows_live, s.mfp.products_some_ndc_live, s.mfp.cards_negotiated], [76, 39, 37]);
   // FX-11: every card with no Medicare figure says a specific reason; none falls back.
-  assert.equal(s.fx11.cards_without_medicare, 2513);
+  assert.equal(s.fx11.cards_without_medicare, 2504);
   assert.deepEqual(s.fx11.fallback, []);
   // The named cards.
   real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
   const rowsOf = (name) => products.find((p) => p.name === name).rows;
-  const at = (name, qty, set) => summarizeProduct(rowsOf(name), qty, { partDContext: real.context, set, sources: doc.sources, date: '2026-11-08' });
+  const at = (name, qty, set) => summarizeProduct(rowsOf(name), qty, { partDContext: real.context, set, sources: doc.sources, date: '2026-12-02' });
   // ADVAIR 250-50 DISKUS: a placeholder (one inhaler priced per EA); $400 is held until a count is set.
   const advair = at('ADVAIR 250-50 DISKUS', defaultQuantity(rowsOf('ADVAIR 250-50 DISKUS')).qty, false);
   assert.deepEqual([advair.quantity.start, advair.compare.form, advair.compare.shown, advair.spread.suppressed], ['placeholder', 'placeholder', false, 'placeholder']);
   const held = paidComparison(400, advair);
   assert.deepEqual([held.held, held.diff, held.sentence], [true, null, "We don't know how much one package holds. Enter the count on your label to compare."]);
-  // At 60: a dollar difference against the NADAC total of 60 × $3.12178 = $187.3068, no multiple.
+  // At 60: a dollar difference against the NADAC total of 60 × $3.12138 = $187.2828, no multiple
+  // ($3.12178 in the 2026-11-04 file).
   const advair60 = at('ADVAIR 250-50 DISKUS', 60, true);
   const paid60 = paidComparison(400, advair60);
-  assert.equal(paid60.sentence, 'For the 60 each you set, $400.00 is $212.69 more than the average invoice price ($187.31).');
-  assert.equal(paid60.diff.min, 212.6932);
+  assert.equal(paid60.sentence, 'For the 60 each you set, $400.00 is $212.72 more than the average invoice price ($187.28).');
+  assert.equal(paid60.diff.min, 212.7172);
   assert.equal(advair60.compare.form, 'name_wide');
   assert.doesNotMatch(JSON.stringify(paid60), /times|×/);
-  // Amoxicillin 250 mg/5 mL at 100 mL: $12 against NADAC totals of $2.446 to $3.053, from the
-  // unrounded totals (12 − 3.053 = 8.947, 12 − 2.446 = 9.554).
+  // Amoxicillin 250 mg/5 mL at 100 mL: $12 against NADAC totals of $2.439 to $3.033, from the
+  // unrounded totals (12 − 3.033 = 8.967, 12 − 2.439 = 9.561); $2.446 to $3.053 on 2026-11-04.
   const amox = paidComparison(12, at('AMOXICILLIN 250 MG/5 ML SUSP', 100, true));
-  assert.deepEqual({ ...amox.diff }, { min: 8.947, max: 9.554 });
-  assert.equal(amox.sentence, 'For the 100 mL you set, $12.00 is $8.95 to $9.55 more than the average invoice price, which runs $2.45 to $3.05 by NDC.');
+  assert.deepEqual({ ...amox.diff }, { min: 8.967, max: 9.561 });
+  assert.equal(amox.sentence, 'For the 100 mL you set, $12.00 is $8.97 to $9.56 more than the average invoice price, which runs $2.44 to $3.03 by NDC.');
   // XOFLUZA: FDA lists one tablet in one package, so the card starts there, with FDA's chip first.
   const xof = defaultQuantity(rowsOf('XOFLUZA 80 MG TABLET'));
   assert.deepEqual([xof.qty, xof.start, xof.is_package, [...xof.chips], xof.fda_chip.text, xof.note.text], [1, 'package', true, [1, 30, 60, 90], '1 (FDA package)', "FDA's NDC Directory lists 1 tablet in one package, so the card starts there. Change it to match your label."]);
@@ -3359,17 +3383,19 @@ test('stage 2 review: five choices the spec makes that no real product reaches t
   assert.equal(mfpStatus(overlap, '2026-05-31').price.unit_price.value, 4.145072);
 });
 
+// Re-pinned to the 2026-12-02 build: the OTC counts (1,209 / 962 / 247 on 2026-11-04) and
+// XOFLUZA's NADAC ($161.90 then, $161.88 now) moved with the data; every other line is unchanged.
 test('stage 2 review on the real data: the named cards (claims F-B, F-C, F-D, F-L; S2C-01, S2C-02, S2C-08)', (t) => {
   const real = realProducts(t);
   if (!real) return;
   const { doc, products } = real;
-  if (doc.sources.nadac.as_of_date !== '2026-11-04' || doc.sources.mfp.as_of_date !== '2026-11-02') {
-    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-11-04 build these cards are from`);
+  if (doc.sources.nadac.as_of_date !== '2026-12-02' || doc.sources.mfp.as_of_date !== '2026-11-25') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these cards are from`);
     return;
   }
   real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
   const rowsOf = (name) => products.find((p) => p.name === name).rows;
-  const at = (name, qty, set) => summarizeProduct(rowsOf(name), qty, { partDContext: real.context, set, sources: doc.sources, date: '2026-11-08', fees: doc.medicaid_dispensing_fees });
+  const at = (name, qty, set) => summarizeProduct(rowsOf(name), qty, { partDContext: real.context, set, sources: doc.sources, date: '2026-12-02', fees: doc.medicaid_dispensing_fees });
   // F-C: Abilify's Part D figure is CMS's Abilify row, and the note says so.
   const abilify = at('ABILIFY 10 MG TABLET', 30, false).reference.notes.find((n) => n.key === 'note.partd.full');
   assert.match(abilify.text, /every strength, form and route sold as Abilify, so it is not this product's own price\.$/);
@@ -3382,14 +3408,14 @@ test('stage 2 review on the real data: the named cards (claims F-B, F-C, F-D, F-
     assert.equal(s.reference.kind, 'part_d', name);
     assert.deepEqual(s.reference.alternates.map((a) => [a.kind, a.compare_lines.map((l) => l.key)]), [['mfp', ['compare.mfp.none', 'compare.mfp.ceiling']]], name);
   }
-  // F-L: 1,209 products have an OTC NDC; the 962 with an F4 figure all say the fee median leaves OTC out.
+  // F-L: 1,203 products have an OTC NDC; the 953 with an F4 figure all say the fee median leaves OTC out.
   const otc = products.filter((p) => p.rows.some((r) => r.otc === true));
   const f4 = otc.map((p) => summarizeProduct(p.rows, defaultQuantity(p.rows).qty, { fees: doc.medicaid_dispensing_fees, sources: doc.sources }).medicaid_fee);
-  assert.deepEqual([otc.length, f4.filter((f) => !f.held && f.otc_line && f.otc_line.key === 'note.f4.otc').length, f4.filter((f) => f.held).length], [1209, 962, 247]);
+  assert.deepEqual([otc.length, f4.filter((f) => !f.held && f.otc_line && f.otc_line.key === 'note.f4.otc').length, f4.filter((f) => f.held).length], [1203, 953, 250]);
   // S2C-01 and S2C-08: XOFLUZA typed at its FDA package of 1 is still the package start.
   const xof = at('XOFLUZA 80 MG TABLET', 1, true);
   assert.deepEqual([xof.quantity.start, xof.quantity.kicker, xof.quantity.is_package], ['package', 'For 1 package: 1 tablet', true]);
-  assert.equal(paidComparison(165, xof).sentence, 'For 1 package (1 tablet), $165.00 is $3.10 more than the average invoice price ($161.90).');
+  assert.equal(paidComparison(165, xof).sentence, 'For 1 package (1 tablet), $165.00 is $3.12 more than the average invoice price ($161.88).');
   assert.deepEqual([at('XOFLUZA 80 MG TABLET', 2, true).quantity.start, at('XOFLUZA 80 MG TABLET', 2, true).quantity.is_package], ['reader', false]);
   assert.deepEqual([at('ARIPIPRAZOLE 10 MG TABLET', 30, false).quantity.start, at('ARIPIPRAZOLE 10 MG TABLET', 30, false).quantity.is_package], ['rule30', false]);
   // S2C-02: ZOMACTON's name rests on 46 claims; the name-wide card says so.

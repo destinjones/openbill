@@ -71,7 +71,9 @@ const PART_B_ROW_RECORDS = ['bill_units_per_package', 'package_size', 'package_q
 const MFP_FIELDS = ['ndc9', 'selected_drug', 'ingredient', 'ipay', 'ndc11_listed', 'prices'];
 const MFP_WITHOUT_FIELDS = ['ndc9', 'selected_drug', 'ingredient', 'ipay', 'ndc11s', 'reason', 'prices'];
 const MFP_PRICE_FIELDS = ['effective_date', 'end_date'];
-// Both or neither: an entry CMS lists before it has negotiated the price (IPAY 2028) has no price yet.
+// Both or neither: an entry CMS lists with a start date before it has set the price has no price yet
+// (the IPAY 2028 rows of the 2026-11-02 file). A row with no start date and no price ("MFP not
+// established", a drug deselected before its price was set) never applies and is left out.
 const MFP_PRICE_RECORDS = ['unit_price', 'price_30day'];
 const MFP_PER = Object.freeze({ unit_price: 'unit', price_30day: '30-day equivalent supply' });
 const MFP_REASONS = Object.freeze({
@@ -85,12 +87,12 @@ const FEE_RECORDS = ['fee_low', 'fee_high'];
 const FEE_TYPES = ['state', 'DC', 'territory'];
 const FEE_PER = 'prescription';
 const FEES_CSV_URL = new URL('../tools/sources/medicaid_dispensing_fees.csv', import.meta.url);
-// A negotiated price file lists prices before they take effect (the 2027-01-01 rows, IPAY 2028), so
+// A negotiated price file lists prices before they take effect (the 2027-01-01 and 2028-01-01 rows), so
 // a record of it may start after the file's as-of date; its price entry's dates say when it applies.
 // Every other record without a period is in force by its file's as-of date.
 const FUTURE_EFFECTIVE_SOURCES = ['mfp'];
 const V4_COUNTS = [
-  'mfp_file_rows', 'mfp_file_void_rows', 'mfp_ndc9', 'mfp_ndc9_void_only', 'mfp_rows', 'mfp_distinct_names', 'mfp_ndc9_joined',
+  'mfp_file_rows', 'mfp_file_void_rows', 'mfp_file_undated_rows', 'mfp_ndc9', 'mfp_ndc9_void_only', 'mfp_ndc9_undated_only', 'mfp_rows', 'mfp_distinct_names', 'mfp_ndc9_joined',
   'mfp_rows_ndc11_listed', 'mfp_without_nadac', 'mfp_without_nadac_by_reason', 'medicaid_dispensing_fees', 'medicaid_dispensing_fees_with_figure',
   'part_d_join_changes', 'part_d_top', 'nadac_history', 'fda_names',
 ];
@@ -990,8 +992,9 @@ test('mfp_without_nadac: keyed by NDC-9 digits, only NDC-9s no row starts with, 
 });
 
 // Independent of tools/build_drugs.py: reads CMS's negotiated price file (standard library, python
-// -I) and prints, per NDC-9, every row that does not end before it starts, as dates and the
-// printed dollar amounts, plus the file's row counts.
+// -I) and prints, per NDC-9, every row that does not end before it starts, as dates, the printed
+// dollar amounts and the row's IPAY, plus the file's row counts. A row with no start date (and no
+// price) never applies. An NDC-9 under two IPAYs of one drug (a renegotiation) has the first.
 const MFP_READ = String.raw`
 import csv, io, json, sys, zipfile
 def iso(s):
@@ -1004,9 +1007,14 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     text = z.read(names[0]).decode("utf-8-sig")
 rows = [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(io.StringIO(text, newline=""))]
 rows = [r for r in rows if any(r.values())]
-out, void9, void = {}, set(), 0
+out, void9, void, undated9, undated = {}, set(), 0, set(), 0
 for r in rows:
     k = r["NDC-9"].replace("-", "")
+    if not r["MFP Effective Date"]:
+        assert not (r["MFP End Date"] or r["NDC-9 MFP per Unit Price"] or r["Single MFP per 30 DES"]), r
+        undated += 1
+        undated9.add(k)
+        continue
     start = iso(r["MFP Effective Date"])
     end = iso(r["MFP End Date"]) if r["MFP End Date"] else None
     if end is not None and end < start:
@@ -1015,12 +1023,14 @@ for r in rows:
         continue
     e = out.setdefault(k, {"ndc9": r["NDC-9"], "drug": r["Selected Drug Name"], "ingredient": r["Active Ingredient Name or Active Moiety Name"] or None,
                            "ipay": int(r["IPAY"]), "ndc11": set(), "prices": set()})
+    e["ipay"] = min(e["ipay"], int(r["IPAY"]))
     e["ndc11"].add(r["NDC-11"].replace("-", ""))
-    e["prices"].add((start, end, money(r["NDC-9 MFP per Unit Price"]), money(r["Single MFP per 30 DES"])))
+    e["prices"].add((start, end, money(r["NDC-9 MFP per Unit Price"]), money(r["Single MFP per 30 DES"]), int(r["IPAY"])))
 for e in out.values():
     e["ndc11"] = sorted(e["ndc11"])
     e["prices"] = sorted(e["prices"], key=lambda p: (p[0], p[1] or "9999-12-31"))
-print(json.dumps({"members": names, "rows": len(rows), "void": void, "void_only": len(void9 - set(out)), "ndc9": out}))
+print(json.dumps({"members": names, "rows": len(rows), "void": void, "void_only": len(void9 - set(out)),
+                  "undated": undated, "undated_only": len(undated9 - set(out)), "ndc9": out}))
 `;
 
 test("row.mfp and mfp_without_nadac hold every row of CMS's negotiated price file that does not end before it starts (when the cache is present)", (t) => {
@@ -1040,6 +1050,8 @@ test("row.mfp and mfp_without_nadac hold every row of CMS's negotiated price fil
   assert.deepEqual(f.members, [sources.mfp.member], 'the zip holds one CSV, the member sources.mfp names');
   const asPrices = (ps) => (Array.isArray(ps) ? ps : []).map((p) => [p.effective_date, p.end_date, isObj(p.unit_price) ? p.unit_price.value : null, isObj(p.price_30day) ? p.price_30day.value : null]);
   const fromFile = (ps) => ps.map(([s, e, u, d]) => [s, e, u === null ? null : Number(u), d === null ? null : Number(d)]);
+  // Each price's record names the IPAY of the file's row it comes from.
+  const ipays = (ps) => (Array.isArray(ps) ? ps : []).map((p) => (isObj(p.unit_price) ? Number(/initial price applicability year (\d{4})\./.exec(p.unit_price.reason)?.[1]) : null));
   const rowsBy9 = new Map();
   for (const r of rows) {
     const k = r.ndc.slice(0, 9);
@@ -1060,6 +1072,9 @@ test("row.mfp and mfp_without_nadac hold every row of CMS's negotiated price fil
       const got = JSON.stringify(asPrices(b.prices));
       const exp = JSON.stringify(fromFile(e.prices));
       if (got !== exp) problems.push(`${at}: prices ${got}, the file gives ${exp}`);
+      const gotIpay = JSON.stringify(ipays(b.prices));
+      const expIpay = JSON.stringify(e.prices.map(([, , u, , y]) => (u === null ? null : y)));
+      if (gotIpay !== expIpay) problems.push(`${at}: the prices name IPAYs ${gotIpay}, the file's rows ${expIpay}`);
       if (r && b.ndc11_listed !== e.ndc11.includes(r.ndc)) problems.push(`${at}: ndc11_listed ${b.ndc11_listed}, but the file ${e.ndc11.includes(r.ndc) ? 'lists' : 'does not list'} ${r.ndc}`);
       if (!r && JSON.stringify(b.ndc11s) !== JSON.stringify(e.ndc11)) problems.push(`${at}: ndc11s ${JSON.stringify(b.ndc11s)}, the file lists ${JSON.stringify(e.ndc11)}`);
     }
@@ -1067,7 +1082,7 @@ test("row.mfp and mfp_without_nadac hold every row of CMS's negotiated price fil
   for (const r of rows) if (hasOwn(r, 'mfp') && !hasOwn(f.ndc9, r.ndc.slice(0, 9))) problems.push(`row ${r.ndc}: has mfp, but the file has no live row for NDC-9 ${r.ndc.slice(0, 9)}`);
   for (const k of Object.keys(mfpWithout)) if (!hasOwn(f.ndc9, k)) problems.push(`mfp_without_nadac[${k}]: the file has no live row for it`);
   const c = doc.counts;
-  for (const [k, v] of [['mfp_file_rows', f.rows], ['mfp_file_void_rows', f.void], ['mfp_ndc9', Object.keys(f.ndc9).length], ['mfp_ndc9_void_only', f.void_only]]) {
+  for (const [k, v] of [['mfp_file_rows', f.rows], ['mfp_file_void_rows', f.void], ['mfp_file_undated_rows', f.undated], ['mfp_ndc9', Object.keys(f.ndc9).length], ['mfp_ndc9_void_only', f.void_only], ['mfp_ndc9_undated_only', f.undated_only]]) {
     if (c[k] !== v) problems.push(`counts.${k} is ${JSON.stringify(c[k])}, the file gives ${v}`);
   }
   noProblems(problems, 'negotiated prices vs the file');
