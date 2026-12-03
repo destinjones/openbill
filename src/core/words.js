@@ -406,6 +406,10 @@ export const SLOTS = Object.freeze({
   "result.pack": slot("{nadac_pack} for {qty_phrase}", 80),
   // FX-12 (J11): then the per-unit prices, in the card's unit words; facts: nadac-25
   "result.unit": slot("NADAC {nadac_units}", 120),
+  // N1: a brand result's second line, the card's generic figure at the quantity it opens with; facts: nadac-25
+  "result.generic": slot("Generic, a different product: {generic_pack} for {qty_phrase}", 100),
+  // variant: result.generic per unit, when the card has no total; facts: nadac-25
+  "result.generic.unit": slot("Generic, a different product: NADAC {generic_unit}", 100),
   // FX-12 (W20, SITE-17): who runs OpenBill, in every page's footer; naming the owner is owner call 1 of decision 83; facts: none (about OpenBill itself: CITATION.cff, GOVERNANCE.md)
   "footer.who": slot("OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.", 200),
   // FX-03; facts: nadac-14, nadac-31
@@ -511,6 +515,32 @@ export const SLOTS = Object.freeze({
   "panel.group.f4": slot("NADAC + median Medicaid fee: total", 60),
   // N1; facts: none (no factual claim)
   "panel.group.generic": slot("Corresponding generic's NADAC per unit (a different product)", 70),
+  // N1: the generic-gap multiple's record in the panel (RULES generic-gap); facts: none (no factual claim)
+  "panel.group.generic_gap": slot("The brand's lowest NADAC over the generic's highest", 70),
+
+  // Card: the generic row under a brand's name (N1, decision 84). None of these may say "same
+  // medicine", "equivalent", "interchangeable", "switch to", "save" or "cheaper option"
+  // (tests/generic.test.js, GENERIC_BANNED).
+  // N1, class A: a product in the file matches; facts: none (no factual claim)
+  "generic.lead": slot("Generic, a different product: {generic_name}.", 120),
+  // N1, class B: CMS files a value, and no one product matches; facts: none (no factual claim)
+  "generic.lead.filed": slot("Generic, a different product.", 40),
+  // N1, F1: the figure under F1's label, for the card's quantity; facts: nadac-25
+  "generic.figure": slot("{nadac_label} {generic_pack} for {qty_phrase}", 120),
+  // variant: generic.figure per unit, when there is no total; facts: nadac-25
+  "generic.figure.unit": slot("{nadac_label} {generic_unit}", 120),
+  // N1, class B; facts: nadac-25
+  "generic.filed.why": slot("CMS lists a corresponding generic on this product's row. We could not match it to one product in the file.", 140),
+  // N1, class C; facts: nadac-25
+  "generic.none": slot("The NADAC file of {nadac_asof} lists no corresponding generic for this product. That does not prove none exists.", 140),
+  // N1: on every row with a figure; facts: none (no factual claim)
+  "generic.ask": slot("Ask your pharmacist or prescriber; do not switch on your own.", 70),
+  // N1: the brand's highest NADAC is under the generic's lowest; facts: nadac-25
+  "generic.brand_lower": slot("In this file the brand's average invoice price is lower than the generic's.", 100),
+  // N1: the generic-gap multiple (RULES generic-gap), a bare number before " times"; facts: nadac-25
+  "generic.gap": slot("In this file the brand's lowest average invoice price is {multiple} times the generic's highest.", 120),
+  // N1: where the row's figure comes from, with its source line, below the figures; facts: nadac-25
+  "generic.source": slot("The generic's figure under the name is CMS's: the NADAC file lists it on this brand's own row, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date.", 200),
   // FX-06; facts: none (no factual claim)
   "panel.group.compare": slot("How the two compare", 34),
   // FX-12; facts: nadac-17, nadac-18, nadac-19
@@ -627,6 +657,14 @@ export const SLOTS = Object.freeze({
   "method.rule.paid.summary": slot("What you were charged. The amount you type, set beside the average invoice price (NADAC) for the same amount as a dollar difference; withheld while the quantity is a placeholder.", null),
   // FX-01, F4; facts: none (no factual claim)
   "method.rule.paid": slot("Type the amount, and the card sets it against the average invoice price for the same quantity, as a difference in dollars worked out from unrounded totals. It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, and no comparison with the NADAC + median Medicaid fee estimate. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.", null),
+  // N1 (decision 84); facts: none (no factual claim)
+  "method.rule.generic.title": slot("A brand's generic on file", 60),
+  // N1 (decision 84); facts: nadac-25
+  "method.rule.generic.summary": slot("A brand's lowest average invoice price (NADAC) per unit divided by the highest NADAC that CMS lists for its corresponding generic on the brand's own rows; both are filed in the same NADAC file, per the same unit, so the multiple is derived.", null),
+  // N1 (decision 84); facts: nadac-25
+  "method.rule.generic.formula": slot("multiple = the brand's lowest NADAC per unit ÷ the highest Corresponding Generic Drug NADAC Per Unit on its rows, in the same unit; shown only when the brand's lowest is above it, and never on a placeholder quantity", null),
+  // N1 (decision 84); facts: nadac-25
+  "method.rule.generic": slot("On many brand rows, the NADAC file also lists the average invoice price of a corresponding generic, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date. A brand's card shows that figure in a row under its name, as a different product, for the card's quantity, with its own chip and source line, and with the line “Ask your pharmacist or prescriber; do not switch on your own.” The row links to a generic's card only when one product in the file fits exactly: NADAC classes all its package codes generic; FDA lists the same dosage forms, routes and strengths for it as for the brand; its name marks the same release (such as extended or delayed) and device (pen, vial, cartridge or syringe) and carries every number in the brand's name; it is priced per the same unit; and its own NADAC prices span every value CMS lists on the brand's rows. When several fit, the one with the most package codes is linked. When none fits, the row gives CMS's figure without a link and says so. A product that only shares FDA's generic name with the brand, with no value from CMS, is never named as its generic. When no row of the brand carries a value, the row says the NADAC file lists no corresponding generic, which does not prove none exists. A product NADAC classes generic gets no row, and neither does a biologic. When the brand's lowest average invoice price is above the generic's highest, the card says how many times; when the brand's highest is below the generic's lowest, it says the brand is lower in this file. No pharmacist has yet read the pairs this rule links.", null),
   // FX-03; facts: nadac-14, nadac-31, pb-17, mfp-35, mfp-37
   "method.rule.freshness": slot("A NADAC figure is stale after 14 days, because CMS posts a new file every week, and out of date after 60 days, when the card says not to rely on it. Part B limits are stale 100 days after their quarter starts; a Part D data year is stale 913 days after it ends. A negotiated price is shown only on the dates its file row covers.", null),
   // FX-01, FX-02; facts: none (no factual claim)

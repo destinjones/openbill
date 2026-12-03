@@ -262,6 +262,38 @@ a:hover {
   color: var(--ink-2);
 }
 
+/* A brand's generic on file (N1, decision 84): a bordered row at the top of the card, a plain link
+   to the generic's page when one product is linked, with its source line. */
+.generic {
+  margin: 0 0 10px;
+  padding: 4px 10px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.generic p {
+  margin: 0;
+}
+
+.generic-link {
+  display: block;
+  min-height: 44px;
+  padding: 2px 0;
+}
+
+.generic-lead {
+  font-weight: 600;
+}
+
+.generic-why,
+.generic-lower,
+.generic-ask,
+.generic-none {
+  color: var(--ink-2);
+}
+
 .fig,
 .spread {
   padding: 10px 0 8px;

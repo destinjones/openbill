@@ -20,7 +20,7 @@ import { groupProducts } from '../src/core/search.js';
 import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple } from '../src/core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say } from '../src/core/words.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
-import { siblings, classStanding, SIBLING_LIMIT } from '../src/core/related.js';
+import { siblings, classStanding, SIBLING_LIMIT, genericOption } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
 import { SITE_URL } from '../src/core/config.js';
 import { isInsulin, insulinView, INSULIN_LINE } from '../src/core/help.js';
@@ -119,6 +119,10 @@ const PINNED = {
   'ALL DAY RELIEF 220 MG CAPLET': 'SEO-7: the NADAC name lacks the generic name',
   'PNV-SELECT TABLET': 'SEO-7: a twenty-ingredient generic name stays out of the title',
   'MOUNJARO 5 MG/0.5 ML PEN': 'decision 79: a GIP agonist is not an insulin and has no insulin line',
+  // Decision 84: the generic row's class B, and a class C page whose sibling FDA's names match is
+  // not named. ABILIFY and GRALISE above hold class A, ELIQUIS and BASAGLAR class C.
+  'ADVAIR 250-50 DISKUS': 'decision 84: class B, CMS’s figure for a generic with no link',
+  'ARMOUR THYROID 30 MG TABLET': 'decision 84: class C; a sibling FDA’s names match is not named',
 };
 for (const [n, why] of Object.entries(PINNED)) add(n, why);
 const collisions = slugCollisions(products.map((p) => p.name));
@@ -279,7 +283,8 @@ function checkLink(fromRel, href) {
 
 test('the sample covers every case', () => {
   assert.deepEqual(uncovered, [], `no product in data/drugs.json for: ${uncovered.join(', ')}`);
-  assert.ok(sample.size >= 35 && sample.size <= 60, `sample has ${sample.size} products`);
+  // 62 since decision 84 pinned two pages for the generic row (60 before).
+  assert.ok(sample.size >= 35 && sample.size <= 62, `sample has ${sample.size} products`);
   assert.equal(site.pages.drug, sample.size);
 });
 
@@ -459,6 +464,62 @@ test('every figure: the number core computes, its state chip, and a source line 
       else assert.ok(section.includes(`data-prov="${key}"`), `${rel}: ${key} source line`);
     }
   }
+});
+
+// N1 (decision 84): a brand's page opens its card with the generic row, as the interactive card does,
+// with a plain link to the generic's page and no script; the questions name a generic only when the
+// row links it; the generic-gap multiple sits with the pharmacy prose, derived, with its source line.
+test('the generic row: the first thing in a brand’s card, core’s figure and words, a plain link, no script', () => {
+  const seen = { linked: 0, filed: 0, none: 0, none_row: 0 };
+  for (const [name, { rel, html }] of pages) {
+    const p = site.model.byName.get(name);
+    const f = site.model.facts.get(name);
+    const g = genericOption(p, siblings(p, site.model.products), f.qty, { vars: f.s.quantity.vars, words: f.s.unit_words, placeholder: f.placeholder });
+    const card = html.slice(html.indexOf('<section class="card"'));
+    const at = card.indexOf('data-generic=');
+    const ask = sectionText(html, 'h-ask');
+    if (!g) {
+      seen.none_row += 1;
+      assert.equal(at, -1, `${rel}: a generic or a biologic has no generic row`);
+      assert.doesNotMatch(ask, /Is a generic version available/, rel);
+      continue;
+    }
+    seen[g.kind] += 1;
+    assert.ok(at > 0 && at < card.indexOf('class="card-kicker"'), `${rel}: the row comes first in the card, under the title`);
+    if (g.kind === 'none') {
+      assert.ok(card.includes(`<p class="generic generic-none" data-generic="none">${esc(g.text)}</p>`), `${rel}: class C`);
+      assert.match(g.text, /^The NADAC file of \d{4}-\d{2}-\d{2} lists no corresponding generic for this product\. That does not prove none exists\.$/);
+      assert.doesNotMatch(ask, /Is a generic version available/, `${rel}: no sibling named without CMS's figure`);
+      continue;
+    }
+    const row = new RegExp(`<div class="generic generic-${g.kind}" data-generic="${g.kind}">([\\s\\S]*?)</div>`).exec(card);
+    assert.ok(row, `${rel}: the row`);
+    const body = row[1];
+    assert.ok(body.includes(`<span class="generic-figure">${esc(g.figure)}</span> <span class="chip chip-${g.state}">`), `${rel}: core's figure and its chip`);
+    assert.ok(body.includes(`<p class="generic-ask">${esc(say('generic.ask'))}</p>`), `${rel}: do not switch on your own`);
+    assert.match(body, /data-prov="generic">CMS NADAC · nadac-[^<]+\.csv · eff\. /, `${rel}: the figure's source line`);
+    if (g.lower_line) assert.ok(body.includes(esc(g.lower_line)), `${rel}: the brand is lower`);
+    assert.doesNotMatch(body, /<script|\son[a-z]+=/i, rel);
+    const plain = textOf(body).toLowerCase();
+    for (const w of ['same medicine', 'equivalent', 'interchangeable', 'switch to', 'cheaper option']) assert.ok(!plain.includes(w), `${rel}: ${w}`);
+    assert.doesNotMatch(plain, /\bsave\b/, rel);
+    if (g.kind === 'linked') {
+      const href = `../../drug/${site.model.slugs.get(g.sibling.name)}/`;
+      assert.ok(body.includes(`<a href="${href}" class="generic-link"><span class="generic-lead">${esc(g.lead)}</span>`), `${rel}: one plain link to ${g.sibling.name}'s page`);
+      assert.ok(ask.includes(`by FDA: ${g.sibling.name}.`), `${rel}: the questions name the linked generic`);
+    } else {
+      assert.doesNotMatch(body, /<a\b/, `${rel}: class B links nothing`);
+      assert.ok(body.includes(esc(g.why)), `${rel}: why there is no link`);
+      assert.doesNotMatch(ask, /Is a generic version available/, rel);
+    }
+    const pharmacy = html.slice(html.indexOf('id="h-pharmacy"'), html.indexOf('id="h-medicare"'));
+    if (g.gap) {
+      assert.ok(pharmacy.includes(`<p class="generic-gap">${esc(g.gap_line)} <span class="chip chip-derived">`), `${rel}: the generic-gap multiple, derived`);
+      assert.match(pharmacy, /data-prov="generic-gap">OpenBill calculation · nadac-[^<]+ · NADAC eff\. [^<]+ · Corresponding generic NADAC eff\. /, `${rel}: its source line, each input's own date`);
+    } else assert.doesNotMatch(pharmacy, /data-prov="generic-gap"/, rel);
+    assert.ok(pharmacy.includes('methodology.html#generic-gap'), `${rel}: how the row is chosen`);
+  }
+  for (const k of ['linked', 'filed', 'none', 'none_row']) assert.ok(seen[k] > 0, `the sample has a page with ${k}`);
 });
 
 test('the pharmacy arithmetic says "the NDCs differ" once at most: core writes it, the page does not add it again', () => {
@@ -856,7 +917,7 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
 test('"Data changed" and lastmod follow the data and PAGES_REWRITTEN, never a code commit', () => {
   const asked = [];
   const code = '2099-01-01';
-  // A data commit later than PAGES_REWRITTEN (2026-12-02 since decision 79), so the data date leads.
+  // A data commit later than PAGES_REWRITTEN (2026-12-03 since decision 84), so the data date leads.
   const at = { 'data/drugs.json': '2026-12-16', 'CITATION.cff': '2026-01-01' };
   const dates = siteDates((rel) => {
     asked.push(rel);

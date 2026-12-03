@@ -11,11 +11,35 @@
 // What is read from a product is remembered per product object (and the sibling lookup per
 // products array), so building every page stays fast; like linked rows, treat products as
 // read-only once they are passed in.
+//
+// The card's generic row (N1, decision 84) is here too: exactGenericSiblings(), which drug pages
+// used before it moved from src/build/drugpage.js, and genericOption(), which decides whether one
+// product in the file is the generic CMS files on a brand's rows.
+
+import { genericOnFile } from './rules.js';
+import { say } from './words.js';
+import { validateRecord } from './provenance.js';
 
 const EPC_TAG = /\s*\[EPC\]$/;
 
 function cmp(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Names in reading order, numbers by value: "… 2 MG TABLET" before "… 10 MG TABLET".
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+export function cmpNatural(a, b) {
+  const pa = String(a).split(/(\d+(?:\.\d+)?)/);
+  const pb = String(b).split(/(\d+(?:\.\d+)?)/);
+  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+    const d = i % 2 ? Number(pa[i]) - Number(pb[i]) : cmp(pa[i], pb[i]);
+    if (d) return d;
+  }
+  return pa.length - pb.length || cmp(a, b);
 }
 
 // Class names are ordered ignoring case (FDA writes "l-Thyroxine" beside "Insulin"), then exactly.
@@ -358,4 +382,141 @@ export function related(product, products, index, n = 5) {
       cmp(a.name, b.name),
   );
   return Object.freeze(ranked.slice(0, n).map((c) => Object.freeze({ product: c.product, classes: Object.freeze(c.classes), claims: c.claims })));
+}
+
+// ---- The generic on file (N1, decision 84)
+
+// Generic siblings that match the product exactly by FDA: the same set of dosage forms
+// ("TABLET, EXTENDED RELEASE" is not "TABLET"; only a coating, "TABLET, FILM COATED", is set
+// aside, since labelers of one generic list it both ways), routes and strengths (the strength
+// carries the concentration: "100 [iU]/mL" is not "300 [iU]/mL"), read from the NDCs of each
+// product that have an FDA identity. Only such a product is named as an example of a generic
+// version; a near match (another strength, release form or concentration) is not, since naming it
+// would suggest a switch.
+const MATCH_KEYS = ['dosage_form', 'route', 'strength'];
+
+function matchValue(key, v) {
+  const t = v.replace(/\s+/g, ' ').trim().toUpperCase();
+  return key === 'dosage_form' ? t.replace(/, (FILM |SUGAR )?COATED\b/g, '') : t;
+}
+
+function identitySet(p, key) {
+  const listed = rowsOf(p).filter((r) => r.identity);
+  if (!listed.length) return null;
+  const vals = listed.map((r) => r.identity[key]);
+  if (vals.some((v) => typeof v !== 'string' || !v.trim())) return null;
+  return [...new Set(vals.map((v) => matchValue(key, v)))].sort().join(' | ');
+}
+
+// FDA's fields alone miss some differences (FDA lists GRALISE ER as "TABLET, FILM COATED", like
+// immediate-release gabapentin; insulin mixes share one strength string), so NADAC's own names
+// must agree too: both or neither mark a modified release, and every number in the product's name
+// appears in the generic's ("HUMALOG MIX 50-50" is not "INSULIN LISPRO MIX 75-25").
+const RELEASE_RE = /\b(ER|XR|SR|CR|XL|DR|LA|CD|ODT|\d+ ?HRS?)\b/;
+
+function nameNumbers(name) {
+  return new Set(String(name).match(/\d+(?:\.\d+)?/g) || []);
+}
+
+// The device a NADAC name states, which FDA's dosage form does not (a pen and a vial are both
+// "INJECTION, SOLUTION"): both names must state the same one, or neither.
+function presentation(name) {
+  const n = String(name).toUpperCase();
+  if (/\b(KWIKPEN|KWKPN|PEN|PENS|FLEXPEN|FLEXTOUCH|SOLOSTAR|AUTOINJECTOR|AUTO-INJECTOR)\b/.test(n)) return 'pen';
+  if (/\b(VIAL|VL)\b/.test(n)) return 'vial';
+  if (/\b(CARTRIDGE|CART)\b/.test(n)) return 'cartridge';
+  if (/\b(SYRINGE|SYRG|SYR)\b/.test(n)) return 'syringe';
+  return null;
+}
+
+/**
+ * The siblings (siblings()) that are exactly a generic version of `product` by FDA and by NADAC's
+ * names: every package code of the sibling NADAC classes generic (G); its FDA dosage forms (a
+ * coating set aside), routes and strengths are the product's; both names or neither mark a modified
+ * release; both name the same device (pen, vial, cartridge, syringe) or neither; and every number in
+ * the product's name is in the sibling's. [] when the product's NDCs lack an FDA identity, form,
+ * route or strength. A sibling found this way is not yet a generic claim: genericOption() also
+ * needs CMS's own figure for it (decision 84).
+ * @param {{ name: string, rows: object[] }} product
+ * @param {readonly { name: string, rows: object[] }[]} sibs
+ * @returns {object[]}
+ */
+export function exactGenericSiblings(product, sibs) {
+  const want = MATCH_KEYS.map((k) => identitySet(product, k));
+  if (want.some((x) => x === null)) return [];
+  const name = nameOf(product);
+  const release = RELEASE_RE.test(name);
+  const numbers = nameNumbers(name);
+  const device = presentation(name);
+  return sibs.filter((p) => {
+    if (p === product) return false;
+    const rows = rowsOf(p);
+    const other = nameOf(p);
+    return (
+      rows.length > 0 &&
+      rows.every((r) => r.rate_class === 'G') &&
+      MATCH_KEYS.every((k, i) => identitySet(p, k) === want[i]) &&
+      RELEASE_RE.test(other) === release &&
+      presentation(other) === device &&
+      [...numbers].every((n) => nameNumbers(other).has(n))
+    );
+  });
+}
+
+// A sibling's NADAC prices: its lowest and highest per unit, the unit when every NDC shares one,
+// and how many NDCs it has. Null with no usable NADAC record; a record that breaks the contract
+// (validateRecord()) counts for nothing.
+function nadacSpan(product) {
+  const recs = rowsOf(product)
+    .map((r) => r && r.nadac)
+    .filter((n) => n && n.kind === 'usd' && validateRecord(n).length === 0);
+  if (!recs.length) return null;
+  const units = new Set(recs.map((n) => (n.per === undefined ? null : n.per)));
+  let min = recs[0];
+  let max = recs[0];
+  for (const n of recs) {
+    if (n.value < min.value) min = n;
+    if (n.value > max.value) max = n;
+  }
+  return Object.freeze({ min, max, unit: units.size === 1 ? [...units][0] : null, ndcs: rowsOf(product).length });
+}
+
+/**
+ * The generic row under a brand card's title (N1, decision 84): genericOnFile() in rules.js, and
+ * which product in the file, if any, is that generic.
+ *
+ * - null: no row (a product with a generic or a biologic row; genericOnFile()).
+ * - kind 'none' (class C): no row of the brand carries CMS's figure; `text` says so.
+ * - kind 'linked' (class A): CMS files a figure, and an exact generic sibling (exactGenericSiblings())
+ *   is priced per the same unit with NADAC prices whose lowest and highest span every value CMS
+ *   files on the brand's rows. When several fit, the one with the most NDCs, then the first by
+ *   cmpNatural(). `sibling` is that product, `sibling_span` its { min, max, unit, ndcs }, `lead`
+ *   generic.lead, `why` null.
+ * - kind 'filed' (class B): CMS files a figure and no product fits; `sibling` null, `lead`
+ *   generic.lead.filed, `why` generic.filed.why.
+ *
+ * A sibling alone is never a generic claim: with no figure from CMS, the row is class C even when
+ * FDA's names match (ARMOUR THYROID and NIVA THYROID).
+ * @param {{ name: string, rows: object[] }} product
+ * @param {readonly object[]|(() => readonly object[])} sibs its siblings(), or a function that
+ *   returns them, called only when CMS files a figure (the card looks siblings up only then)
+ * @param {number|string} [qty]
+ * @param {object} [opts] genericOnFile()'s: { vars, words, placeholder }
+ * @returns {object|null}
+ */
+export function genericOption(product, sibs, qty, opts) {
+  const filed = genericOnFile(rowsOf(product), qty, opts);
+  if (!filed || filed.kind !== 'filed') return filed;
+  const list = typeof sibs === 'function' ? sibs() : sibs;
+  if (!Array.isArray(list)) throw new TypeError('genericOption needs the product’s siblings, or a function that returns them');
+  const values = filed.range.records.map((r) => r.value);
+  const fits = [];
+  for (const p of exactGenericSiblings(product, list)) {
+    const span = nadacSpan(p);
+    if (span && filed.unit !== null && span.unit === filed.unit && values.every((v) => v >= span.min.value && v <= span.max.value)) fits.push({ p, span });
+  }
+  fits.sort((a, b) => b.span.ndcs - a.span.ndcs || cmpNatural(nameOf(a.p), nameOf(b.p)));
+  if (!fits.length) return Object.freeze({ ...filed, kind: 'filed', sibling: null, sibling_span: null, lead: say('generic.lead.filed'), why: say('generic.filed.why') });
+  const best = fits[0];
+  return Object.freeze({ ...filed, kind: 'linked', sibling: best.p, sibling_span: best.span, lead: say('generic.lead', { generic_name: nameOf(best.p) }), why: null });
 }

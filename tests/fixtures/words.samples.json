@@ -511,6 +511,13 @@
  "result.unit": {
   "nadac_units": "$0.01451 per tablet"
  },
+ "result.generic": {
+  "generic_pack": "$0.84",
+  "qty_phrase": "30 tablets"
+ },
+ "result.generic.unit": {
+  "generic_unit": "$0.02788 per tablet"
+ },
  "footer.who": {},
  "fresh.nadac.ok": {
   "nadac_asof": "2026-11-04",
@@ -657,6 +664,30 @@
  "panel.group.nadac_unit": {},
  "panel.group.f4": {},
  "panel.group.generic": {},
+ "generic.lead": {
+  "generic_name": "ATORVASTATIN 20 MG TABLET"
+ },
+ "generic.lead.filed": {},
+ "generic.figure": {
+  "nadac_label": "Average invoice price (NADAC)",
+  "generic_pack": "$0.84",
+  "qty_phrase": "30 tablets"
+ },
+ "generic.figure.unit": {
+  "nadac_label": "Average invoice price (NADAC)",
+  "generic_unit": "$0.02788 per tablet"
+ },
+ "generic.filed.why": {},
+ "generic.none": {
+  "nadac_asof": "2026-12-02"
+ },
+ "generic.ask": {},
+ "generic.brand_lower": {},
+ "generic.gap": {
+  "multiple": "671"
+ },
+ "generic.source": {},
+ "panel.group.generic_gap": {},
  "panel.group.compare": {},
  "panel.code2": {},
  "panel.code1": {},
@@ -849,6 +880,10 @@
  "method.rule.time_gap": {},
  "method.rule.paid.summary": {},
  "method.rule.paid": {},
+ "method.rule.generic.title": {},
+ "method.rule.generic.summary": {},
+ "method.rule.generic.formula": {},
+ "method.rule.generic": {},
  "method.rule.freshness": {},
  "method.qty.summary": {},
  "method.qty.nadac_gloss": {},

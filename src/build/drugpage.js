@@ -17,7 +17,11 @@ import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.
 import { formatNdc, isNdc11 } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { uniqueSlugs, siteSlugs } from '../core/slug.js';
-import { epcClasses, classIndex, siblings, related, epcName, classStanding, SIBLING_LIMIT } from '../core/related.js';
+import { epcClasses, classIndex, siblings, related, epcName, classStanding, SIBLING_LIMIT, cmpNatural, genericOption } from '../core/related.js';
+// exactGenericSiblings() moved to src/core/related.js with the card's generic row (decision 84); drug
+// pages and tools still import it from here. src/build is not bundled into the page, so the
+// bundler's rule against re-exports (docs/ARCHITECTURE.md, src/core) does not apply to this file.
+export { exactGenericSiblings } from '../core/related.js';
 import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
@@ -30,7 +34,7 @@ import { isInsulin, insulinNames, insulinView } from '../core/help.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-02'; // the help links and the insulin line (decision 79)
+export const PAGES_REWRITTEN = '2026-12-03'; // the generic row under a brand's title (decision 84)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -128,6 +132,7 @@ const LINKED_ANCHORS = Object.freeze([
   'source-mfp',
   'part-b-per-nadac-unit',
   'spread',
+  'generic-gap',
 ]);
 
 /**
@@ -146,17 +151,6 @@ function methodLinks(list) {
 
 function cmp(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** Names in reading order, numbers by value: "… 2 MG TABLET" before "… 10 MG TABLET". */
-function cmpNatural(a, b) {
-  const pa = String(a).split(/(\d+(?:\.\d+)?)/);
-  const pb = String(b).split(/(\d+(?:\.\d+)?)/);
-  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
-    const d = i % 2 ? Number(pa[i]) - Number(pb[i]) : cmp(pa[i], pb[i]);
-    if (d) return d;
-  }
-  return pa.length - pb.length || cmp(a, b);
 }
 
 function uniqueCaseless(list) {
@@ -849,8 +843,33 @@ ${c.shown && !isMissing(sp) ? provLines('spread', sp.range.records, sp.inputs) :
 </section>`;
 }
 
-function cardHtml(f) {
+/**
+ * The generic row at the top of a brand's card, right under the page's title (N1, decision 84):
+ * genericOption()'s row, as the interactive card shows it, with a plain link to the generic's own
+ * page when one product is linked, and no script. '' when there is no row (a generic or a
+ * biologic). Unlike the interactive card, which keeps the phone's first screen for the figures, the
+ * page gives the figure's source line in the row itself, as each of its figures does.
+ */
+function genericRowHtml(model, g) {
+  if (!g) return '';
+  if (g.kind === 'none') return html`<p class="generic generic-none" data-generic="none">${g.text}</p>`;
+  const figure = html`<span class="generic-figure">${g.figure}</span> ${chip(g.state)}`;
+  const lead =
+    g.kind === 'linked'
+      ? link(`${UP}${drugPath(model, g.sibling.name)}`, html`<span class="generic-lead">${g.lead}</span> ${figure}`, ' class="generic-link"')
+      : html`<p class="generic-lead">${g.lead} ${figure}</p>
+<p class="generic-why">${g.why}</p>`;
+  return html`<div class="generic generic-${g.kind}" data-generic="${g.kind}">
+${lead}
+${g.lower_line ? html`<p class="generic-lower">${g.lower_line}</p>` : ''}
+<p class="generic-ask">${g.ask}</p>
+${provLines('generic', g.range.records)}
+</div>`;
+}
+
+function cardHtml(f, row = '') {
   return html`<section class="card" aria-label="The figures">
+${row}
 <p class="card-kicker">${quantityKicker(f)}</p>
 ${f.placeholder && f.s.quantity.placeholder_line ? html`<p class="why qty-placeholder">${f.s.quantity.placeholder_line}</p>` : ''}
 ${figPharmacy(f)}
@@ -1159,79 +1178,17 @@ function compareAnswer(f) {
   return kept.length ? `The records give these reasons: ${kept.join(' ')}` : null;
 }
 
-// Generic siblings that match the product exactly by FDA: the same set of dosage forms
-// ("TABLET, EXTENDED RELEASE" is not "TABLET"; only a coating, "TABLET, FILM COATED", is set
-// aside, since labelers of one generic list it both ways), routes and strengths (the strength
-// carries the concentration: "100 [iU]/mL" is not "300 [iU]/mL"), read from the NDCs of each
-// product that have an FDA identity. Only such a product is named as an example of a generic
-// version; a near match (another strength, release form or concentration) is not, since naming it
-// would suggest a switch.
-const MATCH_KEYS = ['dosage_form', 'route', 'strength'];
-
-function matchValue(key, v) {
-  const t = v.replace(/\s+/g, ' ').trim().toUpperCase();
-  return key === 'dosage_form' ? t.replace(/, (FILM |SUGAR )?COATED\b/g, '') : t;
-}
-
-function identitySet(p, key) {
-  const listed = p.rows.filter((r) => r.identity);
-  if (!listed.length) return null;
-  const vals = listed.map((r) => r.identity[key]);
-  if (vals.some((v) => typeof v !== 'string' || !v.trim())) return null;
-  return [...new Set(vals.map((v) => matchValue(key, v)))].sort().join(' | ');
-}
-
-// FDA's fields alone miss some differences (FDA lists GRALISE ER as "TABLET, FILM COATED", like
-// immediate-release gabapentin; insulin mixes share one strength string), so NADAC's own names
-// must agree too: both or neither mark a modified release, and every number in the product's name
-// appears in the generic's ("HUMALOG MIX 50-50" is not "INSULIN LISPRO MIX 75-25").
-const RELEASE_RE = /\b(ER|XR|SR|CR|XL|DR|LA|CD|ODT|\d+ ?HRS?)\b/;
-
-function nameNumbers(name) {
-  return new Set(String(name).match(/\d+(?:\.\d+)?/g) || []);
-}
-
-// The device a NADAC name states, which FDA's dosage form does not (a pen and a vial are both
-// "INJECTION, SOLUTION"): both names must state the same one, or neither.
-function presentation(name) {
-  const n = String(name).toUpperCase();
-  if (/\b(KWIKPEN|KWKPN|PEN|PENS|FLEXPEN|FLEXTOUCH|SOLOSTAR|AUTOINJECTOR|AUTO-INJECTOR)\b/.test(n)) return 'pen';
-  if (/\b(VIAL|VL)\b/.test(n)) return 'vial';
-  if (/\b(CARTRIDGE|CART)\b/.test(n)) return 'cartridge';
-  if (/\b(SYRINGE|SYRG|SYR)\b/.test(n)) return 'syringe';
-  return null;
-}
-
-export function exactGenericSiblings(product, sibs) {
-  const want = MATCH_KEYS.map((k) => identitySet(product, k));
-  if (want.some((x) => x === null)) return [];
-  const release = RELEASE_RE.test(product.name);
-  const numbers = nameNumbers(product.name);
-  const device = presentation(product.name);
-  return sibs.filter(
-    (p) =>
-      p !== product &&
-      p.rows.length > 0 &&
-      p.rows.every((r) => r.rate_class === 'G') &&
-      MATCH_KEYS.every((k, i) => identitySet(p, k) === want[i]) &&
-      RELEASE_RE.test(p.name) === release &&
-      presentation(p.name) === device &&
-      [...numbers].every((n) => nameNumbers(p.name).has(n)),
-  );
-}
-
 // The questions are the spec's n2.q.* slots where one says it (stage 2 review S2C-06: the page
 // had its own copies, and one had drifted: "through my insurance" for the slot's "with my
 // insurance"). The questions only a static page asks (the generic sibling, the OTC shelf price)
-// stay here.
-function askAtCounter(f, sibs) {
+// stay here. The generic is named only when the card's generic row links it (genericOption(),
+// decision 84): a sibling FDA's names match, with no figure from CMS, is never named.
+function askAtCounter(f, g) {
   const s = f.s;
   const out = [];
   out.push(f.pharmacy.kind === 'pack' && !f.placeholder ? say('n2.q.cash', { qty_phrase: f.qtyText }) : say('n2.q.cash.placeholder'));
   if (!s.nadac.same && s.nadac.units.length === 1) out.push(say('static.ndc_question', { unit_range: unitRange(s, s.nadac) }));
-  const isBrand = s.rate_classes.some((rc) => rc !== 'G');
-  const generics = isBrand ? exactGenericSiblings(f.product, sibs) : [];
-  if (generics.length) out.push(`Is a generic version available, and would it suit me? NADAC lists a generic with the same ingredient, strength and dosage form by FDA: ${generics[0].name}. Ask your pharmacist or prescriber; do not switch on your own.`);
+  if (g && g.kind === 'linked') out.push(`Is a generic version available, and would it suit me? NADAC lists a generic with the same ingredient, strength and dosage form by FDA: ${g.sibling.name}. ${g.ask}`);
   if (s.otc === true) out.push('It is sold over the counter, so shelf prices vary from store to store: what does it cost per unit here?');
   if (s.unit === 'ML' || s.unit === 'GM') out.push(`${say('n2.q.amount')} This page uses ${f.qtyText}; your package may hold a different amount.`);
   if (!f.medicare.missing) {
@@ -1674,6 +1631,25 @@ function drugLd(model, f, crumbList, faq) {
  * @param {{ name: string, rows: object[] }} product
  * @returns {{ path: string, file: string, html: string, title: string, description: string, facts: object, links: object }}
  */
+/**
+ * After the pharmacy prose's generic paragraph: the generic-gap multiple (RULES 'generic-gap') when
+ * the brand's lowest NADAC is above the generic's highest, or the line that says the brand is lower,
+ * and the link to how the row is chosen.
+ */
+function genericGapHtml(g) {
+  if (!g || g.kind === 'none') return '';
+  const gap = g.gap
+    ? html`
+<p class="generic-gap">${g.gap_line} ${chip(g.gap.state)}</p>
+${provLines('generic-gap', [g.gap], g.gap_inputs)}`
+    : g.lower_line
+      ? html`
+<p class="generic-gap">${g.lower_line}</p>`
+      : '';
+  return html`${gap}
+${methodLinks([['generic-gap', 'How the generic row is chosen']])}`;
+}
+
 export function renderDrugPage(model, product) {
   const f = drugFacts(model, product);
   const { title, description } = drugMeta(f);
@@ -1685,12 +1661,14 @@ export function renderDrugPage(model, product) {
     { name: f.name, href: '', url: canonical },
   ];
   const sibs = siblings(product, model.products);
+  // The generic row and the generic in the questions (N1, decision 84), for the page's quantity.
+  const g = genericOption(product, sibs, f.qty, { vars: f.s.quantity.vars, words: f.s.unit_words, placeholder: f.placeholder });
   const rel = related(product, model.products, model.classes, RELATED_LIMIT);
   const faq = faqItems(f);
   // static.generic_nadac: a brand's rows can carry NADAC's price for a corresponding generic (nadac-25).
   const genericNadac = f.s.generic_nadac
     ? html`<p>${say('static.generic_nadac', { generic_unit: unitAmount(f.s.generic_nadac), unit_word: f.s.unit_words.word })} ${chip(f.s.generic_nadac.state)}</p>
-${provLines('generic-nadac', f.s.generic_nadac.records)}`
+${provLines('generic-nadac', f.s.generic_nadac.records)}${genericGapHtml(g)}`
     : '';
   const staleNotes = [...f.stale.nadac, ...f.stale.medicare].map((x) => html`<p class="fresh fresh-stale">${freshChip(x)} As of ${model.dataDate}, the date this page’s data last changed: ${x.message}</p>`);
   const body = html`<a class="skip" href="#main">Skip to the figures</a>
@@ -1699,7 +1677,7 @@ ${crumbs(crumbList)}
 <main id="main">
 <h1 class="page-title">${f.name}</h1>
 ${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
-${cardHtml(f)}
+${cardHtml(f, genericRowHtml(model, g))}
 ${insulinLine(model, product)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
@@ -1729,7 +1707,7 @@ ${methodLinks([['medicaid-fee-estimate', 'How the estimate is worked out']])}
 <h2 id="h-ask">${say('static.h2.ask')}</h2>
 <p>None of these figures is your price: what you pay depends on your pharmacy, your insurance, coupons and discounts.</p>
 <ul class="ask">${joinHtml(
-    askAtCounter(f, sibs).map((t) => html`<li>${t}</li>`),
+    askAtCounter(f, g).map((t) => html`<li>${t}</li>`),
     '\n',
   )}</ul>
 </section>

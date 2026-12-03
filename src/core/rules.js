@@ -266,6 +266,14 @@ export const RULES = Object.freeze([
     description: say('method.rule.paid'),
   }),
   Object.freeze({
+    // N1 (decision 84); facts: nadac-25 (see the method.rule.generic slots in words.js)
+    id: 'generic-gap',
+    title: say('method.rule.generic.title'),
+    summary: say('method.rule.generic.summary'),
+    formula: say('method.rule.generic.formula'),
+    description: say('method.rule.generic'),
+  }),
+  Object.freeze({
     id: 'freshness',
     title: 'Freshness',
     summary: `A figure is stale when its age, counted from the NADAC file date, the start of the Part B quarter or the end of the Part D data year, passes its source’s limit; a NADAC figure more than ${SOURCE_INFO.nadac.out_of_date_after_days} days old is out of date.`,
@@ -3167,6 +3175,144 @@ export function startingPrice(rows) {
   // The card's pack chip: the totals' state when they agree, else the prices' weakest.
   const state = min.state === max.state ? min.state : nadac.state;
   return Object.freeze({ pack: say('result.pack', { nadac_pack: lo === hi ? lo : `${lo} – ${hi}`, qty_phrase: vars.qty_phrase }), unit, state });
+}
+
+/**
+ * A search result's second line (N1, decision 84): the corresponding generic's figure CMS files on a
+ * brand's own rows, at the quantity the card opens with, as the card's generic row gives it
+ * ("Generic, a different product: $0.84 for 30 tablets"), or null when the card has no figure for a
+ * generic (genericOnFile(): no filed value, a generic or a biologic row).
+ * @param {object[]} rows linked rows of one product
+ * @returns {{ text: string, state: string }|null}
+ */
+export function startingGeneric(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('startingGeneric needs at least one row');
+  if (!rows.some((r) => r.generic_nadac)) return null;
+  const dq = defaultQuantity([...rows].sort((a, b) => cmp(a.ndc, b.ndc)));
+  const usable = dq.qty !== null && !quantityProblem(dq.qty);
+  const vars = usable ? qtyWords(dq.start, dq.qty, dq.unit_words, dq.start === 'package' ? dq.inner : null) : null;
+  const g = genericOnFile(rows, usable ? dq.qty : undefined, { vars, words: dq.unit_words, placeholder: dq.start === 'placeholder' });
+  if (!g || g.kind !== 'filed') return null;
+  const text = g.pack.missing ? say('result.generic.unit', { generic_unit: g.amount }) : say('result.generic', { generic_pack: g.amount, qty_phrase: vars.qty_phrase });
+  return Object.freeze({ text, state: g.state });
+}
+
+/**
+ * The generic-gap multiple (RULES 'generic-gap', N1): a brand's lowest average invoice price per unit
+ * over the highest NADAC CMS files on its rows for the corresponding generic. Both come from the
+ * same NADAC file and are per the same unit, so it is derived, never estimated, when both are filed.
+ * @param {object} brandRec the brand's lowest NADAC record
+ * @param {object} genericRec the highest generic_nadac record on its rows
+ * @returns {object|Missing} a derived ratio record
+ */
+export function genericGap(brandRec, genericRec) {
+  assertRecord(brandRec, 'usd', 'genericGap brand record');
+  assertRecord(genericRec, 'usd', 'genericGap generic record');
+  if (brandRec.per !== genericRec.per) return missing(`The brand is priced per ${brandRec.per} and the generic per ${genericRec.per}, so they are not divided.`);
+  const value = divideMoney(brandRec.value, genericRec.value, 10);
+  if (!(value > 0)) return missing('The brand’s price is too small next to the generic’s to state as a multiple.');
+  return deriveRecord({
+    value,
+    kind: 'ratio',
+    rule: ruleFor('generic-gap'),
+    inputs: [brandRec, genericRec],
+    labels: ['the brand’s lowest average invoice price (NADAC)', 'the corresponding generic’s highest NADAC on the brand’s rows'],
+    comparable: true,
+    detail: `${formatUnitPrice(brandRec.value)} ÷ ${formatUnitPrice(genericRec.value)} = ${formatSpreadMultiple(value)}`,
+  });
+}
+
+/**
+ * The corresponding generic CMS files on a brand's own NADAC rows (N1, decision 84), the figure of the
+ * generic row under a brand card's title. NADAC's column "Corresponding Generic Drug NADAC Per Unit"
+ * is the row's generic_nadac, a filed record in the row's own unit (nadac-25).
+ *
+ * - null: no generic row. A product with any generic (G) row is a generic itself, or sold as one;
+ *   and a product with any biologic (B-BIO) row never has the word generic written for it. Also
+ *   null when every value on its rows breaks the record contract: such a record is never shown as a
+ *   figure (Sources and method says it is not valid), and the row then claims nothing either way.
+ * - { kind: 'none', as_of, text }: no row of it carries a value (generic.none).
+ * - { kind: 'filed', … }: at least one row carries a valid one; invalid ones are left out. `range` is
+ *   the Range of the filed values (more than
+ *   one shows as a range); `pack` their totals for `qty` (unitTotal(), so they stay filed, decision
+ *   17), or Missing when the quantity is unusable or the values are per different units; `amount`
+ *   the totals ("$0.84") or the per-unit prices; `figure` the row's figure line (generic.figure or
+ *   generic.figure.unit, under F1's label); `state` the chip. `lower_line` (generic.brand_lower)
+ *   when the brand's highest NADAC is below the generic's lowest. `gap` the genericGap() record when
+ *   the brand's lowest is above the generic's highest, per the same unit and on a quantity that is
+ *   not a placeholder (owner call 14: no multiple on a placeholder), with `gap_line`, `gap_words`
+ *   and `gap_inputs` (inputDates() of its two inputs); else null. `ask` is generic.ask. related.js genericOption() decides whether one
+ *   product in the file is the generic (kind 'linked').
+ * @param {object[]} rows linked rows of one product
+ * @param {number|string} [qty]
+ * @param {{ vars?: object, words?: { word: string }, placeholder?: boolean }} [opts] the card's
+ *   qtyWords() for `qty`, its unitWords() and whether its quantity is a placeholder
+ * @returns {object|null}
+ */
+export function genericOnFile(rows, qty, opts = {}) {
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('genericOnFile needs at least one row');
+  if (rows.some((r) => r.rate_class === 'G' || r.rate_class === 'B-BIO')) return null;
+  const o = opts || {};
+  const sorted = [...rows].sort((a, b) => cmp(a.ndc, b.ndc));
+  const asOf = sorted.map((r) => r.nadac && (r.nadac.as_of_date || r.nadac.effective_date)).filter(isIsoDate).sort(cmp).pop() || null;
+  const listed = sorted.map((r) => r.generic_nadac).filter(Boolean);
+  if (!listed.length) return Object.freeze({ kind: 'none', as_of: asOf, text: say('generic.none', { nadac_asof: asOf || 'this build' }) });
+  const filed = listed.filter((rec) => usable(rec, 'usd'));
+  if (!filed.length) return null;
+  const range = rangeOf(filed);
+  const unit = range.units.length === 1 ? range.units[0] : null;
+  const words = o.words && typeof o.words.word === 'string' ? o.words : unitWords(unit);
+  const vars = o.vars && typeof o.vars.qty_phrase === 'string' ? o.vars : null;
+  const label = say('label.nadac');
+  let pack;
+  if (!unit) pack = missing(`The generic’s figures are per different units (${range.units.join(', ')}), so there is no single total.`);
+  else if (qty === undefined || qty === null || qty === '' || !vars) pack = missing('No quantity entered.');
+  else {
+    const problem = quantityProblem(qty);
+    pack = problem ? missing(problem) : Object.freeze({ qty: Number(decimalString(qty)), min: unitTotal(range.min, qty), max: unitTotal(range.max, qty), same: range.same });
+  }
+  let amount;
+  let figure;
+  let state;
+  if (pack.missing) {
+    // One range per unit, in the card's unit words ("$0.81234 per tablet"); "; " between units.
+    const spanOf = (sub, word) => `${sub.same ? '' : `${formatUnitPrice(sub.min.value)} to `}${formatUnitPrice(sub.max.value)} per ${word}`;
+    amount = unit ? spanOf(range, words.word) : range.units.map((u) => spanOf(rangeOf(filed.filter((r) => r.per === u)), unitWords(u).word)).join('; ');
+    figure = say('generic.figure.unit', { nadac_label: label, generic_unit: amount });
+    state = range.state;
+  } else {
+    const lo = formatMoney(pack.min.value);
+    const hi = formatMoney(pack.max.value);
+    amount = lo === hi ? lo : `${lo} – ${hi}`;
+    figure = say('generic.figure', { nadac_label: label, generic_pack: amount, qty_phrase: vars.qty_phrase });
+    state = pack.min.state === pack.max.state ? pack.min.state : range.state;
+  }
+  const brandRecs = sorted.map((r) => r.nadac).filter((r) => usable(r, 'usd'));
+  const brand = brandRecs.length ? rangeOf(brandRecs) : null;
+  const sameUnit = brand !== null && unit !== null && brand.units.length === 1 && brand.units[0] === unit;
+  const brandLower = sameUnit && brand.max.value < range.min.value;
+  let gap = null;
+  if (sameUnit && !o.placeholder && brand.min.value > range.max.value) {
+    const g = genericGap(brand.min, range.max);
+    if (!g.missing) gap = g;
+  }
+  return Object.freeze({
+    kind: 'filed',
+    as_of: asOf,
+    range,
+    unit,
+    pack,
+    amount,
+    figure,
+    state,
+    brand_lower: brandLower,
+    lower_line: brandLower ? say('generic.brand_lower') : null,
+    gap,
+    gap_line: gap ? say('generic.gap', { multiple: multipleNumber(gap.value) }) : null,
+    gap_words: gap ? multipleWords(gap.value) : null,
+    gap_inputs: gap ? inputDates([{ label: 'NADAC', record: brand.min }, { label: 'Corresponding generic NADAC', record: range.max }]) : null,
+    ask: say('generic.ask'),
+  });
 }
 
 /**

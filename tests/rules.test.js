@@ -144,6 +144,8 @@ test('RULES: one entry per rule the page applies, all fields in plain words', ()
       'time-gap',
       'medicaid-fee-estimate',
       'what-you-paid',
+      // N1 (decision 84): the generic row and its multiple
+      'generic-gap',
       'freshness',
     ],
   );
