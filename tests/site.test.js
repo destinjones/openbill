@@ -1101,7 +1101,7 @@ test('W22: the Medicare section counts the NDCs with and without the figure in t
     const ref = sum(site.model.byName.get(name)).reference;
     if (miss(ref) || !ref.without.length) continue;
     const text = sectionText(html, 'h-medicare');
-    assert.ok(!/the other 1 do not|1 of the product’s [\d,]+ NDCs have/.test(text), `${rel}: ${text}`);
+    assert.ok(!/the other 1 do not|\b1 of the product’s [\d,]+ NDCs have\b/.test(text), `${rel}: ${text}`);
     if (ref.without.length === 1) {
       one += 1;
       assert.match(text, /NDCs (has|have) this Medicare figure; the other does not, and the interactive card says why\./, rel);

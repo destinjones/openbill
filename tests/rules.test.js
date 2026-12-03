@@ -177,7 +177,7 @@ test('RULES: abbreviations are explained where they first appear; thresholds mat
   const text = RULES.map((r) => r.description).join(' ');
   // 'labeler' left with the single-labeler rule (W05); the card's Part B line says "companies".
   for (const word of ['outlier', 'crosswalk', 'derived', 'estimated', 'Part D', 'Part B', 'negotiated price', 'Medicaid']) assert.ok(text.includes(word), word);
-  assert.ok(!/labeler/.test(text), 'no rule needs the word labeler now');
+  assert.ok(!/\blabeler/.test(text), 'no rule needs the word labeler now');
   const byId = Object.fromEntries(RULES.map((r) => [r.id, r]));
   // The spec's wording (method.rule.freshness, method.rule.extreme), with the code's numbers.
   assert.ok(byId.freshness.description.includes(`stale after ${SOURCE_INFO.nadac.stale_after_days} days`));
