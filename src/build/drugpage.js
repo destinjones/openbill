@@ -11,7 +11,7 @@ import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
 import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
-import { say, fill, swap, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText, unitWords } from '../core/words.js';
+import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText, unitWords } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
 import { formatNdc, isNdc11 } from '../core/ndc.js';
@@ -28,6 +28,7 @@ import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
 import { isInsulin, insulinNames, insulinView } from '../core/help.js';
 import { askAtCounter } from '../core/counter.js';
+import { citeNumber } from '../core/cite.js';
 
 /**
  * The date a person last rewrote what the static pages say. A page's sitemap lastmod is the later of
@@ -35,7 +36,7 @@ import { askAtCounter } from '../core/counter.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-03'; // the generic row under a brand's title (decision 84)
+export const PAGES_REWRITTEN = '2026-12-03'; // the generic row (decision 84) and "Use this number" (decision 87)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -135,6 +136,7 @@ const LINKED_ANCHORS = Object.freeze([
   'spread',
   'generic-gap',
   'what-to-ask',
+  'use-this-number',
 ]);
 
 /**
@@ -439,7 +441,7 @@ function letterLabel(letter) {
  * the A–Z letters. `dataDate` (ISO) is the date the page's data was last changed (git, or the NADAC
  * file date when history is unavailable); stale labels are judged on it, never on a clock.
  * @param {object} doc data/drugs.json, parsed
- * @param {{ dataDate?: string }} [opts]
+ * @param {{ dataDate?: string, buildId?: string }} [opts]
  * @returns {object}
  */
 export function buildModel(doc, opts = {}) {
@@ -472,6 +474,9 @@ export function buildModel(doc, opts = {}) {
     letterOrder,
     dataDate,
     insulinNames: insulinNames(products), // for a product FDA lists with no class (help.js isInsulin)
+    // openbill.html's build id (tools/site.mjs reads it), named in each page's citations; null
+    // when the pages are built without the app (they then say "not recorded").
+    buildId: typeof opts.buildId === 'string' && opts.buildId ? opts.buildId : null,
     facts: new Map(),
   };
 }
@@ -1671,6 +1676,64 @@ ${methodLinks([['what-to-ask', 'How the questions are chosen']])}
 </section>`;
 }
 
+/**
+ * "Use this number" (N8, decision 87), closed after the questions: citeNumber() in src/core/cite.js,
+ * the same sentences, citations and links as the card's control, as plain text and links. No copy
+ * buttons, since the page runs no script; the links are only links. What every page would say
+ * alike is a link instead (decision 52): the claims "You cannot say" are listed, and their reasons
+ * are in methodology.html#use-this-number, with what NADAC is; the card's intro and the line about
+ * new tabs are left out.
+ */
+function citeSection(model, f) {
+  const x = citeNumber(f.s, { build_id: model.buildId, page_url: `${SITE_URL}${f.path}` });
+  const [linkLabel, footLabel, apaLabel, bibLabel] = choices('cite.label');
+  // The claim alone: a "You cannot say" line's <strong> run.
+  const claim = (text) =>
+    joinHtml(
+      strongParts(text)
+        .filter((p) => p.strong)
+        .map((p) => html`<strong>${p.text}</strong>`),
+      ' ',
+    );
+  const items = (list, render) =>
+    joinHtml(
+      list.map((l) => html`<li>${render(l)}</li>`),
+      '\n',
+    );
+  return html`<details class="cite" id="use-this-number">
+<summary><h2 id="h-cite">${x.summary}</h2></summary>
+<div class="prose cite-body">
+<h3>${say('cite.h.quote')}</h3>
+${joinHtml(
+    x.quote.lines.map((l) => html`<p>${l.text}</p>`),
+    '\n',
+  )}
+<h3>${say('cite.h.can')}</h3>
+<ul class="cite-list">${items(
+    x.can.filter((l) => l.key !== 'note.nadac.full'),
+    (l) => html`${l.text}`,
+  )}</ul>
+<h3>${say('cite.h.cannot')}</h3>
+<p>${say('cite.cannot.intro')}</p>
+<ul class="cite-list">${items(x.cannot, (l) => claim(l.text))}</ul>
+${methodLinks([['use-this-number', say('cite.cannot.why')]])}
+<h3>${say('cite.h.cite')}</h3>
+<h4>${linkLabel}</h4>
+<p class="cite-text mono">${x.link.url}</p>
+<p>${x.link.note}</p>
+<h4>${footLabel}</h4>
+<p class="cite-text">${x.footnote}</p>
+<h4>${apaLabel}</h4>
+<p class="cite-text">${x.apa}</p>
+<h4>${bibLabel}</h4>
+<pre class="cite-text cite-bibtex">${x.bibtex}</pre>
+<h3>${say('cite.h.check')}</h3>
+<ul class="cite-list cite-checks">${items(x.checks, (c) => html`${link(c.href, c.text, ' rel="noopener"')} <span class="cite-says">${c.says}</span>`)}</ul>
+${methodLinks([['use-this-number', say('cite.method')]])}
+</div>
+</details>`;
+}
+
 export function renderDrugPage(model, product) {
   const f = drugFacts(model, product);
   const { title, description } = drugMeta(f);
@@ -1701,6 +1764,7 @@ ${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.gene
 ${cardHtml(f, genericRowHtml(model, g), g)}
 ${askSection(model, product, f, g)}
 ${insulinLine(model, product)}
+${citeSection(model, f)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
 <h2 id="h-what">What it is</h2>

@@ -15,6 +15,7 @@ import { PAID_MAX_USD, distinctLabelers, formatSpreadMultiple, summarizeProduct,
 import { EXTREME_HEADLINE, HONESTY, PAID_PRIVACY, NOT_YOUR_PRICE, say, choices, tableRows } from '../src/core/words.js';
 import { formatMoney } from '../src/core/money.js';
 import { renderMethodology, BROWSER_FLOOR, notLiveWhy } from '../src/build/methodology.js';
+import { CANNOT_KEYS } from '../src/core/cite.js';
 import {
   analyzeDoc,
   checkFloors,
@@ -407,6 +408,24 @@ test('the fee figures written into the slots are the fee table’s', () => {
   assert.ok(panel.includes(`and ${named.no} do not name NADAC at all`));
   for (const key of ['panel.f4.range', 'method.limit.f4']) has(key, `${formatMoney(m.range.low.value)} to ${formatMoney(key === 'panel.f4.range' ? m.range.high.value : m.top_tier.value)}`);
   has('method.rule.f4.summary', `${m.counts.used} state Medicaid fees (49 states and DC`);
+});
+
+// N8 (decision 87): "Use this number" in methodology.html, from the slots: its parts, every claim
+// "You cannot say" with its reason (the drug pages list the claims and link here, decision 52), and
+// what a dated link does.
+test('methodology.html says how "Use this number" is written: its parts, every claim with its reason, the dated link', () => {
+  const { bodyHtml } = renderMethodology({ doc: DOC });
+  const text = plain(bodyHtml);
+  assert.match(bodyHtml, /<section id="use-this-number"/);
+  assert.ok(bodyHtml.indexOf('id="what-to-ask"') < bodyHtml.indexOf('id="use-this-number"'), 'after what to ask');
+  assert.ok(text.includes(plain(say('method.cite.intro'))));
+  for (const [k, v] of tableRows('method.cite.parts')) assert.ok(text.includes(k + plain(v)), `part ${k}`);
+  assert.ok(text.includes(plain(say('method.cite.cannot'))));
+  for (const k of CANNOT_KEYS) assert.ok(text.includes(plain(say(k))), `the claim and reason ${k}`);
+  assert.ok(text.includes(plain(say('method.cite.after'))));
+  assert.ok(text.includes(say('cite.asof.unknown')), 'the dated link: what the page says of another file');
+  assert.ok(text.includes(NOT_YOUR_PRICE));
+  assert.deepEqual(bannedIn(text), []);
 });
 
 test('methodology.html says what happens to what you were charged, and gives the honesty lines verbatim', () => {

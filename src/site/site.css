@@ -767,6 +767,69 @@ details.ndcs > summary {
   cursor: pointer;
 }
 
+/* ---- Use this number (N8, decision 87): closed after the questions; long lines wrap at 360px ---- */
+
+details.cite {
+  margin: 28px 0 0;
+}
+
+details.cite > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rule-strong);
+  cursor: pointer;
+}
+
+details.cite > summary h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cite-body {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.cite-body h4 {
+  margin: 14px 0 4px;
+  font-size: 0.9375rem;
+}
+
+.cite-list {
+  padding-left: 1.2em;
+}
+
+.cite-list li + li {
+  margin-top: 6px;
+}
+
+.cite-text {
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+pre.cite-bibtex {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-checks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.cite-says {
+  display: block;
+  color: var(--ink-2);
+}
+
 /* ---- Help paying for a drug (help/index.html, and the insulin line on insulin pages; decision 79) ---- */
 
 .help-insulin-box {

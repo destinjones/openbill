@@ -13,6 +13,7 @@ import { esc } from '../core/esc.js';
 import { PRICE_STATES, STATE_INFO } from '../core/provenance.js';
 import { RULES, PART_B_SETTING_NOTE, PART_D_BLANK_FLAG_NOTE, EXTREME_HIGH, EXTREME_LOW, PAID_MAX_USD, summarizeProduct, defaultQuantity, formatSpreadMultiple, paidComparison } from '../core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, PAID_PRIVACY, NOT_YOUR_PRICE, say, choices, tableRows, strongParts } from '../core/words.js';
+import { CANNOT_KEYS } from '../core/cite.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES } from '../core/sources.js';
 import { REPO_URL, APP_NAME, SITE_URL } from '../core/config.js';
 import { issueUrl } from '../core/report.js';
@@ -28,6 +29,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze(['rules', 'The rules']),
   Object.freeze(['honesty', 'How prices are presented']),
   Object.freeze(['what-to-ask', 'What to ask at the counter']),
+  Object.freeze(['use-this-number', 'Use this number']),
   Object.freeze(['drug-pages', 'The drug pages']),
   Object.freeze(['sources', 'Sources']),
   Object.freeze(['joins', 'How the files are joined']),
@@ -511,6 +513,22 @@ ${tableRows('method.ask.when').map(([k, v]) => html`<tr><th scope="row">${k}</th
 <p>${say('method.ask.after', { context: say('n2.context') })}</p>`;
 }
 
+/** Use this number (N8, decision 87): what citeNumber() in src/core/cite.js builds, and the dated link. */
+function useThisNumber() {
+  return html`<p>${say('method.cite.intro')}</p>
+<table class="source-facts">
+<caption>The parts, in order (citeNumber in src/core/cite.js)</caption>
+<tbody>
+${tableRows('method.cite.parts').map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>
+`)}</tbody>
+</table>
+<p>${say('method.cite.cannot')}</p>
+<ul class="cite-cannot">
+${CANNOT_KEYS.map((k) => html`<li>${strongParts(say(k)).map((p) => (p.strong ? html`<strong>${p.text}</strong>` : p.text))}</li>
+`)}</ul>
+<p>${say('method.cite.after')}</p>`;
+}
+
 function drugPages(a) {
   const pc = a.pharmClasses;
   return html`<p>On the website, each product also has a page of its own, and there is a page for each drug class and an A to Z index. These pages are built from data/drugs.json with the same rules as the card each time the site is published; they are not kept in the repository. They have no script. Their numbers are in the page itself, each with its state and source line, and each page links to the interactive card for its product, where you can change the quantity or enter what you were charged. Start from the ${link(
@@ -871,6 +889,7 @@ export function renderMethodology(ctx) {
     rules: rules(a, doc),
     honesty: honesty(),
     'what-to-ask': whatToAsk(),
+    'use-this-number': useThisNumber(),
     'drug-pages': drugPages(a),
     sources: sources(doc),
     joins: joins(a, doc),

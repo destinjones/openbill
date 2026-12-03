@@ -11,14 +11,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, ROOT, MARKER } from '../tools/site.mjs';
+import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, appBuildId, ROOT, MARKER } from '../tools/site.mjs';
 import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts, appHash } from '../src/build/drugpage.js';
 import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
 import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, paidLadder } from '../src/core/rules.js';
-import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say } from '../src/core/words.js';
+import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, strongParts } from '../src/core/words.js';
+import { citeNumber } from '../src/core/cite.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
 import { siblings, classStanding, SIBLING_LIMIT, genericOption } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
@@ -563,6 +564,49 @@ test('every drug page asks the questions in the spec’s words', () => {
     // How the questions are chosen: methodology.html#what-to-ask (decision 85).
     assert.ok(next.slice(0, next.indexOf('</section>')).includes('methodology.html#what-to-ask">How the questions are chosen</a>'), `${rel}: the rule's link`);
   }
+});
+
+// N8 (decision 87): "Use this number", closed after the questions: citeNumber()'s sentences, claims,
+// citations and "Check it yourself" links as plain text and links, naming openbill.html's build.
+// No button and nothing that runs. What every page would say alike is a link (decision 52): the
+// claims "You cannot say" without their reasons, and no NADAC definition.
+test('every drug page: "Use this number" is core’s citeNumber() as plain text and links, closed, with no button or script', () => {
+  const build = appBuildId(fs.readFileSync(path.join(site.out, 'openbill.html'), 'utf8'));
+  assert.equal(site.model.buildId, build, 'the build of the app the site carries');
+  let medicare = 0;
+  let checks = 0;
+  for (const [name, { rel, html }] of pages) {
+    const f = site.model.facts.get(name);
+    const x = citeNumber(f.s, { build_id: build, page_url: `${SITE_URL}${f.path}` });
+    const at = html.indexOf('<details class="cite" id="use-this-number">');
+    assert.ok(at > html.indexOf('id="h-ask"') && html.indexOf('id="h-ask"') > 0, `${rel}: closed, after the questions`);
+    const block = html.slice(at, html.indexOf('</details>', at) + '</details>'.length);
+    const text = textOf(block);
+    assert.doesNotMatch(block, /<button|<script|<form|<input|<textarea|\son[a-z]+\s*=|\sopen[\s>]/i, `${rel}: nothing to press and nothing that runs`);
+    assert.ok(block.includes(`<summary><h2 id="h-cite">${esc(say('cite.summary'))}</h2></summary>`), `${rel}: its heading`);
+    for (const l of x.quote.lines) assert.ok(block.includes(`<p>${esc(l.text)}</p>`), `${rel}: ${l.key}`);
+    for (const l of x.can) assert.equal(block.includes(`<li>${esc(l.text)}</li>`), l.key !== 'note.nadac.full', `${rel}: ${l.key}`);
+    for (const l of x.cannot) {
+      const parts = strongParts(l.text);
+      assert.ok(block.includes(`<li><strong>${esc(parts[0].text)}</strong></li>`), `${rel}: the claim ${l.key}`);
+      assert.ok(!text.includes(parts[1].text.trim()), `${rel}: ${l.key}'s reason is a link`);
+    }
+    assert.ok(block.includes('<a href="../../methodology.html#use-this-number">Why each of these cannot be said</a>'), `${rel}: the reasons`);
+    for (const part of [x.link.url, x.link.note, x.footnote, x.apa]) assert.ok(block.includes(`>${esc(part)}</p>`), `${rel}: ${part.slice(0, 40)}`);
+    assert.ok(block.includes(`<pre class="cite-text cite-bibtex">${esc(x.bibtex)}</pre>`), `${rel}: BibTeX`);
+    assert.ok(x.footnote.includes(`build ${build}`) && x.bibtex.includes(`url          = {${SITE_URL}${f.path}}`), `${rel}: the build and the page`);
+    for (const c of x.checks) {
+      assert.ok(block.includes(`<li><a href="${esc(c.href)}" rel="noopener">${esc(c.text)}</a> <span class="cite-says">${esc(c.says)}</span></li>`), `${rel}: ${c.kind}`);
+      checkLink(rel, c.href);
+      checks += 1;
+    }
+    if (!miss(f.s.reference)) {
+      medicare += 1;
+      assert.ok(text.includes(NOT_YOUR_PRICE), `${rel}: a Medicare figure, and Medicare's price is not your price`);
+    }
+    assert.deepEqual(bannedIn(text), [], rel);
+  }
+  assert.ok(medicare > 0 && checks > pages.size, `${medicare} with a Medicare figure, ${checks} links`);
 });
 
 // N2 (decision 85): the card's ladder without the reader's row, core's rows in core's order, and a
