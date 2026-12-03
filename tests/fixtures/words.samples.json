@@ -566,6 +566,7 @@
  "app.title": {},
  "app.meta": {},
  "app.intro": {},
+ "app.terms": {},
  "status.text": {
   "name": "ARIPIPRAZOLE 10 MG TABLET",
   "qty_phrase": "30 tablets",
@@ -900,6 +901,7 @@
  "method.shows.compare": {},
  "method.shows.f4": {},
  "method.shows.paid": {},
+ "method.shows.ask": {},
  "method.notshown.your_price": {},
  "method.notshown.cash": {},
  "method.example.nadac_dt": {},
@@ -969,8 +971,10 @@
  },
  "press.base_rate": {
   "n_partd": "#,###",
-  "median_multiple": "#.#×",
-  "top_pct": "##%"
+  "median_multiple": "#.# times",
+  "at_or_above_pct": "##%",
+  "showcase_multiple": "##.# times",
+  "n_below": "###"
  },
  "press.mfp_example": {
   "mfp_name": "Eliquis 5 mg",
@@ -1065,11 +1069,6 @@
  },
  "n2.q.cash.placeholder": {},
  "n2.q.generic": {},
- "n2.q.quantity": {
-  "unit_word": "tablet",
-  "alt_qty": "90",
-  "unit_plural": "tablets"
- },
  "n2.q.ndc": {
   "nadac_unit_lo": "$0.#####",
   "nadac_unit_hi": "$0.#####",
@@ -1086,5 +1085,56 @@
  "n2.context": {},
  "n2.not_advice": {},
  "n2.copy": {},
- "n2.static_link": {}
+ "n2.static_link": {},
+ "n2.static.sources": {},
+ "n2.row.generic": {},
+ "n2.row.nadac": {},
+ "n2.row.partb": {
+  "quarter": "Oct 1 to Dec 31, 2026"
+ },
+ "n2.row.yours": {},
+ "n2.ladder.title": {
+  "qty_phrase": "the 1,000 tablets you set"
+ },
+ "n2.d.more": {
+  "diff": "$99,999.99"
+ },
+ "n2.d.less": {
+  "diff": "$99,999.99"
+ },
+ "n2.d.same": {},
+ "n2.d.range": {
+  "diff_lo": "$99,999.99",
+  "diff_hi": "$99,999.99"
+ },
+ "n2.d.range.less": {
+  "diff_lo": "$99,999.99",
+  "diff_hi": "$99,999.99"
+ },
+ "n2.d.span": {
+  "diff_less": "$99,999.99",
+  "diff_more": "$99,999.99"
+ },
+ "n2.told": {},
+ "n2.copy.head": {
+  "name": "ABILIFY MAINTENA ER 400 MG PREFILLED SYRINGE KIT",
+  "qty_phrase": "1 package (1 kit)",
+  "nadac_asof": "2026-12-02"
+ },
+ "n2.copy.head.noqty": {
+  "name": "ABILIFY MAINTENA ER 400 MG PREFILLED SYRINGE KIT",
+  "nadac_asof": "2026-12-02"
+ },
+ "n2.share": {},
+ "n2.copied": {},
+ "n2.copy_failed": {},
+ "n2.q.generic.linked": {
+  "generic_name": "METHYLPHENIDATE HCL ER 54 MG TABLET (OSMOTIC RELEASE ORAL SYSTEM)"
+ },
+ "n2.q.otc": {},
+ "n2.q.amount.qty": {
+  "qty_phrase": "1 package (2 x 120 mL)"
+ },
+ "n2.q.partd.average": {},
+ "n2.q.partial": {}
 }

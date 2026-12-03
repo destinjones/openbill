@@ -125,6 +125,33 @@ export function multipleWords(ratio) {
   return `${multipleNumber(ratio)} times`;
 }
 
+/** Below this, Medicare Part D's figure per unit reads as lower than the average invoice price (describeSpread's "less" form). */
+export const BASE_RATE_BELOW = 0.95;
+
+/**
+ * W06 (the press kit's base rate): where one card's Part D multiple stands among every card that
+ * shows one. Each card counts once, by the multiple it shows (the low end of a range across NDCs),
+ * so the figures count exactly what the cards show: how many there are (`n`), their median (the
+ * mean of the two middle ones when `n` is even), how many are at or above this card's own and
+ * that share of `n` as a whole percent rounded up (so the card itself never counts as 0%), and
+ * how many are below BASE_RATE_BELOW. Null when this card shows no Part D multiple.
+ * @param {object[]} summaries summarizeProduct() of every card, at its starting quantity
+ * @param {object} card summarizeProduct() of the card in question (one of `summaries`)
+ * @returns {{ n: number, median: number, mine: number, at_or_above: number, at_or_above_pct: number, below: number }|null}
+ */
+export function multipleBaseRate(summaries, card) {
+  const partD = (x) => Boolean(x && x.compare && x.compare.shown && x.compare.kind === 'part_d' && x.compare.multiple);
+  if (!Array.isArray(summaries)) throw new TypeError('multipleBaseRate needs a list of summaries');
+  if (!partD(card)) return null;
+  const values = summaries.filter(partD).map((x) => x.compare.multiple.min.value).sort((a, b) => a - b);
+  const n = values.length;
+  if (!n) return null;
+  const mine = card.compare.multiple.min.value;
+  const median = n % 2 ? values[(n - 1) / 2] : (values[n / 2 - 1] + values[n / 2]) / 2;
+  const atOrAbove = values.filter((v) => v >= mine).length;
+  return Object.freeze({ n, median, mine, at_or_above: atOrAbove, at_or_above_pct: Math.ceil((100 * atOrAbove) / n), below: values.filter((v) => v < BASE_RATE_BELOW).length });
+}
+
 const days = dayWords;
 
 /** The most a reader can enter as what they were charged, in dollars (paidComparison). */
@@ -262,7 +289,7 @@ export const RULES = Object.freeze([
     id: 'what-you-paid',
     title: PAID_RULE.title,
     summary: PAID_RULE.rest,
-    formula: 'difference = what you were charged − quantity × NADAC per unit (unrounded), shown to the cent; no multiple',
+    formula: 'rows sorted by low bound, ties in the order generic NADAC, NADAC, estimate, Medicare, yours; difference = your amount − quantity × NADAC per unit (unrounded), and the same for the generic’s NADAC, shown to the cent; no multiple',
     description: say('method.rule.paid'),
   }),
   Object.freeze({
@@ -768,6 +795,176 @@ export function paidComparison(paidUsd, summary) {
     how,
     lines: Object.freeze([line(key, sentence), ...(checkRule ? [line('paid.check_rule', checkRule)] : []), line('paid.context', context)]),
   });
+}
+
+// ---- Told a price: the ladder (N2, decision 85) -----------------------------------------------
+
+/** The ladder's rows in their fixed order, which breaks a tie between two equal low bounds. */
+export const LADDER_ORDER = Object.freeze(['generic', 'nadac', 'f4', 'medicare', 'yours']);
+
+/** n2.medicare_note.* by the kind of Medicare figure: what it includes, and NOT_YOUR_PRICE. */
+const LADDER_MEDICARE_NOTE = Object.freeze({ part_d: 'n2.medicare_note.partd', mfp: 'n2.medicare_note.mfp', part_b: 'n2.medicare_note.partb' });
+
+/**
+ * One difference of the ladder's sentence, from the unrounded totals `lo` and `hi` (decimal
+ * strings, the reader's own arithmetic: decision 17): n2.d.same, .more, .less on one figure;
+ * n2.d.range, .range.less or .span on a range by NDC.
+ */
+function ladderDiff(paid, lo, hi, one) {
+  const abs = (x) => formatMoney(Math.abs(x));
+  if (one) {
+    if (roundMoney(paid) === roundMoney(Number(lo))) return say('n2.d.same');
+    const d = Number(subtractDecimal(paid, lo));
+    return say(d > 0 ? 'n2.d.more' : 'n2.d.less', { diff: abs(d) });
+  }
+  const dLo = Number(subtractDecimal(paid, hi)); // against the dearest total
+  const dHi = Number(subtractDecimal(paid, lo)); // against the cheapest total
+  const pc = cents(paid);
+  if (pc > cents(Number(hi))) return say('n2.d.range', { diff_lo: abs(dLo), diff_hi: abs(dHi) });
+  if (pc < cents(Number(lo))) return say('n2.d.range.less', { diff_lo: abs(dHi), diff_hi: abs(dLo) });
+  return say('n2.d.span', { diff_less: abs(dLo), diff_more: abs(dHi) });
+}
+
+/** "$3.56", or "$3.48 – $3.61" across NDCs, as the card writes a pack total. */
+function ladderMoney(min, max) {
+  const a = formatMoney(min.value);
+  const b = formatMoney(max.value);
+  return a === b ? a : `${a} – ${b}`;
+}
+
+/**
+ * @typedef {object} LadderRow
+ * @property {'generic'|'nadac'|'f4'|'medicare'|'yours'} id
+ * @property {string} label       n2.row.generic, n2.row.nadac, label.f4, the Medicare figure's own
+ *                                label with its year, or n2.row.yours
+ * @property {string} text        the figure: "$3.56", or "$3.48 – $3.61" across NDCs
+ * @property {number} lo          its low bound, which orders the rows
+ * @property {number} hi
+ * @property {string|null} state  the state chip; null on the reader's own row, which is tagged
+ *                                "your number" (chip 'yours') and carries no state
+ * @property {'yours'|null} chip
+ * @property {{ key: string, text: string }|null} note  what the row is: the generic's lead, the F4
+ *                                note (never a cash price), n2.medicare_note.* with NOT_YOUR_PRICE
+ * @property {readonly object[]} records  the records behind the figure, for its provenance line
+ * @property {readonly object[]|null} inputs  inputDates() of a calculated figure's inputs
+ */
+
+/**
+ * Told a price (N2, decision 85): the figures on the card for its quantity, lowest first, with the
+ * reader's own number among them, and one sentence. DOM-free and pure; the amount is never stored or
+ * sent anywhere by this code.
+ *
+ * - The rows (LadderRow): the corresponding generic's NADAC total (genericOption() class A or B,
+ *   `filed`), this product's NADAC total (state from summary.pack), the NADAC + median Medicaid fee
+ *   estimate (`estimated`, never a cash price), the Medicare figure with its year and n2.medicare_note
+ *   (its total includes fees or the patient's share, so the rows are not built alike: FX-06), and the
+ *   reader's number. Sorted by low bound; a tie keeps LADDER_ORDER. No row is ranked by colour, and
+ *   none is called fair, cheap or anything like it: the words are the slots'.
+ * - A figure the card does not have goes to `missing`, last, as "We don't know yet: <reason>"
+ *   (n2.missing_row): a brand with no generic on file (class C), no Medicare figure, no fee estimate.
+ *   A generic or a biologic, which has no generic row, has no generic entry at all.
+ * - `sentence`, only with a usable amount: n2.ladder ("For 30 tablets, $587.00 is $586.15 more than
+ *   the generic's average invoice price and $15.25 more than this product's.": LIPITOR 20 MG, file of
+ *   2026-12-02) when the generic has a total, else n2.ladder.own. The differences are the reader's own arithmetic on the unrounded totals
+ *   (decision 17); a range by NDC reads "$x to $y more". No multiple, and no difference against the fee
+ *   estimate or a Medicare figure.
+ * - Held back (`held`) on a placeholder quantity, or with no pack total: no rows and no sentence, only
+ *   the line that says why (FX-01, decision 63).
+ * @param {number|string|null} paid what the reader typed, or null/'' for the ladder without them
+ *   (a drug page)
+ * @param {object} summary summarizeProduct() of the card
+ * @param {object|null} generic genericOption() for the card's quantity, or null
+ * @param {object} [qtyState] the card's QuantitySummary (summary.quantity when omitted)
+ * @returns {object} frozen { valid, problem, code, paid, held, held_line, title, rows, missing,
+ *   sentence, check_rule, context, lines }; `valid` is false only for an amount parsePaid() refuses
+ */
+export function paidLadder(paid, summary, generic, qtyState) {
+  if (!summary || !summary.quantity || !summary.nadac) throw new TypeError('paidLadder needs summarizeProduct() of the card');
+  const q = qtyState || summary.quantity;
+  const given = !(paid === undefined || paid === null || (typeof paid === 'string' && paid.trim() === ''));
+  const p = given ? parsePaid(paid) : null;
+  const context = line('n2.context', say('n2.context'));
+  const out = (o) =>
+    Object.freeze({
+      valid: true,
+      problem: null,
+      code: null,
+      paid: p && p.valid ? p.value : null,
+      held: false,
+      held_line: null,
+      title: null,
+      rows: Object.freeze([]),
+      missing: Object.freeze([]),
+      sentence: null,
+      check_rule: null,
+      context,
+      lines: Object.freeze([]),
+      ...o,
+    });
+  if (p && !p.valid) return out({ valid: false, problem: p.problem, code: p.code });
+  const pack = summary.pack;
+  if (q.placeholder || !pack || pack.missing) {
+    const heldLine = q.placeholder ? line(q.placeholder_key || 'qty.placeholder', q.placeholder_line) : line('pack.missing', (pack && pack.reason) || 'No quantity entered.');
+    return out({ held: true, held_line: heldLine, lines: Object.freeze([heldLine]) });
+  }
+  const qty = decimalString(pack.qty);
+  const rows = [];
+  const gaps = [];
+  const row = (r) => rows.push(Object.freeze({ chip: null, note: null, inputs: null, ...r, records: Object.freeze([...(r.records || [])]) }));
+  const gap = (id, label, reason) => gaps.push(Object.freeze({ id, label, reason, text: say('n2.missing_row', { reason }) }));
+
+  // The corresponding generic CMS files on a brand's rows (N1): class A or B has a figure.
+  const g = generic || null;
+  let genericExact = null;
+  if (g && g.kind === 'none') gap('generic', say('n2.row.generic'), g.text);
+  else if (g && (g.kind === 'linked' || g.kind === 'filed')) {
+    if (!g.pack || g.pack.missing) gap('generic', say('n2.row.generic'), (g.pack && g.pack.reason) || 'No quantity entered.');
+    else {
+      row({ id: 'generic', label: say('n2.row.generic'), text: ladderMoney(g.pack.min, g.pack.max), lo: g.pack.min.value, hi: g.pack.max.value, state: g.state, note: line('generic.lead', g.lead), records: g.range.records });
+      genericExact = { lo: multiplyDecimal(g.range.min.value, qty), hi: multiplyDecimal(g.range.max.value, qty), same: g.pack.same };
+    }
+  }
+
+  // This product's average invoice price for the quantity.
+  const nadacState = pack.min.state === pack.max.state ? pack.min.state : summary.nadac.state;
+  row({ id: 'nadac', label: say('n2.row.nadac'), text: ladderMoney(pack.min, pack.max), lo: pack.min.value, hi: pack.max.value, state: nadacState, records: summary.nadac.records });
+
+  // The NADAC + median Medicaid fee estimate (F4): estimated, never a cash price.
+  const m = summary.medicaid_fee;
+  if (!m || m.missing) gap('f4', say('label.f4'), (m && m.reason) || 'No state fee table was given.');
+  else if (m.held) gap('f4', say('label.f4'), m.held_line);
+  else {
+    const recs = summary.nadac.same ? [summary.nadac.min] : [summary.nadac.min, summary.nadac.max];
+    const inputs = inputDates([...recs.map((record) => ({ label: 'NADAC', record })), { label: say('source.fees.name'), record: m.fee.record }]);
+    row({ id: 'f4', label: say('label.f4'), text: ladderMoney(m.min, m.max), lo: m.min.value, hi: m.max.value, state: m.min.state === m.max.state ? m.min.state : 'estimated', note: line('note.f4.hero', say('note.f4.hero')), records: m.same ? [m.min] : [m.min, m.max], inputs });
+  }
+
+  // The Medicare figure, with its year and what it includes (FX-06), and NOT_YOUR_PRICE.
+  const ref = summary.reference;
+  if (!ref || ref.missing) gap('medicare', say('label.medicare_missing'), summary.medicare_reason ? summary.medicare_reason.text : (ref && ref.reason) || say('compare.none'));
+  else if (!ref.pack || ref.pack.missing) gap('medicare', ref.label_unit || ref.label, (ref.pack && ref.pack.reason) || 'No quantity entered.');
+  else {
+    const noteKey = LADDER_MEDICARE_NOTE[ref.kind];
+    const label = ref.kind === 'part_b' && ref.quarter ? say('n2.row.partb', { quarter: ref.quarter }) : ref.label;
+    row({ id: 'medicare', label, text: ladderMoney(ref.pack.min, ref.pack.max), lo: ref.pack.min.value, hi: ref.pack.max.value, state: ref.range.state, note: line(noteKey, say(noteKey)), records: ref.range.records, inputs: ref.inputs || null });
+  }
+
+  // The reader's own number: tagged "your number", with no state.
+  if (p) row({ id: 'yours', label: say('n2.row.yours'), text: formatMoney(p.value), lo: p.value, hi: p.value, state: null, chip: 'yours', records: [] });
+
+  const rank = (r) => LADDER_ORDER.indexOf(r.id);
+  rows.sort((a, b) => a.lo - b.lo || rank(a) - rank(b));
+  gaps.sort((a, b) => LADDER_ORDER.indexOf(a.id) - LADDER_ORDER.indexOf(b.id));
+  const title = line('n2.ladder.title', say('n2.ladder.title', { qty_phrase: q.vars.qty_phrase }));
+  if (!p) return out({ title, rows: Object.freeze(rows), missing: Object.freeze(gaps) });
+
+  const own = ladderDiff(p.value, multiplyDecimal(summary.nadac.min.value, qty), multiplyDecimal(summary.nadac.max.value, qty), pack.same || pack.min.value === pack.max.value);
+  const paidText = formatMoney(p.value);
+  const sentence = genericExact
+    ? line('n2.ladder', say('n2.ladder', { qty_phrase: q.vars.qty_phrase, paid: paidText, d_generic: ladderDiff(p.value, genericExact.lo, genericExact.hi, genericExact.same || roundMoney(Number(genericExact.lo)) === roundMoney(Number(genericExact.hi))), d_own: own }))
+    : line('n2.ladder.own', say('n2.ladder.own', { qty_phrase: q.vars.qty_phrase, paid: paidText, d_own: own }));
+  const checkRule = q.start === 'rule30' ? line('paid.check_rule', say('paid.check_rule', { qty: q.vars.qty, unit_plural: q.vars.unit_plural })) : null;
+  return out({ title, rows: Object.freeze(rows), missing: Object.freeze(gaps), sentence, check_rule: checkRule, lines: Object.freeze([sentence, ...(checkRule ? [checkRule] : [])]) });
 }
 
 /**
@@ -2800,6 +2997,7 @@ function productYears(list, sources) {
  * @property {object} range            Range of the per-unit records
  * @property {readonly string[]} ndcs  the NDCs it covers
  * @property {readonly object[]|null} inputs  Part B: inputDates() of the limit and crosswalk records
+ * @property {string|null} quarter    Part B: its quarter as quarterText writes it; null otherwise
  * @property {readonly string[]} setting_notes Part B setting notes; [] otherwise
  * @property {object} pack             Missing or { qty, min, max, same }: the figure for the quantity
  * @property {string|null} arith       arith.mfp / arith.partd / arith.partb, filled, when pack exists
@@ -2848,6 +3046,7 @@ function medicareSummary(kind, list, pack, ctx) {
     range,
     ndcs: Object.freeze(list.map((x) => x.ndc)),
     inputs: kind === 'part_b' ? inputDates(refs.flatMap((r) => r.inputs)) : null,
+    quarter: kind === 'part_b' ? ctx.years.quarter || null : null,
     setting_notes: kind === 'part_b' ? Object.freeze(distinctSorted(refs.map((r) => r.setting_note))) : Object.freeze([]),
     pack: rpack,
     arith,
@@ -2980,9 +3179,12 @@ function compareSummary(kind, perNdc, pack, ctx) {
   const notCompared = say('value.not_compared');
   const base = { kind, label: say('label.compare'), shown: false, multiple: null, hero: notCompared, words: null, headline: null };
   const done = (form, lines, extra = {}) => Object.freeze({ ...base, form, lines: Object.freeze(lines), ...extra });
-  if (kind === null) return done('none', [line('compare.none', say('compare.none'))]);
-  if (kind === 'mfp') return done('mfp', mfpCompareLines(perNdc));
-  if (ctx.quantity.placeholder) return done('placeholder', [line(ctx.quantity.placeholder_key, ctx.quantity.placeholder_line)]);
+  // FX-01 on a placeholder: the section says why there is no comparison yet, whatever the Medicare
+  // figure. Decision 86 moved the line here from under the kicker, where it pushed the hero down.
+  const held = ctx.quantity.placeholder ? [line(ctx.quantity.placeholder_key, ctx.quantity.placeholder_line)] : [];
+  if (kind === null) return done('none', [line('compare.none', say('compare.none')), ...held]);
+  if (kind === 'mfp') return done('mfp', [...mfpCompareLines(perNdc), ...held]);
+  if (ctx.quantity.placeholder) return done('placeholder', held);
   if (!pack.missing && pack.max.value < 0.005) {
     return done('tiny', [line('qty.tiny', say('qty.tiny', { unit_word: ctx.unitWord, nadac_unit: formatUnitPrice(ctx.nadac.max.value) }))]);
   }
