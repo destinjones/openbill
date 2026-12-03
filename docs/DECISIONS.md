@@ -2456,6 +2456,8 @@ lines.
 
 ## 73. Picture alt text describes only what the picture shows
 
+*Amended by [decision 83](#83-stage-3-stage-2s-leftovers-fx-12s-low-items-and-two-owner-calls): the README's screenshot alt text is held to the same rule; it ends at the comparison, in words.*
+
 **Context.** The press page's screenshots and the reveal clip end above the fee estimate
 (decision 70), but their alt text named it.
 
@@ -2700,6 +2702,8 @@ the figures are never updated from memory.
 
 *Amended by [decision 81](#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight): every future price is in the Medicare figure, `note.mfp.later` names itself ("Medicare's negotiated price from 2028-01-01: …"), and the card judges the price on the reader's own date.*
 
+*Amended by [decision 82](#82-negotiated-prices-a-drugs-leaving-date-and-each-cycles-figures-come-from-the-data): `note.mfp.ends` and `note.mfp.left` take the leaving date from the data in any year, `MFP_CYCLES` has 2028, and the first future price names itself too ("Medicare's negotiated price from 2027-01-01: …").*
+
 **Context.** Decision 60 read CMS's negotiated price file of 2026-11-02, whose rows for the drugs
 selected for 2028 had no price yet; the card said CMS had until 2026-11-30 to post them, and after
 that date that our file did not have them. CMS posted them in a file of 2026-11-25 (mfp-49). The
@@ -2755,6 +2759,8 @@ ended; and the panel's line on Part D's older figure (`panel.mfp_vs_partd`) take
 2028 price.
 
 ## 81. The final stage 2 review: a negotiated price starts at the reader's midnight
+
+*Amended by [decision 82](#82-negotiated-prices-a-drugs-leaving-date-and-each-cycles-figures-come-from-the-data): the two items this decision left open are closed.*
 
 **Context.** Four reviews of 30f5087 (numbers, load time, claims, code and tests) found 18 issues.
 The numbers they checked by hand from the raw files all agreed: the showcase, Eliquis at 60, every
@@ -2855,3 +2861,122 @@ cards with a future price changed (61 cards with a 2028 price). The help page an
 changed. Two items from decision 80 stay open: `note.mfp.ends` names only 2026-12-31, and
 `MFP_CYCLES` has 2026 and 2027 only.
 
+## 82. Negotiated prices: a drug's leaving date and each cycle's figures come from the data
+
+**Context.** Decisions 80 and 81 left two items open. `note.mfp.ends` named only 2026-12-31, so in
+2027 the drugs whose 2027 price is their last (Farxiga, Januvia and Janumet among NADAC's products)
+would have said nothing, and from 2028-01-01 their last price would have read as out of date.
+`MFP_CYCLES`, copied in `app.js` and `drugpage.js`, had 2026 and 2027 only, so the card of a 2028
+price would have lost the whole of `panel.mfp_vs_partd`, its warning included. And the first future
+price said "From 2027-01-01: …" beside a second that said "Medicare's negotiated price from
+2028-01-01: …" (decision 81).
+
+CMS's fact sheet for the 2028 prices says how a drug leaves: in its example, a drug that is
+deselected stops being a selected drug on a 1 January, and its negotiated price applies through the
+year before (mfp-52). CMS's file closes a continuing drug's price only when it adds the next one, so
+a price that ends on a 31 December with none starting after it is the drug's last. The same fact
+sheet lists 13 prices for 2028 and estimates that, had they applied in 2025, net spending would have
+been about 45% lower (mfp-53; about 33% with Manufacturer Discount Program spending counted, which
+the card does not repeat).
+
+**Decision.**
+
+- `mfpStatus()` reads the leaving date from the data, in any year. A price that ends on a 12-31 with
+  none starting after it gives `leaves`, the 1 January after it (`leavesAfter()` in `rules.js`), and
+  `note.mfp.ends` says: "This drug leaves Medicare's negotiation program on {mfp_leave}, so this
+  price applies only through {mfp_end}."
+- After that day the status is `left`, and the card says `note.mfp.left`: "This drug left Medicare's
+  negotiation program on {mfp_leave}. Its negotiated price applied through {mfp_end}." `ended` stays
+  for a price that ends on any other day, with the out-of-date chip: there CMS's file is behind.
+  **Owner call.** Default: `left` carries no chip, since a drug leaving on schedule is not stale
+  data. Alternatives: an "ended" chip on `left`, or the out-of-date chip as before.
+- `MFP_CYCLES` is one table in `rules.js` (2026: ten prices, 22%; 2027: fifteen, 44%; 2028:
+  thirteen, 45%), read through `mfpVsPartDText()` by the card and the drug pages. A cycle missing
+  from it cuts only CMS's estimate from `panel.mfp_vs_partd`, never the warning. `tests/data.test.js`
+  holds every cycle in `data/drugs.json` to the table, and each count to the drugs the file prices
+  for that cycle (10, 15, 13).
+- `note.mfp.next` reads as `note.mfp.later` does: "Medicare's negotiated price from 2027-01-01:
+  $4.257193 per tablet, $127.72 for 30 tablets." (Eliquis 5 mg at 30), then "Medicare's negotiated
+  price from 2028-01-01: $4.40044 per tablet, $132.01 for 30 tablets."
+
+**Counts** (the data of 2026-12-02: 120 products with a negotiated-price row, each at its starting
+quantity). On 2026-12-03, 23 products (Entresto, NovoLog, Fiasp and their insulin aspart, Stelara,
+Xarelto) say `note.mfp.ends` with 2027-01-01. From 2027-01-01 those 23 say `note.mfp.left`, and 10
+(Farxiga, Januvia, Janumet) say `note.mfp.ends` with 2028-01-01. From 2028-01-01, 35 say
+`note.mfp.left`; two of them are dapagliflozin products whose one NDC with Farxiga's price made them
+`partial` before.
+
+**Sources.** mfp-52, mfp-53: CMS, [Medicare Drug Price Negotiation Program: Negotiated Prices for
+Initial Price Applicability Year 2028](https://www.cms.gov/files/document/fact-sheet-negotiated-prices-ipay-2028.pdf),
+6 pages, read 2026-12-03: its footnote 2 ("Only 13 prices are listed below"), "Estimated Medicare
+Net Savings in 2025" (about 45%, and about 33% with MDP spending) and its answer to "How long do
+these negotiated prices apply?" (the drug ceases to be selected on Jan. 1, 2029, and the price
+applies for 2028, in its example). The leavers and their last prices: CMS's file of 2026-11-25
+(mfp-51).
+
+**Consequences.** Closes the two items decisions 80 and 81 left open. The 2027 pins in
+`tests/rules.test.js` change to the new wording; the `ended` cases that used a 2026-12-31 end are
+`left` now, a new case pins `ended` on a 2026-09-30 end, and others pin `left` and the 2028 leaver.
+`tools/quality.js` counts `left`, and the methodology page names it when a product has it. A cycle
+CMS adds needs one row in `MFP_CYCLES`, with its facts; the data test fails until it has one.
+
+## 83. Stage 3: stage 2's leftovers, FX-12's low items, and two owner calls
+
+**Context.** Stage 2 left six items open; the negotiated-price leaving dates and cycles are decision
+82. The audit's FX-12 list holds eleven low items (W13, W15, W17, W18, W20, W22, W23, W24, OB-15,
+SITE-17, J11). Each was read on the current page before it was changed.
+
+**Decision.**
+
+*Tests that checked nothing.*
+- Decision 49's shipping-case pin named TACLONEX 0.005%-0.064% SUSPENSION, which left NADAC, so the
+  test returned before its checks. It now pins ESTRACE 0.01% CREAM: FDA's NDC Directory lists NDC
+  00430-3754-14 as 36 cartons of one 42.5 g tube each, so the card starts at one carton (42.5 grams),
+  and the drug page's FAQ gives the shipping case.
+- The two omeprazole spot checks skipped because NDC 00781286810 left NADAC. They use 00781286892, an
+  OMEPRAZOLE DR 20 MG CAPSULE in the file of 2026-12-02, checked by hand on 2026-12-03 against the
+  NADAC API ($0.03116 per EA, effective 2026-11-18, code 1), openFDA (Sandoz omeprazole 20 mg,
+  capsule, delayed release, prescription) and the Part D API (Omeprazole, 2024, $0.1715680411 per
+  unit). All 84 spot checks run and none skip; decision 12's floor of ten live checks holds.
+- Two regular expressions in the tests held a backspace character where `\b` was meant, so their
+  clauses could never match.
+- The test fixture names CMS's negotiated-price file as the pipeline records it since decision 80:
+  the undated link, the cached name and the served name.
+
+*The README's picture.* Amends [decision 73](#73-picture-alt-text-describes-only-what-the-picture-shows):
+the README's screenshot (`docs/img/card-360.png`, 360×780) ends at "How the two compare" (decision
+70), and its alt text named the fee estimate below it. The alt text now leaves the estimate out,
+says "for 30 tablets" and gives the multiple in words: "How the two compare: 12.5 times, estimated."
+`tools/showcase.mjs` checks the README against the multiple in words.
+
+*FX-12.*
+
+| Item | What the page said | Now |
+|---|---|---|
+| W13 | NADAC "a weekly survey" | Already fixed in stage 2: a monthly survey, posted weekly. No change. |
+| W15 | "Codes 4 mean the price was carried forward" | Code 2 was fixed by decision 76; one code is now said in the singular, "Code 4 means". |
+| W17 | The kit note and the extreme-gap note read as developer text | Already fixed in stage 2: `qty.placeholder` and `compare.extreme.headline`. No change. |
+| W18 | "Every number on the card shows its state, source, file, effective date and retrieved date" | README, ARCHITECTURE and the methodology page say which figures carry the full line: those read from a file; a calculated figure shows its state and each input's own date or period; a search result and the paid line show a state. |
+| W20, SITE-17 | No page said who runs OpenBill or that it has no ads | Every footer: `footer.who`, "OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel." |
+| W22 | "The others' reasons are …" of one NDC | `card.coverage.other`, `card.coverage.one.other`, `note.mfp.partial.none.other`, `note.mfp.partial.none.many.other`: "The other's reason is in Sources and method.", "The other has none." 83 products. |
+| W23 | "New FDA NDC Directory files come out every day." | `fresh.fda`: "FDA NDC Directory file of {date}: {n} days old. OpenBill takes only names, forms and package sizes from it." The Part D half was fixed in stage 2. |
+| W24 | Part D "is not specific to this NDC" on a card of many NDCs | "… not specific to any one product or package code (NDC)." |
+| OB-15 | "30 × $72.19217" beside $2,165.76 (that product is $2,165.77) | `workingUnitPrice()`: the fewest decimals, from 5 (6 for a negotiated price) up to 10, that reproduce the total: "30 × $72.1921665". 36,630 ends checked, none off; at most 8 decimals. |
+| J11 | Search rows: "NADAC $0.01451 to $0.016 per EA" | `startingPrice()`: the card's opening total, then the per-unit prices in the card's unit word: "$0.44 – $0.48 for 30 tablets · filed · NADAC $0.01451 to $0.016 per tablet" (fixture metformin). Every one of 5,950 products' totals equals its card's; 12 priced in more than one unit show only their prices. |
+
+**Owner calls.**
+1. Naming the owner on every page. Default: `footer.who` names Destin Jones, as `CITATION.cff` and
+   `GOVERNANCE.md` do. Alternatives: "an independent open-source project" with no name, or a link to
+   `GOVERNANCE.md` in place of the name.
+2. No `publisher` in the drug pages' JSON-LD (SITE-17). Default: none, as before; structured data
+   would carry the owner's name into search results, which is the owner's to choose. Alternative: a
+   `publisher` node (a `Person` with the GitHub profile as its `url`) on every drug, class and help
+   page.
+
+**Sources.** The FX-12 findings; the NADAC, openFDA and Part D APIs as read on 2026-12-03 for the
+omeprazole checks; FDA's NDC Directory of 2026-12-02 for ESTRACE.
+
+**Consequences.** The search row's markup gains `.result-pack` before the chip; its per-unit text
+keeps `.result-price`. Two new slots for it, `result.pack` and `result.unit`. Every page's footer
+gains one line. The cards' working lines may show up to 8 decimals where 5 did not reproduce the
+total.

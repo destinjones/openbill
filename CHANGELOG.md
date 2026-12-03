@@ -93,17 +93,36 @@ Data refreshes are listed too, with the source dates they bring in.
   agonist (decisions 79 and 81).
 - The site has a help page, `/help/`, with the same routes. Every drug page and the footer link it,
   and it is in the sitemap (decision 79).
+- Every page's footer says who runs OpenBill: "OpenBill is an independent open-source project by
+  Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen
+  funnel." (decision 83).
+- A card whose negotiated price is the drug's last says when the drug leaves Medicare's negotiation
+  program, in any year: Entresto, NovoLog, Fiasp, Stelara and Xarelto on 2027-01-01, and Farxiga,
+  Januvia and Janumet on 2028-01-01. After that day it says the drug left, with no out-of-date chip
+  (decision 82).
 
 ### Changed
 
+- Search results lead with the total the card opens with, for its quantity ("$0.44 for 30 tablets"),
+  then NADAC per unit in the card's words ("per tablet", "per mL"), not "per EA" (decision 83).
+- The FDA line on the card says what OpenBill takes from FDA's file: "FDA NDC Directory file of
+  2026-12-02: 1 day old. OpenBill takes only names, forms and package sizes from it." (decision 83).
+- Part D's caveat says its average is "not specific to any one product or package code (NDC)",
+  not "this NDC" (decision 83).
+- The README's screenshot alt text describes only what the picture shows, and says the multiple in
+  words: "12.5 times" (decision 83).
+- The README and the methodology page say which figures carry their file and dates on the card,
+  rather than every number (decision 83).
+- The panel's line on Part D's older figure gives CMS's estimate for the 2028 prices too (thirteen
+  prices, 45% lower net spending), and keeps its warning for any cycle (decision 82).
 - Data refresh: the NADAC file of 2026-12-02 (was 2026-11-04), 30,157 NDCs in 5,950 products (was
   30,102 in 5,955), the FDA NDC Directory of 2026-12-02 and Medicare's negotiated price file of
   2026-11-25 (was 2026-11-02), which adds the prices from 2028-01-01. Part D (data year 2024), the
   Part B limits (October 2026 quarter) and the fee table (quarter ending September 2026) did not
   change.
 - A card with a negotiated price lists every later price beside it, each from its own start
-  date ("From 2027-01-01: ...", then "Medicare's negotiated price from 2028-01-01: ..."), and never
-  as today's price (decision 81). The
+  date ("Medicare's negotiated price from 2027-01-01: ...", then "... from 2028-01-01: ..."), and
+  never as today's price (decisions 81 and 82). The
   line that said CMS had not posted the 2028 prices is gone; Xeljanz and Xolair, dropped before
   CMS set a price, show none (decision 80).
 - Data refresh: the NADAC file of 2026-11-04 (was 2026-10-14), 30,102 NDCs in 5,955 products (was
@@ -212,6 +231,11 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Fixed
 
+- A card's working ("30 × $72.1921665 per tablet") gives the unit price to as many decimals as it
+  takes to come to the total beside it; on 18 cards it was a cent off (decision 83).
+- One package code without the Medicare figure is "the other", in the singular: "The other's reason
+  is in Sources and method." (83 products; decision 83).
+- The methodology page says "Code 4 means", not "Codes 4 mean" (decision 83).
 - An arrow key pressed straight after typing stays in the search list; before, the list could be
   replaced under it and the focus lost.
 - Selecting the search text by dragging past the edge of the box no longer closes the list.
