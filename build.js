@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { packDrugs, linkRows } from './src/core/pack.js';
+import { packDrugs, packedText, linkRows } from './src/core/pack.js';
 import { esc, safeHref } from './src/core/esc.js';
 import { REPO_URL, APP_NAME, SITE_URL } from './src/core/config.js';
 import { STATE_INFO, PRICE_STATES } from './src/core/provenance.js';
@@ -1278,13 +1278,15 @@ function sourceDates(doc) {
 }
 
 /**
- * Encode the packed data for the page: the JSON text of packDrugs(doc), compressed with
- * deflateRaw (dynamic Huffman codes) and base64-encoded, wrapped in a small JSON descriptor.
+ * Encode the packed data for the page: the JSON text of packDrugs(doc), a chunk to a line
+ * (packedText, so the page can unpack the chunks that have arrived while the rest downloads),
+ * compressed with deflateRaw (dynamic Huffman codes) and base64-encoded, wrapped in a small JSON
+ * descriptor.
  * @param {object} doc
  * @returns {{ descriptor: object, jsonText: string }}
  */
 export function encodeData(doc) {
-  const jsonText = JSON.stringify(packDrugs(doc));
+  const jsonText = packedText(packDrugs(doc));
   const raw = Buffer.from(jsonText, 'utf8');
   const z = deflateRaw(raw);
   return {

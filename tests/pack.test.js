@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PACK_FORMAT, DRUGS_SCHEMA, TABLE_KEYS, TRANSFORMS, packDrugs, unpackDrugs, createUnpacker, linkRows } from '../src/core/pack.js';
+import { PACK_FORMAT, DRUGS_SCHEMA, TABLE_KEYS, TRANSFORMS, CHUNK_ITEMS, packDrugs, packedText, packedTextReader, unpackDrugs, createUnpacker, linkRows } from '../src/core/pack.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json', import.meta.url), 'utf8'));
 const viaJson = (x) => JSON.parse(JSON.stringify(x));
@@ -203,6 +203,53 @@ test('createUnpacker rebuilds the doc a slice at a time, the same as unpackDrugs
     assert.equal(steps, Math.ceil(u.total / n) - 1, `slices of ${n}`);
     assert.equal(JSON.stringify(u.doc()), JSON.stringify(FIXTURE));
   }
+  // The values come in chunks of CHUNK_ITEMS items, after everything else; given one at a time, as a
+  // page reading the data as it arrives gives them, the unpacker goes as far as it has them.
+  const big = bigDoc(5000);
+  const { chunks, ...header } = viaJson(packDrugs(big));
+  assert.equal(chunks.length, Math.ceil((5000 + Object.keys(big.part_d_names || {}).length + Object.keys(big.part_b_codes || {}).length) / CHUNK_ITEMS));
+  const u = createUnpacker({ ...header, chunks: [] });
+  assert.equal(u.step(10), false, 'nothing to do before the first chunk');
+  for (const c of chunks) {
+    u.add(c);
+    u.step(CHUNK_ITEMS / 2);
+    u.step(CHUNK_ITEMS);
+  }
+  assert.equal(u.step(1), true);
+  assert.equal(JSON.stringify(u.doc()), JSON.stringify(big));
+});
+
+test('packedText is the packed JSON with a chunk a line, and packedTextReader reads it in any pieces', () => {
+  const big = bigDoc(5000);
+  const packed = viaJson(packDrugs(big));
+  const text = packedText(packed);
+  assert.deepEqual(JSON.parse(text), packed);
+  assert.equal(text.split('\n').length, packed.chunks.length + 2);
+  // As the page reads it: the header, then each chunk as it completes, then the fields after them.
+  for (const size of [3, 997, 65536, text.length]) {
+    const reader = packedTextReader();
+    const parts = [];
+    for (let at = 0; at < text.length; at += size) for (const read of reader.push(text.slice(at, at + size))) parts.push(read());
+    const [header, ...chunks] = parts;
+    assert.deepEqual(header.chunks, [], `pieces of ${size}`);
+    assert.equal(chunks.length, packed.chunks.length, `pieces of ${size}`);
+    const u = createUnpacker(header);
+    for (const c of chunks) {
+      u.add(c);
+      u.step(CHUNK_ITEMS);
+    }
+    for (const fields of reader.end()) Object.assign(header, fields);
+    assert.equal(u.step(1), true);
+    assert.equal(JSON.stringify(u.doc()), JSON.stringify(big), `pieces of ${size}`);
+  }
+  // JSON with no line breaks (packed some other way) is read whole at the end.
+  const whole = packedTextReader();
+  assert.deepEqual(whole.push(JSON.stringify(packed)), []);
+  assert.deepEqual(whole.end(), [packed]);
+  // A text cut short is refused, not read as far as it goes.
+  const cut = packedTextReader();
+  cut.push(text.slice(0, text.lastIndexOf('\n') - 5));
+  assert.throws(() => cut.end());
 });
 
 test('pack is small: under 35% of the full JSON', () => {

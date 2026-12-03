@@ -7,7 +7,8 @@
 // plus its leaf values, and the values are stored column by column (one column per path).
 // Strings are interned in one table shared by rows and tables, ordered by frequency, except
 // in columns that are mostly unique (NDCs), which store their strings inline. Everything else
-// in the doc (schema, sources, counts) is stored as is.
+// in the doc (schema, sources, counts) is stored as is. The values come last, CHUNK_ITEMS items
+// to a chunk, so the items can be rebuilt as the chunks arrive (createUnpacker).
 // Before that, a few values an item repeats are written once (pack/3, decision 78): a row's
 // package NDC is its 11-digit NDC with dashes, so only where the dashes go is stored, and a
 // string that quotes another string of the same item (the package description quotes the package
@@ -15,6 +16,12 @@
 // lists them; the marks are characters no string in the doc uses, so each one reads back exactly.
 // unpackDrugs(packDrugs(doc)) deep-equals doc, including key order, null, false and
 // undefined values, empty objects and arrays.
+
+/**
+ * Items per chunk. The items' values are stored a chunk at a time, after everything else, so a page
+ * that reads the data as it arrives can rebuild the first chunks while the rest is still coming.
+ */
+export const CHUNK_ITEMS = 2000;
 
 /** Format version written into every packed doc. */
 export const PACK_FORMAT = 'openbill.pack/3';
@@ -299,7 +306,7 @@ export function packDrugs(doc) {
     itemShapes.push(sid);
     for (let k = 0; k < leaves.length; k++) {
       const [, type, v] = leaves[k];
-      if (type === T_STRING || type === T_NUMBER || type === T_JSON) columns[shape[2 * k]].push([type, v]);
+      if (type === T_STRING || type === T_NUMBER || type === T_JSON) columns[shape[2 * k]].push([type, v, Math.floor(at / CHUNK_ITEMS)]);
     }
   });
 
@@ -324,19 +331,17 @@ export function packDrugs(doc) {
   const strings = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || firstSeen.get(a) - firstSeen.get(b));
   const stringId = new Map(strings.map((s, i) => [s, i]));
 
-  const cols = columns.map((col, ci) =>
-    col.map(([t, v]) => {
-      if (t === T_NUMBER) return v;
-      return inline[ci] ? v : stringId.get(v);
-    }),
-  );
+  const chunks = [];
+  for (let at = 0; at < items.length; at += CHUNK_ITEMS) chunks.push({ items: itemShapes.slice(at, at + CHUNK_ITEMS), columns: paths.map(() => []) });
+  columns.forEach((col, ci) => {
+    for (const [t, v, c] of col) chunks[c].columns[ci].push(t === T_NUMBER || inline[ci] ? v : stringId.get(v));
+  });
 
   const head = {};
   for (const k of Object.keys(doc)) if (k !== 'rows' && !tables.includes(k)) setOwn(head, k, doc[k]);
 
   return {
     format: PACK_FORMAT,
-    head,
     keys: Object.keys(doc),
     tables: tables.map((k) => ({ key: k, keys: Object.keys(doc[k]) })),
     transforms: transforms.map((t) => (t.marks ? [t.id, t.marks] : [t.id])),
@@ -345,16 +350,46 @@ export function packDrugs(doc) {
     shapes,
     inline: inline.map((x) => (x ? 1 : 0)),
     rows: doc.rows.length,
-    items: itemShapes,
-    columns: cols,
+    chunks,
+    head,
   };
 }
 
+// Steps of a plan: make an object, or set a leaf read in one of these ways.
+const K_OBJECT = 0;
+const K_STRING = 1; // an interned string
+const K_RAW = 2; // a number, or a string stored inline
+const K_JSON = 3; // interned JSON text
+const K_JSON_RAW = 4; // JSON text stored inline
+const K_TRUE = 5;
+const K_FALSE = 6;
+const K_NULL = 7;
+const K_EMPTY_OBJECT = 8;
+const K_UNDEFINED = 9;
+
+// Every path and every path prefix as a number, so plans compare numbers, not path text.
+function pathIndex(paths) {
+  const ids = new Map();
+  const idOf = (path) => {
+    const key = JSON.stringify(path);
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = ids.size;
+      ids.set(key, id);
+    }
+    return id;
+  };
+  const prefixes = paths.map((path) => path.slice(0, -1).map((_, d) => idOf(path.slice(0, d + 1))));
+  const full = paths.map(idOf);
+  return { prefixes, full, idOf };
+}
+
 // An item's shape as steps: make the nested objects as their first leaf needs them, then set each
-// leaf. Step [0, parent, key, slot] makes an object in slot; step [1 + type, parent, key, path id]
-// sets a leaf of that type. A shape whose only leaf has the empty path is a bare value (`root`).
-// Then `fixes` undo the transforms of the item's scope on the objects in their slots, in order.
-function planOf(shape, paths, transforms) {
+// leaf. A step is [kind, parent slot, key, slot or path id]: K_OBJECT puts a new object in the slot,
+// every other kind sets a leaf, reading the path's column where it has one. A shape whose only leaf
+// has the empty path is a bare value (`root`). Then `fixes` undo the transforms of the item's scope
+// on the objects in their slots, in order.
+function planOf(shape, paths, index, inline, transforms) {
   const slots = new Map();
   const leaves = new Map();
   const steps = [];
@@ -362,37 +397,43 @@ function planOf(shape, paths, transforms) {
   let size = 1;
   for (let k = 0; k < shape.length; k += 2) {
     const pid = shape[k];
+    const type = shape[k + 1];
     const path = paths[pid];
+    if (type < T_STRING || type > T_UNDEFINED) throw new Error(`unpackDrugs: unknown leaf type ${type}`);
     if (path.length === 0) {
-      root = [shape[k + 1], pid];
+      root = [type, pid];
       continue;
     }
     let parent = 0;
-    for (let d = 0; d < path.length - 1; d++) {
-      const key = JSON.stringify(path.slice(0, d + 1));
-      let slot = slots.get(key);
+    const prefixes = index.prefixes[pid];
+    for (let d = 0; d < prefixes.length; d++) {
+      let slot = slots.get(prefixes[d]);
       if (slot === undefined) {
         slot = size++;
-        slots.set(key, slot);
-        steps.push(0, parent, path[d], slot);
+        slots.set(prefixes[d], slot);
+        steps.push(K_OBJECT, parent, path[d], slot);
       }
       parent = slot;
     }
-    steps.push(1 + shape[k + 1], parent, path[path.length - 1], pid);
-    leaves.set(JSON.stringify(path), { slot: parent, key: path[path.length - 1], type: shape[k + 1] });
+    let kind;
+    if (type === T_STRING) kind = inline[pid] ? K_RAW : K_STRING;
+    else if (type === T_NUMBER) kind = K_RAW;
+    else if (type === T_JSON) kind = inline[pid] ? K_JSON_RAW : K_JSON;
+    else kind = [0, 0, K_TRUE, K_FALSE, K_NULL, K_EMPTY_OBJECT, 0, K_UNDEFINED][type];
+    steps.push(kind, parent, path[path.length - 1], pid);
+    leaves.set(index.full[pid], { slot: parent, key: path[path.length - 1], type });
   }
   const fixes = [];
   if (!root) {
+    const leafAt = (path) => leaves.get(index.idOf(path)) || null;
     for (const t of transforms) {
-      const target = leaves.get(JSON.stringify(t.path));
+      const target = leafAt(t.path);
       if (!target) continue;
       if (t.kind === 'quote') {
-        if (target.type !== T_STRING) continue;
-        const sources = t.from.map((p) => leaves.get(JSON.stringify(p)) || null);
-        fixes.push({ kind: t.kind, target, marks: t.marks, sources });
+        if (target.type === T_STRING) fixes.push({ kind: t.kind, target, marks: t.marks, sources: t.from.map(leafAt) });
         continue;
       }
-      const source = leaves.get(JSON.stringify(t.from));
+      const source = leafAt(t.from);
       if (source && target.type === (t.kind === 'same' ? T_TRUE : T_NUMBER)) fixes.push({ kind: t.kind, target, source });
     }
   }
@@ -401,18 +442,23 @@ function planOf(shape, paths, transforms) {
 
 /**
  * Unpack packDrugs() output a slice at a time, so a page can hand the main thread back between
- * slices. step(n) rebuilds up to n more items and says whether all are done; doc() returns the
- * doc once they are. Throws on an unknown format.
+ * slices. `packed` may come without its chunks, or only some of them: add(chunk) gives the next one
+ * as it arrives. step(n) rebuilds up to n more items from the chunks given so far and says whether
+ * all are done; doc() returns the doc once they are. Throws on an unknown format.
  * @param {object} packed
- * @returns {{ step: (n: number) => boolean, doc: () => object, total: number }}
+ * @returns {{ step: (n: number) => boolean, add: (chunk: object) => void, caughtUp: () => boolean, doc: () => object, total: number }}
  */
 export function createUnpacker(packed) {
   if (!packed || packed.format !== PACK_FORMAT) {
     throw new Error(`unpackDrugs: expected format ${PACK_FORMAT}, got ${packed && JSON.stringify(packed.format)}`);
   }
-  const { strings, paths, shapes, inline, columns } = packed;
-  const total = packed.items.length;
-  const cursor = new Array(columns.length).fill(0);
+  const { strings, paths, shapes, inline } = packed;
+  const total = packed.rows + packed.tables.reduce((n, t) => n + t.keys.length, 0);
+  const chunks = [...(packed.chunks || [])];
+  let chunkAt = 0;
+  let inChunk = 0;
+  const cursor = new Uint32Array(paths.length);
+  const index = pathIndex(paths);
   const items = new Array(total);
   const stack = [];
   // Transforms by scope, and the item range of each scope (rows first, then tables in order).
@@ -431,7 +477,8 @@ export function createUnpacker(packed) {
   }
   let scopeAt = 0;
   let next = 0;
-  const value = (type, pid) => {
+  // A bare item's value (a row that is a string or a number, say).
+  const value = (type, pid, columns) => {
     switch (type) {
       case T_STRING:
         return inline[pid] ? columns[pid][cursor[pid]++] : strings[columns[pid][cursor[pid]++]];
@@ -450,28 +497,68 @@ export function createUnpacker(packed) {
       case T_UNDEFINED:
         return undefined;
       default:
-        throw new Error(`unpackDrugs: unknown leaf type ${type}`);
+        return undefined;
     }
   };
   const step = (n) => {
     const stop = Math.min(total, next + n);
     for (; next < stop; next++) {
+      const chunk = chunks[chunkAt];
+      if (!chunk) break; // the rest has not arrived yet
+      const columns = chunk.columns;
+      if (inChunk === 0) cursor.fill(0);
+      const sid = chunk.items[inChunk++];
+      if (inChunk >= chunk.items.length) {
+        chunkAt++;
+        inChunk = 0;
+      }
       while (scopeAt < scopeEnds.length - 1 && next >= scopeEnds[scopeAt][0]) scopeAt++;
       const [, transforms, plans] = scopeEnds[scopeAt];
-      const sid = packed.items[next];
-      const plan = plans[sid] || (plans[sid] = planOf(shapes[sid], paths, transforms));
+      const plan = plans[sid] || (plans[sid] = planOf(shapes[sid], paths, index, inline, transforms));
       let item;
-      if (plan.root) item = value(plan.root[0], plan.root[1]);
+      if (plan.root) item = value(plan.root[0], plan.root[1], columns);
       else {
         item = {};
         stack[0] = item;
         const s = plan.steps;
         for (let o = 0; o < s.length; o += 4) {
-          if (s[o] === 0) {
-            const obj = {};
-            setOwn(stack[s[o + 1]], s[o + 2], obj);
-            stack[s[o + 3]] = obj;
-          } else setOwn(stack[s[o + 1]], s[o + 2], value(s[o] - 1, s[o + 3]));
+          const at = s[o + 3];
+          let v;
+          switch (s[o]) {
+            case K_OBJECT:
+              v = {};
+              stack[at] = v;
+              break;
+            case K_STRING:
+              v = strings[columns[at][cursor[at]++]];
+              break;
+            case K_RAW:
+              v = columns[at][cursor[at]++];
+              break;
+            case K_JSON:
+              v = JSON.parse(strings[columns[at][cursor[at]++]]);
+              break;
+            case K_JSON_RAW:
+              v = JSON.parse(columns[at][cursor[at]++]);
+              break;
+            case K_TRUE:
+              v = true;
+              break;
+            case K_FALSE:
+              v = false;
+              break;
+            case K_NULL:
+              v = null;
+              break;
+            case K_EMPTY_OBJECT:
+              v = {};
+              break;
+            default:
+              v = undefined;
+          }
+          const key = s[o + 2];
+          if (key === '__proto__') setOwn(stack[s[o + 1]], key, v);
+          else stack[s[o + 1]][key] = v;
         }
         for (const f of plan.fixes) {
           const obj = stack[f.target.slot];
@@ -491,6 +578,8 @@ export function createUnpacker(packed) {
     return next >= total;
   };
   const doc = () => {
+    const packedItems = chunks.reduce((n, c) => n + c.items.length, 0);
+    if (packedItems > total) throw new Error(`unpackDrugs: ${packedItems - total} packed items belong to no table`);
     if (next < total) throw new Error('unpackDrugs: not every item is unpacked yet');
     const rows = items.slice(0, packed.rows);
     const tables = new Map();
@@ -500,7 +589,6 @@ export function createUnpacker(packed) {
       for (const k of t.keys) setOwn(table, k, items[at++]);
       tables.set(t.key, table);
     }
-    if (at !== items.length) throw new Error(`unpackDrugs: ${items.length - at} packed items belong to no table`);
     const out = {};
     for (const k of packed.keys) {
       if (k === 'rows') setOwn(out, k, rows);
@@ -509,7 +597,81 @@ export function createUnpacker(packed) {
     }
     return out;
   };
-  return { step, doc, total };
+  let arrived = chunks.reduce((n, c) => n + c.items.length, 0);
+  // Another chunk, as it arrives; step() goes on into it.
+  const add = (chunk) => {
+    chunks.push(chunk);
+    arrived += chunk.items.length;
+  };
+  // Whether every item that has arrived is rebuilt.
+  const caughtUp = () => next >= Math.min(total, arrived);
+  return { step, add, caughtUp, doc, total };
+}
+
+/**
+ * The JSON text of packDrugs() output with each chunk on a line of its own, and the fields after
+ * `chunks` (the doc's `head`) on the last line: JSON.parse() reads it as it reads
+ * JSON.stringify(packed), and packedTextReader() reads it a line at a time. The page's inline data
+ * is this text (build.js).
+ * @param {object} packed
+ * @returns {string}
+ */
+export function packedText(packed) {
+  const keys = Object.keys(packed);
+  const at = keys.indexOf('chunks');
+  if (at < 0 || !packed.chunks.length) return JSON.stringify(packed);
+  const pick = (list) => {
+    const out = {};
+    for (const k of list) setOwn(out, k, packed[k]);
+    return out;
+  };
+  // ...,"chunks":[ then a chunk a line, then ],"head":...} (or ]} when nothing follows the chunks).
+  const before = JSON.stringify({ ...pick(keys.slice(0, at)), chunks: [] }).slice(0, -2);
+  const after = `]${keys.length > at + 1 ? `,${JSON.stringify(pick(keys.slice(at + 1))).slice(1)}` : '}'}`;
+  return `${before}\n${packed.chunks.map((c) => JSON.stringify(c)).join(',\n')}\n${after}`;
+}
+
+/**
+ * Reads packedText() a piece at a time, as it arrives. push(piece) returns what the pieces so far
+ * complete, in order, each as a function that parses it (so a page can hand the main thread back
+ * between them): the packed doc's fields before its chunks (with chunks: []), then each chunk.
+ * end() returns what is left: the fields after the chunks, as one object; or, for JSON text without
+ * line breaks (packed some other way), the whole packed doc. JSON.stringify() writes no line break
+ * inside a value, so every line break is packedText()'s own.
+ */
+export function packedTextReader() {
+  let pending = '';
+  let started = false;
+  return {
+    push(piece) {
+      const out = [];
+      let from = pending.length;
+      pending += piece;
+      let i = pending.indexOf('\n', from);
+      let lineStart = 0;
+      while (i >= 0) {
+        const line = pending.slice(lineStart, i);
+        if (!started) {
+          started = true;
+          out.push(() => JSON.parse(`${line}]}`));
+        } else out.push(() => JSON.parse(line.endsWith(',') ? line.slice(0, -1) : line));
+        lineStart = i + 1;
+        from = lineStart;
+        i = pending.indexOf('\n', from);
+      }
+      pending = pending.slice(lineStart);
+      return out;
+    },
+    end() {
+      const rest = pending;
+      pending = '';
+      if (!started) return [JSON.parse(rest)];
+      if (!rest.startsWith(']')) throw new Error('packedTextReader: the text does not end as packedText() ends it');
+      const { chunks, ...fields } = JSON.parse(`{"chunks":[${rest}`);
+      if (chunks.length) throw new Error('packedTextReader: a chunk after the last line break');
+      return [fields];
+    },
+  };
 }
 
 /**
