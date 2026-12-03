@@ -414,6 +414,10 @@ export const SLOTS = Object.freeze({
   "fresh.partd": slot("{pd_year} is the newest data year in CMS's Part D Spending by Drug file of {partd_file_date}.", 140),
   // variant: fresh.partd after 913 days: fresh.nadac.stale's shape with 'Part D file' (wording ours, keeps the meaning); facts: pd-01, od-05
   "fresh.partd.stale": slot("The Part D file of {partd_file_date} is {age} days old. CMS posts a new data year once a year, so this figure may have changed.", 140),
+  // FX-12 (W23): the FDA file's age, with what OpenBill takes from it, so a few days' age does not read as overdue; facts: none (the age is counted, and the use is OpenBill's own)
+  "fresh.fda": slot("FDA NDC Directory file of {fda_asof}: {age} days old. OpenBill takes only names, forms and package sizes from it.", 140),
+  // variant: fresh.fda's singular, age 1; facts: none (the age is counted, and the use is OpenBill's own)
+  "fresh.fda.one": slot("FDA NDC Directory file of {fda_asof}: 1 day old. OpenBill takes only names, forms and package sizes from it.", 140),
   // FX-03; facts: pb-17
   "fresh.partb": slot("Part B limits are set for one quarter. These are for {quarter}.", 140),
   // FX-03; facts: pb-17

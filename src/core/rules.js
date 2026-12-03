@@ -1715,7 +1715,8 @@ function partDCaveats(row, context) {
   const outlier = nameOutlier(row, context);
   const caveats = [
     ...(outlier ? [outlier.text] : []),
-    `Part D averages every strength and form sold under ${partDNames(pd) || 'one brand and generic name'} into one figure, so it is not specific to this NDC.`,
+    // FX-12 (W24): "not specific to this NDC" named an NDC the reader never chose, on a card of 31.
+    `Part D averages every strength and form sold under ${partDNames(pd) || 'one brand and generic name'} into one figure, so it is not specific to any one product or package code (NDC).`,
     `The Part D figure covers ${periodText(rec)}; the NADAC price is from the file of ${nadacDate}.`,
     `Part D spending basis, as the Part D record states it: ${rec.reason}`,
   ];
@@ -2060,6 +2061,11 @@ function freshnessMessage(info, record, tier, age, date, what, p, todayIso) {
   }
   if (info.id === 'asp_limits' && p) {
     return say(tier === 'ok' ? 'fresh.partb' : 'fresh.partb.stale', { quarter: quarterText(record.period) });
+  }
+  // FX-12 (W23): "New FDA NDC Directory files come out every day" made a few days' age read as
+  // overdue; the line says what the file is used for instead. Past 30 days it is stale as before.
+  if (info.id === 'fda_ndc' && fileDate && tier === 'ok') {
+    return age === 1 ? say('fresh.fda.one', { fda_asof: fileDate }) : say('fresh.fda', { fda_asof: fileDate, age: ageText });
   }
   return tier === 'ok'
     ? `${what}: ${days(age)} old. New ${sourceName(info)} files come out ${CADENCE_PHRASE[info.cadence] || info.cadence}.`

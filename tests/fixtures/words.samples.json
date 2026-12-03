@@ -527,6 +527,13 @@
   "partd_file_date": "####-##-##",
   "age": "914"
  },
+ "fresh.fda": {
+  "fda_asof": "2026-12-02",
+  "age": "8"
+ },
+ "fresh.fda.one": {
+  "fda_asof": "2026-12-02"
+ },
  "fresh.partb": {
   "quarter": "Oct 1 to Dec 31, 2026"
  },

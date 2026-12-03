@@ -723,7 +723,8 @@ test('spreadForRow: Part D is always estimated with the caveats, quoting the Par
   assert.equal(s.sentence, "Medicare Part D's 2024 average gross cost per tablet is 4.9 times the average invoice price in the NADAC file of 2026-10-14.");
   assert.equal(s.headline, null);
   const reason = s.record.reason;
-  assert.match(reason, /every strength and form sold under “Metformin Hcl” into one figure/);
+  assert.match(reason, /every strength and form sold under “Metformin Hcl” into one figure, so it is not specific to any one product or package code \(NDC\)\./);
+  assert.doesNotMatch(reason, /this NDC/, 'FX-12 (W24): no NDC the reader never chose');
   assert.match(reason, /covers 2024-01-01 to 2024-12-31; the NADAC price is from the file of 2026-10-14/);
   assert.ok(reason.includes(`Part D spending basis, as the Part D record states it: ${METFORMIN.part_d.avg_per_unit.reason}`));
   assert.ok(!reason.includes(PART_D_BLANK_FLAG_NOTE));
@@ -891,6 +892,14 @@ test('freshness: Part D from the end of the data year, Part B from the start of 
   // The new sources: the negotiated price file and the state fee table, by their file dates.
   assert.equal(freshness(FIXTURE.sources.mfp, SOURCE_INFO.mfp, '2026-11-08').age_days, 6);
   assert.equal(freshness(FIXTURE.sources.medicaid_fees, SOURCE_INFO.medicaid_fees, '2026-11-08').tier, 'ok');
+  // FX-12 (W23): the FDA file's line says what OpenBill takes from it, not that a new file comes
+  // out every day, which made a few days' age read as overdue. Past 30 days it is stale as before.
+  const fda = { as_of_date: '2026-12-02', effective_date: '2026-12-02' };
+  assert.equal(freshness(fda, SOURCE_INFO.fda_ndc, '2026-12-10').message, 'FDA NDC Directory file of 2026-12-02: 8 days old. OpenBill takes only names, forms and package sizes from it.');
+  assert.equal(freshness(fda, SOURCE_INFO.fda_ndc, '2026-12-03').message, 'FDA NDC Directory file of 2026-12-02: 1 day old. OpenBill takes only names, forms and package sizes from it.');
+  const fdaOld = freshness(fda, SOURCE_INFO.fda_ndc, '2027-01-02');
+  assert.deepEqual([fdaOld.tier, fdaOld.stale], ['stale', true]);
+  assert.match(fdaOld.message, /^Stale: FDA NDC Directory file dated 2026-12-02 is 31 days old/);
 });
 
 test('freshness: a date after today counts as 0 days and is never stale; the clock is blamed only for a day', () => {
