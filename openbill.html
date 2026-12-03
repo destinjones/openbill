@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-IV2VSrDSiT9U/6m6CzjoK9gv/y3cGPJzDBwK1wFzlH8=&#39;; style-src &#39;sha256-ABcZWICWHa9DoRd2zCk0lemPKDZbV2LOKTEtsvLGm3o=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-CucuJuy10wTrsGXw1+cFTSzdiyxdWvxhQrL/IAPrxPw=&#39;; style-src &#39;sha256-6U/s35jl56tWhJLnrXnp9ET7FvHfQ25J0HZixykUvnI=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -1746,6 +1746,273 @@ pre.cite-bibtex {
   outline-offset: 4px;
 }
 
+/* ---- My list (N3, decision 88) ---- */
+
+/* "My list (n)" sits beside the search box, in the flow: it narrows the box and never covers the
+   card or moves it down (owner call 88.1). Hidden while the list is empty. */
+.search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.search-row .search-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.my-list {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  text-decoration: none;
+}
+
+.my-list:hover {
+  text-decoration: underline;
+}
+
+.my-list[hidden] {
+  display: none;
+}
+
+.my-list[aria-current='page'] {
+  background: var(--ink);
+  color: var(--inverse-ink);
+}
+
+.list-add-card {
+  margin: 8px 0 0;
+}
+
+.list-privacy {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+}
+
+.list-note {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-add {
+  margin-top: 12px;
+}
+
+.list-add-hint {
+  margin: 4px 0 0;
+}
+
+.list-count {
+  margin: 16px 0 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-empty {
+  margin: 8px 0 0;
+}
+
+.list-rows {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.list-row {
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.list-name {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.list-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.list-qty-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.list-figs {
+  margin-top: 4px;
+}
+
+.list-fig {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.list-fig-label {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.list-amount {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-when {
+  font-size: 0.75rem;
+}
+
+.list-gone {
+  margin: 4px 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.list-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.list-after > .not-yours {
+  margin: 12px 0 0;
+}
+
+.list-sum {
+  margin-top: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.list-sum-h,
+.list-foot-h {
+  margin: 0;
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.list-total {
+  margin: 4px 0 0;
+}
+
+.list-total-amount {
+  font-size: 1.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-sum-label {
+  margin: 2px 0 0;
+  color: var(--ink);
+}
+
+.list-foot {
+  margin-top: 16px;
+}
+
+.list-sources {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.list-build,
+.list-honesty {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+.list-result-line {
+  display: inline;
+}
+
+.list-result-add {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border: 1px solid var(--rule-strong);
+}
+
+/* The printed sheet: on paper only. */
+.list-sheet {
+  display: none;
+}
+
+.list-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.25;
+}
+
+.list-table th,
+.list-table td {
+  padding: 2pt 4pt;
+  text-align: left;
+  vertical-align: top;
+  border: 0.75pt solid #000;
+  overflow-wrap: anywhere;
+}
+
+.list-table thead th {
+  font-weight: 600;
+}
+
+/* Medicine, amount, the two figures, then the two blank columns for the reader's pen. */
+.list-table th:nth-child(1) {
+  width: 27%;
+}
+
+.list-table th:nth-child(2) {
+  width: 9%;
+}
+
+.list-table th:nth-child(3) {
+  width: 14%;
+}
+
+.list-table th:nth-child(4) {
+  width: 22%;
+}
+
+.list-table th:nth-child(5),
+.list-table th:nth-child(6) {
+  width: 14%;
+}
+
+.list-table tbody tr {
+  height: 0.42in;
+}
+
+.list-table .chip {
+  font-size: 7pt;
+  padding: 0 3pt;
+}
+
+.list-sheet-note {
+  margin: 3pt 0 0;
+  font-size: 8pt;
+}
+
 @media (min-width: 640px) {
   .card {
     padding: 20px 28px 20px;
@@ -1814,6 +2081,84 @@ pre.cite-bibtex {
 
   details::details-content {
     content-visibility: visible;
+  }
+
+  /* My list on paper (N3, decision 88): a letter sheet, the table with its two blank columns in
+     place of the screen's rows, then the sum, the sources, the build and the honesty lines. The
+     search, the controls and the legend stay on the screen. */
+  html[data-screen='list'] body {
+    page: list-sheet;
+    padding: 0;
+  }
+
+  html[data-screen='list'] .howto,
+  html[data-screen='list'] .list-privacy,
+  html[data-screen='list'] .list-note,
+  html[data-screen='list'] .list-add,
+  html[data-screen='list'] .list-count,
+  html[data-screen='list'] .list-rows,
+  html[data-screen='list'] .list-actions,
+  html[data-screen='list'] #list-copy-status,
+  html[data-screen='list'] .site-footer > :not(.disclaimer) {
+    display: none;
+  }
+
+  html[data-screen='list'] .card {
+    margin: 4pt 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  html[data-screen='list'] .list-sheet {
+    display: block;
+    margin-top: 6pt;
+  }
+
+  html[data-screen='list'] .card-title {
+    font-size: 15pt;
+  }
+
+  html[data-screen='list'] .list-after,
+  html[data-screen='list'] .site-footer {
+    font-size: 8.5pt;
+    line-height: 1.3;
+  }
+
+  html[data-screen='list'] .list-after p,
+  html[data-screen='list'] .list-sources {
+    margin-top: 2pt;
+    font-size: 8pt;
+  }
+
+  html[data-screen='list'] .list-sum {
+    margin-top: 4pt;
+    padding: 3pt 0;
+  }
+
+  html[data-screen='list'] .list-total-amount {
+    font-size: 12pt;
+  }
+
+  html[data-screen='list'] .list-foot {
+    margin-top: 4pt;
+  }
+
+  html[data-screen='list'] .site-footer {
+    margin-top: 4pt;
+    padding-top: 0;
+  }
+
+  .list-table tr {
+    break-inside: avoid;
+  }
+
+  .list-table thead {
+    display: table-header-group;
+  }
+
+  @page list-sheet {
+    size: letter;
+    margin: 0.5in;
   }
 }
 
@@ -1910,7 +2255,10 @@ pre.cite-bibtex {
 <main id="main">
 <section class="search" aria-label="Find a drug">
 <label class="search-label" for="q">Drug name or the NDC on your label</label>
+<div class="search-row">
 <input id="q" class="search-input" type="search" name="q" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="search-status" aria-controls="results" maxlength="200" placeholder="Search starts when the data loads">
+<a id="my-list" class="my-list" href="#list=" hidden></a>
+</div>
 <p id="search-status" class="search-status" aria-live="polite"></p>
 <div id="search-help" class="search-help"></div>
 <ul id="results" class="results" aria-label="Matching drugs"></ul>
@@ -1968,9 +2316,9 @@ pre.cite-bibtex {
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build e98c9adf8b6b</p>
+<p class="mono build-line">build b53f26f885ef</p>
 </footer>
-<script type="application/json" id="openbill-build">{"build_id":"e98c9adf8b6b","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
+<script type="application/json" id="openbill-build">{"build_id":"b53f26f885ef","schema":"openbill.drugs/4","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
 <script>(function () {
 'use strict';
 const __m0 = (function () {
@@ -2682,7 +3030,8 @@ return digits === 10 || digits === 11;
 return { isNdc11, normalizeNdc, ndcCandidates, ndcProductCodes, readNdc, formatNdc, formatNdcCode, looksLikeNdc };
 })();
 const __m3 = (function () {
-const HASH_KEYS = Object.freeze(['drug', 'qty', 'paid', 'ndc', 'asof']);
+const HASH_KEYS = Object.freeze(['drug', 'qty', 'paid', 'ndc', 'asof', 'list', 'add']);
+const CARD_KEYS = Object.freeze(['drug', 'qty', 'paid', 'ndc', 'asof']);
 const QUERY_MAX_CHARS = 200;
 const REFLECT_MAX_CHARS = 80;
 function clipText(value, max = REFLECT_MAX_CHARS) {
@@ -2711,8 +3060,15 @@ map.set(key, map.has(key) ? null : name);
 return map;
 }
 const NO_DRUG = 'The address names no drug (it needs #drug=<name>).';
+const NO_ADD = 'The address adds no drug to a list (it needs #add=<name>).';
 const CONTROL_CHARS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
-const cleanName = (text) => text.replace(CONTROL_CHARS, '').trim();
+function cleanName(text) {
+return String(text).replace(CONTROL_CHARS, '').trim();
+}
+function rawValue(raw, key) {
+const part = raw.split('&').find((p) => p === key || p.startsWith(`${key}=`));
+return part ? part.slice(key.length + 1) : '';
+}
 function parseHash(hash, { isName = () => false } = {}) {
 const raw = String(hash === undefined || hash === null ? '' : hash).replace(/^#/, '');
 if (raw === '') return { kind: 'default' };
@@ -2726,6 +3082,11 @@ const drug = bareName([...params.keys()].join(''));
 return drug ? { kind: 'card', drug, qty: null, paid: null, ndc: null, asof: null, bare: true } : { kind: 'anchor', anchor: raw };
 }
 if (!HASH_KEYS.some((k) => params.has(k))) return { kind: 'anchor', anchor: null };
+if (params.has('list')) return { kind: 'list', list: rawValue(raw, 'list') };
+if (params.has('add')) {
+const add = cleanName(params.get('add')).slice(0, QUERY_MAX_CHARS);
+return add ? { kind: 'add', add, qty: params.get('qty') } : { kind: 'bad', problem: NO_ADD };
+}
 let drug = cleanName(params.get('drug') || '');
 let bare = false;
 if (!params.has('drug')) {
@@ -2735,11 +3096,11 @@ bare = drug !== '';
 }
 if (drug === '') return { kind: 'bad', problem: NO_DRUG };
 const out = { kind: 'card', bare };
-for (const k of HASH_KEYS) out[k] = params.get(k);
+for (const k of CARD_KEYS) out[k] = params.get(k);
 out.drug = drug.slice(0, QUERY_MAX_CHARS);
 return out;
 }
-return { HASH_KEYS, QUERY_MAX_CHARS, REFLECT_MAX_CHARS, clipText, hashFor, nameKey, caselessNames, parseHash };
+return { HASH_KEYS, QUERY_MAX_CHARS, REFLECT_MAX_CHARS, clipText, hashFor, nameKey, caselessNames, cleanName, parseHash };
 })();
 const __m4 = (function () {
 const REPO_URL = 'https://github.com/destinjones/openbill';
@@ -3001,6 +3362,13 @@ const int = x.int * 10n ** BigInt(scale - x.scale) - y.int * 10n ** BigInt(scale
 const r = render(trimDecimal({ int, scale }), { grouped: false });
 return (r.neg ? '-' : '') + r.body;
 }
+function sumDecimal(values) {
+const ds = values.map((v) => toDecimal(v));
+const scale = ds.reduce((m, d) => Math.max(m, d.scale), 0);
+const int = ds.reduce((s, d) => s + d.int * 10n ** BigInt(scale - d.scale), 0n);
+const r = render(trimDecimal({ int, scale }), { grouped: false });
+return (r.neg ? '-' : '') + r.body;
+}
 function divideMoney(a, b, dp = 10) {
 if (!Number.isInteger(dp) || dp < 0) throw new RangeError(`dp must be a non-negative integer, got ${dp}`);
 return decimalToNumber(trimDecimal(divDecimal(toDecimal(a), toDecimal(b), dp)));
@@ -3053,7 +3421,7 @@ requireFinite(n, 'formatCount');
 const r = render(toDecimal(n));
 return (r.neg ? '-' : '') + r.body;
 }
-return { toDecimal, decimalString, roundHalfUp, toCents, toHundredThousandths, roundMoney, formatMoney, formatUnitPrice, QTY_MAX_CHARS, QTY_UNREADABLE, quantityProblem, multiplyMoney, multiplyDecimal, subtractDecimal, divideMoney, formatMultiple, formatMultipleWithin, formatPercent, formatDecimal, formatCount };
+return { toDecimal, decimalString, roundHalfUp, toCents, toHundredThousandths, roundMoney, formatMoney, formatUnitPrice, QTY_MAX_CHARS, QTY_UNREADABLE, quantityProblem, multiplyMoney, multiplyDecimal, subtractDecimal, sumDecimal, divideMoney, formatMultiple, formatMultipleWithin, formatPercent, formatDecimal, formatCount };
 })();
 const __m7 = (function () {
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -3595,6 +3963,58 @@ const SLOTS = Object.freeze({
 "method.cite.parts": slot("The figures, in words | the average invoice price with its state, its NADAC file's date and its effective date; Medicare's figure with its year, state and file, and “Medicare's price is not your price.”; and the card's comparison, as a multiple only when the card shows one. An extreme comparison gives its headline and no multiple, and nothing is a multiple of a negotiated price or of the NADAC + median Medicaid fee estimate || You can say, You cannot say | what the figures are, and what they are not: what you will pay, a cash price, what Medicare spent on your fill, or who keeps a difference. They describe the data, not what any law allows || Cite it | a dated link, a footnote, an APA reference and a BibTeX entry. Each names the source files with their effective, as-of and retrieved dates, the page's build and OpenBill's DOI from CITATION.cff. The BibTeX entry escapes TeX's special characters || Check it yourself | plain links to the government's own records: the data.medicaid.gov NADAC datastore for one NDC in one file, the data.cms.gov Part D row for the name with every maker together (Overall), the FDA NDC Directory's record of the package, and the CMS page with the negotiated price file, each with the field and value to look for", null),
 "method.cite.cannot": slot("“You cannot say” lists the claims that do not fit the card's figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:", null),
 "method.cite.after": slot("A dated link ends in &asof= and the NADAC file's date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don't know yet what this file said.”, and links that file's record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.", null),
+"list.h1": slot("My list", 34),
+"list.link": slot("My list ({n})", 20),
+"list.add": slot("Add to my list", 34),
+"list.privacy": slot("Your list lives only in this page's address. We never see it. Anyone you send the link to can read it, and medicine names can say a lot about your health.", 170),
+"list.empty": slot("Your list is empty. Add a medicine with the box above, or with “Add to my list” on any card.", 120),
+"list.add.label": slot("Add a medicine", 34),
+"list.add.hint": slot("Type a name or the NDC on the label. Each one you choose is added at its card's starting amount, which you can change.", 140),
+"list.add.result": slot("Add", 10),
+"list.add.found": slot("{n} drugs match “{query}”. Choose one to add it. | 1 drug matches “{query}”. Press Enter to add it, or choose it. | {n} drugs match “{query}”. Press Enter to add {name}, or choose another. | At least {n} drugs match “{query}”. Choose one to add it, or type more.", 320),
+"list.added": slot("Added {name}. {count}", 300),
+"list.updated": slot("{name} is on your list already; its amount is now {qty_phrase}.", 300),
+"list.removed": slot("Removed {name}. {count}", 300),
+"list.count": slot("{n} medicines on the list. | 1 medicine on the list. | No medicines on the list.", 40),
+"list.full": slot("Your list holds {max} medicines, the most a list can. Remove one to add another.", 120),
+"list.over": slot("This link had {n} more medicines than the {max} a list can hold, so they were left out. | This link had 1 more medicine than the {max} a list can hold, so it was left out.", 140),
+"list.unreadable": slot("{n} names in this link could not be read, so they were left out. | 1 name in this link could not be read, so it was left out.", 120),
+"list.repeated": slot("{n} medicines were in this link more than once; each is listed once. | 1 medicine was in this link more than once; it is listed once.", 120),
+"list.cut": slot("This link was too long, so only its first part was read.", 80),
+"list.qty.label": slot("Amount", 20),
+"list.qty.aria": slot("Amount of {name}, in {unit_plural}", 300),
+"list.qty.placeholder": slot("A stand-in amount, not read from a package: enter the amount on your label.", 100),
+"list.remove": slot("Remove", 20),
+"list.remove.aria": slot("Remove {name} from my list", 260),
+"list.gone": slot("We don't know yet: {name} is not in the NADAC file of {nadac_asof}.", 160),
+"list.gone.search": slot("Search for it", 34),
+"list.gone.search.aria": slot("Search for it: {name}", 260),
+"list.nadac.when": slot("NADAC file of {nadac_asof}", 40),
+"list.medicare.partb": slot("Medicare Part B payment limit, {quarter}", 64),
+"list.sum.h": slot("Average invoice prices, added up", 40),
+"list.sum.label": slot("Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of {m} medicines. | Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of 1 medicine.", 120),
+"list.sum.left": slot("Left out of the sum: names not in this NADAC file, and medicines with no total for their amount.", 120),
+"list.sum.none": slot("Nothing is added up yet: no medicine on the list has a total for its amount.", 100),
+"list.sum.only": slot("Only average invoice prices are added up. Medicare's figures are not: a total of them would read like a bill. Nothing here is multiplied out to a year.", 170),
+"list.copy_link": slot("Copy link", 34),
+"list.copy_text": slot("Copy text", 34),
+"list.print": slot("Print", 34),
+"list.copied": slot("Copied the link. Anyone who opens it sees these medicines. | Copied the list as text.", 80),
+"list.copy_failed": slot("This browser did not let the page copy. The link is the address in the address bar. | This browser did not let the page copy. Print the list, or select it above and copy it.", 100),
+"list.sheet.cols": slot("Medicine | Amount | Average invoice price (NADAC) | Medicare figure | Cash price they quote | My plan's copay", 34),
+"list.sheet.note": slot("Fill in the last two columns at the pharmacy. They stay on this paper: OpenBill never asks for them.", 120),
+"list.sheet.build": slot("OpenBill build {build_id}. NADAC file of {nadac_asof}.", 120),
+"list.sources.h": slot("Sources", 34),
+"list.text.head": slot("My medicines, from OpenBill (NADAC file of {nadac_asof})", 100),
+"list.text.nadac": slot("{name}, {qty_phrase}: average invoice price (NADAC) {amount} ({state}) | {name}: average invoice price (NADAC) {amount} ({state})", 320),
+"list.text.sum": slot("Average invoice prices, added up: {amount} ({state}).", 120),
+"method.list.intro": slot("“Add to my list” on any card, or on any drug page, starts a list of medicines: up to 20, each at an amount you can change. The list screen shows each medicine's average invoice price for its amount and Medicare's figure, each with its state and date, adds up the average invoice prices only, and prints as a sheet to take to the pharmacy. It is built by src/core/list.js, from the same figures the cards show.", null),
+"method.list.parts": slot("Where it lives | only in the page's address, after the #: #list=, then each medicine's NADAC name and amount, a * between them and a ~ between medicines. Names are percent-encoded, * and ~ too. OpenBill keeps no account and stores nothing in the browser; the part after # is never sent to any server, so the list is in the link and in your browser's history, nowhere else. Anyone who has the link can read it || What a link may hold | at most 20 medicines and 6,000 characters, each name cut to 200 characters and each amount checked as a card's quantity is. What is left out of a link is said, never dropped quietly || A name no longer in the file | its row says “We don't know yet” and that the name is not in the NADAC file the page holds, offers a search, and is left out of the sum || The sum | the average invoice prices of the rows, for their amounts, added up: your own arithmetic. Medicare's figures are never added up, since a total of them would read like a bill, and no figure is made into a year || Printing | a letter-size sheet: each medicine, its amount, its average invoice price and Medicare's figure with their states and dates, and two blank columns, “Cash price they quote” and “My plan's copay”, for you to fill in at the pharmacy. They stay on paper: OpenBill never asks for them. Then the sources, the build and the honesty lines", null),
+"method.list.static": slot("Every drug page has a plain link, “Add to my list”, which opens OpenBill with that medicine on a new list at the page's amount, and prints as a one-medicine sheet with the same blank columns. The page itself still runs no script.", null),
+"method.rule.list.title": slot("My list's sum", 60),
+"method.rule.list.summary": slot("The average invoice price totals on a list, each for its own amount, added up exactly; its state is derived when every total is filed, published or derived, and estimated otherwise.", null),
+"method.rule.list.formula": slot("sum = the low ends of the medicines' average invoice price totals added up, and the high ends likewise; medicines with no total and names not in the file are left out; Medicare's figures are never added", null),
+"method.rule.list": slot("A list adds up the average invoice price (NADAC) totals its rows show, each for the amount in its row, to the cent as shown. A row whose NDCs differ in price has a range, so the sum is a range too: the low ends added up, and the high ends. A name not in the NADAC file this page holds, or a medicine with no total for its amount (an amount that cannot be used, or package codes priced per different units), is left out, and the label says how many were added: “N of M medicines.” The sum is your own arithmetic on filed figures, so it is labelled derived; an estimated input would make it estimated. Medicare's figures are never added up: a total of them would read like a bill, and they are not your price. No figure is turned into a yearly one.", null),
 });
 const EXTREME_HEADLINE = SLOTS['compare.extreme.headline'].text;
 function honestyLine(id, markdown) {
@@ -4946,6 +5366,13 @@ title: say('method.rule.generic.title'),
 summary: say('method.rule.generic.summary'),
 formula: say('method.rule.generic.formula'),
 description: say('method.rule.generic'),
+}),
+Object.freeze({
+id: 'list-total',
+title: say('method.rule.list.title'),
+summary: say('method.rule.list.summary'),
+formula: say('method.rule.list.formula'),
+description: say('method.rule.list'),
 }),
 Object.freeze({
 id: 'freshness',
@@ -8226,6 +8653,317 @@ return freeze({ kind: 'differs', asof: text, held, lines, link });
 return { queryValue, nadacQueryUrl, fdaNdcUrl, partDRowUrl, bibtexEscape, bibtexKey, CANNOT_KEYS, datedLink, citeNumber, asofView };
 })();
 const __m19 = (function () {
+const { say, NOT_YOUR_PRICE, HONESTY, qtyWords, unitWords } = __m8;
+const { cleanName, nameKey, clipText, hashFor, QUERY_MAX_CHARS } = __m3;
+const { formatMoney, formatUnitPrice, formatCount, sumDecimal, QTY_MAX_CHARS } = __m6;
+const { deriveRecord, STATE_INFO } = __m10;
+const { RULES, freshness, rangesByUnit, inputDates } = __m12;
+const { SOURCE_INFO } = __m11;
+const { SITE_URL } = __m4;
+const { nadacFileDate } = __m17;
+const { isIsoDate } = __m7;
+const LIST_MAX_ROWS = 20;
+const LIST_MAX_CHARS = 6000;
+const freeze = Object.freeze;
+const line = (key, text) => freeze({ key, text });
+const isMissing = (x) => !x || x.missing === true;
+const SURROGATES = /[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g;
+function listPart(text) {
+return encodeURIComponent(String(text).replace(SURROGATES, (c) => (c.length === 2 ? c : '\ufffd'))).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+function listHash(entries) {
+return `#list=${entries.map((e) => (e.qty === null || e.qty === undefined || e.qty === '' ? listPart(e.name) : `${listPart(e.name)}*${listPart(e.qty)}`)).join('~')}`;
+}
+function listLink(entries) {
+return `${SITE_URL}${listHash(entries)}`;
+}
+function decodePart(text) {
+try {
+return decodeURIComponent(text.replace(/\+/g, ' '));
+} catch {
+return null;
+}
+}
+function parseList(raw) {
+let text = raw === null || raw === undefined ? '' : String(raw);
+let cut = false;
+if (text.length > LIST_MAX_CHARS) {
+const head = text.slice(0, LIST_MAX_CHARS + 1);
+const at = head.lastIndexOf('~');
+text = at >= 0 ? head.slice(0, at) : '';
+cut = true;
+}
+const entries = [];
+const seen = new Set();
+let over = 0;
+let unreadable = 0;
+let repeated = 0;
+for (const part of text === '' ? [] : text.split('~')) {
+if (part === '') continue;
+const star = part.indexOf('*');
+const decoded = decodePart(star < 0 ? part : part.slice(0, star));
+const name = decoded === null ? '' : cleanName(decoded).slice(0, QUERY_MAX_CHARS);
+if (!name) {
+unreadable += 1;
+continue;
+}
+const key = nameKey(name);
+if (seen.has(key)) {
+repeated += 1;
+continue;
+}
+if (entries.length >= LIST_MAX_ROWS) {
+over += 1;
+continue;
+}
+seen.add(key);
+const q = star < 0 ? '' : decodePart(part.slice(star + 1));
+const qty = q === null ? '' : q.trim();
+entries.push(freeze({ name, qty: qty === '' || qty.length > QTY_MAX_CHARS ? null : qty }));
+}
+return freeze({ entries: freeze(entries), over, unreadable, repeated, cut });
+}
+function listNotes(parsed) {
+const out = [];
+const counted = (key, n, vars = {}) => line(key, say(key, { n: formatCount(n), ...vars }, n === 1 ? 1 : 0));
+if (parsed.cut) out.push(line('list.cut', say('list.cut')));
+if (parsed.over) out.push(counted('list.over', parsed.over, { max: formatCount(LIST_MAX_ROWS) }));
+if (parsed.unreadable) out.push(counted('list.unreadable', parsed.unreadable));
+if (parsed.repeated) out.push(counted('list.repeated', parsed.repeated));
+return freeze(out);
+}
+function resolveList(entries, find) {
+const out = [];
+const seen = new Set();
+let repeated = 0;
+for (const e of entries) {
+const product = find(e.name);
+const name = product ? product.name : e.name;
+const key = nameKey(name);
+if (seen.has(key)) {
+repeated += 1;
+continue;
+}
+seen.add(key);
+out.push(freeze({ name, qty: e.qty === undefined ? null : e.qty }));
+}
+return freeze({ entries: freeze(out), repeated });
+}
+function addToList(entries, name, qty) {
+const key = nameKey(name);
+const i = entries.findIndex((e) => nameKey(e.name) === key);
+if (i >= 0) {
+const next = entries.slice();
+if (qty !== null && qty !== undefined) next[i] = freeze({ name: entries[i].name, qty });
+return freeze({ entries: freeze(next), added: false, updated: true, full: false });
+}
+if (entries.length >= LIST_MAX_ROWS) return freeze({ entries, added: false, updated: false, full: true });
+return freeze({ entries: freeze([...entries, freeze({ name, qty: qty === undefined ? null : qty })]), added: true, updated: false, full: false });
+}
+function removeFromList(entries, index) {
+return freeze(entries.filter((_, i) => i !== index));
+}
+function ruleFor(id) {
+const r = RULES.find((x) => x.id === id);
+if (!r) throw new Error(`no rule ${id}`);
+return { id: r.id, description: r.summary };
+}
+function sumOf(records) {
+const value = Number(sumDecimal(records.map((r) => r.value)));
+return deriveRecord({
+value,
+kind: 'usd',
+rule: ruleFor('list-total'),
+inputs: records,
+comparable: true,
+detail: `${records.map((r) => formatMoney(r.value)).join(' + ')} = ${formatMoney(value)}`,
+});
+}
+function listTotal(packs) {
+if (!Array.isArray(packs) || packs.length === 0) return freeze({ missing: true, reason: say('list.sum.none') });
+const min = sumOf(packs.map((p) => p.min));
+const same = packs.every((p) => p.min === p.max || p.min.value === p.max.value);
+const max = same ? min : sumOf(packs.map((p) => p.max));
+const records = same ? packs.map((p) => p.min) : packs.flatMap((p) => [p.min, p.max]);
+return freeze({
+min,
+max,
+same,
+state: min.state === max.state ? min.state : 'estimated',
+inputs: inputDates(records.map((record) => ({ label: 'NADAC', record }))),
+});
+}
+function moneyRange(min, max) {
+const a = formatMoney(min.value);
+const b = formatMoney(max.value);
+return a === b ? a : `${a} – ${b}`;
+}
+function unitWordFor(s, unit) {
+if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
+return unitWords(unit).word;
+}
+function unitRange(s, range, dp = 5) {
+const a = formatUnitPrice(range.min.value, dp);
+const b = formatUnitPrice(range.max.value, dp);
+const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
+return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
+}
+function unitGroups(s, groups) {
+return groups.map((g) => unitRange(s, g.range)).join('; ');
+}
+const REF_SOURCES = freeze({ part_b: ['asp_limits', 'asp_crosswalk'], part_d: ['partd'], mfp: ['mfp'] });
+const TIER_RANK = freeze({ ok: 0, stale: 1, out_of_date: 2 });
+function freshOf(s, sources, today) {
+if (!isIsoDate(today)) return null;
+let worst = null;
+for (const f of s.freshness_inputs || []) {
+if (!sources.includes(f.source) || !SOURCE_INFO[f.source]) continue;
+const x = freshness(f.record, SOURCE_INFO[f.source], today);
+if (!worst || TIER_RANK[x.tier] > TIER_RANK[worst.tier]) worst = x;
+}
+return worst && worst.chip ? freeze({ tier: worst.tier, chip: worst.chip }) : null;
+}
+function stateOf(min, max, fallback) {
+return min.state === max.state ? min.state : fallback;
+}
+function nadacOf(s, asOf, today) {
+const base = { label: say('label.nadac'), when: say('list.nadac.when', { nadac_asof: asOf }), fresh: freshOf(s, ['nadac'], today) };
+if (isMissing(s.pack)) {
+return freeze({ ...base, total: false, text: unitGroups(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: freeze(s.nadac.records) });
+}
+const p = s.pack;
+return freeze({ ...base, total: true, text: moneyRange(p.min, p.max), state: stateOf(p.min, p.max, s.nadac.state), reason: null, records: freeze(p.same ? [p.min] : [p.min, p.max]) });
+}
+function medicareOf(s, today) {
+const ref = s.reference;
+if (isMissing(ref)) return freeze({ unknown: true, kind: null, label: say('label.medicare_missing'), text: say('value.unknown'), state: null, quarter: null, fresh: null, records: freeze([]) });
+const pack = isMissing(ref.pack) ? null : ref.pack;
+const label = ref.kind === 'part_b' && ref.quarter ? say('list.medicare.partb', { quarter: ref.quarter }) : pack ? ref.label : ref.label_unit || ref.label;
+const text = pack ? moneyRange(pack.min, pack.max) : ref.kind === 'mfp' ? unitRange(s, ref.range, 6) : unitGroups(s, rangesByUnit(ref.range.records));
+const quarter = ref.kind === 'part_b' ? ref.quarter || null : null;
+return freeze({ unknown: false, kind: ref.kind, label, text, state: ref.range.state, quarter, fresh: freshOf(s, REF_SOURCES[ref.kind], today), records: freeze(ref.range.records) });
+}
+function stateWord(state) {
+return STATE_INFO[state] ? STATE_INFO[state].label : String(state);
+}
+function datesOf(records, field) {
+const d = [...new Set(records.map((r) => r[field]).filter((x) => isIsoDate(x)))].sort();
+if (d.length === 0) return null;
+return d.length === 1 ? d[0] : say('cite.and', { a: d[0], b: d.at(-1) });
+}
+function filesOf(records) {
+return [...new Set(records.flatMap((r) => String(r.source_file || '').split(' + ')).filter(Boolean))].join(', ');
+}
+function sourceLines(rows, asOf) {
+const nadac = rows.flatMap((r) => r.nadac.records);
+const out = [];
+const tryLine = (key, vars) => {
+try {
+out.push(line(key, say(key, vars)));
+} catch {
+}
+};
+if (nadac.length) tryLine('cite.source.nadac', { nadac_asof: asOf, file: filesOf(nadac), nadac_eff: datesOf(nadac, 'effective_date'), retrieved: datesOf(nadac, 'retrieved_date') });
+for (const kind of ['part_d', 'mfp', 'part_b']) {
+const rs = rows.filter((r) => r.medicare.kind === kind);
+if (!rs.length) continue;
+const recs = rs.flatMap((r) => r.medicare.records);
+const first = recs[0];
+const common = { file: filesOf(recs), asof: datesOf(recs, 'as_of_date'), retrieved: datesOf(recs, 'retrieved_date') };
+if (kind === 'part_d') tryLine('cite.source.partd', { ...common, pd_year: String(first.period || first.effective_date || '').slice(0, 4) });
+else if (kind === 'mfp') tryLine('cite.source.mfp', { ...common, eff: datesOf(recs, 'effective_date') });
+else tryLine('cite.source.partb', { ...common, quarter: rs[0].medicare.quarter });
+}
+return freeze(out);
+}
+function listView(entries, opts) {
+const { find, summarize, asOf, today } = opts;
+const rows = entries.map((e, i) => {
+const product = find(e.name);
+if (!product) {
+return freeze({ kind: 'gone', i, name: e.name, qty: e.qty, line: line('list.gone', say('list.gone', { name: clipText(e.name), nadac_asof: asOf })) });
+}
+const start = e.qty === null || e.qty === undefined ? summarize(product, undefined).default_quantity.qty : null;
+const qty = e.qty === null || e.qty === undefined ? (start === null || start === undefined ? '' : String(start)) : e.qty;
+const s = summarize(product, qty === '' ? undefined : qty);
+const q = s.quantity;
+const words = s.unit ? s.unit_words : null;
+return freeze({
+kind: 'drug',
+i,
+name: product.name,
+qty: e.qty,
+qty_text: qty,
+qty_phrase: words && Number.isFinite(q.qty) ? qtyWords('rule30', q.qty, words).qty_phrase : null,
+unit_plural: words ? words.plural : s.units.map((u) => unitWords(u).plural).join(' or '),
+placeholder: Boolean(q.placeholder),
+href: hashFor(product.name, q.qty === null ? '' : String(q.qty)),
+nadac: nadacOf(s, asOf, today),
+medicare: medicareOf(s, today),
+pack: isMissing(s.pack) ? null : s.pack,
+});
+});
+const drugs = rows.filter((r) => r.kind === 'drug');
+const totals = drugs.filter((r) => r.pack);
+const m = rows.length;
+const n = totals.length;
+let sum = null;
+if (m > 0) {
+const t = listTotal(totals.map((r) => r.pack));
+sum = t.missing
+? freeze({ missing: true, text: t.reason, n, m })
+: freeze({
+missing: false,
+text: moneyRange(t.min, t.max),
+state: t.state,
+min: t.min,
+max: t.max,
+inputs: t.inputs,
+n,
+m,
+label: say('list.sum.label', { n: formatCount(n), m: formatCount(m) }, m === 1 ? 1 : 0),
+left: n < m ? say('list.sum.left') : null,
+});
+}
+return freeze({
+rows: freeze(rows),
+sum,
+n,
+m,
+full: m >= LIST_MAX_ROWS,
+count: listCount(m),
+asOf,
+medicare: drugs.some((r) => !r.medicare.unknown),
+sources: sourceLines(drugs, asOf),
+build: opts.buildId ? say('list.sheet.build', { build_id: opts.buildId, nadac_asof: asOf }) : null,
+});
+}
+function listCount(m) {
+return say('list.count', { n: formatCount(m) }, m === 0 ? 2 : m === 1 ? 1 : 0);
+}
+function listText(view) {
+const out = [say('list.text.head', { nadac_asof: view.asOf })];
+view.rows.forEach((r, i) => {
+if (r.kind === 'gone') {
+out.push(`${i + 1}. ${r.line.text}`);
+return;
+}
+const phrase = r.nadac.total ? r.qty_phrase : null;
+const nadac = say('list.text.nadac', { name: r.name, qty_phrase: phrase, amount: r.nadac.text, state: stateWord(r.nadac.state) }, phrase ? 0 : 1);
+const med = r.medicare.unknown ? `${r.medicare.label}: ${r.medicare.text}` : `${r.medicare.label}: ${r.medicare.text} (${stateWord(r.medicare.state)})`;
+out.push(`${i + 1}. ${nadac}; ${med}.`);
+});
+if (view.medicare) out.push(NOT_YOUR_PRICE);
+if (view.sum && !view.sum.missing) out.push(`${say('list.text.sum', { amount: view.sum.text, state: stateWord(view.sum.state) })} ${view.sum.label}`);
+else if (view.sum) out.push(view.sum.text);
+out.push(HONESTY.find((h) => h.id === 'range').text);
+for (const s of view.sources) out.push(s.text);
+if (view.build) out.push(view.build);
+return out.join('\n');
+}
+return { LIST_MAX_ROWS, LIST_MAX_CHARS, listPart, listHash, listLink, parseList, listNotes, resolveList, addToList, removeFromList, listTotal, listView, listCount, listText };
+})();
+const __m20 = (function () {
 const { esc, safeHref } = __m0;
 const { createUnpacker, packedTextReader, linkRows } = __m1;
 const { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } = __m9;
@@ -8240,11 +8978,12 @@ const { REPO_URL, SITE_URL } = __m4;
 const { siteSlugs } = __m14;
 const { isoDate, isIsoDate, localIsoDate, parsePeriod } = __m7;
 const { sha256Hex } = __m13;
-const { parseHash, hashFor, nameKey, caselessNames, clipText } = __m3;
+const { parseHash, hashFor, nameKey, caselessNames, clipText, QUERY_MAX_CHARS } = __m3;
 const { helpView, insulinView, isInsulin, insulinNames, isHelpHost } = __m15;
 const { siblings, genericOption, SIBLING_LIMIT } = __m16;
 const { askAtCounter } = __m17;
 const { citeNumber, asofView } = __m18;
+const { LIST_MAX_ROWS, listHash, listLink, parseList, listNotes, resolveList, addToList, removeFromList, listView, listText, listCount } = __m19;
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
 const COUNT_LIMIT = 1000;
@@ -8287,6 +9026,13 @@ pickedQuery: null,
 searchTimer: null,
 printOpened: [],
 slugs: null,
+list: Object.freeze([]),
+listView: null,
+listSay: null,
+listPending: null,
+listCache: new Map(),
+listResults: [],
+listTimer: null,
 };
 const $ = (id) => document.getElementById(id);
 function chip(state) {
@@ -9347,13 +10093,19 @@ if (st && st.textContent !== text) st.textContent = text;
 function dropAnnouncements() {
 clearTimeout(app.announce);
 clearTimeout(app.paidTimer);
+app.listPending = null;
 writeStatus('');
 }
-function markCardShown() {
+function markCardShown(screen = null) {
 const card = $('card');
 card.classList.remove('card-pending');
 card.setAttribute('aria-busy', 'false');
 app.shown = true;
+const root = document.documentElement;
+if (screen) root.dataset.screen = screen;
+else delete root.dataset.screen;
+if (screen !== 'list') app.listView = null;
+syncListLink();
 }
 function fillPanel() {
 const c = app.current;
@@ -9468,6 +10220,7 @@ ${asofHtml(s)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
 ${othersHtml(product, s)}
+<p class="list-add-card"><button type="button" id="list-add-card" class="ask-button">${esc(say('list.add'))}</button></p>
 ${paidControls(s)}
 ${askHtml(s, app.current.generic, product)}
 <div id="after" class="after">${f.after}</div>
@@ -9553,6 +10306,14 @@ h = defaultRoute();
 if (skipTarget && document.activeElement === document.body) focus = true;
 }
 app.shownHash = location.hash;
+if (h.kind === 'list') {
+routeList(h, focus, scroll);
+return;
+}
+if (h.kind === 'add') {
+routeAdd(h, focus, scroll);
+return;
+}
 if (h.kind === 'bad') {
 app.current = null;
 renderMessage('That link does not name a drug', `<p>${esc(h.problem)}</p><p>${defaultCardLink('Open')} or search above.</p>`);
@@ -9654,6 +10415,359 @@ renderFromHash({ focus: true });
 } else {
 location.hash = hash;
 }
+}
+function listQty(qty) {
+const q = qty === null || qty === undefined ? '' : String(qty).trim();
+return q === '' || q === QTY_UNREADABLE || q.length > QTY_MAX_CHARS ? null : q;
+}
+function listEntries(entries) {
+return entries.map((e) => ({ name: e.name, qty: listQty(e.qty) }));
+}
+function setListAddress(entries) {
+const hash = listHash(listEntries(entries));
+if (location.hash !== hash) replaceHash(hash);
+app.shownHash = hash;
+}
+function listSummary(product, qty) {
+if (qty === undefined) return summaryWithoutQty(product);
+const key = `${product.name}\u0000${qty}`;
+let s = app.listCache.get(key);
+if (!s) {
+s = summarizeProduct(product.rows, qty, cardOpts(false));
+if (app.listCache.size >= 200) app.listCache.clear();
+app.listCache.set(key, s);
+}
+return s;
+}
+function makeListView(entries) {
+return listView(entries, {
+find: (name) => findProduct(name) || null,
+summarize: listSummary,
+asOf: app.doc.sources.nadac.as_of_date,
+today: app.today,
+buildId: app.build.build_id,
+});
+}
+function stateLabel(state) {
+return STATE_INFO[state] ? STATE_INFO[state].label : String(state);
+}
+function listQtyFault(r) {
+return r.kind === 'drug' && !r.nadac.total && r.qty !== null && Boolean(quantityProblem(r.qty_text));
+}
+function listFigsHtml(r) {
+const n = r.nadac;
+const m = r.medicare;
+const fresh = (f) => (f ? ` ${freshChip(f)}` : '');
+const nadac = `<p class="list-fig"><span class="list-fig-label">${esc(n.label)}</span> <span class="list-amount mono">${esc(n.text)}</span> ${chip(n.state)}${fresh(n.fresh)} <span class="list-when mono">${esc(n.when)}</span></p>${n.reason ? `<p class="why">${esc(n.reason)}</p>` : ''}`;
+const medicare = m.unknown
+? `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount">${esc(m.text)}</span></p>`
+: `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount mono">${esc(m.text)}</span> ${chip(m.state)}${fresh(m.fresh)}</p>`;
+const placeholder = r.placeholder && n.total ? `<p class="why">${esc(say('list.qty.placeholder'))}</p>` : '';
+return nadac + medicare + placeholder;
+}
+function listRowHtml(r) {
+if (r.kind === 'gone') {
+const name = clipText(r.name);
+return `<li id="list-row-${r.i}" class="list-row list-row-gone">
+<h2 class="list-name">${esc(name)}</h2>
+<p class="list-gone">${esc(r.line.text)}</p>
+<div class="list-row-actions"><button type="button" class="ask-button list-search" data-i="${r.i}" aria-label="${esc(say('list.gone.search.aria', { name }))}">${esc(say('list.gone.search'))}</button><button type="button" class="ask-button list-remove" data-i="${r.i}" aria-label="${esc(say('list.remove.aria', { name }))}">${esc(say('list.remove'))}</button></div>
+</li>`;
+}
+const invalid = listQtyFault(r) ? ' aria-invalid="true"' : '';
+return `<li id="list-row-${r.i}" class="list-row">
+<h2 class="list-name"><a id="list-link-${r.i}" href="${esc(r.href)}">${esc(r.name)}</a></h2>
+<div class="list-qty"><label class="list-qty-label" for="list-qty-${r.i}">${esc(say('list.qty.label'))}</label><input id="list-qty-${r.i}" class="qty-input list-qty-input" type="number" inputmode="decimal" min="0.001" max="9999" step="any" data-i="${r.i}" value="${esc(qtyBoxValue(r.qty_text))}" aria-label="${esc(say('list.qty.aria', { name: r.name, unit_plural: r.unit_plural }))}"${invalid}><span class="qty-unit">${esc(r.unit_plural)}</span></div>
+<div id="list-fig-${r.i}" class="list-figs">${listFigsHtml(r)}</div>
+<div class="list-row-actions"><button type="button" class="ask-button list-remove" data-i="${r.i}" aria-label="${esc(say('list.remove.aria', { name: r.name }))}">${esc(say('list.remove'))}</button></div>
+</li>`;
+}
+function listSheetHtml(v) {
+const cols = choices('list.sheet.cols');
+const blanks = '<td class="list-blank"></td><td class="list-blank"></td>';
+const rows = v.rows.map((r) => {
+if (r.kind === 'gone') return `<tr><th scope="row">${esc(clipText(r.name))}</th><td colspan="3">${esc(r.line.text)}</td>${blanks}</tr>`;
+const n = r.nadac;
+const m = r.medicare;
+const amount = r.qty_phrase || `${r.qty_text} ${r.unit_plural}`;
+const nadac = `<span class="mono">${esc(n.text)}</span> ${chip(n.state)}${n.reason ? `<br><span class="why">${esc(n.reason)}</span>` : ''}`;
+const medicare = m.unknown ? `${esc(m.label)}: ${esc(m.text)}` : `${esc(m.label)}: <span class="mono">${esc(m.text)}</span> ${chip(m.state)}`;
+return `<tr><th scope="row">${esc(r.name)}</th><td>${esc(amount)}</td><td>${nadac}</td><td>${medicare}</td>${blanks}</tr>`;
+});
+return `<div class="list-sheet"><table class="list-table"><thead><tr>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>
+<p class="list-sheet-note">${esc(say('list.sheet.note'))}</p></div>`;
+}
+function listSumHtml(v) {
+const s = v.sum;
+const total = s.missing
+? `<p class="why">${esc(s.text)}</p>`
+: `<p class="list-total"><span class="list-total-amount mono">${esc(s.text)}</span> ${chip(s.state)}</p>
+<p class="list-sum-label">${esc(s.label)}</p>${s.left ? `\n<p class="why">${esc(s.left)}</p>` : ''}
+${provLines(s.min === s.max ? [s.min] : [s.min, s.max], s.inputs)}`;
+return `<section class="list-sum" aria-labelledby="list-sum-h">
+<h2 id="list-sum-h" class="list-sum-h">${esc(say('list.sum.h'))}</h2>
+${total}
+<p class="why">${esc(say('list.sum.only'))}</p>
+</section>`;
+}
+function listFootHtml(v) {
+return `<section class="list-foot" aria-labelledby="list-sources-h">
+<h2 id="list-sources-h" class="list-foot-h">${esc(say('list.sources.h'))}</h2>
+<ul class="list-sources">${v.sources.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>
+${v.build ? `<p class="mono list-build">${esc(v.build)}</p>\n` : ''}<p class="list-honesty">${honestyLine('range')}</p>
+</section>`;
+}
+function listAfterHtml(v) {
+if (!v.m) return '';
+return `${listSheetHtml(v)}
+${v.medicare ? notYoursHtml() : ''}
+${listSumHtml(v)}
+<div class="ask-actions list-actions"><button type="button" id="list-copy-link" class="ask-button">${esc(say('list.copy_link'))}</button><button type="button" id="list-copy-text" class="ask-button">${esc(say('list.copy_text'))}</button><button type="button" id="list-print" class="ask-button">${esc(say('list.print'))}</button></div>
+<p id="list-copy-status" class="ask-status" role="status"></p>
+${listFootHtml(v)}`;
+}
+function listBodyHtml(v) {
+const rows = v.m ? `<ol class="list-rows">${v.rows.map(listRowHtml).join('\n')}</ol>` : `<p class="list-empty">${esc(say('list.empty'))}</p>`;
+return `<p id="list-count" class="list-count">${esc(v.count)}</p>
+${rows}
+<div id="list-after" class="list-after">${listAfterHtml(v)}</div>`;
+}
+function listAddHtml() {
+return `<div class="list-add">
+<label id="list-q-label" class="search-label" for="list-q">${esc(say('list.add.label'))}</label>
+<input id="list-q" class="search-input" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="${QUERY_MAX_CHARS}" aria-describedby="list-add-hint list-add-status" aria-controls="list-results">
+<p id="list-add-hint" class="hint list-add-hint">${esc(say('list.add.hint'))}</p>
+<p id="list-add-status" class="search-status" aria-live="polite"></p>
+<div id="list-add-help" class="search-help"></div>
+<ul id="list-results" class="results" aria-labelledby="list-q-label"></ul>
+</div>`;
+}
+function syncListLink() {
+const a = $('my-list');
+if (!a) return;
+const n = app.list.length;
+a.hidden = n === 0;
+if (n === 0) return;
+const text = say('list.link', { n: formatCount(n) });
+if (a.textContent !== text) a.textContent = text;
+a.setAttribute('href', listHash(listEntries(app.list)));
+if (app.listView) a.setAttribute('aria-current', 'page');
+else a.removeAttribute('aria-current');
+}
+function renderList(entries, notes, { focus = false, scroll = true } = {}) {
+const card = $('card');
+dropAnnouncements();
+app.current = null;
+app.list = entries;
+const v = makeListView(entries);
+app.listView = v;
+card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">${esc(say('list.h1'))}</h1></header>
+<p class="list-privacy">${esc(say('list.privacy'))}</p>
+${notes.map((l) => `<p class="why list-note">${esc(l.text)}</p>`).join('\n')}
+${listAddHtml()}
+<div id="list-body" class="list-body">${listBodyHtml(v)}</div>`;
+markCardShown('list');
+document.title = `${say('list.h1')}: OpenBill`;
+if (focus) focusTitle({ scroll });
+}
+function renderListBody() {
+const v = makeListView(app.list);
+app.listView = v;
+$('list-body').innerHTML = listBodyHtml(v);
+syncListLink();
+}
+function listChangeText(change) {
+if (change.full) return say('list.full', { max: formatCount(LIST_MAX_ROWS) });
+const name = clipText(change.name);
+const count = listCount(app.list.length);
+if (!change.updated) return say('list.added', { name, count });
+const r = app.listView && app.listView.rows.find((x) => nameKey(x.name) === nameKey(change.name));
+const phrase = r && r.kind === 'drug' ? r.qty_phrase || `${r.qty_text} ${r.unit_plural}` : null;
+return phrase ? say('list.updated', { name, qty_phrase: phrase }) : count;
+}
+function sayListChange(change) {
+clearTimeout(app.announce);
+const text = listChangeText(change);
+if (!app.index) {
+app.listPending = text;
+return;
+}
+app.announce = setTimeout(() => writeStatus(text), 300);
+}
+function routeList(h, focus, scroll) {
+const parsed = parseList(h.list);
+const resolved = resolveList(parsed.entries, (name) => findProduct(name) || null);
+const notes = listNotes({ cut: parsed.cut, over: parsed.over, unreadable: parsed.unreadable, repeated: parsed.repeated + resolved.repeated });
+setListAddress(resolved.entries);
+renderList(resolved.entries, notes, { focus, scroll });
+const change = app.listSay;
+app.listSay = null;
+if (change) sayListChange(change);
+}
+function routeAdd(h, focus, scroll) {
+const product = findProduct(h.add);
+const name = product ? product.name : h.add;
+const r = addToList(app.list, name, listQty(h.qty));
+setListAddress(r.entries);
+renderList(r.entries, [], { focus, scroll });
+sayListChange({ name, full: r.full, updated: r.updated });
+}
+function addFromCard() {
+const c = app.current;
+if (!c) return;
+const r = addToList(app.list, c.product.name, listQty(c.qty));
+app.listSay = { name: c.product.name, full: r.full, updated: r.updated };
+const hash = listHash(listEntries(r.entries));
+if (location.hash === hash) renderFromHash({ focus: true });
+else location.hash = hash;
+}
+function setListQty(i, value) {
+const e = app.list[i];
+if (!e || !app.listView) return;
+const typed = String(value).trim();
+const next = app.list.slice();
+next[i] = Object.freeze({ name: e.name, qty: typed === '' ? null : typed });
+app.list = Object.freeze(next);
+setListAddress(app.list);
+const v = makeListView(app.list);
+app.listView = v;
+const r = v.rows[i];
+if (r && r.kind === 'drug') {
+const figs = $(`list-fig-${i}`);
+if (figs) figs.innerHTML = listFigsHtml(r);
+const a = $(`list-link-${i}`);
+if (a) a.setAttribute('href', r.href);
+const box = $(`list-qty-${i}`);
+if (box && listQtyFault(r)) box.setAttribute('aria-invalid', 'true');
+else if (box) box.removeAttribute('aria-invalid');
+}
+$('list-after').innerHTML = listAfterHtml(v);
+syncListLink();
+clearTimeout(app.announce);
+if (r && r.kind === 'drug') {
+const n = r.nadac;
+const phrase = n.total ? r.qty_phrase : null;
+const head = `${say('list.text.nadac', { name: r.name, qty_phrase: phrase, amount: n.text, state: stateLabel(n.state) }, phrase ? 0 : 1)}.`;
+const why = n.reason ? ` ${n.reason}` : '';
+const sum = v.sum && !v.sum.missing ? ` ${say('list.text.sum', { amount: v.sum.text, state: stateLabel(v.sum.state) })}` : '';
+app.announce = setTimeout(() => writeStatus(`${head}${why}${sum}`), 500);
+}
+}
+function removeListRow(i) {
+const e = app.list[i];
+if (!e || !app.listView) return;
+app.list = removeFromList(app.list, i);
+setListAddress(app.list);
+renderListBody();
+const row = $(`list-row-${Math.min(i, app.list.length - 1)}`);
+const target = row ? row.querySelector('a, button') : $('list-q');
+if (target) target.focus();
+clearTimeout(app.announce);
+writeStatus(say('list.removed', { name: clipText(e.name), count: listCount(app.list.length) }));
+}
+function clearListResults() {
+const results = $('list-results');
+if (results) results.innerHTML = '';
+const help = $('list-add-help');
+if (help) help.innerHTML = '';
+const status = $('list-add-status');
+if (status) status.textContent = '';
+app.listResults = [];
+clearTimeout(app.listTimer);
+app.listTimer = null;
+}
+function listFound(all, said, choice) {
+const n = all.length;
+if (n >= COUNT_LIMIT) return say('list.add.found', { n: formatCount(COUNT_LIMIT), query: said }, 3);
+if (choice && n === 1) return say('list.add.found', { query: said }, 1);
+if (choice) return say('list.add.found', { n: formatCount(n), query: said, name: choice.product.name }, 2);
+return say('list.add.found', { n: formatCount(n), query: said }, 0);
+}
+function listResultItem(r, query) {
+return `<li><button type="button" class="result list-result" data-name="${esc(r.product.name)}"><span class="list-result-line"><span class="list-result-add">${esc(say('list.add.result'))}</span> <span class="result-name">${esc(r.product.name)}</span></span>${resultNote(r, query)}</button></li>`;
+}
+function runListSearch(query) {
+const status = $('list-add-status');
+if (!status) return;
+const q = String(query || '');
+if (!app.index) {
+if (status.textContent !== SEARCH_WAIT) status.textContent = SEARCH_WAIT;
+return;
+}
+if (!q.trim()) {
+clearListResults();
+return;
+}
+clearTimeout(app.listTimer);
+app.listTimer = null;
+const said = clipText(q.trim());
+const screen = searchScreen(app.index, q, { limit: COUNT_LIMIT, today: app.priceDay });
+const all = screen.results;
+app.listResults = all;
+$('list-results').innerHTML = all.slice(0, RESULT_LIMIT).map((r) => listResultItem(r, q)).join('');
+const help = $('list-add-help');
+const line = (l) => (l.href ? `<p><a href="${esc(safeHref(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a></p>` : `<p>${esc(l.text)}</p>`);
+const ideas = (list) => list.map((i) => `<p><button type="button" class="suggest" data-query="${esc(i.query)}">${esc(i.text)}</button></p>`).join('');
+if (all.length) {
+const found = listFound(all, said, enterChoice(all));
+status.textContent = screen.kind === 'alias' ? `${screen.lines[0].text} ${found}` : found;
+help.innerHTML = screen.kind === 'alias' ? screen.lines.slice(1).map(line).join('') : '';
+return;
+}
+if (screen.kind === 'missing') {
+status.textContent = screen.lines[0].text;
+help.innerHTML = screen.lines.slice(1).map(line).join('') + ideas(screen.suggestions);
+return;
+}
+status.textContent = (screen.suggestions.length ? screen.suggestions.map((i) => i.text) : [screen.lines[0].text]).join(' ');
+help.innerHTML = `${ideas(screen.suggestions)}<p class="hint">${esc(screen.lines.at(-1).text)}</p>`;
+}
+function addFromSearch(name) {
+const r = addToList(app.list, name, null);
+if (!r.full) {
+app.list = r.entries;
+setListAddress(app.list);
+renderListBody();
+}
+clearListResults();
+const input = $('list-q');
+if (input) {
+if (!r.full) input.value = '';
+input.focus();
+}
+clearTimeout(app.announce);
+writeStatus(listChangeText({ name, full: r.full, updated: r.updated }));
+}
+function enterInListSearch() {
+const input = $('list-q');
+if (!input) return;
+runListSearch(input.value);
+if (!app.index) return;
+const choice = enterChoice(app.listResults);
+if (choice) {
+addFromSearch(choice.product.name);
+return;
+}
+const top = app.listResults[0];
+if (!top || top.match === 'partial' || top.match === 'ndc-package' || top.guess || (top.match === 'ndc' && top.ambiguous)) return;
+const b = $('list-results').querySelector('button.list-result');
+if (b) b.focus();
+}
+function searchFromRow(i) {
+const e = app.list[i];
+const input = $('list-q');
+if (!e || !input) return;
+input.value = e.name.slice(0, QUERY_MAX_CHARS);
+runListSearch(input.value);
+input.focus();
+}
+async function copyList(which) {
+const v = app.listView;
+if (!v) return;
+const alt = which === 'link' ? 0 : 1;
+const ok = await copyText(which === 'link' ? listLink(listEntries(app.list)) : listText(v));
+const box = $('list-copy-status');
+if (box) box.textContent = say(ok ? 'list.copied' : 'list.copy_failed', undefined, alt);
 }
 function clearResults() {
 $('results').innerHTML = '';
@@ -9880,6 +10994,60 @@ if (e.target.closest('button#ask-share')) shareQuestions();
 if (e.target.closest('#cite > summary')) fillCite();
 const cite = e.target.closest('button.cite-copy');
 if (cite) copyCite(cite.dataset.copy);
+if (e.target.closest('button#list-add-card')) addFromCard();
+const remove = e.target.closest('button.list-remove');
+if (remove) removeListRow(Number(remove.dataset.i));
+const again = e.target.closest('button.list-search');
+if (again) searchFromRow(Number(again.dataset.i));
+const result = e.target.closest('button.list-result');
+if (result) addFromSearch(result.dataset.name);
+const idea = e.target.closest('#list-add-help button.suggest');
+if (idea && $('list-q')) {
+$('list-q').value = idea.dataset.query;
+runListSearch(idea.dataset.query);
+$('list-q').focus();
+}
+if (e.target.closest('button#list-copy-link')) copyList('link');
+if (e.target.closest('button#list-copy-text')) copyList('text');
+if (e.target.closest('button#list-print')) window.print();
+});
+card.addEventListener('focusin', (e) => {
+if (e.target.id === 'list-q' && !app.index) runListSearch('');
+});
+card.addEventListener('keydown', (e) => {
+const t = e.target;
+if (t.id === 'list-q') {
+if (e.key === 'Enter') {
+e.preventDefault();
+clearTimeout(app.listTimer);
+enterInListSearch();
+} else if (e.key === 'Escape') {
+clearListResults();
+} else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+const buttons = $('list-results').querySelectorAll('button.list-result');
+if (!buttons.length) return;
+e.preventDefault();
+buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1].focus();
+}
+return;
+}
+const b = t.closest && t.closest('button.list-result');
+if (!b) return;
+if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+e.preventDefault();
+const li = b.parentElement;
+const next = e.key === 'ArrowDown' ? li.nextElementSibling : li.previousElementSibling;
+if (next) next.firstElementChild.focus();
+else if (e.key === 'ArrowUp') $('list-q').focus();
+} else if (e.key === 'Escape') {
+$('list-q').focus();
+clearListResults();
+}
+});
+$('my-list').addEventListener('click', (e) => {
+if (location.hash !== $('my-list').getAttribute('href')) return;
+e.preventDefault();
+focusTitle();
 });
 card.addEventListener(
 'toggle',
@@ -9908,6 +11076,12 @@ setQty(b.dataset.qty);
 card.addEventListener('input', (e) => {
 if (e.target && e.target.id === 'qty') setQty(e.target.validity.badInput ? QTY_UNREADABLE : e.target.value);
 else if (e.target && e.target.id === 'paid') setPaid(e.target.value);
+else if (e.target && e.target.classList.contains('list-qty-input')) setListQty(Number(e.target.dataset.i), e.target.validity.badInput ? QTY_UNREADABLE : e.target.value);
+else if (e.target && e.target.id === 'list-q') {
+clearTimeout(app.listTimer);
+const wait = e.target.value.trim().length <= 2 ? 200 : 60;
+app.listTimer = setTimeout(() => runListSearch($('list-q') ? $('list-q').value : ''), wait);
+}
 });
 window.addEventListener('hashchange', () => {
 const stamped = app.stampPressed;
@@ -10210,7 +11384,12 @@ $('search-status').textContent = '';
 }
 app.enterWaiting = false;
 app.searchEscaped = false;
-writeStatus(`${$('card-title').textContent}. ${SEARCH_READY}`);
+const listBox = $('list-q');
+if (listBox && listBox.value.trim()) runListSearch(listBox.value);
+else if ($('list-add-status')) $('list-add-status').textContent = '';
+const pending = app.listPending;
+app.listPending = null;
+writeStatus(pending ? `${pending} ${SEARCH_READY}` : `${$('card-title').textContent}. ${SEARCH_READY}`);
 const t5 = performance.now();
 const root = document.documentElement;
 root.dataset.startupMs = String(Math.round(t3 - SCRIPT_START));

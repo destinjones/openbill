@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-ABcZWICWHa9DoRd2zCk0lemPKDZbV2LOKTEtsvLGm3o=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-6U/s35jl56tWhJLnrXnp9ET7FvHfQ25J0HZixykUvnI=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -1746,6 +1746,273 @@ pre.cite-bibtex {
   outline-offset: 4px;
 }
 
+/* ---- My list (N3, decision 88) ---- */
+
+/* "My list (n)" sits beside the search box, in the flow: it narrows the box and never covers the
+   card or moves it down (owner call 88.1). Hidden while the list is empty. */
+.search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.search-row .search-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.my-list {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  text-decoration: none;
+}
+
+.my-list:hover {
+  text-decoration: underline;
+}
+
+.my-list[hidden] {
+  display: none;
+}
+
+.my-list[aria-current='page'] {
+  background: var(--ink);
+  color: var(--inverse-ink);
+}
+
+.list-add-card {
+  margin: 8px 0 0;
+}
+
+.list-privacy {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+}
+
+.list-note {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-add {
+  margin-top: 12px;
+}
+
+.list-add-hint {
+  margin: 4px 0 0;
+}
+
+.list-count {
+  margin: 16px 0 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-empty {
+  margin: 8px 0 0;
+}
+
+.list-rows {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.list-row {
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.list-name {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.list-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.list-qty-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.list-figs {
+  margin-top: 4px;
+}
+
+.list-fig {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.list-fig-label {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.list-amount {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-when {
+  font-size: 0.75rem;
+}
+
+.list-gone {
+  margin: 4px 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.list-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.list-after > .not-yours {
+  margin: 12px 0 0;
+}
+
+.list-sum {
+  margin-top: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.list-sum-h,
+.list-foot-h {
+  margin: 0;
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.list-total {
+  margin: 4px 0 0;
+}
+
+.list-total-amount {
+  font-size: 1.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-sum-label {
+  margin: 2px 0 0;
+  color: var(--ink);
+}
+
+.list-foot {
+  margin-top: 16px;
+}
+
+.list-sources {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.list-build,
+.list-honesty {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+.list-result-line {
+  display: inline;
+}
+
+.list-result-add {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border: 1px solid var(--rule-strong);
+}
+
+/* The printed sheet: on paper only. */
+.list-sheet {
+  display: none;
+}
+
+.list-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.25;
+}
+
+.list-table th,
+.list-table td {
+  padding: 2pt 4pt;
+  text-align: left;
+  vertical-align: top;
+  border: 0.75pt solid #000;
+  overflow-wrap: anywhere;
+}
+
+.list-table thead th {
+  font-weight: 600;
+}
+
+/* Medicine, amount, the two figures, then the two blank columns for the reader's pen. */
+.list-table th:nth-child(1) {
+  width: 27%;
+}
+
+.list-table th:nth-child(2) {
+  width: 9%;
+}
+
+.list-table th:nth-child(3) {
+  width: 14%;
+}
+
+.list-table th:nth-child(4) {
+  width: 22%;
+}
+
+.list-table th:nth-child(5),
+.list-table th:nth-child(6) {
+  width: 14%;
+}
+
+.list-table tbody tr {
+  height: 0.42in;
+}
+
+.list-table .chip {
+  font-size: 7pt;
+  padding: 0 3pt;
+}
+
+.list-sheet-note {
+  margin: 3pt 0 0;
+  font-size: 8pt;
+}
+
 @media (min-width: 640px) {
   .card {
     padding: 20px 28px 20px;
@@ -1814,6 +2081,84 @@ pre.cite-bibtex {
 
   details::details-content {
     content-visibility: visible;
+  }
+
+  /* My list on paper (N3, decision 88): a letter sheet, the table with its two blank columns in
+     place of the screen's rows, then the sum, the sources, the build and the honesty lines. The
+     search, the controls and the legend stay on the screen. */
+  html[data-screen='list'] body {
+    page: list-sheet;
+    padding: 0;
+  }
+
+  html[data-screen='list'] .howto,
+  html[data-screen='list'] .list-privacy,
+  html[data-screen='list'] .list-note,
+  html[data-screen='list'] .list-add,
+  html[data-screen='list'] .list-count,
+  html[data-screen='list'] .list-rows,
+  html[data-screen='list'] .list-actions,
+  html[data-screen='list'] #list-copy-status,
+  html[data-screen='list'] .site-footer > :not(.disclaimer) {
+    display: none;
+  }
+
+  html[data-screen='list'] .card {
+    margin: 4pt 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  html[data-screen='list'] .list-sheet {
+    display: block;
+    margin-top: 6pt;
+  }
+
+  html[data-screen='list'] .card-title {
+    font-size: 15pt;
+  }
+
+  html[data-screen='list'] .list-after,
+  html[data-screen='list'] .site-footer {
+    font-size: 8.5pt;
+    line-height: 1.3;
+  }
+
+  html[data-screen='list'] .list-after p,
+  html[data-screen='list'] .list-sources {
+    margin-top: 2pt;
+    font-size: 8pt;
+  }
+
+  html[data-screen='list'] .list-sum {
+    margin-top: 4pt;
+    padding: 3pt 0;
+  }
+
+  html[data-screen='list'] .list-total-amount {
+    font-size: 12pt;
+  }
+
+  html[data-screen='list'] .list-foot {
+    margin-top: 4pt;
+  }
+
+  html[data-screen='list'] .site-footer {
+    margin-top: 4pt;
+    padding-top: 0;
+  }
+
+  .list-table tr {
+    break-inside: avoid;
+  }
+
+  .list-table thead {
+    display: table-header-group;
+  }
+
+  @page list-sheet {
+    size: letter;
+    margin: 0.5in;
   }
 }
 
@@ -1918,6 +2263,7 @@ pre.cite-bibtex {
 <li><a href="#honesty">How prices are presented</a></li>
 <li><a href="#what-to-ask">What to ask at the counter</a></li>
 <li><a href="#use-this-number">Use this number</a></li>
+<li><a href="#my-list">My list</a></li>
 <li><a href="#drug-pages">The drug pages</a></li>
 <li><a href="#sources">Sources</a></li>
 <li><a href="#joins">How the files are joined</a></li>
@@ -2085,6 +2431,11 @@ pre.cite-bibtex {
 <p>On many brand rows, the NADAC file also lists the average invoice price of a corresponding generic, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date. A brand&#39;s card shows that figure in a row under its name, as a different product, for the card&#39;s quantity, with its own chip and source line, and with the line “Ask your pharmacist or prescriber; do not switch on your own.” The row links to a generic&#39;s card only when one product in the file fits exactly: NADAC classes all its package codes generic; FDA lists the same dosage forms, routes and strengths for it as for the brand; its name marks the same release (such as extended or delayed) and device (pen, vial, cartridge or syringe) and carries every number in the brand&#39;s name; it is priced per the same unit; and its own NADAC prices span every value CMS lists on the brand&#39;s rows. When several fit, the one with the most package codes is linked. When none fits, the row gives CMS&#39;s figure without a link and says so. A product that only shares FDA&#39;s generic name with the brand, with no value from CMS, is never named as its generic. When no row of the brand carries a value, the row says the NADAC file lists no corresponding generic, which does not prove none exists. A product NADAC classes generic gets no row, and neither does a biologic. When the brand&#39;s lowest average invoice price is above the generic&#39;s highest, the card says how many times; when the brand&#39;s highest is below the generic&#39;s lowest, it says the brand is lower in this file. No pharmacist has yet read the pairs this rule links.</p>
 <p class="formula">Formula: <code>multiple = the brand&#39;s lowest NADAC per unit ÷ the highest Corresponding Generic Drug NADAC Per Unit on its rows, in the same unit; shown only when the brand&#39;s lowest is above it, and never on a placeholder quantity</code></p>
 </section>
+<section id="list-total" class="rule-entry">
+<h3>My list&#39;s sum</h3>
+<p>A list adds up the average invoice price (NADAC) totals its rows show, each for the amount in its row, to the cent as shown. A row whose NDCs differ in price has a range, so the sum is a range too: the low ends added up, and the high ends. A name not in the NADAC file this page holds, or a medicine with no total for its amount (an amount that cannot be used, or package codes priced per different units), is left out, and the label says how many were added: “N of M medicines.” The sum is your own arithmetic on filed figures, so it is labelled derived; an estimated input would make it estimated. Medicare&#39;s figures are never added up: a total of them would read like a bill, and they are not your price. No figure is turned into a yearly one.</p>
+<p class="formula">Formula: <code>sum = the low ends of the medicines&#39; average invoice price totals added up, and the high ends likewise; medicines with no total and names not in the file are left out; Medicare&#39;s figures are never added</code></p>
+</section>
 <section id="freshness" class="rule-entry">
 <h3>Freshness</h3>
 <p>A NADAC figure is stale after 14 days, because CMS posts a new file every week, and out of date after 60 days, when the card says not to rely on it. Part B limits are stale 100 days after their quarter starts; a Part D data year is stale 913 days after it ends. A negotiated price is shown only on the dates its file row covers.</p>
@@ -2148,6 +2499,21 @@ pre.cite-bibtex {
 <li><strong>“NADAC + median Medicaid fee is a price.”</strong> It is OpenBill&#39;s estimate for one fill, not a cash price and not a quote.</li>
 </ul>
 <p>A dated link ends in &amp;asof= and the NADAC file&#39;s date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don&#39;t know yet what this file said.”, and links that file&#39;s record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.</p>
+</section>
+<section id="my-list">
+<h2>My list</h2>
+<p>“Add to my list” on any card, or on any drug page, starts a list of medicines: up to 20, each at an amount you can change. The list screen shows each medicine&#39;s average invoice price for its amount and Medicare&#39;s figure, each with its state and date, adds up the average invoice prices only, and prints as a sheet to take to the pharmacy. It is built by src/core/list.js, from the same figures the cards show.</p>
+<table class="source-facts">
+<caption>The list, part by part (src/core/list.js)</caption>
+<tbody>
+<tr><th scope="row">Where it lives</th><td>only in the page&#39;s address, after the #: #list=, then each medicine&#39;s NADAC name and amount, a * between them and a ~ between medicines. Names are percent-encoded, * and ~ too. OpenBill keeps no account and stores nothing in the browser; the part after # is never sent to any server, so the list is in the link and in your browser&#39;s history, nowhere else. Anyone who has the link can read it</td></tr>
+<tr><th scope="row">What a link may hold</th><td>at most 20 medicines and 6,000 characters, each name cut to 200 characters and each amount checked as a card&#39;s quantity is. What is left out of a link is said, never dropped quietly</td></tr>
+<tr><th scope="row">A name no longer in the file</th><td>its row says “We don&#39;t know yet” and that the name is not in the NADAC file the page holds, offers a search, and is left out of the sum</td></tr>
+<tr><th scope="row">The sum</th><td>the average invoice prices of the rows, for their amounts, added up: your own arithmetic. Medicare&#39;s figures are never added up, since a total of them would read like a bill, and no figure is made into a year</td></tr>
+<tr><th scope="row">Printing</th><td>a letter-size sheet: each medicine, its amount, its average invoice price and Medicare&#39;s figure with their states and dates, and two blank columns, “Cash price they quote” and “My plan&#39;s copay”, for you to fill in at the pharmacy. They stay on paper: OpenBill never asks for them. Then the sources, the build and the honesty lines</td></tr>
+</tbody>
+</table>
+<p>Every drug page has a plain link, “Add to my list”, which opens OpenBill with that medicine on a new list at the page&#39;s amount, and prints as a one-medicine sheet with the same blank columns. The page itself still runs no script. <a href="#list-total">My list&#39;s sum</a>: The average invoice price totals on a list, each for its own amount, added up exactly; its state is derived when every total is filed, published or derived, and estimated otherwise.</p>
 </section>
 <section id="drug-pages">
 <h2>The drug pages</h2>
@@ -2455,7 +2821,7 @@ node --test</code></pre>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build e98c9adf8b6b</p>
+<p class="mono build-line">build b53f26f885ef</p>
 </footer>
 </body>
 </html>
