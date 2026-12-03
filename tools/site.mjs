@@ -11,6 +11,8 @@
 //   press/index.html              the press kit (src/build/presspage.js, decision 51)
 //   press/*.png, press/*.gif      its pictures: the wordmark, three screenshots of the card
 //                                 (tools/shots.mjs) and the reveal clips (tools/record.mjs)
+//   help/index.html               help paying for a drug: official routes only
+//                                 (src/build/helppage.js, decision 79)
 //   assets/site.css, assets/fonts/  shared by the static pages
 //   sitemap.xml                   every page, lastmod from git
 //
@@ -43,6 +45,7 @@ import { performance } from 'node:perf_hooks';
 
 import { buildModel, renderDrugPage, renderClassPage, renderLetterPage, renderNotFoundPage, renderOgHtml, sitemapXml, linkedAnchors, ogImagePath, SHOWCASE, OG_WIDTH, OG_HEIGHT, SITEMAP_CLASS_MIN, PAGES_REWRITTEN } from '../src/build/drugpage.js';
 import { renderPressPage, renderWordmarkHtml, citationDois, PRESS_PATH, PRESS_SHOTS, PRESS_WORDMARKS, WORDMARK } from '../src/build/presspage.js';
+import { renderHelpPage } from '../src/build/helppage.js';
 import { slugify, siteSlugs } from '../src/core/slug.js';
 import { quantizePng } from './png.mjs';
 
@@ -444,6 +447,10 @@ export async function buildSite(opts) {
   const press = renderPressPage(model, showcase, { dois: citationDois(fs.readFileSync(path.join(ROOT, 'CITATION.cff'), 'utf8')) });
   writeFile(dir, press.file, press.html);
   sitemap.push({ path: press.path, lastmod: dates.press });
+  // Help paying for a drug (N6): every drug page and every footer links here.
+  const help = renderHelpPage(model);
+  writeFile(dir, help.file, help.html);
+  sitemap.push({ path: help.path, lastmod: dates.pages });
   writeFile(dir, 'sitemap.xml', sitemapXml(sitemap));
   const tPages = performance.now();
 
@@ -476,6 +483,7 @@ export async function buildSite(opts) {
     pages: written,
     images,
     press: { file: press.file, facts: press.facts, paragraph: press.paragraph, media: pressMedia },
+    help: { file: help.file, title: help.title },
     files: files.length,
     bytes: files.reduce((a, f) => a + f.bytes, 0),
     sizes,
@@ -493,7 +501,7 @@ function report(r, log) {
   const n = (x) => x.toLocaleString('en-US');
   log(`Site written to ${r.out}`);
   log(`  products in data: ${n(r.products)}`);
-  log(`  pages: ${n(r.pages.drug)} drug, ${n(r.pages.class)} class (${n(r.pages.classUnlisted)} left out of the sitemap, under ${SITEMAP_CLASS_MIN} products), ${n(r.pages.letter)} A–Z, plus index.html, openbill.html, methodology.html, 404.html, ${r.press.file}`);
+  log(`  pages: ${n(r.pages.drug)} drug, ${n(r.pages.class)} class (${n(r.pages.classUnlisted)} left out of the sitemap, under ${SITEMAP_CLASS_MIN} products), ${n(r.pages.letter)} A–Z, plus index.html, openbill.html, methodology.html, 404.html, ${r.press.file}, ${r.help.file}`);
   if (r.images) {
     const t = [...r.images.times].sort((a, b) => a - b);
     const mean = t.reduce((a, b) => a + b, 0) / (t.length || 1);

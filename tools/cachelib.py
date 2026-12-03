@@ -1,7 +1,7 @@
 """Shared download cache for the tools/fetch_*.py scripts. Standard library only.
 
 Every source lives in tools/cache/ with one entry in tools/cache/manifest.json, keyed by source
-id (nadac, fda_ndc, fda_ndc_excluded, partd, asp_limits, asp_crosswalk). An entry records:
+id (nadac, fda_ndc, partd, asp_limits, asp_crosswalk, mfp, medicaid_fees). An entry records:
 
   landing_url, download_url, file, sha256, bytes, etag, last_modified,
   retrieved_at, retrieved_date, checked_at,
@@ -61,6 +61,7 @@ NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError, socket.t
 ALLOWED_HOSTS = frozenset({
     "data.medicaid.gov",
     "download.medicaid.gov",
+    "www.medicaid.gov",
     "data.cms.gov",
     "www.cms.gov",
     "www.fda.gov",
@@ -70,23 +71,34 @@ ALLOWED_HOSTS = frozenset({
 # Size caps. A download stops, and is discarded, past its cap; pages and JSON are read up to
 # PAGE_LIMIT; a zip member is never decompressed past ZIP_MEMBER_LIMIT or at a ratio above
 # ZIP_MAX_RATIO (a zip bomb). Real sizes on 2026-10-17: NADAC 107 MB, the FDA zip 11 MB (its
-# members about 70 MB), Part D 5 MB, the ASP zips under 1 MB, the data.cms.gov catalog 18 MB.
+# members about 70 MB), Part D 5 MB, the ASP zips under 1 MB, the data.cms.gov catalog 18 MB; on
+# 2026-11-08 the negotiated-price zip 44 KB and the Medicaid reimbursement PDF 0.5 MB.
 DOWNLOAD_LIMITS = {
     "nadac": 1 << 30,
     "fda_ndc": 256 << 20,
     "partd": 256 << 20,
     "asp_limits": 64 << 20,
     "asp_crosswalk": 64 << 20,
+    "mfp": 16 << 20,
+    "medicaid_fees": 32 << 20,
 }
 DEFAULT_DOWNLOAD_LIMIT = 1 << 30
+# An Accept header for a source whose server wants one. The User-Agent is always USER_AGENT: a
+# fetcher never presents itself as a browser, and never sends anyone's e-mail address.
+DOWNLOAD_ACCEPT = {
+    "medicaid_fees": "application/pdf,*/*;q=0.8",
+}
+# What to do next when a source's server refuses a request (HTTP 401 or 403), keyed by source id; a
+# fetcher sets its own. It is printed with the failure, which stays a failure (exit 4).
+REFUSED_HINTS: dict[str, str] = {}
 PAGE_LIMIT = 128 << 20
 ZIP_MEMBER_LIMIT = 1 << 30
 ZIP_MAX_RATIO = 200
 
 # A cache file name: plain ASCII letters, digits, '.', '_' and '-', starting with a letter or
-# digit, ending in .csv or .zip. Also refused: the manifest, partial downloads, Windows device
+# digit, ending in .csv, .zip or .pdf. Also refused: the manifest, partial downloads, Windows device
 # names, and a name another source already uses (safe_cache_name).
-SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(?:csv|zip)$")
+SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.(?:csv|zip|pdf)$")
 WINDOWS_DEVICES = frozenset({"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))})
 
 # Fields every manifest entry carries (build_drugs.py relies on them).
@@ -159,7 +171,8 @@ def http(url: str, method: str = "GET", headers: dict | None = None, timeout: in
     """Open url. The URL, every redirect and the final URL must pass check_url. An HTTP error
     status raises FetchError naming it; only a failure to reach the server is a network error."""
     global _last_url
-    req = urllib.request.Request(check_url(url), method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
+    # Last, so no caller's headers can replace it: a fetcher never presents itself as anything else.
+    req = urllib.request.Request(check_url(url), method=method, headers={**(headers or {}), "User-Agent": USER_AGENT})
     _last_url = url
     try:
         r = _OPENER.open(req, timeout=timeout)
@@ -193,8 +206,8 @@ def get_json(url: str, timeout: int = 120, limit: int = PAGE_LIMIT):
     return json.loads(get_bytes(url, timeout=timeout, accept="application/json", limit=limit).decode("utf-8"))
 
 
-def get_text(url: str, timeout: int = 60, limit: int = PAGE_LIMIT) -> str:
-    with http(url, timeout=timeout) as r:
+def get_text(url: str, timeout: int = 60, limit: int = PAGE_LIMIT, accept: str | None = None) -> str:
+    with http(url, headers={"Accept": accept} if accept else None, timeout=timeout) as r:
         charset = r.headers.get_content_charset() or "utf-8"
         data = _read_capped(r, limit, url)
     try:
@@ -203,16 +216,30 @@ def get_text(url: str, timeout: int = 60, limit: int = PAGE_LIMIT) -> str:
         raise FetchError(f"{url}: unknown charset {charset!r}") from None
 
 
-def server_headers(url: str) -> dict:
+def server_headers(url: str, accept: str | None = None) -> dict:
     """ETag and Last-Modified for url, by HEAD (falling back to a GET we don't read)."""
+    headers = {"Accept": accept} if accept else None
     try:
-        with http(url, method="HEAD") as r:
+        with http(url, method="HEAD", headers=headers) as r:
             return {"etag": r.headers.get("ETag"), "last_modified": r.headers.get("Last-Modified")}
     except FetchError as e:
         if not re.match(r"HTTP (403|405|501) ", str(e)):
             raise
-    with http(url) as r:  # some servers refuse HEAD; close without reading the body
+    with http(url, headers=headers) as r:  # some servers refuse HEAD; close without reading the body
         return {"etag": r.headers.get("ETag"), "last_modified": r.headers.get("Last-Modified")}
+
+
+def served_file_name(url: str) -> str | None:
+    """The file name the server gives url in its Content-Disposition header, or None when it gives
+    none, by HEAD (falling back to a GET we don't read). The caller checks the name's shape."""
+    try:
+        with http(url, method="HEAD") as r:
+            return r.headers.get_filename()
+    except FetchError as e:
+        if not re.match(r"HTTP (403|405|501) ", str(e)):
+            raise
+    with http(url) as r:  # some servers refuse HEAD; close without reading the body
+        return r.headers.get_filename()
 
 
 # ---------------------------------------------------------------- files
@@ -249,7 +276,7 @@ def _inside_cache(name: str) -> bool:
 def safe_cache_name(key: str, name: str) -> str:
     """name, if it is a safe file name inside tools/cache for source `key`; else FetchError.
 
-    Refused: anything but plain ASCII letters, digits, '.', '_' and '-' ending in .csv or .zip
+    Refused: anything but plain ASCII letters, digits, '.', '_' and '-' ending in .csv, .zip or .pdf
     (so no path separator, drive letter such as 'D:evil.csv' or NTFS stream such as
     'x.csv:stream'); the manifest; a partial download; a Windows device name (CON, NUL, COM1 ...);
     and a name another source already uses.
@@ -331,14 +358,14 @@ def http_date_to_iso(value: str | None) -> str | None:
         return None
 
 
-def _download(url: str, dest: Path, limit: int = DEFAULT_DOWNLOAD_LIMIT, validate=None) -> tuple[str, int, dict]:
+def _download(url: str, dest: Path, limit: int = DEFAULT_DOWNLOAD_LIMIT, validate=None, accept: str | None = None) -> tuple[str, int, dict]:
     """Download url to dest, through dest.part. validate(part path), if given, runs on the complete
     download before it replaces anything, so a file that fails it leaves dest as it was."""
     part = dest.with_name(dest.name + ".part")
     h = hashlib.sha256()
     size = 0
     try:
-        with http(url, timeout=600) as r:
+        with http(url, headers={"Accept": accept} if accept else None, timeout=600) as r:
             expected = r.headers.get("Content-Length")
             if expected is not None and (not expected.strip().isdigit() or int(expected) > limit):
                 raise FetchError(f"{url}: Content-Length {expected!r} is not a size within the {limit:,}-byte limit")
@@ -397,7 +424,7 @@ def ensure(key: str, meta: dict, force: bool = False, validate=None) -> tuple[di
         # A cached file that no longer matches its recorded hash is never silently replaced:
         # the run stops, and --force is the explicit way to fetch it again.
         verify(old)
-        if _unchanged(old, server_headers(meta["download_url"])):
+        if _unchanged(old, server_headers(meta["download_url"], DOWNLOAD_ACCEPT.get(key))):
             entry = {**old, **meta, "checked_at": now}
             save_entry(key, entry)
             return entry, "unchanged on server; cached copy verified, not re-downloaded"
@@ -414,7 +441,8 @@ def ensure(key: str, meta: dict, force: bool = False, validate=None) -> tuple[di
         except SHAPE_ERRORS as e:
             raise FetchError(f"{meta['file']} is not readable as expected ({type(e).__name__}: {e}). The new file was not kept; the cached copy and the manifest are as they were.") from None
 
-    digest, size, headers = _download(meta["download_url"], CACHE / meta["file"], DOWNLOAD_LIMITS.get(key, DEFAULT_DOWNLOAD_LIMIT), check_new_file)
+    digest, size, headers = _download(meta["download_url"], CACHE / meta["file"], DOWNLOAD_LIMITS.get(key, DEFAULT_DOWNLOAD_LIMIT),
+                                      check_new_file, DOWNLOAD_ACCEPT.get(key))
     if old and digest == old.get("sha256"):
         happened = "re-downloaded; bytes identical to the cached copy"
         retrieved_at = old["retrieved_at"]
@@ -504,7 +532,8 @@ def run_source(key: str, label: str, resolve, offline: bool, force: bool, valida
             print(f"{label}: HASH CHECK FAILED: {e}. Refusing to proceed; re-run with --force to fetch it again.", file=sys.stderr)
             return None, "", 3
         except FetchError as e:
-            print(f"{label}: FAILED: {e}", file=sys.stderr)
+            hint = REFUSED_HINTS.get(key) if re.match(r"HTTP 40[13] ", str(e)) else None
+            print(f"{label}: FAILED: {e}" + (f". {hint}" if hint else ""), file=sys.stderr)
             return None, "", 4
         except NETWORK_ERRORS as e:
             print(f"{label}: network unavailable ({e}); falling back to the cache. NOT REFRESHED.", file=sys.stderr)

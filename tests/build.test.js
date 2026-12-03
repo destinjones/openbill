@@ -12,7 +12,10 @@ import {
   buildAll,
   bundle,
   computeBuildId,
-  deflateRawFixed,
+  deflateRaw,
+  huffmanLengths,
+  stripComments,
+  pageScript,
   parseModule,
   codeLineStarts,
   cspFor,
@@ -244,19 +247,22 @@ test('both pages carry a canonical URL and link-preview tags; og:description is 
   const s = summarizeProduct(
     linked.filter((r) => r.name === DEFAULT_PRODUCT.drug),
     DEFAULT_PRODUCT.qty,
-    { partDContext: partDNameContext(linked) },
+    { partDContext: partDNameContext(linked), fees: doc.medicaid_dispensing_fees, sources: doc.sources },
   );
-  assert.ok(desc.startsWith(`${DEFAULT_PRODUCT.drug}, quantity ${DEFAULT_PRODUCT.qty}: `), desc);
+  // Stage 2's words (build.showcase_text): the average invoice price, the Medicare figure under its
+  // one name with its year (FX-06), the comparison in words, and F4 in place of the cost-plus estimate.
+  assert.ok(desc.startsWith(`${DEFAULT_PRODUCT.drug}, for ${s.quantity.vars.qty_phrase}: `), desc);
+  const [pdFrom, pdTo] = s.reference.range.min.period.split('/');
   for (const part of [
-    `pharmacies pay ${formatMoney(s.pack.min.value)} (CMS NADAC eff. ${s.pack.min.effective_date}, ${s.pack.min.state})`,
-    // H4: Part D is an average over every strength and form of the name, and says so.
-    `Medicare Part D paid on average, across all strengths and forms of the name, ${formatMoney(s.reference.pack.min.value)}`,
-    `${s.spread.sentence.replace(/\.$/, '')} (${s.spread.state})`,
-    `cost-plus estimate ${formatMoney(s.cost_plus.min.value)} (estimated)`,
+    `average invoice price ${formatMoney(s.pack.min.value)} (CMS NADAC, file of ${doc.sources.nadac.as_of_date}, ${s.pack.min.state})`,
+    `${s.reference.label} ${formatMoney(s.reference.pack.min.value)} (${pdFrom} to ${pdTo}, ${s.reference.pack.min.state})`,
+    `compared, ${s.compare.words} (${s.compare.multiple.state})`,
+    `NADAC + median Medicaid fee ${formatMoney(s.medicaid_fee.min.value)} (estimated)`,
   ]) {
     assert.ok(desc.includes(part), `og:description has "${part}": ${desc}`);
   }
-  assert.ok(desc.includes("Medicare's price is not your price."), 'a summary that shows the Medicare figure says it is not your price');
+  // The required line sits mid-sentence in build.showcase_text, so it ends with ";" there, not ".".
+  assert.ok(desc.includes("Medicare's price is not your price;"), 'a summary that shows the Medicare figure says it is not your price');
   // SEO-2: both pages link the static A–Z index in their HTML, so crawlers can reach the drug pages.
   for (const rel of Object.keys(pages)) assert.ok(built.files[rel].includes(`href="${SITE_URL}drugs/a/"`), `${rel}: a static link to the A–Z index`);
   // Owner decision 2026-10-18: the estimate is never called a cash price.
@@ -276,30 +282,109 @@ test('methodology.html has an anchor for every rule and links back to the page',
   assert.match(html, /href="openbill\.html"/);
 });
 
-test('deflateRawFixed round-trips through zlib, edge cases included', () => {
-  const cases = [
-    Buffer.alloc(0),
-    Buffer.from('a'),
-    Buffer.from('ab'),
-    Buffer.from('abc'),
-    Buffer.alloc(1000, 0x41),
-    Buffer.from('abcabcabcabcxyzabcab'.repeat(50)),
-    Buffer.from('“quoted” × 4.9 — ünïcödé '.repeat(400)),
-  ];
-  const noise = Buffer.alloc(70000);
+// The encoder (A23, decision 78): dynamic Huffman codes, deterministic, read back by zlib exactly as
+// the browser's DecompressionStream('deflate-raw') reads it.
+function encoderCases() {
+  const cases = [Buffer.alloc(0), Buffer.from('a'), Buffer.from('ab'), Buffer.from('abc'), Buffer.alloc(1000, 0x41), Buffer.alloc(300000, 0)];
+  cases.push(Buffer.from('abcabcabcabcxyzabcab'.repeat(50)), Buffer.from('“quoted” × 4.9 — ünïcödé '.repeat(400)));
+  // Every byte value, in order and then scrambled, so all 256 literals are coded.
+  const all = Buffer.alloc(256 * 4);
+  for (let i = 0; i < all.length; i++) all[i] = i < 256 ? i : (i * 167 + 13) & 255;
+  cases.push(all);
+  const noise = Buffer.alloc(200000);
   let x = 12345;
   for (let i = 0; i < noise.length; i++) {
     x = (Math.imul(x, 1103515245) + 12345) >>> 0;
     noise[i] = x >>> 24;
   }
+  // Incompressible: stored blocks, one over 65,535 bytes.
   cases.push(noise);
-  const far = Buffer.concat([Buffer.from('needle-in-a-haystack'), noise.subarray(0, 32700), Buffer.from('needle-in-a-haystack')]);
-  cases.push(far);
-  for (const c of cases) {
-    const z = deflateRawFixed(c);
-    assert.ok(zlib.inflateRawSync(Buffer.from(z)).equals(c), `round trip of ${c.length} bytes`);
-    assert.deepEqual(deflateRawFixed(c), z, 'deterministic');
+  // A match just inside the 32 KB window, and one just outside it.
+  cases.push(Buffer.concat([Buffer.from('needle-in-a-haystack'), noise.subarray(0, 32700), Buffer.from('needle-in-a-haystack')]));
+  cases.push(Buffer.concat([Buffer.from('needle-in-a-haystack'), noise.subarray(0, 32760), Buffer.from('needle-in-a-haystack')]));
+  // Text with many repeats over more than 32 KB, then noise, then text again: blocks of each kind.
+  const text = Buffer.from(Array.from({ length: 3000 }, (_, i) => `{"ndc":"${String(10000000000 + i * 7919)}","value":${(i % 97) * 0.013},"state":"filed"}`).join(','));
+  cases.push(text, Buffer.concat([text, noise.subarray(0, 5000), text.subarray(0, 40000)]));
+  return { cases, text };
+}
+
+// Review CT-3: the needle cases above sit in noise, so the planner stores them and no distance is
+// ever written. Here the filler compresses, so the block is coded and the second needle's match at
+// the window's edge is written: 32,768 bytes back is the farthest DEFLATE allows, 32,769 is not.
+test('deflateRaw: a match exactly at the 32 KB window edge is used, one byte beyond it never is', () => {
+  const needle = Buffer.from('needle-in-a-haystack');
+  const filler = (len) => Buffer.from('0123456789'.repeat(Math.ceil(len / 10)).slice(0, len));
+  const at = (d) => Buffer.concat([needle, filler(d - needle.length), needle]);
+  const size = {};
+  for (const d of [32767, 32768, 32769, 32770]) {
+    const c = at(d);
+    const z = Buffer.from(deflateRaw(c));
+    assert.equal((z[0] >> 1) & 3, 2, `distance ${d}: the first block is coded with dynamic codes, not stored`);
+    assert.ok(zlib.inflateRawSync(z).equals(c), `distance ${d}: round trip`);
+    size[d] = z.length;
   }
+  // Within the window the second needle is one match, a few bytes; beyond it, 20 literals.
+  assert.ok(size[32768] + 8 <= size[32769], `the match at 32,768 is written (${size[32768]} bytes against ${size[32769]})`);
+  assert.ok(size[32767] + 8 <= size[32770], `the match at 32,767 is written (${size[32767]} bytes against ${size[32770]})`);
+});
+
+test('deflateRaw round-trips through zlib and is deterministic, edge cases included', () => {
+  const { cases, text } = encoderCases();
+  for (const c of cases) {
+    const z = deflateRaw(c);
+    assert.ok(zlib.inflateRawSync(Buffer.from(z)).equals(c), `round trip of ${c.length} bytes`);
+    assert.deepEqual(deflateRaw(c), z, 'deterministic');
+  }
+  // Incompressible input costs a few bytes per 64 KB, not more.
+  const noise = cases.find((c) => c.length === 200000 && c[0] !== 0);
+  assert.ok(deflateRaw(noise).length <= noise.length + 30, 'stored blocks for noise');
+  // As small as zlib's own level 9 on JSON like the page's, give or take 2%.
+  const ours = deflateRaw(text).length;
+  const zlib9 = zlib.deflateRawSync(text, { level: 9 }).length;
+  assert.ok(ours <= zlib9 * 1.02, `deflateRaw ${ours} bytes, zlib level 9 ${zlib9}`);
+});
+
+test('huffmanLengths gives complete codes within the length limit', () => {
+  const kraft = (lens, max) => lens.reduce((s, l) => s + (l ? 2 ** (max - l) : 0), 0);
+  assert.deepEqual([...huffmanLengths([0, 0, 0], 15)], [0, 0, 0]);
+  assert.deepEqual([...huffmanLengths([0, 5, 0], 15)], [0, 1, 0]);
+  assert.deepEqual([...huffmanLengths([1, 1], 15)], [1, 1]);
+  // Frequencies in a Fibonacci run would need 24-bit codes: the limit holds and the code is complete.
+  const fib = [1, 1];
+  while (fib.length < 25) fib.push(fib[fib.length - 1] + fib[fib.length - 2]);
+  for (const max of [7, 15]) {
+    const lens = huffmanLengths(fib, max);
+    assert.ok(Math.max(...lens) <= max, `at most ${max} bits`);
+    assert.equal(kraft(lens, max), 2 ** max, 'complete');
+  }
+  // Without a binding limit it is Huffman's code: 1, 2, 3, 3 for 8, 4, 2, 2.
+  assert.deepEqual([...huffmanLengths([8, 4, 2, 2], 15)], [1, 2, 3, 3]);
+  assert.deepEqual([...huffmanLengths([2, 2, 4, 8], 15)], [3, 3, 2, 1], 'ties broken by symbol, the same everywhere');
+});
+
+test('the page script has no comments and runs; literals are kept byte for byte', () => {
+  const page = inlineScripts(built.files['openbill.html'])[0].body;
+  const { code } = bundle();
+  assert.equal(page, pageScript(code), 'the page carries the stripped bundle');
+  assert.ok(page.length < code.length * 0.8, `stripped ${page.length} of ${code.length} characters`);
+  assert.doesNotMatch(page, /^\s*\/\//m, 'no line comments');
+  assert.doesNotMatch(page, /^\s*\/\*/m, 'no block comments');
+  const bs = '\\';
+  const cases = [
+    [`const a = 4 / 2 / 1; // c\nconst r = /${bs}/${bs}/x/g; /* b */ const s = '// not' + "/* no */";\n`, `const a = 4 / 2 / 1;\nconst r = /${bs}/${bs}/x/g; const s = '// not' + "/* no */";\n`],
+    ['const t = `line1 // keep\n   /* keep */ ${a /* gone */ + `n${b}`} x`;\n', 'const t = `line1 // keep\n   /* keep */ ${a + `n${b}`} x`;\n'],
+    ['a\n/*\n x\n*/\nb\n', 'a\nb\n'],
+    ['x = y /* one line */ / z // div\nw = /re/.test(q) ? 1 : 2\n', 'x = y / z\nw = /re/.test(q) ? 1 : 2\n'],
+    [`const s = 'a${bs}\n   b';\n`, `const s = 'a${bs}\n   b';\n`],
+    ['if (a) {\n    return /[/]/.test(b); // c\n}\n\n\n', 'if (a) {\nreturn /[/]/.test(b);\n}\n'],
+    ['let a = b\n/* next line starts a new statement */\n++c\n', 'let a = b\n++c\n'],
+  ];
+  for (const [input, want] of cases) assert.equal(stripComments(input), want, input);
+  assert.throws(() => stripComments('const s = `open\n'), /unterminated template literal/);
+  assert.throws(() => stripComments('/* open\n'), /unterminated block comment/);
+  assert.throws(() => stripComments("const s = 'open\n"), /unterminated string/);
+  // Every page module still runs once stripped; a planted fault in the stripped code fails the build.
+  assert.throws(() => pageScript('const a = 1;\nconst a = 2;\n'), /already been declared|Identifier 'a'/);
 });
 
 test('the bundler follows the import/export convention and fails loudly otherwise', () => {

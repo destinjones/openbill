@@ -12,16 +12,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, ROOT, MARKER } from '../tools/site.mjs';
-import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors } from '../src/build/drugpage.js';
+import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts } from '../src/build/drugpage.js';
 import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, HONESTY, EXTREME_HEADLINE } from '../src/core/rules.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple } from '../src/core/rules.js';
+import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say } from '../src/core/words.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
 import { siblings, classStanding, SIBLING_LIMIT } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
 import { SITE_URL } from '../src/core/config.js';
+import { isInsulin, insulinView, INSULIN_LINE } from '../src/core/help.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, 'fixtures', 'drugs.v3.sample.json');
@@ -34,20 +36,22 @@ const products = groupProducts(rows);
 const context = partDNameContext(rows);
 const summaries = new Map();
 function sum(p) {
-  if (!summaries.has(p.name)) summaries.set(p.name, summarizeProduct(p.rows, defaultQuantity(p).qty, { partDContext: context }));
+  // The options drugFacts() (src/build/drugpage.js) gives it: the fee table for F4 (mcd-25), and the sources.
+  if (!summaries.has(p.name)) summaries.set(p.name, summarizeProduct(p.rows, defaultQuantity(p).qty, { partDContext: context, fees: doc.medicaid_dispensing_fees, sources: doc.sources }));
   return summaries.get(p.name);
 }
 
 const miss = (x) => !x || x.missing === true;
 const CASES = [
   ['Part D reference, ordinary spread', (p, s) => !miss(s.reference) && s.reference.kind === 'part_d' && !miss(s.spread) && !s.spread.extreme, 3],
-  ['Part B, derived spread', (p, s) => !miss(s.spread) && s.spread.kind === 'part_b' && s.spread.state === 'derived'],
+  // Stage 2 labels every comparison estimated (method.rule.compare), so no Part B multiple is
+  // derived any more; the case it covered, Part B beside its own extreme gap, is held instead.
+  ['Part B, extreme multiple', (p, s) => s.compare.kind === 'part_b' && s.compare.form === 'extreme', 1],
   ['Part B, estimated spread', (p, s) => !miss(s.spread) && s.spread.kind === 'part_b' && s.spread.state === 'estimated' && !s.spread.extreme],
   ['Part D with Part B too (alternate)', (p, s) => !miss(s.reference) && s.reference.alternate],
   ['no Medicare reference', (p, s) => miss(s.reference)],
   ['extreme high spread', (p, s) => !miss(s.spread) && s.spread.extreme && s.spread.range.max.value >= 20],
   ['extreme low spread', (p, s) => !miss(s.spread) && s.spread.extreme && s.spread.range.min.value <= 0.2],
-  ['Part D name outlier', (p, s) => !miss(s.spread) && s.spread.name_outliers.length > 0, 1],
   ['every NDC carried forward', (p, s) => s.counts.carried_forward > 0 && s.counts.carried_forward === s.counts.rows],
   ['some NDCs carried forward', (p, s) => s.counts.carried_forward > 0 && s.counts.carried_forward < s.counts.rows],
   ['OTC', (p, s) => s.otc === true],
@@ -104,7 +108,7 @@ const PINNED = {
   'MICONAZOLE-7 CREAM': 'shares a slug with MICONAZOLE 7 CREAM (decision 46)',
   'AMBIEN CR 12.5 MG TABLET': 'H1: no immediate-release generic named',
   'GRALISE ER 600 MG TABLET': 'H1: only the extended-release generic named',
-  'BASAGLAR 100 UNIT/ML KWIKPEN': 'H1: no other-concentration insulin named',
+  'BASAGLAR 100 UNIT/ML KWIKPEN': 'H1: no other-concentration insulin named; decision 79: an insulin glargine (LANTUS’s class) carries Medicare’s insulin line',
   'ABILIFY 10 MG TABLET': 'H1: the exact generic is named',
   'AMOXICILLIN 500 MG CAPSULE': 'H2: Part D has a row with its name',
   'AVONEX 30 MCG/0.5 ML SYRINGE KIT (4 PACK)': 'H8/SEO-4: a kit priced per EA',
@@ -112,10 +116,30 @@ const PINNED = {
   'TACLONEX 0.005%-0.064% SUSPENSION': 'decision 49: a shipping case starts at one inner unit',
   'ALL DAY RELIEF 220 MG CAPLET': 'SEO-7: the NADAC name lacks the generic name',
   'PNV-SELECT TABLET': 'SEO-7: a twenty-ingredient generic name stays out of the title',
+  'MOUNJARO 5 MG/0.5 ML PEN': 'decision 79: a GIP agonist is not an insulin and has no insulin line',
 };
 for (const [n, why] of Object.entries(PINNED)) add(n, why);
 const collisions = slugCollisions(products.map((p) => p.name));
 for (const [, list] of collisions) for (const n of list) add(n, 'shares a slug with another product (decision 46)');
+// The comparison's stage 2 forms (summarizeProduct().compare.form), none of which shows a multiple.
+// A product already in the sample covers a form when it has it (ELIQUIS 5 MG TABLET a negotiated
+// price, AVONEX a placeholder start); otherwise the first product not picked yet joins.
+const byName = new Map(products.map((p) => [p.name, p]));
+const FORMS = [
+  ['one Part D average across the name, not compared (FX-05)', (p, s) => s.compare.form === 'name_wide'],
+  ['the NADAC price moved too much to compare (FX-04)', (p, s) => s.compare.form === 'time_gap'],
+  ['a Medicare negotiated price, not compared', (p, s) => s.compare.form === 'mfp'],
+  ['a placeholder start: not compared, F4 held (FX-01)', (p, s) => s.compare.form === 'placeholder' && s.medicaid_fee.held],
+];
+for (const [why, pred] of FORMS) {
+  let found = [...sample.keys()].find((name) => pred(byName.get(name), sum(byName.get(name))));
+  if (!found) {
+    const p = products.find((x) => !sample.has(x.name) && pred(x, sum(x)));
+    if (p) found = p.name;
+  }
+  if (found) add(found, why);
+  else uncovered.push(why);
+}
 
 let tmp;
 let site;
@@ -164,11 +188,20 @@ function meta(html, attr, key) {
   return m ? unesc(m[1]) : null;
 }
 
-/** The text of the element carrying data-figure="key", or null. */
+/** The text of the element carrying data-figure="key", or null. A multiple is drawn with ×,
+ * hidden from screen readers (aria-hidden), which hear its words instead. */
 function figure(html, key) {
-  const m = new RegExp(`<span class="[^"]*" data-figure="${key}">([^<]*)</span>`).exec(html);
+  const m = new RegExp(`<span class="[^"]*" data-figure="${key}"(?: aria-hidden="true")?>([^<]*)</span>`).exec(html);
   return m ? unesc(m[1]) : null;
 }
+
+const UNKNOWN = say('value.unknown');
+// The phrases the stage 2 brief bans from every page, matched with either apostrophe.
+const BANNED = ['pharmacies pay', 'what pharmacies pay', 'pharmacy pays', 'part d paid', 'medicare paid', 'medicare pays', 'cost-plus', 'cost plus', '$5.00 fee', "this week's", 'typical cash price', 'goodrx'];
+const bannedIn = (text) => {
+  const t = String(text).toLowerCase().replace(/[’‘]/g, "'");
+  return BANNED.filter((b) => t.includes(b));
+};
 
 /** The section of the card that holds a figure: from its <section> to the next </section>. */
 function figureSection(html, key) {
@@ -217,6 +250,12 @@ const knownClassSlugs = () => new Set(site.model.classSlugs.values());
 /** A link resolves to a file in the built site, or is a well-formed link to a page of the full site. */
 function checkLink(fromRel, href) {
   if (href === 'data:,') return; // <link rel="icon" href="data:,">: no favicon request
+  // The help page's phone numbers (decision 79): a US number or the 711 relay, nothing else.
+  if (href.startsWith('tel:')) {
+    assert.equal(fromRel, 'help/index.html', `${fromRel}: a phone link off the help page`);
+    assert.match(href, /^tel:(?:\+1\d{10}|711)$/, `${fromRel}: phone link ${href}`);
+    return;
+  }
   if (/^https:\/\//.test(href)) {
     assert.doesNotThrow(() => new URL(href), `${fromRel}: bad URL ${href}`);
     return;
@@ -272,24 +311,46 @@ test('every drug page: unique title and description from its own numbers, canoni
     const s = sum(site.model.byName.get(name));
     const f = site.model.facts.get(name);
     const ph = miss(s.pack) ? null : rangeText(s.pack.min, s.pack.max, s.pack.same, formatMoney);
-    // SEO-4, decision 48: the card's own pack total, for the quantity the card starts at, which is
-    // a plain supply now (30 oral tablets or capsules; 1 of anything else per EA; one package per ML or GM).
+    // SEO-4, decision 48: the card's own pack total, for the quantity the card starts at, worded as
+    // stage 2 does (static.title, static.title.range, static.meta.*): "$3.56 average invoice price
+    // for 30 tablets". On a placeholder start (FX-01) the title gives the price per unit
+    // (static.title.unit), since 1 of it is not a package.
     if (ph) {
-      assert.ok(title.includes(`${ph} for ${f.qtyText}`) && description.includes(`${ph} for ${f.qtyText}`), `${rel}: title and description carry the pack total ${ph} for ${f.qtyText}`);
-      assert.ok(meta(html, 'property', 'og:image:alt').includes(`${ph} for ${f.qtyText}`), `${rel}: alt text carries the pack total`);
-      if (!miss(s.cost_plus)) assert.ok(description.includes(`Cost-plus estimate ${rangeText(s.cost_plus.min, s.cost_plus.max, s.cost_plus.same, formatMoney)}.`), `${rel}: the description carries the cost-plus estimate`);
+      const v = s.quantity.vars;
+      const alt = meta(html, 'property', 'og:image:alt');
+      assert.equal(f.pharmacy.text, ph, `${rel}: the card's own pack total`);
+      if (s.quantity.placeholder) assert.ok(title.includes(` average invoice price per ${s.unit_words.word}`) && title.includes(formatUnitPrice(s.nadac.min.value)), `${rel}: a placeholder's title gives the price per unit: ${title}`);
+      else assert.ok(title.includes(`: ${ph.replace(' – ', ' to ')} average invoice price for ${v.qty} ${v.unit_plural}`), `${rel}: title carries the pack total ${ph} for ${v.qty} ${v.unit_plural}: ${title}`);
+      assert.ok(description.includes(`${ph} average invoice price for ${f.qtyText}`), `${rel}: description carries the pack total ${ph} for ${f.qtyText}: ${description}`);
+      const kicker = /<p class="card-kicker">([^<]*)<\/p>/.exec(html)[1];
+      assert.ok(alt.startsWith(`${name}, ${unesc(kicker).replace(/^F/, 'f')}: average invoice price (NADAC) ${ph}, ${f.pharmacy.state}; `), `${rel}: alt text carries the kicker and the pack total: ${alt}`);
     }
+    // No summary carries the F4 estimate as a price, nor any banned phrase.
+    assert.deepEqual(bannedIn(`${title} ${description} ${meta(html, 'property', 'og:image:alt')}`), [], rel);
     if (s.unit === 'EA') {
-      assert.equal(f.qty, s.default_quantity.form.oral_solid ? 30 : 1, `${rel}: starting quantity`);
+      // Stage 2 (FX-02): a package FDA lists, as one, is the start; else 30 for an oral solid
+      // (the stated rule) and a placeholder 1 for anything else.
+      const want = { rule30: 30, placeholder: 1, package: s.default_quantity.qty }[s.quantity.start];
+      assert.equal(f.qty, want, `${rel}: starting quantity (${s.quantity.start})`);
+      if (s.quantity.start === 'rule30') assert.ok(s.default_quantity.form.oral_solid, `${rel}: 30 only for an oral solid`);
+      if (s.quantity.start === 'package') assert.ok(title.includes(`for ${s.quantity.vars.qty} ${s.quantity.vars.unit_plural}`), `${rel}: the package's own count in the title`);
       assert.ok(!/for 30 (kits|units \(EA\)|patches|syringes|pens|vials)/.test(title + description), `${rel}: never 30 of something that is not an oral solid`);
     }
     // SEO-6: the site name only when the title still fits.
     if (title.endsWith(' | OpenBill')) assert.ok(title.length <= TITLE_TARGET, `${rel}: ${title.length} characters`);
-    // H4: a summary that shows the Medicare figure says what it is and that it is not your price.
+    // H4: a summary that shows the Medicare figure says that it is not your price, then names the
+    // figure with its year (static.meta.partd, .partb, .mfp). The figure's sentence is the one
+    // dropped to keep the description within META_MAX, and only when even the shortest form with it
+    // would not fit.
     if (!miss(s.reference)) {
-      assert.ok(description.includes("Medicare's price is not your price."), `${rel}: description says not your price`);
-      assert.ok(meta(html, 'property', 'og:image:alt').includes("Medicare's price is not your price."), `${rel}: alt text says not your price`);
-      if (s.reference.kind === 'part_d') assert.match(description, /Medicare Part D (\d{4} )?average, all strengths and forms: /, `${rel}: Part D is an average`);
+      const m = f.medicare;
+      assert.ok(description.includes(NOT_YOUR_PRICE), `${rel}: description says not your price`);
+      assert.ok(meta(html, 'property', 'og:image:alt').includes(NOT_YOUR_PRICE), `${rel}: alt text says not your price`);
+      const tail = m.kind === 'part_d' ? `Part D ${m.year} gross cost: ${m.text}.` : m.kind === 'part_b' ? `Part B payment limit: ${m.text}.` : `${m.year} negotiated price: ${m.text}.`;
+      const head = f.pharmacy.kind === 'pack' ? `${name}: ${f.pharmacy.text} average invoice price for ${f.qtyText} (NADAC).` : `${name}: average invoice price ${f.pharmacy.text} (NADAC).`;
+      if (`${head} ${NOT_YOUR_PRICE} ${tail}`.length <= META_MAX) assert.ok(description.endsWith(` ${NOT_YOUR_PRICE} ${tail}`), `${rel}: the Medicare figure with its year: ${description}`);
+      else assert.ok(description.endsWith(NOT_YOUR_PRICE), `${rel}: too long for the figure, so the required line ends it: ${description}`);
+      if (m.kind === 'part_d') assert.ok(!/Part D [^.]*\bpaid\b/.test(description), `${rel}: Part D's figure is a gross cost, not a payment`);
     }
     const slug = site.model.slugs.get(name);
     const canonical = `${SITE_URL}drug/${slug}/`;
@@ -308,8 +369,9 @@ test('every drug page: unique title and description from its own numbers, canoni
 test('every figure: the number core computes, its state chip, and a source line (or the reason it is unknown)', () => {
   for (const [name, { rel, html }] of pages) {
     const s = sum(site.model.byName.get(name));
-    // What pharmacies pay
+    // The average invoice price (NADAC)
     const ph = figureSection(html, 'pharmacy');
+    assert.ok(ph.includes(`<h2 id="fig-ph" class="fig-label">${esc(say('label.nadac'))}</h2>`), `${rel}: the NADAC label`);
     if (miss(s.pack)) assert.ok(figure(html, 'pharmacy').startsWith(formatUnitPrice(s.nadac_by_unit[0].range.min.value)), `${rel}: per-unit price`);
     else assert.equal(figure(html, 'pharmacy'), rangeText(s.pack.min, s.pack.max, s.pack.same, formatMoney), `${rel}: pharmacy`);
     assert.equal(chipAfter(ph), miss(s.pack) || s.pack.min.state !== s.pack.max.state ? s.nadac.state : s.pack.min.state, `${rel}: pharmacy chip`);
@@ -317,50 +379,112 @@ test('every figure: the number core computes, its state chip, and a source line 
     // Medicare
     const md = figureSection(html, 'medicare');
     if (miss(s.reference)) {
-      assert.equal(figure(html, 'medicare'), 'We don’t know yet', `${rel}: medicare unknown`);
-      assert.match(md, /<p class="why">[^<]{20,}<\/p>/, `${rel}: why Medicare is unknown`);
+      assert.equal(figure(html, 'medicare'), UNKNOWN, `${rel}: medicare unknown`);
+      // FX-11: one reason, never a list of them.
+      assert.equal((md.match(/<p class="why">[^<]{20,}<\/p>/g) || []).length, 1, `${rel}: one reason Medicare is unknown`);
+      assert.ok(md.includes(`<h2 id="fig-md" class="fig-label">${esc(say('label.medicare_missing'))}</h2>`), `${rel}: the unknown figure's label`);
+      assert.ok(!md.includes(NOT_YOUR_PRICE), `${rel}: no Medicare figure, no required line beside it`);
     } else {
       const refPack = miss(s.reference.pack) ? null : s.reference.pack;
       if (refPack) assert.equal(figure(html, 'medicare'), rangeText(refPack.min, refPack.max, refPack.same, formatMoney), `${rel}: medicare`);
       else assert.ok(figure(html, 'medicare').startsWith(formatUnitPrice(s.reference.range.min.value)), `${rel}: medicare per unit`);
       assert.equal(chipAfter(md), s.reference.range.state, `${rel}: medicare chip`);
-      assert.match(md, /data-prov="medicare">(Medicare Part D|Medicare Part B|OpenBill calculation) · /, `${rel}: medicare source line`);
+      // The figure under its one name, with its year (FX-06), from core.
+      const label = textOf(/<h2 id="fig-md" class="fig-label">([^<]*)<\/h2>/.exec(md)[1]);
+      assert.ok([s.reference.label, s.reference.label_unit].includes(label), `${rel}: the Medicare label ${label}`);
+      assert.match(md, /data-prov="medicare">(Medicare Part D|Medicare Part B|CMS Medicare negotiated price file|OpenBill calculation) · /, `${rel}: medicare source line`);
       assert.ok(md.includes('<strong>Medicare&#39;s price is not your price.</strong>'), `${rel}: not your price, next to the figure`);
     }
-    // The spread
+    // How the two compare (s.compare): a multiple only on the plain and extreme forms, always
+    // estimated, heard as words; every other form says "Not compared" and why, with no multiple.
+    const c = s.compare;
     const sp = figureSection(html, 'spread');
-    if (miss(s.spread)) {
-      assert.equal(figure(html, 'spread'), 'We don’t know yet');
-      assert.match(sp, /<p class="why">[^<]{20,}<\/p>/, `${rel}: why the spread is unknown`);
+    assert.ok(sp.includes(`<h2 id="fig-sp" class="fig-label">${esc(say('static.h2.compare'))}</h2>`), `${rel}: the comparison's label`);
+    assert.equal(figure(html, 'spread'), c.hero, `${rel}: the comparison's value`);
+    if (c.shown) {
+      const [lo, hi] = [formatSpreadMultiple(c.multiple.min.value), formatSpreadMultiple(c.multiple.max.value)];
+      assert.equal(c.hero, c.multiple.same || lo === hi ? lo : `${lo} to ${hi}`, `${rel}: the multiple is core's ratio`);
+      assert.ok(sp.includes(`aria-hidden="true">${esc(c.hero)}</span><span class="visually-hidden">${esc(c.words)}</span>`), `${rel}: the multiple is heard in words`);
+      assert.doesNotMatch(c.words, /×/, `${rel}: "times", never ×`);
+      assert.equal(chipAfter(sp), 'estimated', `${rel}: the multiple is estimated`);
+      assert.equal(c.multiple.state, 'estimated');
+      assert.match(sp, /data-prov="spread">OpenBill calculation · /, `${rel}: the multiple's source line`);
+      // F2: wherever the Medicare figure is the higher, the card says no file shows who keeps the difference.
+      // Part B has its own line (stage 2 review F-F): Part B pays the provider, with no plan or PBM.
+      if (c.form === 'plain' && c.multiple.max.value >= 1.05) assert.ok(c.lines.some((l) => l.key === (c.kind === 'part_b' ? 'compare.f2.partb' : 'compare.f2')), `${rel}: the who-keeps line`);
+      if (c.kind === 'part_b') assert.doesNotMatch(sp, /pharmacy benefit manager|the plan or its/, `${rel}: no Part D party on a Part B card`);
     } else {
-      const want = rangeText(s.spread.range.min, s.spread.range.max, false, formatSpreadMultiple);
-      assert.equal(figure(html, 'spread'), want, `${rel}: spread`);
-      assert.equal(chipAfter(sp), s.spread.state, `${rel}: spread chip`);
-      assert.match(sp, /data-prov="spread">OpenBill calculation · /, `${rel}: spread source line`);
-      if (s.spread.extreme) {
-        assert.ok(sp.includes(`<p class="spread-sentence spread-headline">${esc(EXTREME_HEADLINE)}</p>`), `${rel}: extreme headline`);
-        assert.match(sp, /<p class="caveat caveat-extreme">At [^<]+may not describe the same unit or product/, `${rel}: extreme caveat`);
-        assert.doesNotMatch(sp, /Medicare (paid|pays) \d+% less/, `${rel}: no plain sentence for an extreme spread`);
-      } else {
-        assert.ok(sp.includes(esc(s.spread.sentence)), `${rel}: spread sentence`);
-      }
-      if (s.spread.state === 'estimated') assert.match(sp, /<p class="caveat">/, `${rel}: an estimated spread shows its caveat`);
+      assert.equal(c.hero, 'Not compared', `${rel}: not compared`);
+      assert.equal(chipAfter(sp), null, `${rel}: no chip on a comparison not made`);
+      assert.doesNotMatch(sp, /\d×|data-prov="spread"/, `${rel}: no multiple and no calculation`);
+      assert.ok(c.lines.length >= 1, `${rel}: it says why it is not compared`);
     }
-    // The cost-plus estimate
-    const cp = figureSection(html, 'cost-plus');
-    if (miss(s.cost_plus)) assert.equal(figure(html, 'cost-plus'), 'We don’t know yet');
-    else {
-      assert.equal(figure(html, 'cost-plus'), rangeText(s.cost_plus.min, s.cost_plus.max, s.cost_plus.same, formatMoney), `${rel}: cost-plus`);
-      assert.equal(chipAfter(cp), 'estimated', `${rel}: cost-plus is estimated`);
-      assert.match(cp, /data-prov="cost-plus">OpenBill calculation · nadac-/, `${rel}: cost-plus source line`);
-      assert.ok(cp.includes('This is a model, not a price any pharmacy quoted.'), `${rel}: cost-plus caveat`);
+    if (c.form === 'extreme') assert.equal(c.headline, EXTREME_HEADLINE, `${rel}: the extreme-gap headline`);
+    if (c.headline) assert.ok(sp.includes(`<p class="spread-sentence spread-headline">${esc(c.headline)}</p>`), `${rel}: the headline`);
+    // Every line is core's, with its key, in core's order.
+    let at = -1;
+    for (const l of c.lines) {
+      const i = sp.indexOf(`data-line="${l.key}">${esc(l.text)}</p>`);
+      assert.ok(i > at, `${rel}: the comparison line ${l.key}, in order`);
+      at = i;
     }
+    // F4, NADAC + the median Medicaid fee: always estimated, never compared, held on a placeholder.
+    const f4 = s.medicaid_fee;
+    const cp = figureSection(html, 'f4');
+    assert.ok(cp.includes(`<h2 id="fig-f4" class="fig-label">${esc(say('label.f4'))}</h2>`), `${rel}: the F4 label`);
+    if (miss(f4) || f4.held) {
+      assert.equal(figure(html, 'f4'), UNKNOWN, `${rel}: F4 unknown`);
+      assert.equal((cp.match(/<p class="why">[^<]{20,}<\/p>/g) || []).length, 1, `${rel}: why F4 is unknown`);
+      if (f4.held) assert.ok(cp.includes(`<p class="why">${esc(f4.held_line)}</p>`), `${rel}: F4 held on a placeholder`);
+    } else {
+      assert.equal(figure(html, 'f4'), rangeText(f4.min, f4.max, f4.same, formatMoney), `${rel}: F4`);
+      assert.equal(chipAfter(cp), 'estimated', `${rel}: F4 is estimated`);
+      assert.ok(cp.includes(`<p class="arith mono">${esc(f4.formula)}</p>`), `${rel}: F4's formula`);
+      assert.ok(cp.includes(esc(say('note.f4.hero'))), `${rel}: F4's note`);
+      assert.match(cp, /data-prov="f4">OpenBill calculation · nadac-[^<]+ \+ medicaid-/, `${rel}: F4's source line`);
+      assert.ok(cp.includes(`<p class="prov mono" data-prov="f4-fees">${esc(say('fresh.fees'))}</p>`), `${rel}: the fee table's date`);
+      // By hand: the pack total plus the one fee, to the cent (mcd-25).
+      if (!miss(s.pack)) assert.equal(Math.round(f4.min.value * 100), Math.round(s.pack.min.value * 100) + Math.round(f4.fee.value * 100), `${rel}: F4 = pack + fee`);
+    }
+    assert.doesNotMatch(cp, /×|\btimes\b/, `${rel}: nothing is compared with F4`);
+    // The card's order: the two figures, the comparison, then F4 (decision 70).
+    const order = ['pharmacy', 'medicare', 'spread', 'f4'].map((k) => html.indexOf(`data-figure="${k}"`));
+    assert.deepEqual([...order].sort((a, b) => a - b), order, `${rel}: figures in order`);
     // Every figure that shows a number has a source line; every unknown one says why.
-    for (const key of ['pharmacy', 'medicare', 'spread', 'cost-plus']) {
+    for (const key of ['pharmacy', 'medicare', 'f4']) {
       const section = figureSection(html, key);
-      if (figure(html, key) === 'We don’t know yet') assert.match(section, /<p class="why">/, `${rel}: ${key} reason`);
+      if (figure(html, key) === UNKNOWN) assert.match(section, /<p class="why">/, `${rel}: ${key} reason`);
       else assert.ok(section.includes(`data-prov="${key}"`), `${rel}: ${key} source line`);
     }
+  }
+});
+
+test('the pharmacy arithmetic says "the NDCs differ" once at most: core writes it, the page does not add it again', () => {
+  let ranged = 0;
+  for (const [name, { rel, html }] of pages) {
+    const s = sum(site.model.byName.get(name));
+    const ph = figureSection(html, 'pharmacy');
+    const notes = (ph.match(/NDCs differ\)/g) || []).length;
+    assert.ok(notes <= 1, `${rel}: the NDCs-differ note ${notes} times`);
+    if (!miss(s.pack) && !s.pack.same && !s.nadac.same) {
+      ranged += 1;
+      assert.equal(notes, 1, `${rel}: a range of prices says why, once`);
+    }
+  }
+  assert.ok(ranged > 0, 'the sample holds a product priced in a range');
+});
+
+// Stage 2 review S2C-06: the questions to ask come from the n2.q.* slots, not the page's own copies
+// (one had drifted to "through my insurance" on every page).
+test('every drug page asks the questions in the spec’s words', () => {
+  const cash = say('n2.q.cash', { qty_phrase: '\u0000' }).split('\u0000');
+  for (const [, { rel, html }] of pages) {
+    const ask = html.slice(html.indexOf('<ul class="ask">'), html.indexOf('</ul>', html.indexOf('<ul class="ask">')));
+    assert.ok(ask.length > 0, `${rel}: the questions`);
+    const first = ask.match(/<li>([^]*?)<\/li>/)[1];
+    assert.ok(first === esc(say('n2.q.cash.placeholder')) || (first.startsWith(esc(cash[0])) && first.endsWith(esc(cash[1]))), `${rel}: ${first}`);
+    assert.doesNotMatch(ask, /through my insurance/, rel);
+    assert.ok(ask.includes(esc(say('n2.q.partd'))) || ask.includes(esc(say('n2.q.partb'))) || !/Medicare/.test(ask), `${rel}: the Medicare question`);
   }
 });
 
@@ -375,25 +499,36 @@ test('every drug page: prose generated from its data; shared explanations are li
     const ask = sectionText(html, 'h-ask');
     const text = textOf(html);
     assert.ok(sentences(what) >= 3, `${rel}: what it is (${what})`);
-    assert.ok(sentences(pharmacy) >= 2, `${rel}: what pharmacies pay`);
-    assert.ok(sentences(medicare) >= 1, `${rel}: what Medicare paid`);
+    assert.ok(sentences(pharmacy) >= 2, `${rel}: the average invoice price`);
+    assert.ok(sentences(medicare) >= 1, `${rel}: what Medicare's files show`);
     assert.ok(sentences(ask) >= 2, `${rel}: what to ask`);
     assert.ok(what.includes(name), `${rel}: what it is names the product`);
     assert.ok(ask.includes('not medical advice'), `${rel}: the counter questions say they are not medical advice`);
     assert.ok(ask.includes('None of these figures is your price'), `${rel}: the counter section says no figure is your price`);
-    if (s.counts.carried_forward) assert.match(pharmacy, /carried forward from an earlier file/, `${rel}: carried-forward note`);
-    if (!miss(s.pack)) assert.ok(pharmacy.includes(rangeText(s.pack.min, s.pack.max, s.pack.same, formatMoney)), `${rel}: the pack total in prose`);
-    assert.ok(pharmacy.includes('not what they charge you'), `${rel}: NADAC is not what you are charged`);
-    if (miss(s.reference)) assert.match(medicare, /^What Medicare paid We don’t know yet; the card above says why\./, `${rel}: unknown Medicare in prose, its reason only on the card`);
+    if (s.counts.carried_forward) assert.match(pharmacy, /carried over from an earlier file/, `${rel}: carried-over note`);
+    // static.nadac_sentence, or static.nadac_sentence.range: "{nadac_lo} to {nadac_hi}, depending on the NDC".
+    if (!miss(s.pack)) assert.ok(pharmacy.includes(rangeText(s.pack.min, s.pack.max, s.pack.same, formatMoney).replace(' – ', ' to ')), `${rel}: the pack total in prose`);
+    assert.ok(pharmacy.includes('not what a pharmacy charges you'), `${rel}: NADAC is not what you are charged`);
+    if (miss(s.reference)) assert.ok(medicare.startsWith(`${say('static.h2.medicare')} ${UNKNOWN}; the card above says why.`), `${rel}: unknown Medicare in prose, its reason only on the card`);
     else assert.ok(!medicare.includes(s.reference.range.min.reason), `${rel}: no record reason repeated in prose`);
     // The explanations every page shares are links into methodology.html, not repeated paragraphs.
     assert.ok(!text.includes('The national average price retail pharmacies pay to buy a drug'), `${rel}: NADAC's definition is a link`);
     assert.ok(!text.includes('The two figures measure different things'), `${rel}: what each figure measures is a link`);
-    assert.ok(!text.includes('OpenBill copies no price from Cost Plus Drugs'), `${rel}: the cost-plus method is a link`);
+    assert.ok(!text.includes('OpenBill copies no price from Cost Plus Drugs'), `${rel}: no cost-plus method`);
+    // How F4 is built is the same on every page, so it is a link too (decisions 52 and 71).
+    assert.ok(!text.includes('How this estimate is built.'), `${rel}: F4's method is a link`);
     assert.ok(!text.includes('NADAC is published every week, so a newer price may exist'), `${rel}: no build boilerplate`);
     assert.ok(html.includes('<a href="../../methodology.html#source-nadac">What NADAC measures</a>'), `${rel}: links what NADAC measures`);
-    if (!miss(s.cost_plus)) assert.ok(html.includes('href="../../methodology.html#cost-plus"'), `${rel}: links the cost-plus rule`);
-    if (!miss(s.reference)) assert.ok(html.includes(`href="../../methodology.html#${s.reference.kind === 'part_d' ? 'source-partd' : 'source-asp_limits'}"`), `${rel}: links what the Medicare figure is`);
+    assert.ok(html.includes('<a href="../../methodology.html#medicaid-fee-estimate">How the estimate is worked out</a>'), `${rel}: links the F4 rule`);
+    // The F4 section: this fill's estimate and its range across states, from core (static.f4_sentence, panel.f4.range).
+    const f4Text = sectionText(html, 'h-f4');
+    if (!miss(s.medicaid_fee) && !s.medicaid_fee.held) {
+      assert.ok(f4Text.includes(`NADAC plus the median Medicaid dispensing fee: ${rangeText(s.pack.min, s.pack.max, s.pack.same, formatMoney)} + ${s.medicaid_fee.fee.text} = ${rangeText(s.medicaid_fee.min, s.medicaid_fee.max, s.medicaid_fee.same, formatMoney)} for one fill of ${s.quantity.vars.qty_phrase}.`), `${rel}: the F4 sentence: ${f4Text}`);
+      const range = s.medicaid_fee.panel.find((x) => x.key === 'panel.f4.range');
+      if (range) assert.ok(f4Text.includes(range.text), `${rel}: the range across states`);
+    } else assert.ok(f4Text.includes(miss(s.medicaid_fee) ? s.medicaid_fee.reason : s.medicaid_fee.held_line), `${rel}: why there is no F4 figure`);
+    assert.ok(f4Text.includes('It is not a cash price') || miss(s.medicaid_fee) || s.medicaid_fee.held, `${rel}: F4 is not a cash price`);
+    if (!miss(s.reference)) assert.ok(html.includes(`href="../../methodology.html#${{ part_d: 'source-partd', part_b: 'source-asp_limits', mfp: 'source-mfp' }[s.reference.kind]}"`), `${rel}: links what the Medicare figure is`);
     // The honesty rules: the reader-facing ones stay where they apply (next to the Medicare figure,
     // in the footer); the list of rules, an instruction to the site, is a link (decision 52).
     if (!miss(s.reference)) assert.ok(text.includes('Medicare\'s price is not your price.'), `${rel}: not your price`);
@@ -402,7 +537,9 @@ test('every drug page: prose generated from its data; shared explanations are li
     assert.ok(html.includes('<a href="../../methodology.html#honesty">'), `${rel}: links the rules`);
     assert.ok(!text.includes('holds every page to these five rules'), `${rel}: the rules are not listed on the page`);
     assert.doesNotMatch(text, /typical cash price/i, `${rel}: never "typical cash price"`);
+    assert.deepEqual(bannedIn(text), [], `${rel}: no banned phrase`);
     for (const id of ['h-costplus', 'h-honesty']) assert.ok(!html.includes(`id="${id}"`), `${rel}: no ${id} section`);
+    assert.ok(html.includes(`<h2 id="h-f4">${esc(say('static.h2.f4'))}</h2>`), `${rel}: the F4 section`);
     openings.add(`${what.slice(0, 200)}|${pharmacy.slice(0, 120)}`);
   }
   assert.equal(openings.size, pages.size, 'no two pages open with the same words');
@@ -431,10 +568,10 @@ test('every drug page: the FAQ answers only what the rest of the page does not s
         if (sentence.length >= 40 && !/^Beyond what the card shows/.test(sentence)) assert.ok(!rest.includes(sentence), `${rel}: "${q}" repeats "${sentence}"`);
       }
     }
-    if (!f.spread.missing && f.spread.state === 'estimated') {
+    if (f.compare.shown) {
       const q = faqs.find(([x]) => x.startsWith('Why is the comparison with Medicare'));
-      if (q) assert.ok(!q[1].includes(f.spread.caveats.first), `${rel}: the card's caveat is not repeated`);
-    }
+      if (q) for (const l of f.compare.lines) assert.ok(!q[1].includes(l.text), `${rel}: the card's line ${l.key} is not repeated`);
+    } else assert.ok(!faqs.some(([x]) => x.startsWith('Why is the comparison with Medicare')), `${rel}: no question about a comparison the card does not make`);
     if (f.pharmacy.kind === 'pack' && !f.plainStart) assert.ok(faqs.some(([x, a]) => x === `Why does this page start at ${f.qtyText}?` && a === f.s.default_quantity.reason), `${rel}: the starting quantity's own reason`);
     for (const [q] of faqs) assert.ok(!/^What (do pharmacies pay|did Medicare pay|would a cost-plus)/.test(q), `${rel}: no question the card answers`);
   }
@@ -466,14 +603,15 @@ test('the other strengths and forms: every row is core’s own figures, with sta
       const cells = row[2].split('</td>');
       assert.ok(cells[0].includes(esc(formatUnitPrice(ps.nadac_by_unit[0].range.min.value))), `${rel}: ${p.name} NADAC per unit`);
       assert.equal(chipAfter(cells[0].slice(cells[0].indexOf('<td>'))), ps.nadac.state, `${rel}: ${p.name} NADAC chip`);
-      if (miss(ps.reference)) assert.ok(cells[1].includes('We don’t know yet'), `${rel}: ${p.name} Medicare unknown`);
+      if (miss(ps.reference)) assert.ok(cells[1].includes(esc(UNKNOWN)), `${rel}: ${p.name} Medicare unknown`);
       else {
         assert.ok(cells[1].includes(esc(formatUnitPrice(ps.reference.range.min.value))), `${rel}: ${p.name} Medicare per unit`);
         assert.equal(chipAfter(cells[1]), ps.reference.range.state, `${rel}: ${p.name} Medicare chip`);
       }
     }
     assert.match(section, /data-prov="siblings">CMS NADAC · nadac-/, `${rel}: the table's source line`);
-    if (rows.some((r) => /Part D \d{4} average|Part D average/.test(r[2]))) assert.match(section, /data-prov="siblings">Medicare Part D · /, `${rel}: the Part D source line`);
+    if (rows.some((r) => /Part D gross cost per unit/.test(r[2]))) assert.match(section, /data-prov="siblings">Medicare Part D · /, `${rel}: the Part D source line`);
+    assert.ok(section.includes(`<th scope="col">${esc(say('static.th.nadac'))}</th><th scope="col">${esc(say('static.th.medicare'))}</th>`), `${rel}: the table's headings`);
     if (sibs.length + 1 > SIBLING_LIMIT) assert.ok(section.includes('search <a href="../../">OpenBill</a> for the rest'), `${rel}: says some are left out`);
   }
   assert.ok(tables >= 20, `${tables} sampled pages have a sibling table`);
@@ -521,11 +659,41 @@ test('a product with many NDCs: its labelers in a table, the NDCs behind a close
   assert.ok(n >= 3, `${n} sampled pages have more than ${NDC_OPEN_LIMIT} NDCs`);
 });
 
+// Every drug page rendered once from the real data, for the whole-site checks below: its shingles
+// (decision 52) and whether its body shows a Medicare figure without Medicare's line (review C3).
+let everyPage = null;
+// A Medicare figure in a page's text: an amount, its state chip, then the figure's name, as the
+// "Other strengths, forms and brands" table prints it; or the name, then the amount, as the figure
+// card and the prose print it.
+const MEDICARE_SHOWN = /\$[\d,]+\.\d+(?: per [a-z ()]+)? (?:filed|published|derived|estimated) (?:Medicare Part D gross cost|Part D gross cost per unit|Medicare Part B payment limit|Medicare negotiated price)|(?:Medicare Part D gross cost|Part D gross cost per unit|Medicare Part B payment limit|Medicare negotiated price)[^$]{0,40}\$[\d,]+\.\d+/;
+function renderEveryPage() {
+  if (!everyPage) {
+    everyPage = site.model.products.map((p) => {
+      const { html } = renderDrugPage(site.model, p);
+      const body = textOf(html.slice(html.indexOf('<body>')));
+      return { name: p.name, shingles: pageShingles(html), medicare: MEDICARE_SHOWN.test(body), notYours: body.includes(NOT_YOUR_PRICE), sibling: /<h2 id="h-siblings">/.test(html) };
+    });
+  }
+  return everyPage;
+}
+
+// Review C3: 991 pages (976 by the review's pattern) whose own product has no Medicare figure
+// showed a sibling's in the "Other strengths, forms and brands" table, and only their <head> said
+// Medicare's price is not your price.
+test('every drug page that shows a Medicare figure says, in its body, that Medicare’s price is not your price', () => {
+  const all = renderEveryPage();
+  const shown = all.filter((x) => x.medicare);
+  assert.ok(shown.length > 1000, `${shown.length} pages show a Medicare figure`);
+  const viaSiblings = all.filter((x) => x.medicare && x.sibling && miss(sum(site.model.byName.get(x.name)).reference));
+  assert.ok(viaSiblings.length > 100, `${viaSiblings.length} pages show a Medicare figure only through the sibling table`);
+  assert.deepEqual(shown.filter((x) => !x.notYours).map((x) => x.name).slice(0, 10), []);
+});
+
 test('unique prose: every drug page, rendered from the real data, clears the floor (decision 52)', () => {
   // The measure tools/uniqueness.mjs prints: a page's words not covered by a five-word shingle
   // that is on at least 1% of the pages. Before decision 52 the median page was 10.2% its own
   // (10th percentile 7.2%) with 137 such words; the floors leave room for weekly data changes.
-  const all = site.model.products.map((p) => ({ name: p.name, shingles: pageShingles(renderDrugPage(site.model, p).html) }));
+  const all = renderEveryPage().map(({ name, shingles }) => ({ name, shingles }));
   const r = summarize(measure(all));
   assert.equal(r.pages, site.model.products.length);
   assert.ok(r.share.median >= 0.17, `median unique share ${r.share.median}`);
@@ -559,13 +727,21 @@ test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPa
       if (typeof n === 'number') assert.ok(text.includes(formatUnitPrice(n)) || text.includes(formatMoney(n)), `${rel}: JSON-LD ${n} is on the page`);
     }
     const nadacMin = Number(formatUnitPrice(s.nadac_by_unit[0].range.min.value).slice(1).replace(/,/g, ''));
-    assert.ok(drug.cost.some((c) => c.costPerUnit === nadacMin && /CMS NADAC/.test(c.costOrigin) && c.costOrigin.includes(s.nadac.min.source_file)), `${rel}: NADAC cost names its file`);
+    // jsonld.nadac: CMS NADAC, its file by date, the price's effective date and its state.
+    const nadacRec = s.nadac_by_unit[0].range.min;
+    const nadacOrigin = say('jsonld.nadac', { file_date: nadacRec.as_of_date || nadacRec.effective_date, eff: nadacRec.effective_date, state: nadacRec.state });
+    assert.ok(drug.cost.some((c) => c.costPerUnit === nadacMin && c.costOrigin.endsWith(nadacOrigin)), `${rel}: NADAC cost names its file: ${nadacOrigin}`);
     if (!miss(s.pack)) assert.ok(drug.cost.some((c) => formatMoney(c.costPerUnit) === formatMoney(s.pack.min.value)), `${rel}: pack total in JSON-LD`);
     if (!miss(s.reference)) {
-      const refMin = Number(formatUnitPrice(s.reference.range.min.value).slice(1).replace(/,/g, ''));
+      const refMin = Number(formatUnitPrice(s.reference.range.min.value, s.reference.kind === 'mfp' ? 6 : undefined).slice(1).replace(/,/g, ''));
       const c = drug.cost.find((x) => x.costPerUnit === refMin && /Medicare/.test(x.costOrigin));
       assert.ok(c, `${rel}: Medicare cost`);
-      if (s.reference.range.min.period) assert.ok(c.costOrigin.includes(s.reference.range.min.period.replace('/', ' to ')), `${rel}: Medicare cost carries its period`);
+      // Its period as its own slot words it: Part D's data year (jsonld.partd), Part B's quarter,
+      // a negotiated price's dates in force.
+      const pr = s.reference.range.min.period;
+      if (s.reference.kind === 'part_d') assert.ok(c.costOrigin.startsWith(`Medicare Part D gross cost per unit, ${pr.slice(0, 4)}, `), `${rel}: Part D cost carries its year`);
+      else if (s.reference.kind === 'mfp' && pr) assert.ok(c.costOrigin.includes(pr.replace('/', ' to ')), `${rel}: Medicare cost carries its period`);
+      assert.ok(c.costOrigin.includes(NOT_YOUR_PRICE.replace(/\.$/, '')), `${rel}: Medicare cost says it is not your price`);
     } else assert.ok(!drug.cost.some((c) => /Medicare/.test(c.costOrigin)), `${rel}: no Medicare cost when unknown`);
     assert.equal(faq.mainEntity.length > 0, hasFaq, `${rel}: FAQ`);
     const dds = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((m) => [unesc(m[1]), unesc(m[2])]);
@@ -583,6 +759,7 @@ test('every link on every page resolves in the built site or is a well-formed li
   for (const dir of ['class', 'drugs']) {
     for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
   }
+  all.push(['help/index.html', fs.readFileSync(path.join(site.out, 'help', 'index.html'), 'utf8')]);
   let n = 0;
   for (const [rel, html] of all) {
     for (const href of hrefs(html)) {
@@ -631,8 +808,10 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
   const listedClasses = [...site.model.classes.values()].filter((l) => l.length >= SITEMAP_CLASS_MIN).length;
   assert.equal(site.pages.class - site.pages.classUnlisted, listedClasses);
   assert.ok(site.pages.classUnlisted > 0, 'some classes are too small to list');
-  // The home page, methodology.html and the press kit (decision 51), then the data pages.
-  assert.equal(locs.length, 3 + site.pages.drug + listedClasses + site.pages.letter);
+  // The home page, methodology.html, the press kit (decision 51) and the help page (decision 79),
+  // then the data pages.
+  assert.equal(locs.length, 4 + site.pages.drug + listedClasses + site.pages.letter);
+  assert.ok(xml.includes(`<loc>${SITE_URL}help/</loc>`), 'the sitemap lists the help page');
   for (const [key, list] of site.model.classes) {
     const loc = `<loc>${SITE_URL}class/${site.model.classSlugs.get(key)}/</loc>`;
     assert.equal(xml.includes(loc), list.length >= SITEMAP_CLASS_MIN, loc);
@@ -655,13 +834,14 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
 test('"Data changed" and lastmod follow the data and PAGES_REWRITTEN, never a code commit', () => {
   const asked = [];
   const code = '2099-01-01';
-  const at = { 'data/drugs.json': '2026-11-04', 'CITATION.cff': '2026-01-01' };
+  // A data commit later than PAGES_REWRITTEN (2026-12-02 since decision 79), so the data date leads.
+  const at = { 'data/drugs.json': '2026-12-16', 'CITATION.cff': '2026-01-01' };
   const dates = siteDates((rel) => {
     asked.push(rel);
     return at[rel] ?? code;
   });
   assert.deepEqual(asked.sort(), ['CITATION.cff', 'data/drugs.json'], 'no code path is asked for its date');
-  assert.deepEqual(dates, { data: '2026-11-04', pages: '2026-11-04', press: '2026-11-04' });
+  assert.deepEqual(dates, { data: '2026-12-16', pages: '2026-12-16', press: '2026-12-16' });
   // A person's rewrite of the pages moves lastmod, and not "Data changed".
   const older = siteDates((rel) => (rel === 'data/drugs.json' ? '2001-01-01' : '2001-01-02'));
   assert.deepEqual(older, { data: '2001-01-01', pages: PAGES_REWRITTEN, press: PAGES_REWRITTEN });
@@ -747,9 +927,10 @@ test('names that share a slug each get their own suffixed page (decision 46); an
   assert.throws(() => readData(pointer), /Git LFS pointer/);
 
   assert.deepEqual(missingAnchors(linkedAnchors().map((a) => `<section id="${a}">`).join('')), []);
-  assert.ok(missingAnchors('<section id="spread">').includes('cost-plus'));
+  assert.ok(missingAnchors('<section id="spread">').includes('medicaid-fee-estimate'));
   assert.ok(!missingAnchors('<section id="spread">').includes('spread'));
-  assert.ok(METHODOLOGY_ANCHORS.includes('cost-plus'), 'the rule the pages link to is one methodology.html is generated from');
+  assert.ok(METHODOLOGY_ANCHORS.includes('medicaid-fee-estimate'), 'the rule the pages link to is one methodology.html is generated from');
+  assert.ok(!METHODOLOGY_ANCHORS.includes('cost-plus') && !linkedAnchors().includes('cost-plus'), 'the cost-plus rule is gone (stage 2)');
 
   assert.throws(() => prepareOut(ROOT), /repository/);
   assert.throws(() => prepareOut(path.join(ROOT, 'src')), /inside the repository/);
@@ -791,7 +972,13 @@ test('phase 2 review regressions: honest counter questions, Part D wording, quan
   if (stillHere(t, 'ABILIFY 10 MG TABLET')) assert.match(ask('ABILIFY 10 MG TABLET'), /by FDA: ARIPIPRAZOLE 10 MG TABLET\./);
   // H2: never "no Part D row matched" (amoxicillin's Part D row exists; it was refused for mixed units).
   for (const [name, { rel, html }] of pages) assert.doesNotMatch(html, /No Medicare Part D spending row matched/, rel);
-  if (stillHere(t, 'AMOXICILLIN 500 MG CAPSULE')) assert.ok(textOf(page('AMOXICILLIN 500 MG CAPSULE')).includes('OpenBill did not match this NDC to a usable Medicare Part D spending row.'));
+  if (stillHere(t, 'AMOXICILLIN 500 MG CAPSULE')) {
+    // Stage 2 (FX-11): the card's one reason, core's, says why the Part D row is not used.
+    const amoxS = sum(site.model.byName.get('AMOXICILLIN 500 MG CAPSULE'));
+    assert.ok(amoxS.medicare_reason, 'core gives the one reason');
+    assert.match(amoxS.medicare_reason.text, /Part D's name Amoxicillin are priced in different units/);
+    assert.ok(page('AMOXICILLIN 500 MG CAPSULE').includes(`<p class="why">${esc(amoxS.medicare_reason.text)}</p>`));
+  }
   for (const [name, { rel, html }] of pages) {
     const text = textOf(html);
     // H9: a static page names its NADAC file's date, never "this week's".
@@ -805,10 +992,12 @@ test('phase 2 review regressions: honest counter questions, Part D wording, quan
     // SEO-10, SEO-12
     assert.match(html, /<a href="https:\/\/github\.com\/[^"]+issues\/new[^"]*" rel="nofollow noopener">Wrong\? Tell us<\/a>/, rel);
     assert.ok(html.includes('<a href="../../data/drugs.json" rel="nofollow">'), rel);
-    if (!f.costPlus.missing) assert.ok(html.includes('<a href="../../methodology.html#cost-plus">How it is worked out</a>'), rel);
+    if (!f.f4.missing) assert.ok(html.includes('<a href="../../methodology.html#medicaid-fee-estimate">How it is worked out</a>'), rel);
   }
   // H8 / SEO-4, decision 48: a kit starts at 1, and its title, card and preview say so; its page
-  // names FDA's form and does not say what one EA of a kit is.
+  // names FDA's form and does not say what one EA of a kit is. Stage 2 (FX-01): that 1 is a
+  // placeholder, so the title gives the price per unit (static.title.unit), the card says so beside
+  // the kicker, and neither shows a multiple or F4.
   const avonexName = 'AVONEX 30 MCG/0.5 ML SYRINGE KIT (4 PACK)';
   if (stillHere(t, avonexName)) {
   const avonex = pages.get(avonexName);
@@ -817,26 +1006,39 @@ test('phase 2 review regressions: honest counter questions, Part D wording, quan
   assert.equal(avonexS.pack.qty, 1);
   assert.equal(avonexPack, formatMoney(Math.round(avonexS.nadac.min.value * 100) / 100), 'the 1-unit total is the unit price to the cent');
   const avonexTitle = unesc(/<title>([^<]*)<\/title>/.exec(avonex.html)[1]);
-  assert.ok(avonexTitle.startsWith(avonexName) && avonexTitle.includes(`: pharmacies pay ${avonexPack} for 1 unit (EA)`), `the title quotes the 1-unit total: ${avonexTitle}`);
-  assert.ok(avonex.html.includes('<p class="card-kicker">For 1 unit (EA)</p>'));
+  assert.ok(avonexS.quantity.placeholder, 'a kit with no package count starts at a placeholder 1');
+  assert.ok(avonexTitle.startsWith(say('static.title.unit', { name: avonexName, nadac_unit: formatUnitPrice(avonexS.nadac.min.value), unit_word: avonexS.unit_words.word })), `the title gives the price per unit: ${avonexTitle}`);
+  assert.ok(avonex.html.includes(`<p class="card-kicker">${esc(say('qty.kicker.placeholder', { unit_word: avonexS.unit_words.word }))}</p>`));
+  assert.ok(avonex.html.includes(`<p class="why qty-placeholder">${esc(say('qty.placeholder.count'))}</p>`), 'the placeholder line beside the kicker');
+  assert.equal(figure(avonex.html, 'pharmacy'), avonexPack, 'the card shows the 1-unit total');
+  assert.equal(figure(avonex.html, 'spread'), 'Not compared');
+  assert.equal(figure(avonex.html, 'f4'), UNKNOWN);
   assert.doesNotMatch(avonex.html, /for 30 |30 units/);
-  assert.match(sectionText(avonex.html, 'h-faq'), /Why does this page start at 1 unit \(EA\)\?.+lists its NDC as dosage form “KIT” with route “INTRAMUSCULAR”\..+NADAC’s EA for it may be the whole kit or one item in it, and the files do not say which\. So the card starts at 1 unit \(EA\)/);
+  assert.match(sectionText(avonex.html, 'h-faq'), /Why does this page start at 1 each\?.+lists its NDC as dosage form “KIT” with route “INTRAMUSCULAR”\..+NADAC’s EA for it may be the whole kit or one item in it, and the files do not say which\. So the card starts at 1 unit \(EA\)/);
   assert.doesNotMatch(textOf(avonex.html), /once-a-day/);
   const og = renderOgHtml(site.model, site.model.byName.get(avonexName), { css: '.og{}' });
-  assert.ok(og.includes('<p class="qty">For 1 unit (EA)</p>'), 'the preview card shows the 1-unit pack');
+  assert.ok(og.includes(`<p class="qty">${esc(say('qty.kicker.placeholder', { unit_word: avonexS.unit_words.word }))}</p>`), 'the preview card shows the 1-unit start');
+  assert.doesNotMatch(og, /\d×/, 'and no multiple');
   }
   // Decision 48: JPEG made these flat-colour cards 14.4% larger, so they are PNG again.
   assert.equal(OG_IMAGE_TYPE, 'image/png');
   assert.equal(ogImagePath('site'), 'og/site.png');
-  // SEO-7: the generic name the NADAC name lacks is in the title and under the heading.
+  // SEO-7: the generic name the NADAC name lacks is under the heading, and in the title whenever
+  // the title still fits TITLE_TARGET with it (static.title's cap). Stage 2's title is longer, so
+  // for ALL DAY RELIEF it no longer fits: 72 characters without the generic name.
   if (stillHere(t, 'ALL DAY RELIEF 220 MG CAPLET')) {
     const allDay = pages.get('ALL DAY RELIEF 220 MG CAPLET').html;
-    assert.match(allDay, /<title>ALL DAY RELIEF 220 MG CAPLET \(naproxen sodium\): /);
+    const adS = sum(site.model.byName.get('ALL DAY RELIEF 220 MG CAPLET'));
+    const words = { nadac_pack: formatMoney(adS.pack.min.value), qty: adS.quantity.vars.qty, unit_plural: adS.quantity.vars.unit_plural };
+    const named = say('static.title', { name: 'ALL DAY RELIEF 220 MG CAPLET (naproxen sodium)', ...words });
+    const adTitle = unesc(/<title>([^<]*)<\/title>/.exec(allDay)[1]);
+    if (named.length <= TITLE_TARGET) assert.ok(adTitle.startsWith(named), adTitle);
+    else assert.equal(adTitle, say('static.title', { name: 'ALL DAY RELIEF 220 MG CAPLET', ...words }));
     assert.ok(allDay.includes('<p class="page-generic">FDA nonproprietary name: naproxen sodium</p>'));
   }
   if (stillHere(t, 'PNV-SELECT TABLET')) {
     const pnv = pages.get('PNV-SELECT TABLET').html;
-    assert.match(pnv, /<title>PNV-SELECT TABLET: pharmacies pay /, 'a long multi-ingredient generic name is not in the title');
+    assert.match(pnv, /<title>PNV-SELECT TABLET: \$[0-9.,]+ average invoice price for 30 tablets/, 'a long multi-ingredient generic name is not in the title');
     assert.match(pnv, /<p class="page-generic">FDA nonproprietary name: [^<]*cupric oxide<\/p>/, 'but it is under the heading');
   }
   for (const [name, { html }] of pages) {
@@ -848,13 +1050,13 @@ test('phase 2 review regressions: honest counter questions, Part D wording, quan
   const ld = JSON.parse(jsonLd(page(SHOWCASE.drug))[0][2]);
   const pd = ld['@graph'][1].cost.filter((c) => /Medicare Part D/.test(c.costOrigin));
   assert.ok(pd.length >= 1);
-  for (const c of pd) assert.match(c.costOrigin, /across every strength and form sold under “Aripiprazole”, not specific to these NDCs; Medicare’s price is not your price/);
+  for (const c of pd) assert.match(c.costOrigin, /across every strength and form sold under “Aripiprazole”, before rebates, not specific to these NDCs; Medicare's price is not your price/);
 });
 
 test('decision 49: a sublingual tablet starts at 30 and its page gives the reason; a shipping case starts at one inner unit', (t) => {
   if (stillHere(t, 'BUPRENORPHINE 8 MG TABLET SL')) {
     const bup = pages.get('BUPRENORPHINE 8 MG TABLET SL').html;
-    assert.match(unesc(/<title>([^<]*)<\/title>/.exec(bup)[1]), /: pharmacies pay \$[0-9.,]+ for 30 tablets/);
+    assert.match(unesc(/<title>([^<]*)<\/title>/.exec(bup)[1]), /: \$[0-9.,]+ average invoice price for 30 tablets/);
     const why = sectionText(bup, 'h-faq');
     assert.match(why, /as a tablet taken under the tongue \(dosage form “TABLET”, route “SUBLINGUAL”\)/);
     assert.match(why, /OpenBill counts a tablet or film taken under the tongue or against the cheek as an oral solid/);
@@ -862,8 +1064,39 @@ test('decision 49: a sublingual tablet starts at 30 and its page gives the reaso
   if (!stillHere(t, 'TACLONEX 0.005%-0.064% SUSPENSION')) return;
   const tac = pages.get('TACLONEX 0.005%-0.064% SUSPENSION').html;
   const tacPack = formatMoney(sum(site.model.byName.get('TACLONEX 0.005%-0.064% SUSPENSION')).pack.min.value);
-  assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(tac)[1]).includes(`: pharmacies pay ${tacPack} for 60 g`), 'the title quotes the pack, from the core');
+  assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(tac)[1]).includes(`: ${tacPack} average invoice price for 60 grams`), 'the title quotes the pack, from the core');
   assert.match(sectionText(tac, 'h-faq'), /is a shipping case of 40 cartons, 2,400 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it\. So the card starts at one carton: 60 GM\./);
+});
+
+test('decision 79: every drug page links the help page; an insulin page carries Medicare’s insulin line, no other page does', (t) => {
+  let insulin = 0;
+  for (const [name, { rel, html }] of pages) {
+    const links = html.slice(html.indexOf('aria-labelledby="h-links"'), html.indexOf('</section>', html.indexOf('aria-labelledby="h-links"')));
+    assert.ok(links.includes('href="../../help/"'), `${rel}: the links section links the help page`);
+    assert.ok(html.slice(html.indexOf('<footer')).includes('href="../../help/"'), `${rel}: the footer links the help page`);
+    const has = html.includes('data-help="insulin_35"');
+    assert.equal(has, isInsulin(site.model.byName.get(name)), `${rel}: the insulin line follows FDA's class`);
+    if (!has) continue;
+    insulin += 1;
+    const box = html.slice(html.indexOf('<div class="help-insulin-box">'), html.indexOf('</div>', html.indexOf('<div class="help-insulin-box">')));
+    assert.ok(textOf(box).includes(INSULIN_LINE), `${rel}: the line in the spec's words`);
+    assert.ok(textOf(box).includes(NOT_YOUR_PRICE), `${rel}: Medicare's price is not your price`);
+    assert.match(box, /<span class="chip chip-published">/, `${rel}: the figure's state`);
+    assert.ok(textOf(box).includes(provTexts([insulinView(site.model.dataDate).record])[0]), `${rel}: its source line: Medicare.gov, the page, its year, the date read`);
+    assert.ok(box.includes('href="../../help/#insulin"'), `${rel}: the help page's insulin route`);
+    assert.ok(bannedIn(textOf(box)).length === 0, rel);
+  }
+  // BASAGLAR is insulin glargine, LANTUS’s class (the browser test opens LANTUS itself); one pin
+  // fewer keeps the sample inside its bound.
+  if (stillHere(t, 'BASAGLAR 100 UNIT/ML KWIKPEN')) assert.ok(pages.get('BASAGLAR 100 UNIT/ML KWIKPEN').html.includes('data-help="insulin_35"'), 'an insulin glargine has the line');
+  if (stillHere(t, 'MOUNJARO 5 MG/0.5 ML PEN')) assert.ok(!pages.get('MOUNJARO 5 MG/0.5 ML PEN').html.includes('data-help="insulin_35"'), 'a GIP agonist does not');
+  assert.ok(insulin >= 1, 'the sample has an insulin page');
+  // The help page itself: built, no script, the site CSP, and in the sitemap (above).
+  const help = fs.readFileSync(path.join(site.out, 'help', 'index.html'), 'utf8');
+  assert.equal(meta(help, 'http-equiv', 'Content-Security-Policy'), SITE_CSP);
+  assert.ok(!/<script/i.test(help), 'no script on the help page');
+  assert.equal(meta(help, 'name', 'robots'), null, 'the help page is indexed');
+  assert.deepEqual(bannedIn(textOf(help)), []);
 });
 
 test('every sampled page: its preview card opens with the same quantity line as the page’s card', () => {

@@ -323,8 +323,17 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.arith-note {
-  font-family: var(--sans);
+/* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.f4.hero). */
+.fig-note {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.fig-note-small {
+  color: var(--ink-2);
+}
+
+.not-compared {
   color: var(--ink-2);
 }
 
@@ -362,11 +371,6 @@ a:hover {
 .caveat {
   margin: 6px 0 0;
   font-size: 0.875rem;
-}
-
-.caveat-extreme {
-  padding-left: 10px;
-  border-left: 2px solid var(--rule-strong);
 }
 
 .fresh {
@@ -450,11 +454,29 @@ a:hover {
   padding: 0 6px;
 }
 
-.chip-stale {
+.chip-stale,
+.chip-out-of-date {
   background: var(--ink);
   color: var(--inverse-ink);
   border-color: var(--ink);
   font-weight: 600;
+}
+
+/* The second freshness tier (owner call 8): very old, so told apart by a double border too. */
+.chip-out-of-date {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Read out, not shown: the comparison's words ("13.1 times") beside its "×" figure. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---- Prose ---- */
@@ -647,6 +669,40 @@ details.ndcs > summary {
   font-weight: 600;
   border: 1px solid var(--rule-strong);
   cursor: pointer;
+}
+
+/* ---- Help paying for a drug (help/index.html, and the insulin line on insulin pages; decision 79) ---- */
+
+.help-insulin-box {
+  margin: 14px 0 0;
+}
+
+.help-insulin {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.help-insulin-box a,
+.help-phone a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.help-table caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.help-table tbody th {
+  font-weight: 400;
+}
+
+.help-table thead th {
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 /* ---- Footer ---- */

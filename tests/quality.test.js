@@ -1,20 +1,24 @@
 // Quality floors CI holds on data/drugs.json (brief, "Testing"; ARCHITECTURE.md, "Tests"):
 // at least 70% of rows filed, every source with an https source_url, every record with a
-// source_url, no usd record at or below 0, and every record valid. Each floor is checked
-// directly on the data here, and again through src/build/quality.js, which writes the same
-// floors into docs/DATA-QUALITY.md, so the published table cannot say PASS while this fails.
+// source_url, no usd record at or below 0, and every record valid; and, on the cards (stage 2),
+// no multiple on a placeholder quantity, a data year in every Part D comparison and a reason on
+// every card with no Medicare figure. Each data floor is checked directly on the data here, and
+// every floor again through src/build/quality.js, which writes the same floors into
+// docs/DATA-QUALITY.md, so the published table cannot say PASS while this fails.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateRecord } from '../src/core/provenance.js';
 import { isoDate } from '../src/core/dates.js';
-import { EXTREME_HEADLINE, HONESTY, COST_PLUS, COST_PLUS_CAVEATS, PAID_MAX_USD, PAID_PRIVACY, distinctLabelers, formatSpreadMultiple, summarizeProduct, defaultQuantity, paidComparison } from '../src/core/rules.js';
-import { formatMoney, formatPercent } from '../src/core/money.js';
-import { renderMethodology, BROWSER_FLOOR } from '../src/build/methodology.js';
+import { PAID_MAX_USD, distinctLabelers, formatSpreadMultiple, summarizeProduct, defaultQuantity, paidComparison, medicaidFeeMedian } from '../src/core/rules.js';
+import { EXTREME_HEADLINE, HONESTY, PAID_PRIVACY, NOT_YOUR_PRICE, say, choices, tableRows } from '../src/core/words.js';
+import { formatMoney } from '../src/core/money.js';
+import { renderMethodology, BROWSER_FLOOR, notLiveWhy } from '../src/build/methodology.js';
 import {
   analyzeDoc,
   checkFloors,
+  cardFloors,
   collectRecords,
   renderDataQuality,
   pct,
@@ -23,6 +27,8 @@ import {
   PART_D_UNMATCHED_REASONS,
   PART_B_UNMATCHED_REASONS,
   PART_B_RECONCILED_BY,
+  MFP_WITHOUT_NADAC_REASONS,
+  RECORD_TABLES,
 } from '../src/build/quality.js';
 
 const DOC = JSON.parse(readFileSync(new URL('../data/drugs.json', import.meta.url), 'utf8'));
@@ -31,20 +37,30 @@ const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json
 const HTTPS_RE = /^https:\/\/[^\s/]+\.[^\s]*$/;
 const METHODOLOGY_RE = /^methodology\.html#[a-z0-9][a-z0-9-]*$/;
 
-// Every record position the schema defines (ARCHITECTURE.md, schema openbill.drugs/3), listed
-// by hand, so a record in an unexpected place shows up as a count mismatch with collectRecords.
 // The worked examples' product, computed the way methodology.js does: the showcase, at the
-// quantity its card starts at. A refresh moves the numbers; the sentences around them stay.
+// quantity its card starts at, with the same Part D name context, sources, date and fee table
+// (analyzeDoc's summaryOpts). A refresh moves the numbers; the sentences around them stay.
 function showcaseExample(doc) {
-  const product = analyzeDoc(doc).productList.find((p) => p.name === 'ARIPIPRAZOLE 10 MG TABLET');
+  const a = analyzeDoc(doc);
+  const product = a.productList.find((p) => p.name === 'ARIPIPRAZOLE 10 MG TABLET');
   const dq = defaultQuantity(product.rows);
-  return { dq, s: summarizeProduct(product.rows, dq.qty) };
+  return { dq, s: summarizeProduct(product.rows, dq.qty, a.summaryOpts) };
 }
 
+// Every record position the schema defines (ARCHITECTURE.md, schema openbill.drugs/4), listed
+// by hand, so a record in an unexpected place shows up as a count mismatch with collectRecords.
+// /4 added the year's lowest and highest NADAC on a row, the negotiated prices on a row and for
+// NDC-9s NADAC does not list, and the state fee table.
 function schemaRecords(doc) {
   const out = [];
   const put = (path, rec) => {
     if (rec !== undefined && rec !== null) out.push({ path, record: rec });
+  };
+  const prices = (at, list) => {
+    (Array.isArray(list) ? list : []).forEach((p, i) => {
+      put(`${at}.prices[${i}].unit_price`, p.unit_price);
+      put(`${at}.prices[${i}].price_30day`, p.price_30day);
+    });
   };
   for (const r of doc.rows) {
     const at = `rows[ndc ${r.ndc}]`;
@@ -53,6 +69,11 @@ function schemaRecords(doc) {
     if (r.part_b) {
       for (const k of ['bill_units_per_package', 'package_size', 'package_qty']) put(`${at}.part_b.${k}`, r.part_b[k]);
     }
+    if (r.nadac_history) {
+      put(`${at}.nadac_history.low`, r.nadac_history.low);
+      put(`${at}.nadac_history.high`, r.nadac_history.high);
+    }
+    if (r.mfp) prices(`${at}.mfp`, r.mfp.prices);
   }
   for (const [k, e] of Object.entries(doc.part_d_names || {})) {
     put(`part_d_names[${JSON.stringify(k)}].avg_per_unit`, e.avg_per_unit);
@@ -61,6 +82,11 @@ function schemaRecords(doc) {
   for (const [k, e] of Object.entries(doc.part_b_codes || {})) {
     put(`part_b_codes[${JSON.stringify(k)}].payment_limit`, e.payment_limit);
     put(`part_b_codes[${JSON.stringify(k)}].coinsurance_pct`, e.coinsurance_pct);
+  }
+  for (const [k, e] of Object.entries(doc.mfp_without_nadac || {})) prices(`mfp_without_nadac[${JSON.stringify(k)}]`, e.prices);
+  for (const [k, e] of Object.entries(doc.medicaid_dispensing_fees || {})) {
+    put(`medicaid_dispensing_fees[${JSON.stringify(k)}].fee_low`, e.fee_low);
+    put(`medicaid_dispensing_fees[${JSON.stringify(k)}].fee_high`, e.fee_high);
   }
   return out;
 }
@@ -71,9 +97,11 @@ function listSome(items, n = 10) {
   return items.slice(0, n).join('\n  ') + (items.length > n ? `\n  … and ${items.length - n} more` : '');
 }
 
-test('data/drugs.json is schema openbill.drugs/3 with rows', () => {
-  assert.equal(DOC.schema, 'openbill.drugs/3');
+// Stage 2 moved the schema to /4 (decision 57); the /3 pin was the old truth.
+test('data/drugs.json is schema openbill.drugs/4 with rows', () => {
+  assert.equal(DOC.schema, 'openbill.drugs/4');
   assert.ok(Array.isArray(DOC.rows) && DOC.rows.length > 0, 'data/drugs.json has no rows');
+  assert.deepEqual(RECORD_TABLES, ['part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees']);
 });
 
 test(`floor: at least ${FLOOR_FILED_PERCENT}% of rows are filed`, () => {
@@ -152,20 +180,44 @@ test('every null join is accounted for and described', () => {
   const undescribedB = Object.keys(c.part_b_unmatched).filter((k) => !Object.hasOwn(PART_B_UNMATCHED_REASONS, k));
   assert.deepEqual(undescribedD, [], 'Part D reason codes with no description in src/build/quality.js');
   assert.deepEqual(undescribedB, [], 'Part B reason codes with no description in src/build/quality.js');
+  // Stage 2: every negotiated price with no NADAC row is counted under a described reason, and
+  // the description is the one the data carries on the entry.
+  assert.equal(sum(c.mfp_without_nadac_by_reason), Object.keys(DOC.mfp_without_nadac).length);
+  for (const [k, e] of Object.entries(DOC.mfp_without_nadac)) {
+    const code = Object.keys(MFP_WITHOUT_NADAC_REASONS).find((r) => MFP_WITHOUT_NADAC_REASONS[r] === e.reason);
+    assert.ok(code && Object.hasOwn(c.mfp_without_nadac_by_reason, code), `mfp_without_nadac[${k}]: reason not described: ${e.reason}`);
+  }
 });
 
+// Stage 2 added three floors on the cards (decisions 63, 65 and 68), so four became seven; the
+// four data floors are unchanged.
 test('the floors in DATA-QUALITY.md pass, and say so', () => {
   const floors = checkFloors(DOC);
   assert.deepEqual(
     floors.map((f) => f.id),
-    ['rows-filed', 'source-urls', 'record-urls', 'usd-positive'],
+    ['rows-filed', 'source-urls', 'record-urls', 'usd-positive', 'placeholder-no-multiple', 'part-d-year', 'medicare-reason'],
   );
   const failed = floors.filter((f) => !f.pass);
   assert.deepEqual(failed, [], `failing floors:\n  ${failed.map((f) => `${f.label}: ${f.detail}`).join('\n  ')}`);
   const md = renderDataQuality(DOC);
   const floorTable = md.slice(md.indexOf('## Floors'));
-  assert.equal((floorTable.match(/\| PASS \|/g) || []).length, 4);
+  assert.equal((floorTable.match(/\| PASS \|/g) || []).length, 7);
   assert.doesNotMatch(md, /FAIL/);
+});
+
+// The card floors themselves, so they cannot pass by never failing.
+test('the card floors fail when a card breaks them', () => {
+  const good = cardFloors({ placeholders: 3, placeholderMultiples: 0, reasons: { no_part_d_name: 2 }, noReason: 0 }, { noYear: [] });
+  assert.ok(good.every((f) => f.pass));
+  const bad = Object.fromEntries(
+    cardFloors({ placeholders: 3, placeholderMultiples: 1, reasons: { no_part_d_name: 2 }, noReason: 1 }, { noYear: ['X 1 MG TABLET'] }).map((f) => [f.id, f]),
+  );
+  assert.equal(bad['placeholder-no-multiple'].pass, false);
+  assert.match(bad['placeholder-no-multiple'].detail, /^3 cards start on a placeholder quantity; 1 of them show a multiple\.$/);
+  assert.equal(bad['part-d-year'].pass, false);
+  assert.match(bad['part-d-year'].detail, /X 1 MG TABLET/);
+  assert.equal(bad['medicare-reason'].pass, false);
+  assert.match(bad['medicare-reason'].detail, /^1 of 3 cards with no Medicare figure give no reason line\.$/);
 });
 
 test('DATA-QUALITY.md starts with the do-not-edit note and is deterministic', () => {
@@ -224,7 +276,11 @@ test('methodology.html describes the multi-route rule, the extreme headline, the
   assert.ok(text.includes(`“${EXTREME_HEADLINE}”`), 'the extreme-gap headline is not quoted');
   assert.match(text, /tested on the ratio at full precision, before it is rounded/);
   // A blank Part D outlier flag is explained in the provenance panel's reason, not on the card.
-  assert.doesNotMatch(text, /the card says so/);
+  // Stage 2's placeholder rule (FX-01, method.qty.placeholder) does say "the card says so", and
+  // truly, so the check is now on the flag's own sentence rather than on the phrase anywhere.
+  for (const sentence of text.split(/(?<=\.)\s+/)) {
+    if (/outlier flag|blank flag/.test(sentence)) assert.doesNotMatch(sentence, /the card says so/);
+  }
   assert.match(text, /a blank flag counts as not flagged, and the provenance panel says so/);
   // The browser floor, from the same constant the docs test checks.
   for (const [name, version] of BROWSER_FLOOR) assert.ok(text.includes(`${name} ${version}`), `${name} ${version} missing`);
@@ -250,8 +306,10 @@ test('methodology.html counts labelers as the page does and shows 0.2046 as the 
   assert.ok(!analyzeDoc(DOC).mismatches.some((m) => m.key === 'part_b_single_labeler_codes'));
 });
 
-// Phase 2 (decisions 39, 40, 41, 43): the cost-plus estimate, "what you paid" and the drug pages
-// are described from the core's own constants, and the honesty lines appear word for word.
+// Stage 2 (decisions 59 and 61, F2 and F4): the cost-plus estimate is gone. These two tests
+// replace the cost-plus one (decision 39, superseded) and the cost-plus form of the paid one:
+// methodology.html now describes NADAC + the median Medicaid fee from the slots in words.js and
+// the fee table in the data, says who keeps a difference, and gives the honesty lines verbatim.
 const plain = (html) =>
   html
     .replace(/<[^>]+>/g, '')
@@ -261,30 +319,94 @@ const plain = (html) =>
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
 
-test('methodology.html describes the cost-plus estimate from COST_PLUS, with its sources and what it is not', () => {
-  const { bodyHtml } = renderMethodology({ doc: DOC });
-  const text = plain(bodyHtml);
-  for (const id of ['cost-plus', 'what-you-paid', 'drug-pages', 'limit-cost-plus']) assert.match(bodyHtml, new RegExp(`id="${id}"`), `#${id}`);
-  assert.ok(text.includes(`${formatPercent(COST_PLUS.markup_pct)} of that, rounded half-up to the cent`), 'markup parameter');
-  assert.ok(text.includes(`${formatMoney(COST_PLUS.fee_usd)} ${COST_PLUS.basis}`), 'fee parameter');
-  assert.ok(text.includes(COST_PLUS.description), 'where the parameters come from');
-  for (const s of COST_PLUS.sources) assert.ok(bodyHtml.includes(`href="${s.url}"`), `source link ${s.url}`);
-  for (const c of COST_PLUS_CAVEATS) assert.ok(text.includes(c), `caveat: ${c}`);
-  // The owner's decision: never call it a typical cash price; no spread against it.
-  assert.doesNotMatch(text, /typical cash price/i);
-  assert.match(text, /It is not compared with NADAC as a spread/);
-  // The showcase is the worked example, with this data's numbers from the core.
-  const { dq, s } = showcaseExample(DOC);
-  const [pack, total, fee] = [s.pack.min.value, s.cost_plus.min.value, COST_PLUS.fee_usd].map((v) => Math.round(v * 100));
-  const markup = total - pack - fee;
-  assert.equal(markup, Math.round(pack * (COST_PLUS.markup_pct / 100)), 'the markup is the stated share of the pack, to the cent');
-  assert.ok(
-    text.includes(`for ${dq.qty} ${dq.unit} of ARIPIPRAZOLE 10 MG TABLET: pharmacies pay ${formatMoney(pack / 100)}; ${formatPercent(COST_PLUS.markup_pct)} of that, rounded to the cent, is ${formatMoney(markup / 100)}; with the ${formatMoney(COST_PLUS.fee_usd)} fee the estimate is ${formatMoney(total / 100)}.`),
-    'the worked example',
-  );
+// The reader-facing phrases stage 2 retired (F1, F4), straight or curly apostrophe.
+const BANNED = [
+  'pharmacies pay', 'what pharmacies pay', 'pharmacy pays', 'part d paid', 'medicare paid', 'medicare pays',
+  'cost-plus', 'cost plus', '$5.00 fee', "this week's", 'typical cash price', 'goodrx',
+];
+const bannedIn = (text) => {
+  const t = text.toLowerCase().replace(/’/g, "'");
+  return BANNED.filter((p) => t.includes(p));
+};
+
+// Stage 2 review S2C-04: the raw files, not only their visible text. The bundler copies source
+// comments into the page's inline script, where view-source and any text search find them.
+test('the built pages carry no retired phrase anywhere in their source, comments and data included', () => {
+  for (const rel of ['openbill.html', 'methodology.html']) {
+    const raw = readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+    assert.deepEqual(bannedIn(raw), [], rel);
+  }
 });
 
-test('methodology.html says what happens to what you paid, and gives the honesty lines verbatim', () => {
+test('methodology.html describes NADAC + the median Medicaid fee from the slots, with its table and what it is not', () => {
+  const { bodyHtml } = renderMethodology({ doc: DOC });
+  const text = plain(bodyHtml);
+  for (const id of ['medicaid-fee-estimate', 'what-you-paid', 'drug-pages', 'limit-medicaid-fee', 'who-keeps', 'join-mfp', 'negotiated-price', 'name-wide-average', 'time-gap']) {
+    assert.match(bodyHtml, new RegExp(`id="${id}"`), `#${id}`);
+  }
+  for (const gone of ['cost-plus', 'limit-cost-plus']) assert.doesNotMatch(bodyHtml, new RegExp(`id="${gone}"`), `#${gone} is gone`);
+  assert.deepEqual(bannedIn(text), [], 'phrases stage 2 retired');
+  for (const [k, v] of tableRows('method.f4.params')) assert.ok(text.includes(k + v), `parameter ${k}`);
+  for (const c of choices('method.f4.not')) assert.ok(text.includes(c), `what it is not: ${c}`);
+  assert.ok(bodyHtml.includes(`href="${DOC.sources.medicaid_fees.source_url}"`), 'the fee table is linked');
+  assert.ok(text.includes(plain(say('method.who_keeps'))), 'who keeps the difference');
+  assert.ok(text.includes(NOT_YOUR_PRICE), 'the Medicare line');
+  // The showcase is the worked example: NADAC total + fee = estimate, in cents.
+  const a = analyzeDoc(DOC);
+  const { dq, s } = showcaseExample(DOC);
+  const f4 = s.medicaid_fee;
+  assert.equal(f4.held, false);
+  assert.equal(f4.min.state, 'estimated');
+  const [pack, fee, total] = [s.pack.min.value, f4.fee.value, f4.min.value].map((v) => Math.round(v * 100));
+  assert.equal(pack + fee, total, 'the estimate is the rounded NADAC total plus the fee, to the cent');
+  assert.ok(
+    text.includes(
+      say('method.f4.worked', {
+        qty: dq.qty,
+        unit_plural: s.quantity.vars.unit_plural,
+        name: 'ARIPIPRAZOLE 10 MG TABLET',
+        nadac_pack: formatMoney(pack / 100),
+        fee: f4.fee.text,
+        f4_total: formatMoney(total / 100),
+      }),
+    ),
+    'the worked example',
+  );
+  assert.ok(text.includes(`${f4.formula}`), 'the card formula in the example');
+  assert.ok(text.includes(say('method.f4.coverage', { n_f4: a.f4.products.toLocaleString('en-US'), n_products: a.products.toLocaleString('en-US') })), 'coverage');
+  assert.ok(a.f4.products > 0 && a.f4.products + a.f4.held <= a.products);
+});
+
+// The F4 slots carry the fee table's figures as written text (wording.md). They must be this
+// data's figures: a refresh that changes the table fails here until the words are updated.
+test('the fee figures written into the slots are the fee table’s', () => {
+  const m = medicaidFeeMedian(DOC.medicaid_dispensing_fees);
+  const src = DOC.sources.medicaid_fees;
+  const panel = say('panel.f4', { fee: m.text });
+  const has = (key, part, txt = say(key, { fee: m.text, decision_link: 'decision 61', f4_lo: 'LO', f4_hi: 'HI' })) => assert.ok(txt.includes(part), `${key} should say ${part}`);
+  for (const key of ['method.rule.f4.summary', 'method.rule.f4.formula', 'method.shows.f4', 'readme.f4']) has(key, m.text);
+  has('method.f4.params', `${m.text}, once per fill`, tableRows('method.f4.params').flat().join(' '));
+  has('method.f4.params', `quarter ending ${src.quarter_ending} (page updated ${src.as_of_date})`, tableRows('method.f4.params').flat().join(' '));
+  has('fresh.fees', `quarter ending ${src.quarter_ending}, posted by CMS on ${src.as_of_date}`);
+  assert.ok(panel.includes(`which leaves ${m.counts.used} fees`));
+  assert.ok(panel.includes(`${m.counts.at_or_below} of the ${m.counts.used} are ${m.text} or less and ${m.counts.at_or_above} are ${m.text} or more`));
+  assert.deepEqual([...m.middle], ['Kansas', 'South Carolina', 'South Dakota']);
+  assert.ok(panel.includes(`because ${m.middle.slice(0, -1).join(', ')} and ${m.middle.at(-1)} each set exactly`));
+  assert.equal(m.counts.tiered, 14);
+  assert.ok(panel.includes('Fourteen entries set tiers'));
+  assert.ok(panel.includes(`a median of ${m.other_tier.text}`));
+  assert.ok(panel.includes(`from ${formatMoney(m.range.low.value)} (${m.range.low_jurisdiction},`));
+  assert.ok(panel.includes(`to ${formatMoney(m.range.high.value)} (${m.range.high_jurisdiction})`));
+  assert.ok(panel.includes(`reach ${formatMoney(m.top_tier.value)} (${m.top_tier.jurisdiction},`));
+  assert.deepEqual(m.excluded.map((x) => x.jurisdiction).sort(), ['Guam', 'Puerto Rico', 'Texas']);
+  const named = m.counts.nadac_named;
+  assert.ok(panel.includes(`${named.yes + named.partial} of the table's ${m.counts.entries} entries name NADAC`));
+  assert.ok(panel.includes(`and ${named.no} do not name NADAC at all`));
+  for (const key of ['panel.f4.range', 'method.limit.f4']) has(key, `${formatMoney(m.range.low.value)} to ${formatMoney(key === 'panel.f4.range' ? m.range.high.value : m.top_tier.value)}`);
+  has('method.rule.f4.summary', `${m.counts.used} state Medicaid fees (49 states and DC`);
+});
+
+test('methodology.html says what happens to what you were charged, and gives the honesty lines verbatim', () => {
   const { bodyHtml } = renderMethodology({ doc: DOC });
   const text = plain(bodyHtml);
   assert.ok(text.includes(`at most ${formatMoney(PAID_MAX_USD)}`), 'the upper limit');
@@ -292,10 +414,16 @@ test('methodology.html says what happens to what you paid, and gives the honesty
   assert.match(text, /your browser’s history keeps it/);
   assert.doesNotMatch(text, /stored, logged or sent|stays only in/, 'no claim that the amount leaves no trace');
   assert.match(text, /A link you share carries your amount/);
+  // The worked example: a difference in dollars against NADAC only, never a multiple, and the
+  // check on the starting number of 30 (FX-01).
   const { s } = showcaseExample(DOC);
-  const paid = paidComparison(12, s.pack, s.cost_plus);
-  assert.match(paid.sentence, /^You paid .*what pharmacies pay for this pack, and .*the cost-plus estimate\.$/);
+  const paid = paidComparison(12, s);
+  assert.equal(paid.valid, true);
+  assert.equal(paid.held, false);
+  assert.match(paid.sentence, /^For 30 tablets, \$12\.00 is \$\d+\.\d\d (more|less) than the average invoice price \(\$\d+\.\d\d\)\.$/);
+  assert.doesNotMatch(paid.sentence, /×|times/);
   assert.ok(text.includes(`“${paid.sentence}”`), 'the worked example sentence, from the core');
+  assert.ok(text.includes(`“${paid.check_rule}”`), 'the check on the starting number');
   for (const h of HONESTY) assert.ok(text.includes(h.text), `honesty line: ${h.text}`);
 });
 
@@ -305,10 +433,12 @@ test('pharmacologic class coverage is recomputed from the rows and checked again
   assert.equal(a.pharmClasses.epcClasses, DOC.counts.epc_classes);
   assert.ok(a.pharmClasses.epcRows <= a.pharmClasses.rows && a.pharmClasses.rows <= a.identity);
   assert.ok(a.pharmClasses.productsWithEpc > 0 && a.pharmClasses.productsWithEpc <= a.products);
-  assert.ok(a.costPlus.products > 0 && a.costPlus.products <= a.products);
+  // The F4 line replaced the cost-plus line (decision 61).
+  assert.ok(a.f4.products > 0 && a.f4.products <= a.products);
   const md = renderDataQuality(DOC);
   assert.ok(md.includes('| FDA pharmacologic classes (`identity.pharm_classes`) |'), 'coverage row in DATA-QUALITY.md');
-  assert.match(md, /^Cost-plus estimates \(\[the rule\]\(\.\.\/methodology\.html#cost-plus\)\)/m);
+  assert.match(md, /^NADAC \+ median Medicaid fee estimates \(\[the rule\]\(\.\.\/methodology\.html#medicaid-fee-estimate\)\)/m);
+  assert.deepEqual(bannedIn(md), [], 'phrases stage 2 retired');
   const bad = structuredClone(FIXTURE);
   bad.counts.epc_classes = analyzeDoc(FIXTURE).pharmClasses.epcClasses + 1;
   assert.ok(analyzeDoc(bad).mismatches.some((m) => m.key === 'epc_classes'), 'a wrong epc_classes count is reported');
@@ -336,4 +466,28 @@ test('pct and plural never show a real count as nothing', () => {
   assert.equal(plural(1, 'day'), '1 day');
   assert.equal(plural(14, 'day'), '14 days');
   assert.equal(plural(undefined, 'row'), 'an unrecorded number of rows');
+});
+
+// Review NUM-02: methodology.html said the joined NDCs without a price in force "start later, have
+// ended, or are not published yet" whatever the data held. It now names only the reasons that
+// occur, from mfpStatus() on the NADAC file's date, and the counts add up.
+test('negotiated prices not in force: methodology names only the reasons this build has', () => {
+  const m = analyzeDoc(DOC).mfp;
+  const n = m.notLive;
+  assert.equal(n.upcoming + n.ended + n.unpriced + n.none, m.rows - m.live, 'every joined row that is not live has one reason');
+  const { bodyHtml: html } = renderMethodology({ doc: DOC });
+  const text = html.replace(/<[^>]+>/g, '');
+  const sentence = text.match(/more NDCs join CMS’s file by NDC-9 with a price that is not in force on that date[^.]*\./);
+  assert.ok(sentence, 'the sentence is on the page');
+  assert.equal(sentence[0].includes('not published'), n.unpriced > 0, sentence[0]);
+  assert.equal(sentence[0].includes('ended'), n.ended > 0, sentence[0]);
+  assert.equal(sentence[0].includes('start'), n.upcoming > 0 || n.unpriced > 0, sentence[0]);
+  // The sentence for each mix of reasons.
+  assert.equal(notLiveWhy({ rows: 186, live: 76, notLive: { upcoming: 110, ended: 0, unpriced: 0, none: 0 } }), ': it starts later');
+  assert.equal(notLiveWhy({ rows: 20, live: 5, notLive: { upcoming: 10, ended: 5, unpriced: 0, none: 0 } }), ': 10 start later and 5 have ended');
+  assert.equal(
+    notLiveWhy({ rows: 20, live: 2, notLive: { upcoming: 10, ended: 5, unpriced: 3, none: 0 } }),
+    ': 10 start later, 5 have ended and 3 have a start date in CMS’s file but no price',
+  );
+  assert.equal(notLiveWhy({ rows: 5, live: 5, notLive: { upcoming: 0, ended: 0, unpriced: 0, none: 0 } }), '');
 });

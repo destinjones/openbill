@@ -10,9 +10,10 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, formatSpreadMultiple, HONESTY, RULES, COST_PLUS, COST_PLUS_CAVEATS, EXTREME_HEADLINE } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, RULES } from '../core/rules.js';
+import { say, fill, swap, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText, unitWords } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
-import { STATE_INFO, weakestState } from '../core/provenance.js';
+import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
 import { formatNdc, isNdc11 } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { uniqueSlugs, siteSlugs } from '../core/slug.js';
@@ -21,6 +22,7 @@ import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
+import { isInsulin, insulinNames, insulinView } from '../core/help.js';
 
 /**
  * The date a person last rewrote what the static pages say. A page's sitemap lastmod is the later of
@@ -28,7 +30,7 @@ import { SECTIONS } from './methodology.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-10-19';
+export const PAGES_REWRITTEN = '2026-12-02'; // the help links and the insulin line (decision 79)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -110,7 +112,8 @@ export function link(href, text, attrs = '') {
 
 /** Every methodology.html anchor a drug page links to (linkedAnchors(), checked by tools/site.mjs). */
 const LINKED_ANCHORS = Object.freeze([
-  'cost-plus',
+  'medicaid-fee-estimate',
+  'negotiated-price',
   'honesty',
   'drug-pages',
   'source-nadac',
@@ -122,6 +125,7 @@ const LINKED_ANCHORS = Object.freeze([
   'join-part-b',
   'source-partd',
   'source-asp_limits',
+  'source-mfp',
   'part-b-per-nadac-unit',
   'spread',
 ]);
@@ -198,18 +202,12 @@ function periodWords(period) {
   return p ? `${p.start} to ${p.end}` : '';
 }
 
-function yearOf(period) {
-  const p = parsePeriod(period);
-  if (!p) return null;
-  return p.start.slice(0, 4) === p.end.slice(0, 4) && p.start.endsWith('-01-01') && p.end.endsWith('-12-31') ? p.start.slice(0, 4) : null;
-}
-
 function isMissing(x) {
   return !x || x.missing === true;
 }
 
 function unitPrice(rec) {
-  return `${formatUnitPrice(rec.value)}${rec.per ? ` per ${rec.per}` : ''}`;
+  return `${formatRecordPrice(rec)}${rec.per ? ` per ${rec.per}` : ''}`;
 }
 
 function moneyRange(min, max, same) {
@@ -218,22 +216,82 @@ function moneyRange(min, max, same) {
   return same || a === b ? a : `${a} – ${b}`;
 }
 
-/** "$0.11173 per EA", or "$0.10 to $0.12 per EA" across NDCs. */
-function unitRange(range) {
-  const a = formatUnitPrice(range.min.value);
-  const b = formatUnitPrice(range.max.value);
-  const per = range.units.length === 1 ? ` per ${range.units[0]}` : '';
+/** The product's word for a unit (as the card's): its own unit word for its own unit, else core's word for that unit. */
+function unitWordFor(s, unit) {
+  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
+  return unitWords(unit).word;
+}
+
+/** "$0.11861 per tablet", or "$0.10 to $0.12 per tablet" across NDCs; a negotiated price keeps 6 places. */
+function unitRange(s, range, dp = 5) {
+  const a = formatUnitPrice(range.min.value, dp);
+  const b = formatUnitPrice(range.max.value, dp);
+  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
   return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
 }
 
-function unitGroups(groups) {
-  return groups.map((g) => unitRange(g.range)).join('; ');
+/** The unit price alone, for a template that writes its own "per {unit_word}": "$0.11861", "$0.10 to $0.12". */
+function unitAmount(range, dp = 5) {
+  const a = formatUnitPrice(range.min.value, dp);
+  const b = formatUnitPrice(range.max.value, dp);
+  return a === b ? a : `${a} to ${b}`;
 }
 
-function multipleRange(range) {
-  const a = formatSpreadMultiple(range.min.value);
-  const b = formatSpreadMultiple(range.max.value);
-  return a === b ? a : `${a} – ${b}`;
+function unitGroups(s, groups) {
+  return groups.map((g) => unitRange(s, g.range)).join('; ');
+}
+
+/** The year a Medicare record is for: "2024" for Part D's data year, "2026" for a negotiated price. */
+function recordYear(rec) {
+  const p = parsePeriod(rec && rec.period);
+  if (p) return p.end.slice(0, 4);
+  return rec && /^\d{4}-/.test(String(rec.effective_date)) ? String(rec.effective_date).slice(0, 4) : null;
+}
+
+/**
+ * A template of `; `-joined parts (wrong.shown_value), with the parts that are absent left out
+ * ("Drop absent parts", wording spec), as the card does: `parts` maps each part's index to its
+ * variables, or to a string that replaces the part, or to null to drop it.
+ */
+function joinParts(key, parts) {
+  return SLOTS[key].text
+    .split('; ')
+    .map((t, i) => {
+      const p = parts[i];
+      if (p === null || p === undefined) return null;
+      return typeof p === 'string' ? p : fill(t, p);
+    })
+    .filter((x) => x !== null)
+    .join('; ');
+}
+
+/**
+ * Shorten a filled template to `max` characters by the spec's fallbacks, in order: each step is a
+ * function from the text to a shorter one, applied only while the text is still too long.
+ */
+function fitTo(max, text, steps) {
+  let t = text;
+  for (const step of steps) {
+    if (t.length <= max) break;
+    t = step(t);
+  }
+  return t;
+}
+
+/** Cut a name at a word and add '…' so that `text` (which contains it once) fits `max`. */
+function cutName(name, text, max) {
+  const over = text.length - max;
+  if (over <= 0) return text;
+  const room = name.length - over - 1;
+  const words = name.split(' ');
+  let cut = '';
+  for (const w of words) {
+    const next = cut ? `${cut} ${w}` : w;
+    if (next.length > room) break;
+    cut = next;
+  }
+  // A first word longer than the room left is cut inside the word.
+  return text.replace(name, `${cut || name.slice(0, Math.max(1, room))}…`);
 }
 
 /** A displayed amount as a JSON-LD number ("$3.35" → 3.35); "<$0.01" stays text. */
@@ -247,8 +305,18 @@ export function chip(state) {
   return html`<span class="chip chip-${state}">${info ? info.label : state}</span>`;
 }
 
-function staleChip() {
-  return new Html('<span class="chip chip-stale">stale</span>');
+/** A freshness chip (freshness().chip): "stale", or "out of date" for the second tier (owner call 8). */
+function freshChip(x) {
+  if (!x || !x.chip) return '';
+  return html`<span class="chip ${x.tier === 'out_of_date' ? 'chip-out-of-date' : 'chip-stale'}">${x.chip}</span>`;
+}
+
+const TIER_RANK = Object.freeze({ ok: 0, stale: 1, out_of_date: 2 });
+
+/** The chip of the oldest of a figure's sources, after a space, or ''. */
+function freshChips(list) {
+  const worst = list.reduce((w, x) => (!w || TIER_RANK[x.tier] > TIER_RANK[w.tier] ? x : w), null);
+  return worst && worst.chip ? html` ${freshChip(worst)}` : '';
 }
 
 export function honestyLine(id, { firstSentenceOnly = false } = {}) {
@@ -341,36 +409,11 @@ function provLines(key, records, inputs) {
   );
 }
 
-/** The caveats a calculated record's reason lists after "Estimated because:" (or "Caveats:"), verbatim. */
-function caveatsOf(rec) {
+/** What a calculated record's reason lists after "Estimated because:", verbatim, or null. */
+function estimatedBecause(rec) {
   const reason = String((rec && rec.reason) || '');
-  for (const m of ['Estimated because: ', 'Caveats: ']) {
-    const at = reason.indexOf(m);
-    if (at >= 0) {
-      const rest = reason.slice(at + m.length).trim();
-      const firstMatch = /^(.+?[.!?][”"’)]*)(?=\s+[A-Z0-9“"]|$)/.exec(rest);
-      return { all: rest, first: firstMatch ? firstMatch[1] : rest };
-    }
-  }
-  return { all: null, first: null };
-}
-
-const EXTREME_PHRASE = 'may not describe the same unit or product';
-
-/** The extreme-gap caveat sentence ("At 0.05×, the Medicare figure is …"), or null. */
-function extremeCaveat(rec) {
-  const reason = String((rec && rec.reason) || '');
-  const p = reason.indexOf(EXTREME_PHRASE);
-  if (p < 0) return null;
-  const start = reason.lastIndexOf('At ', p);
-  const end = reason.indexOf('.', p + EXTREME_PHRASE.length);
-  return start >= 0 ? reason.slice(start, end >= 0 ? end + 1 : undefined) : null;
-}
-
-/** "Derived because only one labeler …" from a derived spread's reason, or null. */
-function derivedBasis(rec) {
-  const m = /(Derived because .+?)\. Inputs:/.exec(String((rec && rec.reason) || ''));
-  return m ? `${m[1]}.` : null;
+  const at = reason.indexOf('Estimated because: ');
+  return at >= 0 ? reason.slice(at + 'Estimated because: '.length).trim() || null : null;
 }
 
 // ---------------------------------------------------------------- the model
@@ -432,6 +475,7 @@ export function buildModel(doc, opts = {}) {
     letters,
     letterOrder,
     dataDate,
+    insulinNames: insulinNames(products), // for a product FDA lists with no class (help.js isInsulin)
     facts: new Map(),
   };
 }
@@ -472,18 +516,8 @@ function missingGenericName(f) {
   return generic[0];
 }
 
-/** "30 tablets", "1 patch", "1 unit (EA)", "15 mL", "1 g": dq is defaultQuantity(), whose form names the EA. */
-function qtyWords(dq, qty, unit) {
-  const n = formatCount(qty);
-  if (unit === 'EA') {
-    const one = dq.form ? dq.form.one : 'unit (EA)';
-    const many = dq.form ? dq.form.many : 'units (EA)';
-    return `${n} ${qty === 1 ? one : many}`;
-  }
-  if (unit === 'ML') return `${n} mL`;
-  if (unit === 'GM') return `${n} g`;
-  return `a quantity of ${n}`;
-}
+// Which freshness sources stand behind each kind of Medicare figure.
+const REF_SOURCES = Object.freeze({ part_b: ['asp_limits', 'asp_crosswalk'], part_d: ['partd'], mfp: ['mfp'] });
 
 function staleList(model, s, sources) {
   return s.freshness_inputs
@@ -492,10 +526,78 @@ function staleList(model, s, sources) {
     .filter((f) => f.stale);
 }
 
+/** The Part D names a product's Part D rows carry (“Aripiprazole”), or null. */
+function partDNamesOf(s, product) {
+  const ndcs = new Set(s.reference.ndcs || []);
+  const pd = product.rows.find((r) => ndcs.has(r.ndc) && r.part_d);
+  if (!pd) return null;
+  return uniqueCaseless([pd.part_d.brand_name, pd.part_d.generic_name]);
+}
+
+/** The Part D figure a negotiated-price card keeps for its panel (reference.alternates), or null. */
+function partDAlternate(s) {
+  const ref = s.reference;
+  if (isMissing(ref) || ref.kind !== 'mfp') return null;
+  return (ref.alternates || []).find((a) => a && a.kind === 'part_d' && !isMissing(a.range)) || null;
+}
+
+/** The Medicare figure for the page: the summary's reference, in the card's words. */
+function medicareFacts(s, product) {
+  const ref = s.reference;
+  if (isMissing(ref)) return { missing: true, reason: s.medicare_reason ? s.medicare_reason.text : ref.reason };
+  const refPack = !isMissing(ref.pack) ? ref.pack : null;
+  const dp = ref.kind === 'mfp' ? 6 : 5;
+  const unitText = ref.kind === 'mfp' ? unitRange(s, ref.range, dp) : unitGroups(s, rangesByUnit(ref.range.records));
+  const hero = ref.notes.find((n) => n.key !== 'honesty.not_your_price' && !/\.full$/.test(n.key));
+  return {
+    missing: false,
+    kind: ref.kind,
+    label: refPack ? ref.label : ref.label_unit || ref.label,
+    text: refPack ? moneyRange(refPack.min, refPack.max, refPack.same) : unitText,
+    unitText,
+    unitAmount: unitAmount(ref.range, dp),
+    perUnitOnly: !refPack,
+    state: ref.range.state,
+    period: periodWords(ref.range.min.period),
+    year: recordYear(ref.range.min),
+    quarter: ref.kind === 'part_b' ? quarterText(ref.range.min.period) : null,
+    arith: ref.arith,
+    hero: hero ? hero.text : null,
+    notes: ref.notes,
+    records: ref.range.records,
+    inputs: ref.inputs,
+    pack: refPack,
+    partDNames: ref.kind === 'part_d' ? partDNamesOf(s, product) : null,
+  };
+}
+
+/** F4, "NADAC + median Medicaid fee" (s.medicaid_fee): our estimate for one fill, withheld on a placeholder quantity. */
+function f4Facts(s) {
+  const m = s.medicaid_fee;
+  if (isMissing(m)) return { missing: true, held: false, reason: m.reason, panel: [] };
+  if (m.held) return { missing: true, held: true, reason: m.held_line, fee: m.fee ? m.fee.text : null, panel: m.panel || [] };
+  const recs = s.nadac.same ? [s.nadac.min] : [s.nadac.min, s.nadac.max];
+  return {
+    missing: false,
+    held: false,
+    text: moneyRange(m.min, m.max, m.same),
+    state: m.min.state === m.max.state ? m.min.state : 'estimated',
+    formula: m.formula,
+    fee: m.fee.text,
+    records: m.same ? [m.min] : [m.min, m.max],
+    inputs: inputDates(recs.map((record) => ({ label: 'NADAC', record }))),
+    panel: m.panel || [],
+    otc: m.otc_line ? m.otc_line.text : null,
+  };
+}
+
 /**
  * The figures and words for one product, computed once: the summary from summarizeProduct() at the
- * product's starting quantity (defaultQuantity()), and the text every renderer shares, so the page,
- * its JSON-LD, its title and its preview card can never disagree.
+ * product's starting quantity (defaultQuantity()), with the state Medicaid fee table and the source
+ * dates, and the text every renderer shares, so the page, its JSON-LD, its title and its preview
+ * card can never disagree. There is no clock: a negotiated price is judged on the NADAC file date
+ * (summarizeProduct's default), and so is which of a drug's prices are future prices
+ * (note.mfp.next, note.mfp.later; decision 80).
  * @param {object} model buildModel()
  * @param {{ name: string, rows: object[] }} product
  * @returns {object}
@@ -503,90 +605,29 @@ function staleList(model, s, sources) {
 export function drugFacts(model, product) {
   if (model.facts.has(product.name)) return model.facts.get(product.name);
   const dq = defaultQuantity(product);
-  const s = summarizeProduct(product.rows, dq.qty, { partDContext: model.partDContext });
+  const s = summarizeProduct(product.rows, dq.qty, { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources });
   const qty = dq.qty;
-  const qtyText = qtyWords(dq, qty, s.unit);
+  const vars = s.quantity.vars;
+  const qtyText = vars ? vars.qty_phrase : formatCount(qty);
   const nadacAsOf = uniqueCaseless(s.nadac.records.map((r) => r.as_of_date || '')).sort().join(', ') || null;
   const nadacEff = [...new Set(s.nadac.records.map((r) => r.effective_date))].sort();
 
-  const pharmacy = isMissing(s.pack)
-    ? { kind: 'unit', text: unitGroups(s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: s.nadac.records }
-    : {
-        kind: 'pack',
-        text: moneyRange(s.pack.min, s.pack.max, s.pack.same),
-        state: s.pack.min.state === s.pack.max.state ? s.pack.min.state : s.nadac.state,
-        arith: `${formatCount(s.pack.qty)} × ${unitRange(s.nadac)}`,
-        records: s.nadac.records,
-      };
-
-  let medicare;
+  let pharmacy;
+  if (isMissing(s.pack)) {
+    pharmacy = { kind: 'unit', text: unitGroups(s, s.nadac_by_unit), state: s.nadac.state, reason: s.pack.reason, records: s.nadac.records };
+  } else {
+    const hero = s.pack.notes.find((n) => n.key === 'note.nadac.hero');
+    pharmacy = {
+      kind: 'pack',
+      text: moneyRange(s.pack.min, s.pack.max, s.pack.same),
+      state: s.pack.min.state === s.pack.max.state ? s.pack.min.state : s.nadac.state,
+      arith: s.pack.arith,
+      hero: hero ? hero.text : null,
+      notes: s.pack.notes,
+      records: s.nadac.records,
+    };
+  }
   const ref = s.reference;
-  if (isMissing(ref)) {
-    medicare = { missing: true, reason: ref.reason };
-  } else {
-    const isB = ref.kind === 'part_b';
-    const refPack = !isMissing(ref.pack) ? ref.pack : null;
-    const period = periodWords(ref.range.min.period);
-    medicare = {
-      missing: false,
-      kind: ref.kind,
-      label: isB ? 'Medicare Part B pays' : 'Medicare Part D paid',
-      text: refPack ? moneyRange(refPack.min, refPack.max, refPack.same) : unitRange(ref.range),
-      unitText: unitRange(ref.range),
-      perUnitOnly: !refPack,
-      state: ref.range.state,
-      period,
-      year: yearOf(ref.range.min.period),
-      arith: refPack ? `${formatCount(refPack.qty)} × ${unitRange(ref.range)}, ${isB ? 'Part B limit' : 'Part D average'}` : isB ? `Part B payment limit${period ? `, ${period}` : ''}` : `Part D average${period ? ` for ${period}` : ''}`,
-      records: ref.range.records,
-      inputs: ref.inputs,
-      pack: refPack,
-    };
-  }
-
-  let spread;
-  if (isMissing(s.spread)) {
-    spread = { missing: true, reason: isMissing(ref) ? 'There is no Medicare figure to compare with, so there is no spread.' : s.spread.reason };
-  } else {
-    const min = s.spread.range.min;
-    const max = s.spread.range.max;
-    const extreme = s.spread.extreme ? extremeCaveat(min) || extremeCaveat(max) : null;
-    spread = {
-      missing: false,
-      text: multipleRange(s.spread.range),
-      state: s.spread.state,
-      extreme: s.spread.extreme,
-      sentence: s.spread.sentence,
-      extremeCaveat: extreme,
-      caveats: caveatsOf(min),
-      basis: s.spread.state === 'derived' ? derivedBasis(min) : null,
-      nameOutliers: s.spread.name_outliers,
-      records: s.spread.range.records,
-      inputs: s.spread.inputs,
-    };
-  }
-
-  let costPlus;
-  if (isMissing(s.cost_plus)) {
-    costPlus = { missing: true, reason: s.cost_plus.reason };
-  } else {
-    const cp = s.cost_plus;
-    // The arithmetic exactly as costPlusEstimate() states it in the record's reason.
-    const m = /: (\$[\d,]+\.\d\d) \+ (\$[\d,]+\.\d\d) \+ (\$[\d,]+\.\d\d) = (\$[\d,]+\.\d\d)/.exec(cp.min.reason);
-    costPlus = {
-      missing: false,
-      text: moneyRange(cp.min, cp.max, cp.same),
-      state: cp.min.state === cp.max.state ? cp.min.state : 'estimated',
-      arith: cp.same && m ? `${m[1]} + ${m[2]} (${formatPercent(COST_PLUS.markup_pct)}) + ${m[3]} fee ${COST_PLUS.basis} = ${m[4]}` : `NADAC for the pack + ${formatPercent(COST_PLUS.markup_pct)} + ${formatMoney(COST_PLUS.fee_usd)} fee ${COST_PLUS.basis}`,
-      records: cp.same ? [cp.min] : [cp.min, cp.max],
-      inputs: inputDates([
-        { label: 'NADAC', record: s.nadac.min },
-        { label: 'NADAC', record: s.nadac.max },
-      ]),
-      feeMostly: cp.max.value < 2 * COST_PLUS.fee_usd,
-    };
-  }
-
   const f = {
     product,
     name: product.name,
@@ -595,20 +636,22 @@ export function drugFacts(model, product) {
     s,
     qty,
     qtyText,
+    placeholder: s.quantity.placeholder,
     nadacAsOf,
     nadacEff,
     pharmacy,
-    medicare,
-    spread,
-    costPlus,
+    medicare: medicareFacts(s, product),
+    compare: s.compare,
+    f4: f4Facts(s),
     stale: {
       nadac: staleList(model, s, ['nadac']),
-      medicare: isMissing(ref) ? [] : staleList(model, s, ref.kind === 'part_b' ? ['asp_limits', 'asp_crosswalk'] : ['partd']),
+      medicare: isMissing(ref) ? [] : staleList(model, s, REF_SOURCES[ref.kind] || []),
     },
     classes: epcClasses(product),
     // An oral tablet or capsule by FDA (or its NADAC name): the products that start at 30, a plain
-    // one-month supply of a once-a-day medicine. Everything else priced per EA starts at 1
-    // (defaultQuantity(), decision 48), so every title can quote the card's own pack total.
+    // one-month supply of a once-a-day medicine. Everything else priced per EA starts at 1 or at
+    // FDA's package count (defaultQuantity(), decision 48), so every title can quote the card's own
+    // pack total.
     oralSolid: Boolean(dq.form && dq.form.oral_solid),
     // A tablet or capsule that is swallowed, with no outlier FDA listing (eaForm().plain): the
     // page then needs no more than the one-month sentence; otherwise it gives the full reason
@@ -622,79 +665,115 @@ export function drugFacts(model, product) {
 
 // ---------------------------------------------------------------- title, description
 
-/**
- * The page title and meta description, from the page's own numbers.
- * @param {object} f drugFacts()
- * @returns {{ title: string, description: string }}
- */
-export function drugMeta(f) {
-  const ph = headlinePharmacy(f);
-  // A long multi-ingredient name (a prenatal vitamin lists twenty) stays on the page, not in the title.
-  const named = f.genericName && f.genericName.length <= TITLE_GENERIC_MAX && !f.genericName.includes(',') ? `${f.name} (${f.genericName})` : f.name;
-  const base = `${named}: ${ph}`;
-  const withSite = `${base} | ${APP_NAME}`;
-  // Search results show about 60–70 characters: the name and the price come first, the site name
-  // only when it fits.
-  const title = withSite.length <= TITLE_TARGET ? withSite : base;
-  const bits = [`${named}: ${ph.charAt(0).toUpperCase()}${ph.slice(1)} (CMS NADAC file of ${f.nadacAsOf}).`];
-  if (f.medicare.missing) bits.push('Medicare figure: we don’t know yet.');
-  else {
-    bits.push(`${medicareHeadline(f)}${f.spread.missing ? '' : f.spread.extreme ? '; the two may not measure the same thing' : `; ${f.spread.text}, ${f.spread.state}`}.`);
-    bits.push(honestyText('not-your-price', { firstSentenceOnly: true }));
-  }
-  if (!f.costPlus.missing) bits.push(`Cost-plus estimate ${f.costPlus.text}.`);
-  return { title, description: bits.join(' ') };
-}
-
-/** Longest title that keeps " | OpenBill" (search results cut titles at about 60–70 characters). */
+/** Longest title that keeps " | OpenBill" (search results cut titles at about 60–70 characters; static.title's cap). */
 export const TITLE_TARGET = 70;
 
 /** Longest FDA generic name added to a title or description (SEO-7). */
 export const TITLE_GENERIC_MAX = 32;
 
+/** Longest meta description (static.meta.*, class.meta, az.meta). */
+export const META_MAX = 160;
+
+/** The pack total's ends, for a template that writes "{nadac_lo} to {nadac_hi}". */
+function packEnds(pack) {
+  return { lo: formatMoney(pack.min.value), hi: formatMoney(pack.max.value) };
+}
+
+/**
+ * The title before the site name: static.title, static.title.range when the NDCs' totals differ,
+ * static.title.unit on a placeholder quantity (no pack total, nadac-25). NDCs priced per different
+ * units have no pack total and no single unit word, so their title names the per-unit prices.
+ */
+function titleBase(f, name) {
+  const s = f.s;
+  if (f.pharmacy.kind === 'unit') return `${name}: average invoice price ${f.pharmacy.text}`;
+  if (f.placeholder) return say('static.title.unit', { name, nadac_unit: unitAmount(s.nadac), unit_word: s.unit_words.word });
+  const v = s.quantity.vars;
+  if (s.pack.same || formatMoney(s.pack.min.value) === formatMoney(s.pack.max.value)) return say('static.title', { name, nadac_pack: f.pharmacy.text, qty: v.qty, unit_plural: v.unit_plural });
+  const e = packEnds(s.pack);
+  return say('static.title.range', { name, nadac_lo: e.lo, nadac_hi: e.hi, qty: v.qty, unit_plural: v.unit_plural });
+}
+
+/** The figure a static meta description quotes for a Medicare figure: the pack total, else the per-unit price. */
+function metaMedicare(m) {
+  return m.text;
+}
+
+/**
+ * The page title and meta description, from the page's own numbers (static.title, static.meta.*).
+ * Title: ' | OpenBill' is appended when the whole stays at or under TITLE_TARGET, and the FDA
+ * generic name is added after the name only when it still fits. Meta: the required line comes
+ * before any Medicare figure; while over META_MAX, ' (NADAC, {as_of})' becomes ' (NADAC)', then
+ * the last sentence (the Medicare figure) is dropped, then the name is cut at a word with '…'.
+ * @param {object} f drugFacts()
+ * @returns {{ title: string, description: string }}
+ */
+export function drugMeta(f) {
+  // A long multi-ingredient name (a prenatal vitamin lists twenty) stays on the page, not in the title.
+  const named = f.genericName && f.genericName.length <= TITLE_GENERIC_MAX && !f.genericName.includes(',') ? `${f.name} (${f.genericName})` : f.name;
+  const site = ` | ${APP_NAME}`;
+  const plain = titleBase(f, f.name);
+  const withGeneric = titleBase(f, named);
+  let title;
+  if (`${plain}${site}`.length <= TITLE_TARGET) title = `${withGeneric}${site}`.length <= TITLE_TARGET ? `${withGeneric}${site}` : `${plain}${site}`;
+  else title = withGeneric.length <= TITLE_TARGET ? withGeneric : plain;
+  return { title, description: metaDescription(f) };
+}
+
+function metaDescription(f) {
+  const s = f.s;
+  const m = f.medicare;
+  const asOf = f.nadacAsOf;
+  const key = m.missing ? 'static.meta.none' : m.kind === 'part_b' ? 'static.meta.partb' : m.kind === 'mfp' ? 'static.meta.mfp' : 'static.meta.partd';
+  let template = SLOTS[key].text;
+  // NDCs priced per different units: no pack total, so the per-unit prices take its place.
+  if (f.pharmacy.kind === 'unit') template = swap(template, '{nadac_pack} average invoice price for {qty_text}', 'average invoice price {nadac_pack}');
+  const vars = { name: f.name, nadac_pack: f.pharmacy.text, qty_text: f.qtyText, as_of: asOf };
+  if (!m.missing) {
+    if (m.kind === 'part_d') Object.assign(vars, { pd_year: m.year, partd_pack: metaMedicare(m) });
+    else if (m.kind === 'part_b') vars.partb_pack = metaMedicare(m);
+    else Object.assign(vars, { mfp_year: m.year, mfp_pack: metaMedicare(m) });
+  }
+  const text = fill(template, vars);
+  const lastSentence = (t) => (m.missing ? t : t.slice(0, t.lastIndexOf(NOT_YOUR_PRICE) + NOT_YOUR_PRICE.length));
+  return fitTo(META_MAX, text, [
+    (t) => t.replace(m.missing ? `, ${asOf})` : ` (NADAC, ${asOf})`, m.missing ? ')' : ' (NADAC)'),
+    lastSentence,
+    // Only NDCs priced per different units can still be over: their per-unit prices are long, so
+    // the gloss of NADAC goes before the name is cut.
+    (t) => (m.missing ? t.replace(/\), a CMS survey average of retail pharmacies' invoice prices\.$/, ').') : t),
+    (t) => cutName(f.name, t, META_MAX),
+  ]);
+}
+
 /**
  * The line above the figures on the page's card and on its preview card, so the two never differ:
- * "For 30 tablets", or the per-unit line when the NDCs are priced in different units.
+ * the card's own kicker ("For 30 tablets, our starting number", "For 1 package: 28 tablets", "For 1
+ * patch, not a package"), or the per-unit line when the NDCs are priced in different units.
  */
 export function quantityKicker(f) {
-  return f.pharmacy.kind === 'unit' ? 'Per unit: no single pack total' : `For ${f.qtyText}`;
-}
-
-/** "pharmacies pay $3.35 for 30 tablets", "pharmacies pay $8,776.25 for 1 unit (EA)": the card's own pack total. */
-export function headlinePharmacy(f) {
-  if (f.pharmacy.kind !== 'pack') return `pharmacies pay ${f.pharmacy.text}`;
-  return `pharmacies pay ${f.pharmacy.text} for ${f.qtyText}`;
-}
-
-/**
- * The Medicare figure as summaries word it. Part D is an average over every strength and form
- * sold under the name, so it says so ("Medicare Part D 2024 average, all strengths and forms:
- * $46.50 for 30 tablets").
- */
-export function medicareHeadline(f) {
-  const m = f.medicare;
-  const amount = !m.pack ? m.unitText : `${m.text} for ${f.qtyText}`;
-  if (m.kind === 'part_d') return `Medicare Part D ${m.year ? `${m.year} ` : ''}average, all strengths and forms: ${amount}`;
-  return `Medicare Part B payment limit this quarter: ${amount}`;
+  return f.pharmacy.kind === 'unit' || !f.s.quantity.kicker ? 'Per unit: no single pack total' : f.s.quantity.kicker;
 }
 
 // ---------------------------------------------------------------- the card (figures)
 
 function figPharmacy(f) {
   const p = f.pharmacy;
-  const stale = f.stale.nadac.length > 0;
+  const fresh = freshChips(f.stale.nadac);
+  const label = say('label.nadac');
   if (p.kind === 'unit') {
     return html`<section class="fig fig-pharmacy" aria-labelledby="fig-ph">
-<h2 id="fig-ph" class="fig-label">Pharmacies pay</h2>
-<p class="fig-value"><span class="amount amount-unit" data-figure="pharmacy">${p.text}</span> ${chip(p.state)}${stale ? html` ${staleChip()}` : ''}</p>
+<h2 id="fig-ph" class="fig-label">${label}</h2>
+<p class="fig-value"><span class="amount amount-unit" data-figure="pharmacy">${p.text}</span> ${chip(p.state)}${fresh}</p>
 <p class="why">${p.reason}</p>
 ${provLines('pharmacy', p.records)}
 </section>`;
   }
   return html`<section class="fig fig-pharmacy" aria-labelledby="fig-ph">
-<h2 id="fig-ph" class="fig-label">Pharmacies pay</h2>
-<p class="fig-value"><span class="amount" data-figure="pharmacy">${p.text}</span> ${chip(p.state)}${stale ? html` ${staleChip()}` : ''}</p>
-<p class="arith mono">${p.arith}${f.s.pack.same ? '' : html`<span class="arith-note"> (the ${formatCount(f.s.counts.rows)} NDCs differ)</span>`}</p>
+<h2 id="fig-ph" class="fig-label">${label}</h2>
+<p class="fig-value"><span class="amount" data-figure="pharmacy">${p.text}</span> ${chip(p.state)}${fresh}</p>
+<p class="arith mono">${p.arith}</p>
+${p.hero ? html`<p class="fig-note">${p.hero}</p>` : ''}
 ${provLines('pharmacy', p.records)}
 </section>`;
 }
@@ -702,73 +781,83 @@ ${provLines('pharmacy', p.records)}
 function figMedicare(f) {
   const m = f.medicare;
   if (m.missing) {
+    // FX-11: "We don't know yet" and exactly one reason line.
     return html`<section class="fig fig-medicare fig-missing" aria-labelledby="fig-md">
-<h2 id="fig-md" class="fig-label">Medicare</h2>
-<p class="fig-value"><span class="unknown" data-figure="medicare">We don’t know yet</span></p>
+<h2 id="fig-md" class="fig-label">${say('label.medicare_missing')}</h2>
+<p class="fig-value"><span class="unknown" data-figure="medicare">${say('value.unknown')}</span></p>
 <p class="why">${m.reason}</p>
 </section>`;
   }
-  const stale = f.stale.medicare.length > 0;
+  const ended = m.kind === 'mfp' && f.s.mfp.chip ? html` <span class="chip chip-out-of-date">${f.s.mfp.chip}</span>` : '';
+  // Every future negotiated price goes with today's (review NUM-03): note.mfp.next, then each note.mfp.later.
+  const future = m.kind === 'mfp' ? f.s.mfp.notes.filter((n) => n.key === 'note.mfp.next' || n.key === 'note.mfp.later') : [];
   return html`<section class="fig fig-medicare" aria-labelledby="fig-md">
 <h2 id="fig-md" class="fig-label">${m.label}</h2>
-<p class="fig-value"><span class="amount${m.perUnitOnly ? ' amount-unit' : ''}" data-figure="medicare">${m.text}</span> ${chip(m.state)}${stale ? html` ${staleChip()}` : ''}</p>
-<p class="arith mono">${m.arith}</p>
+<p class="fig-value"><span class="amount${m.perUnitOnly ? ' amount-unit' : ''}" data-figure="medicare">${m.text}</span> ${chip(m.state)}${freshChips(f.stale.medicare)}${ended}</p>
+${m.arith ? html`<p class="arith mono">${m.arith}</p>` : ''}
+${m.hero ? html`<p class="fig-note">${m.hero}</p>` : ''}
+${future.map((n) => html`<p class="fig-note fig-note-small" data-note="${n.key}">${n.text}</p>`)}
 <p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>
 ${provLines('medicare', m.records, m.inputs)}
 </section>`;
 }
 
-function figSpread(f) {
-  const sp = f.spread;
-  if (sp.missing) {
-    return html`<section class="spread spread-missing" aria-labelledby="fig-sp">
-<h2 id="fig-sp" class="fig-label">The spread</h2>
-<p class="fig-value"><span class="unknown" data-figure="spread">We don’t know yet</span></p>
-<p class="why">${sp.reason}</p>
-</section>`;
-  }
-  const caveats = sp.extreme
-    ? html`${sp.extremeCaveat ? html`<p class="caveat caveat-extreme">${sp.extremeCaveat}</p>` : ''}${sp.caveats.first && sp.caveats.first !== sp.extremeCaveat ? html`<p class="caveat">${sp.caveats.first}</p>` : ''}`
-    : sp.caveats.first
-    ? html`<p class="caveat">${sp.caveats.first}</p>`
-    : sp.basis
-    ? html`<p class="caveat">${sp.basis}</p>`
-    : '';
-  return html`<section class="spread${sp.extreme ? ' spread-extreme' : ''}" aria-labelledby="fig-sp">
-<h2 id="fig-sp" class="fig-label">The spread</h2>
-<p class="fig-value"><span class="multiple" data-figure="spread">${sp.text}</span> ${chip(sp.state)}</p>
-<p class="spread-sentence${sp.extreme ? ' spread-headline' : ''}">${sp.sentence}</p>
-${caveats}
-${provLines('spread', sp.records, sp.inputs)}
-</section>`;
-}
-
-function figCostPlus(f) {
-  const c = f.costPlus;
+/**
+ * F4, "NADAC + median Medicaid fee": our estimate for one fill, always estimated, never a cash
+ * price; nothing is compared with it as a multiple. Withheld on a placeholder quantity (f4.held).
+ */
+function figF4(f) {
+  const c = f.f4;
+  const label = say('label.f4');
   if (c.missing) {
-    return html`<section class="fig fig-costplus fig-missing" aria-labelledby="fig-cp">
-<h2 id="fig-cp" class="fig-label">Cost-plus estimate</h2>
-<p class="fig-value"><span class="unknown" data-figure="cost-plus">We don’t know yet</span></p>
+    return html`<section class="fig fig-f4 fig-missing" aria-labelledby="fig-f4">
+<h2 id="fig-f4" class="fig-label">${label}</h2>
+<p class="fig-value"><span class="unknown" data-figure="f4">${say('value.unknown')}</span></p>
 <p class="why">${c.reason}</p>
 </section>`;
   }
-  return html`<section class="fig fig-costplus" aria-labelledby="fig-cp">
-<h2 id="fig-cp" class="fig-label">Cost-plus estimate</h2>
-<p class="fig-value"><span class="amount" data-figure="cost-plus">${c.text}</span> ${chip(c.state)}</p>
-<p class="arith mono">${c.arith}</p>
-<p class="why">${COST_PLUS_CAVEATS[0]} Shipping is not included.${c.feeMostly ? ` For a pack this cheap, the ${formatMoney(COST_PLUS.fee_usd)} fee is most of the estimate.` : ''} ${link(`${UP}methodology.html#cost-plus`, 'How it is worked out')}</p>
-${provLines('cost-plus', c.records, c.inputs)}
+  return html`<section class="fig fig-f4" aria-labelledby="fig-f4">
+<h2 id="fig-f4" class="fig-label">${label}</h2>
+<p class="fig-value"><span class="amount" data-figure="f4">${c.text}</span> ${chip(c.state)}</p>
+<p class="arith mono">${c.formula}</p>
+<p class="fig-note">${say('note.f4.hero')} ${link(`${UP}methodology.html#medicaid-fee-estimate`, 'How it is worked out')}</p>
+${c.otc ? html`<p class="why" data-line="note.f4.otc">${c.otc}</p>` : ''}
+${provLines('f4', c.records, c.inputs)}
+<p class="prov mono" data-prov="f4-fees">${say('fresh.fees')}</p>
+</section>`;
+}
+
+/**
+ * "How the two compare" (s.compare). The multiple shows only on the plain and extreme forms, with
+ * its estimated chip; a screen reader hears it as words ("13.1 times"), never "×". Every other form
+ * says "Not compared" and why.
+ */
+function figCompare(f) {
+  const c = f.compare;
+  const sp = f.s.spread;
+  const value = c.shown
+    ? html`<span class="multiple" data-figure="spread" aria-hidden="true">${c.hero}</span><span class="visually-hidden">${c.words}</span> ${chip(c.multiple.state)}`
+    : html`<span class="unknown not-compared" data-figure="spread">${c.hero}</span>`;
+  const lines = c.lines.map((l, i) => html`<p class="${i === 0 && !c.headline ? 'spread-sentence' : 'caveat'}" data-line="${l.key}">${l.text}</p>`);
+  const form = c.form === 'extreme' ? ' spread-extreme' : c.shown ? '' : ' spread-missing';
+  return html`<section class="spread${form}" aria-labelledby="fig-sp">
+<h2 id="fig-sp" class="fig-label">${say('static.h2.compare')}</h2>
+<p class="fig-value">${value}</p>
+${c.headline ? html`<p class="spread-sentence spread-headline">${c.headline}</p>` : ''}
+${joinHtml(lines, '\n')}
+${c.shown && !isMissing(sp) ? provLines('spread', sp.range.records, sp.inputs) : ''}
 </section>`;
 }
 
 function cardHtml(f) {
   return html`<section class="card" aria-label="The figures">
 <p class="card-kicker">${quantityKicker(f)}</p>
+${f.placeholder && f.s.quantity.placeholder_line ? html`<p class="why qty-placeholder">${f.s.quantity.placeholder_line}</p>` : ''}
 ${figPharmacy(f)}
 ${figMedicare(f)}
 <hr class="rule">
-${figSpread(f)}
-${figCostPlus(f)}
+${figCompare(f)}
+${figF4(f)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
 </section>`;
 }
@@ -837,25 +926,35 @@ function carriedSentence(s) {
   const all = n === s.counts.rows;
   const who = all ? (n === 1 ? 'This NDC’s NADAC' : `The NADAC of all ${formatCount(n)} NDCs`) : `The NADAC of ${formatCount(n)} of these ${formatCount(s.counts.rows)} NDCs`;
   const when = dates.length <= 3 ? dates.join(', ') : `between ${dates[0]} and ${dates[dates.length - 1]}`;
-  return `${who} was carried forward from an earlier file (NADAC explanation code 2 or 4), not newly surveyed: ${n === 1 ? 'it took' : 'those prices took'} effect on ${when}. The file is new; the price is not.`;
+  return `${who} was carried over from an earlier file (NADAC explanation code 4), not newly surveyed: ${n === 1 ? 'it took' : 'those prices took'} effect on ${when}. The file is new; the price is not.`;
 }
 
-function pharmacySentence(f) {
+/**
+ * static.nadac_sentence (or .range when the NDCs' totals differ): the average invoice price for the
+ * page's quantity, what NADAC is, and that it is not what a pharmacy charges (nadac-25, nadac-04,
+ * nadac-05). Several effective dates read "those prices took effect between …"; NDCs priced per
+ * different units have no total, so the sentence gives the per-unit prices instead.
+ */
+function nadacSentence(f) {
   const s = f.s;
-  const eff = f.nadacEff.length === 1 ? `that price took effect on ${f.nadacEff[0]}` : `those prices took effect between ${f.nadacEff[0]} and ${f.nadacEff[f.nadacEff.length - 1]}`;
+  let template = SLOTS[s.pack && !isMissing(s.pack) && !s.pack.same && formatMoney(s.pack.min.value) !== formatMoney(s.pack.max.value) ? 'static.nadac_sentence.range' : 'static.nadac_sentence'].text;
+  if (f.nadacEff.length > 1) template = swap(template, 'that price took effect on {nadac_eff}', 'those prices took effect between {nadac_eff}');
+  const eff = f.nadacEff.length === 1 ? f.nadacEff[0] : `${f.nadacEff[0]} and ${f.nadacEff[f.nadacEff.length - 1]}`;
   if (f.pharmacy.kind === 'unit') {
-    return `Pharmacies pay ${f.pharmacy.text} for it, depending on the NDC, by the CMS NADAC file of ${f.nadacAsOf}; ${eff}.`;
+    template = swap(template, 'is {nadac_pack} for {qty_phrase} ({qty} × {nadac_unit}, rounded to the cent)', 'is {nadac_pack}, depending on the NDC');
+    return fill(template, { nadac_asof: f.nadacAsOf, nadac_pack: f.pharmacy.text, nadac_eff: eff });
   }
-  const exact = s.pack.same ? ` (${formatCount(s.pack.qty)} × ${unitPrice(s.nadac.min)}, rounded to the cent)` : `, depending on the NDC (${unitRange(s.nadac)})`;
-  return `Pharmacies pay ${f.pharmacy.text} for ${f.qtyText}${exact}, by the CMS NADAC file of ${f.nadacAsOf}; ${eff}.`;
+  const v = s.quantity.vars;
+  const e = packEnds(s.pack);
+  return fill(template, { nadac_asof: f.nadacAsOf, nadac_pack: f.pharmacy.text, nadac_lo: e.lo, nadac_hi: e.hi, qty_phrase: v.qty_phrase, qty: v.qty, nadac_unit: unitAmount(s.nadac), nadac_eff: eff });
 }
 
 // What NADAC measures, why the page starts where it does (for a plain tablet or capsule), the
-// explanation codes and carried-forward prices are the same for every page, so the section links
+// explanation codes and carried-over prices are the same for every page, so the section links
 // to them on methodology.html (decision 52); what is particular to this product stays.
-function whatPharmaciesPay(f) {
+function nadacProse(f) {
   const s = f.s;
-  const out = [`${pharmacySentence(f)} That is what pharmacies pay their suppliers, not what they charge you.`];
+  const out = [nadacSentence(f), say('note.nadac.buyers')];
   if (f.pharmacy.kind === 'unit') out.push(`There is no single total for a pack: ${f.pharmacy.reason}`);
   const codes = s.explanation_codes.filter((c) => NADAC_EXPLANATION_CODES[c]);
   if (codes.length) out.push(`NADAC’s explanation code${codes.length > 1 ? 's' : ''} for it: ${codes.map((c) => `${c}, ${NADAC_EXPLANATION_CODES[c]}`).join('; ')}.`);
@@ -869,13 +968,13 @@ function pharmacyLinks(f) {
     ['source-nadac', 'What NADAC measures'],
     f.pharmacy.kind === 'pack' && f.plainStart ? ['default-quantity', `Why ${f.qtyText}`] : null,
     f.s.explanation_codes.length ? ['explanation-codes', 'NADAC explanation codes'] : null,
-    f.s.counts.carried_forward ? ['limit-carried-forward', 'Carried-forward prices'] : null,
+    f.s.counts.carried_forward ? ['limit-carried-forward', 'Carried-over prices'] : null,
   ]);
 }
 
 /**
  * When the product's NADAC prices took effect, for a product priced under several dates: one
- * item per date, with its NDCs, how many were carried forward from an earlier file, and their
+ * item per date, with its NDCs, how many were carried over from an earlier file, and their
  * prices (filed records, with the state). [] for one date.
  */
 function priceDates(f) {
@@ -887,14 +986,14 @@ function priceDates(f) {
       const at = f.s.per_ndc.filter((x) => x.nadac.effective_date === date);
       const cf = at.filter((x) => x.row.carried_forward).length;
       const groups = rangesByUnit(at.map((x) => x.nadac));
-      return html`<li><span class="mono">${date}</span> · ${plural(at.length, 'NDC')}${cf ? `, ${cf === at.length ? (cf === 1 ? 'carried forward' : 'all carried forward') : `${formatCount(cf)} carried forward`} from an earlier file` : ''} · <span class="mono">${unitGroups(groups)}</span> ${chip(weakestState(groups.map((g) => g.range.state)))}</li>`;
+      return html`<li><span class="mono">${date}</span> · ${plural(at.length, 'NDC')}${cf ? `, ${cf === at.length ? (cf === 1 ? 'carried over' : 'all carried over') : `${formatCount(cf)} carried over`} from an earlier file` : ''} · <span class="mono">${unitGroups(f.s, groups)}</span> ${chip(weakestState(groups.map((g) => g.range.state)))}</li>`;
     });
 }
 
 /**
  * The companies behind the product's NDCs, for a product with more NDCs than NDC_OPEN_LIMIT:
  * one row per labeler (spellings of one company's name counted once, labelerKey), its NDCs and
- * what pharmacies pay per unit for them.
+ * the average invoice price per unit for them.
  */
 function labelerTable(f) {
   const groups = new Map();
@@ -907,22 +1006,15 @@ function labelerTable(f) {
   const rows = [...groups.values()].sort((a, b) => b.listed - a.listed || b.recs.length - a.recs.length || cmp(a.name, b.name));
   const body = rows.map((g) => {
     const r = rangesByUnit(g.recs);
-    return html`<tr><th scope="row">${g.name}</th><td class="num">${formatCount(g.recs.length)}</td><td><span class="mono">${unitGroups(r)}</span> ${chip(weakestState(r.map((x) => x.range.state)))}</td></tr>`;
+    return html`<tr><th scope="row">${g.name}</th><td class="num">${formatCount(g.recs.length)}</td><td><span class="mono">${unitGroups(f.s, r)}</span> ${chip(weakestState(r.map((x) => x.range.state)))}</td></tr>`;
   });
   return html`<h3>${rows.length === 1 ? 'The labeler' : `The ${formatCount(rows.filter((g) => g.listed).length)} labelers`}</h3>
 <table class="compare">
-<thead><tr><th scope="col">Labeler</th><th scope="col" class="num">NDCs</th><th scope="col">Pharmacies pay per unit</th></tr></thead>
+<thead><tr><th scope="col">Labeler</th><th scope="col" class="num">NDCs</th><th scope="col">${say('static.th.nadac')}</th></tr></thead>
 <tbody>
 ${joinHtml(body, '\n')}
 </tbody>
 </table>`;
-}
-
-function partDNamesOf(f) {
-  const ndcs = new Set(f.s.reference.ndcs || []);
-  const pd = f.product.rows.find((r) => ndcs.has(r.ndc) && r.part_d);
-  if (!pd) return null;
-  return uniqueCaseless([pd.part_d.brand_name, pd.part_d.generic_name]);
 }
 
 function claimsRecord(f) {
@@ -934,42 +1026,92 @@ function claimsRecord(f) {
   return best;
 }
 
+/** “Abilify” and “aripiprazole”, for static.partd_sentence's “{partd_names}”. */
+function partDNamesWords(m) {
+  return m.partDNames && m.partDNames.length ? m.partDNames.join('” and “') : 'its Part D name';
+}
+
+/** The date of the source file behind a Medicare figure's records. */
+function fileDate(m) {
+  const r = m.records[0];
+  return r.as_of_date || r.effective_date;
+}
+
+/** Drop the ": {x_pack} for {qty_phrase}" clause of a Medicare sentence when there is no pack total. */
+function withoutPack(template, key) {
+  return swap(template, `: {${key}} for {qty_phrase}`, '');
+}
+
+/** The panel.mfp_vs_partd sentence: Part D's older figure on a negotiated-price page, and why it is no saving. */
+function mfpVsPartD(f) {
+  const s = f.s;
+  const alt = partDAlternate(s);
+  if (!alt || isMissing(alt.pack) || !s.quantity.vars) return null;
+  const year = recordYear(alt.range.min);
+  const live = s.per_ndc.map((x) => x.mfp).filter((x) => x && x.status === 'live');
+  const cycle = live.length ? MFP_CYCLES[live[0].mfp.ipay] : null;
+  if (!year || !cycle) return null;
+  const start = live.map((x) => x.price.effective_date).sort()[0];
+  return say('panel.mfp_vs_partd', { pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start, mfp_year: String(live[0].mfp.ipay), ...cycle });
+}
+
+// Each negotiation cycle's count of prices and CMS's estimate of their effect on net spending, for
+// panel.mfp_vs_partd. facts: mfp-05 (the ten 2026 prices, 22% lower net spending), mfp-12 (the 15
+// second-cycle prices, 44%).
+const MFP_CYCLES = Object.freeze({ 2026: { n_cycle: 'ten', cms_net: '22' }, 2027: { n_cycle: 'fifteen', cms_net: '44' } });
+
+/**
+ * The Medicare figure in one sentence: static.partd_sentence (pd-01 to pd-04, pd-14, pd-20),
+ * static.partb_sentence (pb-01, pb-11, pb-16, pb-17) or static.mfp_sentence (mfp-15, mfp-33, mfp-35).
+ */
 function medicareSentence(f) {
   const m = f.medicare;
-  if (m.missing) return `We don’t know yet. ${m.reason}`;
+  const s = f.s;
+  const v = s.quantity.vars || { qty_phrase: f.qtyText };
+  const unitWord = s.unit_words.word;
   if (m.kind === 'part_d') {
-    const names = partDNamesOf(f);
-    const what = names ? andList(names.map((x) => `“${x}”`)) : 'its Part D name';
-    const pack = m.pack ? `${m.text} for ${f.qtyText}, at an average of ${m.unitText}` : `an average of ${m.unitText}`;
-    const when = m.year ? `in ${m.year} (${m.period})` : `for ${m.period}`;
-    return `Medicare Part D paid ${pack} ${when} for ${what}, every strength and form sold under that name together (Medicare Part D Spending by Drug, file of ${m.records[0].as_of_date || m.records[0].effective_date}).`;
+    const t = SLOTS['static.partd_sentence'].text;
+    return fill(m.pack ? t : withoutPack(t, 'partd_pack'), { pd_year: m.year, partd_unit: m.unitAmount, unit_word: unitWord, partd_names: partDNamesWords(m), partd_pack: m.text, qty_phrase: v.qty_phrase, partd_file_date: fileDate(m) });
   }
-  const codes = uniqueCaseless(f.product.rows.filter((r) => r.part_b).map((r) => r.part_b.hcpcs));
-  const pack = m.pack ? `${m.text} for ${f.qtyText}, or ${m.unitText}` : m.unitText;
-  return `Medicare Part B’s payment limit for HCPCS ${andList(codes)}, for ${m.period}, comes to ${pack} once converted to NADAC’s unit for this product.`;
+  if (m.kind === 'part_b') {
+    const codes = uniqueCaseless(f.product.rows.filter((r) => r.part_b && (s.reference.ndcs || []).includes(r.ndc)).map((r) => r.part_b.hcpcs));
+    const t = SLOTS['static.partb_sentence'].text;
+    return fill(m.pack ? t : withoutPack(t, 'partb_pack'), { hcpcs: andList(codes), quarter: m.quarter || m.period, partb_unit: m.unitAmount, unit_word: unitWord, partb_pack: m.text, qty_phrase: v.qty_phrase });
+  }
+  const t = SLOTS['static.mfp_sentence'].text;
+  const mfpFile = (f.s.reference.range.min && f.s.reference.range.min.as_of_date) || fileDate(m);
+  return fill(m.pack ? t : withoutPack(t, 'mfp_pack'), { mfp_year: m.year, mfp_unit: m.unitAmount, unit_word: unitWord, mfp_pack: m.text, qty_phrase: v.qty_phrase, mfp_file_date: mfpFile });
 }
 
 // The Medicare figure in words. Why its comparison with NADAC is estimated is the FAQ's question,
 // not repeated here, and a missing figure's reason is on the card, not repeated either (decision 52).
-function whatMedicarePaid(f) {
+// The negotiated-price notes (note.mfp.*) follow the figure; on a page that leads with a negotiated
+// price, its future prices (note.mfp.next and .later) are in the figure above, not repeated here.
+function medicareProse(f) {
   const m = f.medicare;
   const s = f.s;
   const out = [];
   if (m.missing) {
-    out.push('We don’t know yet; the card above says why.');
+    out.push(`${say('value.unknown')}; the card above says why.`);
+    for (const n of s.mfp.notes) if (n.key !== 'note.mfp.next' && n.key !== 'note.mfp.partd_moved') out.push(n.text);
     return out;
   }
   out.push(medicareSentence(f));
   if (m.kind === 'part_d') {
     const claims = claimsRecord(f);
     if (claims) out.push(`That average covers ${formatCount(claims.value)} Part D claims (fills, including refills) for ${claims.period ? periodWords(claims.period) : 'the data year'}, across every maker, strength and form under the name.`);
-  } else {
+  } else if (m.kind === 'part_b') {
     for (const note of s.reference.setting_notes) out.push(note);
     if (s.coinsurance) {
       const pcts = uniqueCaseless(f.product.rows.filter((r) => r.part_b && r.part_b.coinsurance_pct).map((r) => formatPercent(r.part_b.coinsurance_pct.value)));
-      out.push(`The patient’s share under Part B (coinsurance${pcts.length ? `, ${andList(pcts)} of the limit` : ''}, before deductibles and other coverage) is ${unitRange(s.coinsurance)}.`);
+      out.push(`The patient’s share under Part B (coinsurance${pcts.length ? `, ${andList(pcts)} of the limit` : ''}, before deductibles and other coverage) is ${unitRange(s, s.coinsurance)}.`);
     }
+  } else {
+    out.push(say('panel.mfp.how_paid'));
+    const vs = mfpVsPartD(f);
+    if (vs) out.push(vs);
   }
+  for (const n of s.mfp.notes) if (n.key !== 'note.mfp.next' && n.key !== 'note.mfp.partd_moved' && !(n.key === 'note.mfp.later' && m.kind === 'mfp')) out.push(n.text);
   if (s.reference.without.length) {
     out.push(`${formatCount(s.reference.ndcs.length)} of the product’s ${formatCount(s.counts.rows)} NDCs have this Medicare figure; the other ${formatCount(s.reference.without.length)} do not, and the interactive card says why for each.`);
   }
@@ -980,30 +1122,43 @@ function medicareLinks(f) {
   const m = f.medicare;
   if (m.missing) return methodLinks([['reference-price', 'Which Medicare figure OpenBill compares'], ['join-part-d', 'How Part D is matched'], ['join-part-b', 'How Part B is matched']]);
   return methodLinks([
-    m.kind === 'part_d' ? ['source-partd', 'What Part D spending measures'] : ['source-asp_limits', 'What the Part B payment limit is'],
-    m.kind === 'part_b' ? ['part-b-per-nadac-unit', 'Converting it to the NADAC unit'] : ['reference-price', 'Which Medicare figure OpenBill compares'],
-    f.spread.missing ? null : ['spread', 'How the spread is worked out'],
+    m.kind === 'part_d' ? ['source-partd', 'What Part D spending measures'] : m.kind === 'part_b' ? ['source-asp_limits', 'What the Part B payment limit is'] : ['source-mfp', 'What the negotiated price is'],
+    m.kind === 'part_b' ? ['part-b-per-nadac-unit', 'Converting it to the NADAC unit'] : m.kind === 'mfp' ? ['negotiated-price', 'Why it is not compared'] : ['reference-price', 'Which Medicare figure OpenBill compares'],
+    f.compare.shown ? ['spread', say('static.faq.compare')] : null,
   ]);
 }
 
-/** The caveats the card shows under the spread (figSpread), so the FAQ does not repeat them. */
-function spreadCaveatsShown(sp) {
-  if (sp.extreme) return [sp.extremeCaveat, sp.caveats.first].filter(Boolean);
-  if (sp.caveats.first) return [sp.caveats.first];
-  return sp.basis ? [sp.basis] : [];
+/**
+ * The F4 section (static.h2.f4): static.f4_sentence (mcd-20, mcd-25), then this fill's range
+ * across states (panel.f4.range, mcd-25). How the estimate is built (panel.f4) is the same words on
+ * every page, so here it is the link to methodology.html#medicaid-fee-estimate, which says it in
+ * full, as NADAC's definition is (decision 52; decision 71). On a placeholder quantity the
+ * estimate is withheld (f4.held), and the page says why.
+ */
+function f4Prose(f) {
+  const c = f.f4;
+  const out = [];
+  if (c.missing) out.push(c.reason);
+  else {
+    const v = f.s.quantity.vars;
+    out.push(say('static.f4_sentence', { nadac_pack: f.pharmacy.text, fee: c.fee, f4_total: c.text, qty_phrase: v.qty_phrase }));
+  }
+  for (const p of c.panel) if (p.key !== 'panel.f4') out.push(p.text);
+  return out;
 }
 
-/**
- * The reasons an estimated spread is estimated that the card does not show, verbatim from the
- * spread record's reason; null when there are none (decision 52).
- */
-function spreadAnswer(f) {
-  const sp = f.spread;
-  if (sp.missing || sp.state !== 'estimated' || !sp.caveats.all) return null;
-  let rest = sp.caveats.all;
-  for (const shown of spreadCaveatsShown(sp)) rest = rest.replace(shown, ' ');
-  rest = rest.replace(/\s+/g, ' ').trim();
-  return rest ? `Beyond what the card shows, the records give these reasons: ${rest}` : null;
+/** The reasons an estimated comparison is estimated, verbatim from the comparison record's reason less any sentence the card already says; null when there are none. */
+function compareAnswer(f) {
+  const c = f.compare;
+  const sp = f.s.spread;
+  if (!c.shown || isMissing(sp) || sp.state !== 'estimated') return null;
+  const why = estimatedBecause(sp.range.min);
+  if (!why) return null;
+  // A sentence the card's comparison already says (compare.partb.basis repeats one of the Part B
+  // record's) is not said again here (decision 52).
+  const said = c.lines.map((l) => l.text).join(' ');
+  const kept = why.split(/(?<=[.!?])\s+(?=[A-Z“"])/).filter((x) => !said.includes(x));
+  return kept.length ? `The records give these reasons: ${kept.join(' ')}` : null;
 }
 
 // Generic siblings that match the product exactly by FDA: the same set of dosage forms
@@ -1067,42 +1222,43 @@ export function exactGenericSiblings(product, sibs) {
   );
 }
 
+// The questions are the spec's n2.q.* slots where one says it (stage 2 review S2C-06: the page
+// had its own copies, and one had drifted: "through my insurance" for the slot's "with my
+// insurance"). The questions only a static page asks (the generic sibling, the OTC shelf price)
+// stay here.
 function askAtCounter(f, sibs) {
   const s = f.s;
   const out = [];
-  out.push(
-    f.pharmacy.kind === 'pack'
-      ? `What is your cash price for ${f.qtyText}? Is it lower than what I would pay through my insurance?`
-      : 'What is your cash price for the amount I was prescribed? Is it lower than what I would pay through my insurance?',
-  );
-  if (!s.nadac.same && s.nadac.units.length === 1) out.push(`Which NDC (the 11-digit number on the package) is this? Pharmacies pay ${unitRange(s.nadac)} for this product, depending on the NDC.`);
+  out.push(f.pharmacy.kind === 'pack' && !f.placeholder ? say('n2.q.cash', { qty_phrase: f.qtyText }) : say('n2.q.cash.placeholder'));
+  if (!s.nadac.same && s.nadac.units.length === 1) out.push(say('static.ndc_question', { unit_range: unitRange(s, s.nadac) }));
   const isBrand = s.rate_classes.some((rc) => rc !== 'G');
   const generics = isBrand ? exactGenericSiblings(f.product, sibs) : [];
   if (generics.length) out.push(`Is a generic version available, and would it suit me? NADAC lists a generic with the same ingredient, strength and dosage form by FDA: ${generics[0].name}. Ask your pharmacist or prescriber; do not switch on your own.`);
   if (s.otc === true) out.push('It is sold over the counter, so shelf prices vary from store to store: what does it cost per unit here?');
-  if (s.unit === 'ML' || s.unit === 'GM') out.push(`How much is in the package I am getting? This page uses ${f.qtyText}; your package may hold a different amount.`);
+  if (s.unit === 'ML' || s.unit === 'GM') out.push(`${say('n2.q.amount')} This page uses ${f.qtyText}; your package may hold a different amount.`);
   if (!f.medicare.missing) {
     out.push(
       f.medicare.kind === 'part_d'
-        ? 'If you have Medicare Part D: what is my plan’s copay or coinsurance for it? The Part D average on this page is not what you pay.'
-        : 'If you have Medicare Part B: is this drug covered for me in this setting, and what is my share?',
+        ? `${say('n2.q.partd')} The Part D average on this page is not what you pay.`
+        : f.medicare.kind === 'mfp'
+        ? `${say('n2.q.partd')} The negotiated price on this page is not what you pay.`
+        : say('n2.q.partb'),
     );
   }
-  out.push('These are questions about price, not medical advice. Do not change or stop a medicine without talking to your prescriber or pharmacist.');
+  out.push(say('n2.not_advice'));
   return out;
 }
 
 /**
  * The questions the rest of the page does not already answer (decision 52): why the comparison
- * with Medicare is estimated, beyond the reason the card shows (from the spread records' own
- * reasons), and why the page starts at its quantity when that is not a plain tablet or capsule
+ * with Medicare is estimated (from the comparison records' own reasons), and why the page starts at its quantity when that is not a plain tablet or capsule
  * supply. Each answer is the page's own visible text, and its FAQPage JSON-LD; a page with
  * neither has no FAQ.
  */
 function faqItems(f) {
   const items = [];
-  const spread = spreadAnswer(f);
-  if (spread) items.push({ q: `Why is the comparison with Medicare for ${f.name} labelled estimated?`, a: spread });
+  const compared = compareAnswer(f);
+  if (compared) items.push({ q: `Why is the comparison with Medicare for ${f.name} labelled estimated?`, a: compared });
   if (f.pharmacy.kind === 'pack' && !f.plainStart) items.push({ q: `Why does this page start at ${f.qtyText}?`, a: f.s.default_quantity.reason });
   return items;
 }
@@ -1149,7 +1305,7 @@ function jsonLd(graph) {
 export function masthead(model, up = UP) {
   return html`<header class="masthead">
 <a class="stamp" href="${up}" aria-label="${APP_NAME} drug price receipt, home"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></a>
-<p class="mono masthead-line">NADAC week of ${model.doc.sources.nadac.as_of_date}</p>
+<p class="mono masthead-line">${say('fresh.masthead', { nadac_asof: model.doc.sources.nadac.as_of_date })}</p>
 </header>`;
 }
 
@@ -1196,6 +1352,7 @@ ${sourceList(model)}
 <li>${link(`${up}${letterPath(model.letterOrder.includes('a') ? 'a' : model.letterOrder[0])}`, 'Drugs A–Z')}</li>
 <li>${link(`${up}methodology.html`, 'Methodology')}</li>
 <li>${link(`${up}press/`, 'Press kit')}</li>
+<li>${link(`${up}help/`, 'Help paying for a drug')}</li>
 <li>${link(REPO_URL, 'Source code on GitHub', ' rel="noopener"')}</li>
 <li>${link(`${up}data/drugs.json`, 'data/drugs.json', ' rel="nofollow"')}</li>
 </ul>
@@ -1216,11 +1373,11 @@ function letterNav(model, current) {
   )}</ul></nav>`;
 }
 
-/** One product in a list: its name, what pharmacies pay per unit, the date and the state. */
+/** One product in a list: its name, its average invoice price per unit, the date and the state. */
 function productItem(model, product) {
   const f = drugFacts(model, product);
   const groups = f.s.nadac_by_unit;
-  return html`<li>${link(`${UP}${f.path}`, product.name)} <span class="item-meta"><span class="mono">${unitGroups(groups)} · eff. ${f.nadacEff.length === 1 ? f.nadacEff[0] : `${f.nadacEff[0]} to ${f.nadacEff[f.nadacEff.length - 1]}`}</span> ${chip(f.s.nadac.state)}${f.medicare.missing ? '' : html` <span class="item-flag">Medicare figure</span>`}</span></li>`;
+  return html`<li>${link(`${UP}${f.path}`, product.name)} <span class="item-meta"><span class="mono">${unitGroups(f.s, groups)} · eff. ${f.nadacEff.length === 1 ? f.nadacEff[0] : `${f.nadacEff[0]} to ${f.nadacEff[f.nadacEff.length - 1]}`}</span> ${chip(f.s.nadac.state)}${f.medicare.missing ? '' : html` <span class="item-flag">Medicare figure</span>`}</span></li>`;
 }
 
 function listSource(model) {
@@ -1233,7 +1390,7 @@ function listSource(model) {
 function ndcList(f) {
   const items = f.s.per_ndc.map((x) => {
     const lab = x.row.identity ? x.row.identity.labeler : 'not listed as a package in the FDA directory';
-    return html`<li><span class="mono">${showNdc(x.ndc)}</span> · ${lab} · <span class="mono">${unitPrice(x.nadac)} · eff. ${x.nadac.effective_date}</span> ${chip(x.nadac.state)}${x.row.carried_forward ? html` <span class="item-flag">carried forward</span>` : ''}</li>`;
+    return html`<li><span class="mono">${showNdc(x.ndc)}</span> · ${lab} · <span class="mono">${unitPrice(x.nadac)} · eff. ${x.nadac.effective_date}</span> ${chip(x.nadac.state)}${x.row.carried_forward ? html` <span class="item-flag">carried over</span>` : ''}</li>`;
   });
   const listHtml = html`<ul class="ndc-list">${joinHtml(items, '\n')}</ul>`;
   if (items.length <= NDC_OPEN_LIMIT) return html`<h3>${items.length === 1 ? 'The NDC' : `All ${formatCount(items.length)} NDCs`}</h3>\n${listHtml}`;
@@ -1253,16 +1410,17 @@ function versionWords(s) {
   return rc.every((x) => x === 'G') ? 'generic' : rc.every((x) => x !== 'G') ? 'brand' : 'brand and generic';
 }
 
-/** "Part D 2024 average", "Part B limit 2026 Q4": what a Medicare figure in a table row is. */
+/** "Part D gross cost per unit, 2024", "Medicare Part B payment limit": what a Medicare figure in a table row is. */
 function medicareShort(m) {
-  if (m.kind === 'part_d') return `Part D ${m.year ? `${m.year} ` : ''}average`;
-  return `Part B limit ${quarterOf(m.records[0].period) || m.period}`;
+  if (m.kind === 'part_d') return say('label.partd.unit', { pd_year: m.year });
+  if (m.kind === 'part_b') return `${say('label.partb')}, ${m.quarter || m.period}`;
+  return m.label;
 }
 
 /**
  * The product and its brand and generic siblings (siblings(): products sharing an FDA
  * nonproprietary name) in one table: each one's FDA dosage form, whether NADAC classes it brand
- * or generic, what pharmacies pay per unit and the Medicare figure per unit, each with its state,
+ * or generic, its average invoice price per unit and the Medicare figure per unit, each with its state,
  * and source lines for them all (decision 52). Up to SIBLING_LIMIT rows, keeping the siblings that
  * share a strength or form with the product first, as siblings() ranks them; listed by name, with
  * numbers in order.
@@ -1280,7 +1438,7 @@ function siblingTable(model, f, sibs) {
     records.push(...sf.s.nadac.records);
     const m = sf.medicare;
     let med;
-    if (m.missing) med = html`<span class="why">We don’t know yet</span>`;
+    if (m.missing) med = html`<span class="why">${say('value.unknown')}</span>`;
     else {
       records.push(...m.records);
       for (const i of m.inputs || []) if (!inputs.some((x) => x.text === i.text)) inputs.push(i);
@@ -1288,21 +1446,25 @@ function siblingTable(model, f, sibs) {
     }
     const nameCell = self ? html`<strong>${r.p.name}</strong> <span class="item-flag">this page</span>` : link(`${UP}${drugPath(model, r.p.name)}`, r.p.name);
     const eff = sf.nadacEff.length === 1 ? sf.nadacEff[0] : `${sf.nadacEff[0]} to ${sf.nadacEff[sf.nadacEff.length - 1]}`;
-    return html`<tr${self ? new Html(' class="self"') : ''}><th scope="row">${nameCell}<br><span class="item-meta">${versionWords(sf.s)}${r.forms.length ? ` · ${r.forms.join(' / ')}` : ''}</span></th><td><span class="mono">${unitGroups(sf.s.nadac_by_unit)}</span> ${chip(sf.s.nadac.state)}<br><span class="item-meta">eff. ${eff}</span></td><td>${med}</td></tr>`;
+    return html`<tr${self ? new Html(' class="self"') : ''}><th scope="row">${nameCell}<br><span class="item-meta">${versionWords(sf.s)}${r.forms.length ? ` · ${r.forms.join(' / ')}` : ''}</span></th><td><span class="mono">${unitGroups(sf.s, sf.s.nadac_by_unit)}</span> ${chip(sf.s.nadac.state)}<br><span class="item-meta">eff. ${eff}</span></td><td>${med}</td></tr>`;
   });
   const partD = rows.some((r) => !r.f.medicare.missing && r.f.medicare.kind === 'part_d');
+  // Review C3: a page whose own product has no Medicare figure has no "Medicare's price is not your
+  // price." in its figure, so the table says it when it shows another product's Medicare figure.
+  const notYours = f.medicare.missing && rows.some((r) => !r.f.medicare.missing);
   return html`<section class="prose" aria-labelledby="h-siblings">
 <h2 id="h-siblings">Other strengths, forms and brands</h2>
 <p>${plural(sibs.length, 'other product')} in the NADAC file ${sibs.length === 1 ? 'shares' : 'share'} ${names.length === 1 ? `the FDA nonproprietary name ${names[0]}` : 'an FDA nonproprietary name'} with ${f.name}.${
     sibs.length > shown.length ? html` The ${formatCount(shown.length)} below share a strength or dosage form with it first; search ${link(UP, 'OpenBill')} for the rest.` : ''
   }</p>
 <table class="compare">
-<thead><tr><th scope="col">Product</th><th scope="col">Pharmacies pay per unit</th><th scope="col">Medicare per unit</th></tr></thead>
+<thead><tr><th scope="col">Product</th><th scope="col">${say('static.th.nadac')}</th><th scope="col">${say('static.th.medicare')}</th></tr></thead>
 <tbody>
 ${joinHtml(body, '\n')}
 </tbody>
 </table>
 ${partD ? html`<p class="why">Part D is one average per brand and generic name, over every strength and form.</p>` : ''}
+${notYours ? html`<p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>` : ''}
 ${provLines('siblings', records, inputs)}
 </section>`;
 }
@@ -1363,6 +1525,7 @@ function linksSection(model, f, rel) {
 <li>${link(`${UP}${letterPath(letterOf(f.name))}`, `Drugs A–Z: ${letterLabel(letterOf(f.name))}`)}</li>
 <li>${link(`${UP}methodology.html`, 'How OpenBill works out every number')}</li>
 <li>${link(`${UP}methodology.html#honesty`, 'The rules every price on this page follows')}</li>
+<li>${link(`${UP}help/`, 'Help paying for a drug: official routes')}</li>
 <li>${link(reportUrl(f), 'Wrong? Tell us', ' rel="nofollow noopener"')}</li>
 </ul>`);
   return html`<section class="prose links" aria-labelledby="h-links">
@@ -1371,11 +1534,36 @@ ${joinHtml(blocks, '\n')}
 </section>`;
 }
 
+/**
+ * On an insulin page (an FDA EPC class of Insulin or Insulin Analog, exactly, or with no class an
+ * FDA name the data classes as an insulin: help.js isInsulin),
+ * the $35 line under the card (N6, decision 79): its state, stale once its year has passed by the
+ * data's date, its source, "Medicare's price is not your price." and a link to the help page.
+ */
+function insulinLine(model, product) {
+  if (!isInsulin(product, model.insulinNames)) return '';
+  const v = insulinView(model.dataDate);
+  return html`<div class="help-insulin-box">
+<p class="help-insulin" data-help="insulin_35">${v.text} ${chip(v.record.state)}${v.stale ? html` <span class="chip chip-stale">stale</span>` : ''}</p>
+<p class="not-yours"><strong>${v.notYours}</strong></p>
+${provLines('help', [v.record])}
+<p>${link(`${UP}help/#insulin`, 'Help paying for insulin and other drugs')}</p>
+</div>`;
+}
+
+/** What the page shows, for the "Wrong? Tell us" link (wrong.shown_value, as the card words it). */
+function shownValue(f) {
+  const s = f.s;
+  const head = f.pharmacy.kind === 'pack' ? { name: f.name, nadac_pack: f.pharmacy.text, qty_phrase: f.qtyText } : `${f.name}: ${say('label.nadac').replace(/^A/, 'a')} ${f.pharmacy.text}`;
+  const m = f.medicare;
+  const medicare = m.missing ? say('status.medicare_unknown') : { medicare_label: m.label, medicare_pack: m.text };
+  const c = f.compare;
+  const compared = c.shown ? { multiple: c.hero, state: c.multiple.state } : null;
+  const f4 = f.f4.missing ? null : { f4_total: f.f4.text };
+  return joinParts('wrong.shown_value', [head, medicare, compared, f4]);
+}
+
 function reportUrl(f) {
-  const shown = [`Pharmacies pay ${f.pharmacy.text}${f.pharmacy.kind === 'pack' ? ` for ${f.qtyText}` : ''}`];
-  shown.push(f.medicare.missing ? 'Medicare: we don’t know yet' : `${f.medicare.label} ${f.medicare.text}`);
-  if (!f.spread.missing) shown.push(`spread ${f.spread.text} (${f.spread.state})`);
-  if (!f.costPlus.missing) shown.push(`cost-plus estimate ${f.costPlus.text}`);
   const files = [];
   for (const r of f.s.nadac.records) if (!files.includes(r.source_file)) files.push(r.source_file);
   if (!f.medicare.missing) for (const r of f.medicare.records) for (const x of String(r.source_file).split(' + ')) if (!files.includes(x)) files.push(x);
@@ -1386,13 +1574,25 @@ function reportUrl(f) {
       product: f.name,
       ndc: f.s.ndcs.map(showNdc).join(', '),
       figure: `The drug page ${f.path} at quantity ${formatCount(f.qty)}`,
-      shown_value: shown.join('; '),
+      shown_value: shownValue(f),
       source_file: files.join(', '),
       build_id: `site page ${f.path}`,
     },
   });
 }
 
+/** [which, record] for a range's ends: one when they agree, else the lowest and highest. */
+function endsOf(range) {
+  return range.same ? [['', range.min]] : [['lowest of the NDCs, ', range.min], ['highest of the NDCs, ', range.max]];
+}
+
+/**
+ * The page's figures as schema.org DrugCost items: NADAC per unit and for the page's quantity
+ * (costOrigin worded as jsonld.nadac, nadac-25), the Medicare figure per unit and for the quantity
+ * (jsonld.partd for Part D, pd-04 and pd-20), and one item per distinct negotiated price in force
+ * on the NADAC file date for the NDCs that have one (mfp-02, mfp-34: CMS lists it per unit). The
+ * F4 estimate is not a cost anyone is charged, so it is not listed.
+ */
 function drugCosts(f) {
   const costs = [];
   const add = (perUnit, unit, origin, category) => {
@@ -1401,33 +1601,37 @@ function drugCosts(f) {
     costs.push(c);
   };
   const s = f.s;
+  const nadacOrigin = (rec) => say('jsonld.nadac', { file_date: rec.as_of_date || rec.effective_date, eff: rec.effective_date, state: rec.state });
   for (const g of s.nadac_by_unit) {
-    const r = g.range;
-    const ends = r.same ? [['', r.min]] : [['lowest of the NDCs, ', r.min], ['highest of the NDCs, ', r.max]];
-    for (const [which, rec] of ends) {
-      add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}CMS NADAC (what retail pharmacies pay to buy the drug), file ${rec.source_file}, effective ${rec.effective_date}, ${rec.state}`);
-    }
+    for (const [which, rec] of endsOf(g.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${nadacOrigin(rec)}`);
   }
   if (f.pharmacy.kind === 'pack') {
-    const ends = s.pack.same ? [['', s.pack.min]] : [['lowest of the NDCs, ', s.pack.min], ['highest of the NDCs, ', s.pack.max]];
-    for (const [which, rec] of ends) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}CMS NADAC for ${f.qtyText}, file ${rec.source_file}, effective ${rec.effective_date}, ${rec.state}`);
+    for (const [which, rec] of endsOf(s.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${nadacOrigin(rec)}, for ${f.qtyText}`);
   }
-  if (!f.medicare.missing) {
+  const m = f.medicare;
+  if (!m.missing && m.kind !== 'mfp') {
     const ref = s.reference;
     const isB = ref.kind === 'part_b';
-    const names = isB ? null : partDNamesOf(f);
-    const label = isB
-      ? 'Medicare Part B payment limit converted to the NADAC unit'
-      : `Medicare Part D average spending across every strength and form sold under ${names ? andList(names.map((x) => `“${x}”`)) : 'its Part D name'}, not specific to these NDCs; Medicare’s price is not your price`;
-    const r = ref.range;
-    const ends = r.same ? [['', r.min]] : [['lowest of the NDCs, ', r.min], ['highest of the NDCs, ', r.max]];
-    for (const [which, rec] of ends) {
-      add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${label}, ${rec.source_file}, period ${periodWords(rec.period) || rec.effective_date}, ${rec.state}`, isB ? 'ReimbursementCap' : undefined);
+    const label = isB ? `Medicare Part B payment limit converted to the NADAC unit, ${m.quarter || m.period}; ${NOT_YOUR_PRICE.replace(/\.$/, '')}` : say('jsonld.partd', { pd_year: m.year, partd_names: partDNamesWords(m) });
+    for (const [which, rec] of endsOf(ref.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${label} (${rec.source_file}, ${rec.state})`, isB ? 'ReimbursementCap' : undefined);
+    if (m.pack) {
+      for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${label}, for ${f.qtyText} (${rec.state})`, isB ? 'ReimbursementCap' : undefined);
     }
-    if (ref.pack && !isMissing(ref.pack)) {
-      const pends = ref.pack.same ? [['', ref.pack.min]] : [['lowest of the NDCs, ', ref.pack.min], ['highest of the NDCs, ', ref.pack.max]];
-      for (const [which, rec] of pends) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${label} for ${f.qtyText}, period ${periodWords(rec.period) || rec.effective_date}, ${rec.state}`, isB ? 'ReimbursementCap' : undefined);
-    }
+  }
+  // Negotiated prices: one per distinct price among the NDCs that have one in force.
+  const seen = new Set();
+  for (const x of s.per_ndc) {
+    if (!x.mfp || x.mfp.status !== 'live' || !x.mfp.price || !x.mfp.price.unit_price) continue;
+    const rec = x.mfp.price.unit_price;
+    const key = `${rec.value}|${x.mfp.price.effective_date}|${x.mfp.price.end_date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const year = String(x.mfp.price.effective_date).slice(0, 4);
+    const until = x.mfp.price.end_date ? ` to ${x.mfp.price.end_date}` : '';
+    add(shownNumber(formatUnitPrice(rec.value, 6)), rec.per || 'unit', `${say('label.mfp', { mfp_year: year })} (maximum fair price), ${say('source.mfp.name')} of ${rec.as_of_date || rec.effective_date}, in force ${x.mfp.price.effective_date}${until}, ${rec.state}, not what a pharmacy charges; ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
+  }
+  if (!m.missing && m.kind === 'mfp' && m.pack) {
+    for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${m.label}, for ${f.qtyText} (${rec.state}); ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
   }
   return costs;
 }
@@ -1484,11 +1688,12 @@ export function renderDrugPage(model, product) {
   const sibs = siblings(product, model.products);
   const rel = related(product, model.products, model.classes, RELATED_LIMIT);
   const faq = faqItems(f);
+  // static.generic_nadac: a brand's rows can carry NADAC's price for a corresponding generic (nadac-25).
   const genericNadac = f.s.generic_nadac
-    ? html`<p>NADAC also lists, on the row of ${f.s.generic_nadac.count === 1 ? 'one brand NDC' : 'its brand NDCs'}, what pharmacies pay for the generic equivalent, a different product: ${unitRange(f.s.generic_nadac)} ${chip(f.s.generic_nadac.state)}.</p>
+    ? html`<p>${say('static.generic_nadac', { generic_unit: unitAmount(f.s.generic_nadac), unit_word: f.s.unit_words.word })} ${chip(f.s.generic_nadac.state)}</p>
 ${provLines('generic-nadac', f.s.generic_nadac.records)}`
     : '';
-  const staleNotes = [...f.stale.nadac, ...f.stale.medicare].map((x) => html`<p class="fresh fresh-stale">${staleChip()} As of ${model.dataDate}, the date this page’s data last changed: ${x.message}</p>`);
+  const staleNotes = [...f.stale.nadac, ...f.stale.medicare].map((x) => html`<p class="fresh fresh-stale">${freshChip(x)} As of ${model.dataDate}, the date this page’s data last changed: ${x.message}</p>`);
   const body = html`<a class="skip" href="#main">Skip to the figures</a>
 ${masthead(model)}
 ${crumbs(crumbList)}
@@ -1496,14 +1701,15 @@ ${crumbs(crumbList)}
 <h1 class="page-title">${f.name}</h1>
 ${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
 ${cardHtml(f)}
+${insulinLine(model, product)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
 <h2 id="h-what">What it is</h2>
 ${paragraphs(whatItIs(f))}
 </section>
 <section class="prose" aria-labelledby="h-pharmacy">
-<h2 id="h-pharmacy">What pharmacies pay</h2>
-${paragraphs(whatPharmaciesPay(f))}
+<h2 id="h-pharmacy">${say('static.h2.nadac')}</h2>
+${paragraphs(nadacProse(f))}
 ${genericNadac}
 ${pharmacyLinks(f)}
 ${ndcList(f)}
@@ -1511,13 +1717,17 @@ ${ndcList(f)}
 ${siblingTable(model, f, sibs)}
 ${classSection(model, f)}
 <section class="prose" aria-labelledby="h-medicare">
-<h2 id="h-medicare">What Medicare paid</h2>
-${paragraphs(whatMedicarePaid(f))}
-${f.medicare.missing ? '' : html`<p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>`}
+<h2 id="h-medicare">${say('static.h2.medicare')}</h2>
+${paragraphs(medicareProse(f))}
 ${medicareLinks(f)}
 </section>
+<section class="prose" aria-labelledby="h-f4">
+<h2 id="h-f4">${say('static.h2.f4')}</h2>
+${paragraphs(f4Prose(f))}
+${methodLinks([['medicaid-fee-estimate', 'How the estimate is worked out']])}
+</section>
 <section class="prose" aria-labelledby="h-ask">
-<h2 id="h-ask">What to ask at the counter</h2>
+<h2 id="h-ask">${say('static.h2.ask')}</h2>
 <p>None of these figures is your price: what you pay depends on your pharmacy, your insurance, coupons and discounts.</p>
 <ul class="ask">${joinHtml(
     askAtCounter(f, sibs).map((t) => html`<li>${t}</li>`),
@@ -1541,7 +1751,7 @@ ${footer(model)}`;
     description,
     canonical,
     ogImage: `${SITE_URL}${ogImagePath(f.slug)}`,
-    ogAlt: `${f.name}: ${headlinePharmacy(f)}${f.medicare.missing ? '.' : `; ${medicareHeadline(f)}. ${honestyText('not-your-price', { firstSentenceOnly: true })}`}`,
+    ogAlt: ogAlt(f),
     type: 'article',
   });
   return {
@@ -1558,6 +1768,32 @@ ${footer(model)}`;
 // ---------------------------------------------------------------- class page
 
 /**
+ * class.title: ' | OpenBill' only when the whole fits TITLE_TARGET; a long class name keeps only
+ * '{class_name}: {n_class} products'.
+ */
+function classTitle(name, n) {
+  let base = say('class.title', { class_name: name, n_class: formatCount(n) });
+  if (n === 1) base = base.replace(' 1 products,', ' 1 product,');
+  const site = `${base} | ${APP_NAME}`;
+  if (site.length <= TITLE_TARGET) return site;
+  if (base.length <= TITLE_TARGET) return base;
+  return `${name}: ${plural(n, 'product')}`;
+}
+
+/**
+ * class.meta and az.meta, cut while over META_MAX: first ' (NADAC, {nadac_asof})', then "CMS's ";
+ * the last sentence is never cut. One product reads "product"; a list with no Medicare figure
+ * names none, so it has no "Medicare's price is not your price." either (owner call 16).
+ */
+function listMeta(key, vars, n, withMedicare) {
+  let template = SLOTS[key].text;
+  if (n === 1) template = key === 'class.meta' ? swap(template, '{class_name} products:', '{class_name} product:') : swap(template, 'drug products {what}', 'drug product {what}');
+  if (!withMedicare) template = swap(template, /, and a Medicare figure for \{k_(class|az)\}\. Medicare's price is not your price\.$/, '.');
+  const text = fill(template, vars);
+  return fitTo(META_MAX, text, [(t) => t.replace(` (NADAC, ${vars.nadac_asof})`, ''), (t) => t.replace("CMS's ", ''), (t) => (vars.class_name ? cutName(vars.class_name, t, META_MAX) : t)]);
+}
+
+/**
  * One FDA pharmacologic class page: class/<slug>/index.html.
  * @param {object} model
  * @param {string} key an EPC class key ("Atypical Antipsychotic [EPC]")
@@ -1572,8 +1808,8 @@ export function renderClassPage(model, key) {
   const withMedicare = products.filter((p) => !drugFacts(model, p).medicare.missing).length;
   const ingredients = new Set(products.flatMap((p) => p.rows.map((r) => r.identity && r.identity.nonproprietary_name && r.identity.nonproprietary_name.toLowerCase()).filter(Boolean)));
   const n = products.length;
-  const title = `${name} drugs: ${plural(n, 'product')} with pharmacy prices | ${APP_NAME}`;
-  const description = `${plural(n, 'product')} in FDA’s ${name} class, with what pharmacies pay (CMS NADAC, file of ${model.doc.sources.nadac.as_of_date}) and, for ${formatCount(withMedicare)}, what Medicare paid. Every number with its source and date.`;
+  const title = classTitle(name, n);
+  const description = listMeta('class.meta', { n_class: formatCount(n), class_name: name, nadac_asof: model.doc.sources.nadac.as_of_date, k_class: formatCount(withMedicare) }, n, withMedicare);
   const crumbList = [
     { name: APP_NAME, href: UP, url: SITE_URL },
     { name: `Class: ${name}`, href: '', url: canonical },
@@ -1591,7 +1827,7 @@ ${crumbs(crumbList)}
 ${listSource(model)}
 </section>
 <section class="prose" aria-labelledby="h-list">
-<h2 id="h-list">The products, with what pharmacies pay per unit</h2>
+<h2 id="h-list">${say('class.h2.list')}</h2>
 <ul class="product-list">${joinHtml(
     products.map((p) => productItem(model, p)),
     '\n',
@@ -1608,7 +1844,7 @@ ${footer(model)}`;
     description,
     canonical,
     ogImage: `${SITE_URL}${ogImagePath('site')}`,
-    ogAlt: `${APP_NAME}: what pharmacies pay and what Medicare paid, with a source and date on every number.`,
+    ogAlt: say('og.page_alt'),
   });
   const ld = [
     breadcrumbLd(crumbList),
@@ -1635,7 +1871,7 @@ export function renderLetterPage(model, letter) {
   const withMedicare = products.filter((p) => !drugFacts(model, p).medicare.missing).length;
   const what = letter === '0-9' ? 'starting with a digit' : letter === 'other' ? 'starting with another character' : `starting with ${label}`;
   const title = `Drugs ${what}: ${plural(n, 'product')} | ${APP_NAME}`;
-  const description = `${plural(n, 'drug product')} ${what} in the CMS NADAC file of ${model.doc.sources.nadac.as_of_date}, with what pharmacies pay per unit; ${formatCount(withMedicare)} also have a Medicare figure. Every number with its source and date.`;
+  const description = listMeta('az.meta', { n_az: formatCount(n), what, nadac_asof: model.doc.sources.nadac.as_of_date, k_az: formatCount(withMedicare) }, n, withMedicare);
   const crumbList = [
     { name: APP_NAME, href: UP, url: SITE_URL },
     { name: `Drugs A–Z: ${label}`, href: '', url: canonical },
@@ -1660,7 +1896,7 @@ ${footer(model)}`;
     description,
     canonical,
     ogImage: `${SITE_URL}${ogImagePath('site')}`,
-    ogAlt: `${APP_NAME}: what pharmacies pay and what Medicare paid, with a source and date on every number.`,
+    ogAlt: say('og.page_alt'),
   });
   return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd([breadcrumbLd(crumbList)]).s }), title, description };
 }
@@ -1738,11 +1974,47 @@ function ogLengthClass(name) {
   return n <= 22 ? 'len-s' : n <= 34 ? 'len-m' : n <= 46 ? 'len-l' : 'len-xl';
 }
 
+/** The preview card's source note for the Medicare figure: which year or quarter, or which file. */
+/**
+ * The F4 row's source words on the preview card: og.lines' F4 row after its value and state
+ * ("+ {fee} median Medicaid fee, per fill"), from the slot rather than a copy (stage 2 review S2C-06).
+ */
+function ogF4Source(fee) {
+  const row = SLOTS['og.lines'].text.split('\n').find((l) => l.startsWith('NADAC + median Medicaid fee '));
+  const at = row ? row.indexOf('] + ') : -1;
+  if (at < 0) throw new Error('og.lines has no F4 row ending "] + {fee} …"');
+  return fill(row.slice(at + 2), { fee });
+}
+
+function ogMedicareSrc(f) {
+  const m = f.medicare;
+  if (m.kind === 'part_d') return `${m.year ? `${m.year} avg.` : `avg. ${m.period}`}, all strengths`;
+  if (m.kind === 'part_b') return `Part B ${quarterOf(m.records[0].period) || m.period}`;
+  return `CMS file of ${fileDate(m)}`;
+}
+
+/**
+ * og:image:alt for a drug page (og.alt): the preview card's figures in words, with no multiple,
+ * because the image draws none (owner call 19).
+ */
+function ogAlt(f) {
+  const m = f.medicare;
+  const head = { name: f.name, kicker_lower: quantityKicker(f).replace(/^F/, 'f').replace(/^P/, 'p'), nadac_pack: f.pharmacy.text, nadac_state: f.pharmacy.state };
+  const template = SLOTS['og.alt'].text;
+  const [first, second, rest] = template.split('; ');
+  const parts = [fill(first, head)];
+  parts.push(m.missing ? say('og.alt.medicare_unknown') : fill(second, { medicare_label: m.label, medicare_pack: m.text, medicare_state: m.state }));
+  parts.push(f.f4.missing ? `${say('status.f4_unknown')}. ${NOT_YOUR_PRICE}` : fill(rest, { f4_total: f.f4.text }));
+  return parts.join('; ');
+}
+
 /**
  * The HTML of a product's 1200×630 preview card, for tools/site.mjs to render with Playwright
  * (page.setContent, then a screenshot). Self-contained: `css` is the card's stylesheet with its
  * @font-face rules as data: URIs, so nothing is fetched. Every figure carries its state and the
- * date it comes from, as on the card.
+ * date it comes from, as on the card. Its rows are og.lines: the average invoice price, the
+ * Medicare figure and the F4 estimate. An image travels without its caveats, so it draws no
+ * multiple (owner call 19).
  * @param {object} model
  * @param {{ name: string, rows: object[] }} product
  * @param {{ css: string, site?: boolean }} opts site: the site's own card (og/site.png)
@@ -1753,27 +2025,24 @@ export function renderOgHtml(model, product, { css, site = false }) {
   const f = drugFacts(model, product);
   const ph = f.pharmacy;
   const m = f.medicare;
-  const sp = f.spread;
-  const cp = f.costPlus;
+  const c = f.f4;
+  const asOf = model.doc.sources.nadac.as_of_date;
   const effText = f.nadacEff.length === 1 ? `eff. ${f.nadacEff[0]}` : `eff. ${f.nadacEff[0]} to ${f.nadacEff[f.nadacEff.length - 1]}`;
   const val = (text, cls = '') => html`<span class="value${cls}${String(text).length > 16 ? ' value-long' : ''}">${text}</span>`;
   const row = (label, value, state, src, extra = '') =>
     html`<div class="row${extra}"><span class="label">${label}</span><span class="fig">${value}${state ? html` ${chip(state)}` : ''}</span><span class="src">${nowrapDates(src)}</span></div>`;
-  const unknown = html`<span class="value unknown">We don’t know yet</span>`;
+  const unknown = html`<span class="value unknown">${say('value.unknown')}</span>`;
   const rows = [
-    row('Pharmacies pay', val(ph.text), ph.state, `NADAC ${effText}`),
-    m.missing
-      ? row('Medicare', unknown, null, 'no usable figure')
-      : row(m.label, val(m.text), m.state, m.kind === 'part_d' ? `${m.year ? `${m.year} avg.` : `avg. ${m.period}`}, all strengths` : `Part B ${quarterOf(m.records[0].period) || m.period}`),
-    sp.missing ? row('The spread', unknown, null, '') : row('The spread', val(sp.text, ' multiple'), sp.state, sp.extreme ? 'may not measure the same thing' : 'Medicare ÷ NADAC', ' row-spread'),
-    cp.missing ? row('Cost-plus estimate', unknown, null, '') : row('Cost-plus estimate', val(cp.text), cp.state, `+${formatPercent(COST_PLUS.markup_pct)} +${formatMoney(COST_PLUS.fee_usd)}, no shipping`),
+    row(say('label.nadac'), val(ph.text), ph.state, `NADAC ${effText}`),
+    m.missing ? row(say('label.medicare_missing'), unknown, null, '') : row(m.label, val(m.text), m.state, ogMedicareSrc(f)),
+    c.missing ? row(say('label.f4'), unknown, null, '', ' row-f4') : row(say('label.f4'), val(c.text), c.state, ogF4Source(c.fee), ' row-f4'),
   ];
   const body = html`<div class="og">
-<div class="top"><span class="stamp"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></span><span class="week">${site ? 'Every number with its source and date' : `NADAC week of ${model.doc.sources.nadac.as_of_date}`}</span></div>
+<div class="top"><span class="stamp"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></span><span class="week">${site ? 'Every number with its source and date' : say('og.week', { nadac_asof: asOf })}</span></div>
 <h1 class="name ${ogLengthClass(f.name)}">${f.name}</h1>
 <p class="qty">${quantityKicker(f)}</p>
 <div class="rows">${joinHtml(rows, '\n')}</div>
-<p class="foot"><span>${m.missing ? '' : `${honestyText('not-your-price', { firstSentenceOnly: true })} `}${honestyText('range')}</span><span>${SITE_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></p>
+<p class="foot"><span>${NOT_YOUR_PRICE} ${say('og.week', { nadac_asof: asOf })}.</span><span>${SITE_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></p>
 </div>`;
   return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<style>${css}</style>\n</head>\n<body>\n${body.s}\n</body>\n</html>\n`;
 }

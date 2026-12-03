@@ -37,3 +37,21 @@ test('no placeholder is left in the citation files', () => {
 test('CITATION.cff points at the repository package.json names', () => {
   assert.equal(field('repository-code'), pkg.repository.url);
 });
+
+// Stage 2 review F-G: the archive metadata kept the stage 1 words that stage 2 retired from every
+// reader-facing text. .zenodo.json's description is the zenodo.description slot, CITATION.cff's
+// abstract is the same text without its markup, and neither uses a retired phrase.
+const RETIRED = ['pharmacies pay', 'what pharmacies pay', 'pharmacy pays', 'part d paid', 'medicare paid', 'medicare pays', 'cost-plus', 'cost plus', '$5.00 fee', "this week's", 'typical cash price', 'goodrx'];
+const retiredIn = (s) => RETIRED.filter((p) => s.toLowerCase().replace(/[‘’]/g, "'").includes(p));
+
+test('.zenodo.json and CITATION.cff say what the zenodo.description slot says, with no retired phrase', async () => {
+  const { say, NOT_YOUR_PRICE } = await import('../src/core/words.js');
+  const slot = say('zenodo.description');
+  assert.equal(zenodo.description, slot);
+  const abstract = cff.match(/^abstract: >-\n((?: {2}.*\n)+)/m)[1].split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+  const paras = [...slot.matchAll(/<p>(.*?)<\/p>/g)].map((m) => m[1]);
+  assert.equal(abstract, paras.slice(0, 2).join(' '));
+  assert.ok(abstract.includes(NOT_YOUR_PRICE));
+  assert.deepEqual(retiredIn(cff), []);
+  assert.deepEqual(retiredIn(JSON.stringify(zenodo)), []);
+});

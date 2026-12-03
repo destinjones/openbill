@@ -4,13 +4,16 @@
 
 import { isIsoDate, parsePeriod } from './dates.js';
 import { formatUnitPrice, formatPercent, formatCount, formatMultiple } from './money.js';
+import { say } from './words.js';
 
 /** Price states, strongest first. */
 export const PRICE_STATES = Object.freeze(['filed', 'published', 'derived', 'estimated']);
 
 /**
  * What each state means. `rank` is the position in PRICE_STATES: 0 is the strongest,
- * a higher rank is weaker. `summary` is the owner's brief, verbatim apart from the capital.
+ * a higher rank is weaker. `summary` is the owner's brief, verbatim apart from the capital,
+ * except `derived`, which the stage 2 wording spec rewords (method.state.derived): the brief's
+ * example named the Medicare figure as an amount paid, which the spec does not say.
  * @type {Readonly<Record<string, { label: string, summary: string, rank: number }>>}
  */
 export const STATE_INFO = Object.freeze({
@@ -26,7 +29,8 @@ export const STATE_INFO = Object.freeze({
   }),
   derived: Object.freeze({
     label: 'derived',
-    summary: 'Computed from a published rule (e.g. Medicare pays 80% of the fee schedule).',
+    // facts: none (no factual claim)
+    summary: say('method.state.derived'),
     rank: 2,
   }),
   estimated: Object.freeze({
@@ -183,8 +187,33 @@ export function weakestState(states) {
 }
 
 /**
+ * Decimal places a negotiated price is shown with: CMS files the unit price to six (fact mfp-26:
+ * $4.145072 for Eliquis 5 mg), and the card shows unit prices as the source files them.
+ */
+export const NEGOTIATED_PRICE_DP = 6;
+
+/**
+ * The most decimal places a usd record's unit price is shown with: six for the Medicare
+ * negotiated price file (NEGOTIATED_PRICE_DP), five for every other source (formatUnitPrice).
+ * @param {object} rec
+ * @returns {number}
+ */
+export function unitDecimals(rec) {
+  return rec && rec.source_name === say('source.mfp.name') ? NEGOTIATED_PRICE_DP : 5;
+}
+
+/**
+ * A usd record's unit price at its source's precision: "$0.11861", "$4.145072".
+ * @param {object} rec
+ * @returns {string}
+ */
+export function formatRecordPrice(rec) {
+  return formatUnitPrice(rec.value, unitDecimals(rec));
+}
+
+/**
  * A record's value formatted for its kind: "$0.01451 per EA", "20%", "60 claim", "2.4 ML",
- * "4.9×".
+ * "4.9×". A negotiated price keeps its six places ("$4.145072 per EA").
  * @param {object} rec
  * @returns {string}
  */
@@ -192,7 +221,7 @@ export function formatValue(rec) {
   const per = rec.per ? ` per ${rec.per}` : '';
   switch (rec.kind) {
     case 'usd':
-      return formatUnitPrice(rec.value) + per;
+      return formatRecordPrice(rec) + per;
     case 'percent':
       return formatPercent(rec.value);
     case 'count':

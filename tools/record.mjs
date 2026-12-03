@@ -4,9 +4,9 @@
 //   openbill-reveal.gif        1200×675 (16:9), for the README and most feeds
 //   openbill-reveal.png        its last frame, a still
 //   openbill-reveal-9x16.gif   540×960 (9:16), for stories
-// The search box types the product's first word, the card resolves, what pharmacies pay appears,
-// the rule draws, what Medicare paid lands, the spread counts up to core's value, the source lines
-// fade in, it holds and loops. No cursor, no scrolling.
+// The search box types the product's first word, the card resolves, the average invoice price
+// appears, the rule draws, the Medicare figure lands, "How the two compare" counts up to core's
+// value, the source lines fade in, it holds and loops. No cursor, no scrolling.
 //
 // Each frame is a whole page from renderRevealHtml() (src/build/reveal.js), rendered in Playwright's
 // Chromium with JavaScript off and every request refused, screenshot as a PNG and encoded by
@@ -25,6 +25,7 @@ import { decodePng, encodeGif } from './gif.mjs';
 import { buildModel, SHOWCASE } from '../src/build/drugpage.js';
 import { REVEAL_LAYOUTS, revealFacts, revealTimeline, renderRevealHtml } from '../src/build/reveal.js';
 import { SITE_URL } from '../src/core/config.js';
+import { NOT_YOUR_PRICE } from '../src/core/words.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -44,8 +45,8 @@ function ascii(s) {
 function clipComment(model, f, dataSha256) {
   const m = f.medicare;
   return ascii(
-    `OpenBill reveal clip: ${f.name}, ${f.qtyText}. Pharmacies pay ${f.pharmacy.text} (${f.pharmacy.state}, CMS NADAC file of ${model.doc.sources.nadac.as_of_date}); ` +
-      `${m.label} ${m.text} (${m.state}${m.year ? `, ${m.year} average` : ''}); the spread ${f.spread.text} (${f.spread.state}). ` +
+    `OpenBill reveal clip: ${f.name}, ${f.qtyText}. Average invoice price (NADAC) ${f.pharmacy.text} (${f.pharmacy.state}, CMS NADAC file of ${model.doc.sources.nadac.as_of_date}); ` +
+      `${m.label} ${m.text} (${m.state}); how the two compare, ${f.compare.words} (${f.compare.multiple.state}). ${NOT_YOUR_PRICE} ` +
       `Rendered by tools/record.mjs from data/drugs.json${dataSha256 ? ` sha256 ${dataSha256}` : ''}. ${SITE_URL}`,
   );
 }

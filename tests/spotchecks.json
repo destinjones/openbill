@@ -4,121 +4,121 @@
     "where": "row",
     "ndc": "00378718505",
     "path": "nadac.value",
-    "value": 0.01451,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378718505&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"METFORMIN HCL 500 MG TABLET\", nadac_per_unit \"0.01451\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "METFORMIN HCL 500 MG TABLET. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.01482,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378718505&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"METFORMIN HCL 500 MG TABLET\", nadac_per_unit \"0.01482\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "METFORMIN HCL 500 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-atorvastatin-20-tab",
     "where": "row",
     "ndc": "00093505910",
     "path": "nadac.value",
-    "value": 0.02792,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00093505910&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"ATORVASTATIN 20 MG TABLET\", nadac_per_unit \"0.02792\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "ATORVASTATIN 20 MG TABLET. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.02841,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00093505910&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"ATORVASTATIN 20 MG TABLET\", nadac_per_unit \"0.02841\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "ATORVASTATIN 20 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-lisinopril-10-tab",
     "where": "row",
     "ndc": "00591040701",
     "path": "nadac.value",
-    "value": 0.01815,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00591040701&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"LISINOPRIL 10 MG TABLET\", nadac_per_unit \"0.01815\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "LISINOPRIL 10 MG TABLET. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.01806,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00591040701&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"LISINOPRIL 10 MG TABLET\", nadac_per_unit \"0.01806\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "LISINOPRIL 10 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-eliquis-5-tab",
     "where": "row",
     "ndc": "00003089421",
     "path": "nadac.value",
-    "value": 5.52114,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00003089421&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"ELIQUIS 5 MG TABLET\", nadac_per_unit \"5.52114\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "ELIQUIS 5 MG TABLET. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 5.52099,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00003089421&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"ELIQUIS 5 MG TABLET\", nadac_per_unit \"5.52099\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "ELIQUIS 5 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-amoxicillin-500-cap",
     "where": "row",
     "ndc": "00093310905",
     "path": "nadac.value",
-    "value": 0.0788,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00093310905&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"AMOXICILLIN 500 MG CAPSULE\", nadac_per_unit \"0.07880\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "AMOXICILLIN 500 MG CAPSULE. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.07753,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00093310905&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"AMOXICILLIN 500 MG CAPSULE\", nadac_per_unit \"0.07753\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "AMOXICILLIN 500 MG CAPSULE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-amoxicillin-500-cap-effective-date",
     "where": "row",
     "ndc": "00143993928",
     "path": "nadac.effective_date",
-    "value": "2026-10-07",
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00143993928&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"AMOXICILLIN 500 MG CAPSULE\", nadac_per_unit \"0.07880\", pricing_unit \"EA\", effective_date \"2026-10-07\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "AMOXICILLIN 500 MG CAPSULE. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": "2026-11-18",
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00143993928&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"AMOXICILLIN 500 MG CAPSULE\", nadac_per_unit \"0.07753\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "AMOXICILLIN 500 MG CAPSULE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-levothyroxine-100mcg-tab",
     "where": "row",
     "ndc": "00378180910",
     "path": "nadac.value",
-    "value": 0.04972,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378180910&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"LEVOTHYROXINE 100 MCG TABLET\", nadac_per_unit \"0.04972\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "LEVOTHYROXINE 100 MCG TABLET. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.05168,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378180910&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"LEVOTHYROXINE 100 MCG TABLET\", nadac_per_unit \"0.05168\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "LEVOTHYROXINE 100 MCG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-sertraline-50-tab",
     "where": "row",
     "ndc": "00904692561",
     "path": "nadac.value",
-    "value": 0.03479,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00904692561&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"SERTRALINE HCL 50 MG TABLET\", nadac_per_unit \"0.03479\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "SERTRALINE HCL 50 MG TABLET. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.03551,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00904692561&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"SERTRALINE HCL 50 MG TABLET\", nadac_per_unit \"0.03551\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "SERTRALINE HCL 50 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-gabapentin-300-cap",
     "where": "row",
     "ndc": "00480349501",
     "path": "nadac.value",
-    "value": 0.03142,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00480349501&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"GABAPENTIN 300 MG CAPSULE\", nadac_per_unit \"0.03142\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "GABAPENTIN 300 MG CAPSULE. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.03342,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00480349501&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"GABAPENTIN 300 MG CAPSULE\", nadac_per_unit \"0.03342\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "GABAPENTIN 300 MG CAPSULE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-humalog-kwikpen",
     "where": "row",
     "ndc": "00002879959",
     "path": "nadac.value",
-    "value": 10.16762,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00002879959&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"HUMALOG 100 UNIT/ML KWIKPEN\", nadac_per_unit \"10.16762\", pricing_unit \"ML\", effective_date \"2026-09-23\", explanation_code \"1, 5\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "HUMALOG 100 UNIT/ML KWIKPEN. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 10.16284,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00002879959&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"HUMALOG 100 UNIT/ML KWIKPEN\", nadac_per_unit \"10.16284\", pricing_unit \"ML\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "HUMALOG 100 UNIT/ML KWIKPEN. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-humulin-r-vial",
     "where": "row",
     "ndc": "00002821501",
     "path": "nadac.value",
-    "value": 4.2629,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00002821501&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"HUMULIN R 100 UNIT/ML VIAL\", nadac_per_unit \"4.26290\", pricing_unit \"ML\", effective_date \"2026-09-23\", explanation_code \"1, 5\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "HUMULIN R 100 UNIT/ML VIAL. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 4.26008,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00002821501&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"HUMULIN R 100 UNIT/ML VIAL\", nadac_per_unit \"4.26008\", pricing_unit \"ML\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "HUMULIN R 100 UNIT/ML VIAL. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-humulin-r-vial-unit",
@@ -126,54 +126,54 @@
     "ndc": "00002821501",
     "path": "nadac.per",
     "value": "ML",
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00002821501&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"HUMULIN R 100 UNIT/ML VIAL\", nadac_per_unit \"4.26290\", pricing_unit \"ML\", effective_date \"2026-09-23\", explanation_code \"1, 5\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "HUMULIN R 100 UNIT/ML VIAL. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00002821501&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"HUMULIN R 100 UNIT/ML VIAL\", nadac_per_unit \"4.26008\", pricing_unit \"ML\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "HUMULIN R 100 UNIT/ML VIAL. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-tresiba-flextouch-u200",
     "where": "row",
     "ndc": "00169255013",
     "path": "nadac.value",
-    "value": 18.07027,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169255013&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"TRESIBA FLEXTOUCH 200 UNIT/ML\", nadac_per_unit \"18.07027\", pricing_unit \"ML\", effective_date \"2026-09-23\", explanation_code \"1, 5\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "TRESIBA FLEXTOUCH 200 UNIT/ML. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 18.06155,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169255013&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"TRESIBA FLEXTOUCH 200 UNIT/ML\", nadac_per_unit \"18.06155\", pricing_unit \"ML\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "TRESIBA FLEXTOUCH 200 UNIT/ML. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-trelegy-ellipta",
     "where": "row",
     "ndc": "00173088710",
     "path": "nadac.value",
-    "value": 11.15225,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00173088710&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"TRELEGY ELLIPTA 100-62.5-25\", nadac_per_unit \"11.15225\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1, 5\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "TRELEGY ELLIPTA 100-62.5-25. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 11.15132,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00173088710&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"TRELEGY ELLIPTA 100-62.5-25\", nadac_per_unit \"11.15132\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "TRELEGY ELLIPTA 100-62.5-25. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-fentanyl-25mcg-patch",
     "where": "row",
     "ndc": "00378912198",
     "path": "nadac.value",
-    "value": 6.01448,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378912198&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"FENTANYL 25 MCG/HR PATCH\", nadac_per_unit \"6.01448\", pricing_unit \"EA\", effective_date \"2026-09-23\", explanation_code \"1\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "FENTANYL 25 MCG/HR PATCH. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 5.89674,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378912198&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"FENTANYL 25 MCG/HR PATCH\", nadac_per_unit \"5.89674\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "FENTANYL 25 MCG/HR PATCH. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "nadac-ondansetron-4mg-2ml-vial",
     "where": "row",
     "ndc": "00409000925",
     "path": "nadac.value",
-    "value": 0.17588,
-    "source_file": "nadac-national-average-drug-acquisition-cost-20261014.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00409000925&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"ONDANSETRON HCL 4 MG/2 ML VIAL\", nadac_per_unit \"0.17588\", pricing_unit \"ML\", effective_date \"2026-09-23\", explanation_code \"1, 5\", as_of_date \"2026-10-14\"",
-    "verified_on": "2026-10-17",
-    "note": "ONDANSETRON HCL 4 MG/2 ML VIAL. Read live from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC 2026), newest As of Date 2026-10-14, the week nadac-national-average-drug-acquisition-cost-20261014.csv is built from."
+    "value": 0.17913,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00409000925&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"ONDANSETRON HCL 4 MG/2 ML VIAL\", nadac_per_unit \"0.17913\", pricing_unit \"ML\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "ONDANSETRON HCL 4 MG/2 ML VIAL. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
   },
   {
     "id": "partd-eliquis-avg-per-unit",
@@ -182,8 +182,8 @@
     "path": "avg_per_unit.value",
     "value": 9.6370356894,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Brnd_Name]=Eliquis\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> row Brnd_Name \"Eliquis\", Gnrc_Name \"Apixaban\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"9.6370356894\", Outlier_Flag_2024 \"0\"",
-    "verified_on": "2026-10-17",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Eliquis\", Gnrc_Name \"Apixaban\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"9.6370356894\"",
+    "verified_on": "2026-12-03",
     "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
@@ -193,8 +193,8 @@
     "path": "claims.value",
     "value": 73349032,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Brnd_Name]=Atorvastatin%20Calcium\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> row Brnd_Name \"Atorvastatin Calcium\", Gnrc_Name \"Atorvastatin Calcium\", Mftr_Name \"Overall\": Tot_Clms_2024 \"73349032\", Outlier_Flag_2024 \"0\"",
-    "verified_on": "2026-10-17",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Atorvastatin Calcium\", Gnrc_Name \"Atorvastatin Calcium\", Mftr_Name \"Overall\": Tot_Clms_2024 \"73349032\"",
+    "verified_on": "2026-12-03",
     "note": "Part D data year 2024 (Tot_Clms_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
@@ -204,8 +204,8 @@
     "path": "avg_per_unit.value",
     "value": 0.056431518,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Brnd_Name]=Metformin%20HCl\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> row Brnd_Name \"Metformin HCl\", Gnrc_Name \"Metformin HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.056431518\", Outlier_Flag_2024 \"0\"",
-    "verified_on": "2026-10-17",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Metformin HCl\", Gnrc_Name \"Metformin HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.056431518\"",
+    "verified_on": "2026-12-03",
     "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
@@ -215,8 +215,8 @@
     "path": "avg_per_unit.value",
     "value": 0.0889240964,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Brnd_Name]=Lisinopril\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> row Brnd_Name \"Lisinopril\", Gnrc_Name \"Lisinopril\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.0889240964\", Outlier_Flag_2024 \"0\"",
-    "verified_on": "2026-10-17",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Lisinopril\", Gnrc_Name \"Lisinopril\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.0889240964\"",
+    "verified_on": "2026-12-03",
     "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
@@ -226,8 +226,8 @@
     "path": "avg_per_unit.value",
     "value": 63.981928838,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Brnd_Name]=Tresiba%20Flextouch%20U-200\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> row Brnd_Name \"Tresiba Flextouch U-200\", Gnrc_Name \"Insulin Degludec\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"63.981928838\", Outlier_Flag_2024 \"0\"",
-    "verified_on": "2026-10-17",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Tresiba Flextouch U-200\", Gnrc_Name \"Insulin Degludec\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"63.981928838\"",
+    "verified_on": "2026-12-03",
     "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
@@ -237,8 +237,8 @@
     "path": "claims.value",
     "value": 207421,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Brnd_Name]=Humulin%20R\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> row Brnd_Name \"Humulin R\", Gnrc_Name \"Insulin Regular, Human\", Mftr_Name \"Overall\": Tot_Clms_2024 \"207421\", Outlier_Flag_2024 \"0\"",
-    "verified_on": "2026-10-17",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Humulin R\", Gnrc_Name \"Insulin Regular, Human\", Mftr_Name \"Overall\": Tot_Clms_2024 \"207421\"",
+    "verified_on": "2026-12-03",
     "note": "Part D data year 2024 (Tot_Clms_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
@@ -336,9 +336,9 @@
     "path": "avg_per_unit.value",
     "value": 12.37069734,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Gnrc_Name]=Metformin%20HCl\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> Mftr_Name \"Overall\" rows with Gnrc_Name \"Metformin HCl\": Brnd_Name \"Glumetza\" (73.009768065), \"Metformin ER Gastric\" (12.37069734, Outlier_Flag_2024 \"1\"), \"Metformin ER Osmotic\" (2.2030481282, Outlier_Flag_2024 \"0\"), \"Metformin HCl\" (0.056431518), \"Metformin HCl ER\" (0.0599876952) in Avg_Spnd_Per_Dsg_Unt_Wghtd_2024",
-    "verified_on": "2026-10-17",
-    "note": "Part D data year 2024 figure for the gastric-retentive metformin ER tablets, which CMS lists apart from Metformin HCl ER under the same generic name. Present only while NADAC's GASTR-TB / GASTRC-TB rows join it (docs/DATA_SOURCES.md, Part D rule 3, presentations). CMS flags it as an outlier, so the page does not use it as the reference price."
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Metformin ER Gastric\", Gnrc_Name \"Metformin HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"12.37069734\"",
+    "verified_on": "2026-12-03",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
     "id": "partd-metformin-er-osmotic-avg-per-unit",
@@ -347,9 +347,9 @@
     "path": "avg_per_unit.value",
     "value": 2.2030481282,
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Gnrc_Name]=Metformin%20HCl\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> Mftr_Name \"Overall\" rows with Gnrc_Name \"Metformin HCl\": Brnd_Name \"Glumetza\" (73.009768065), \"Metformin ER Gastric\" (12.37069734, Outlier_Flag_2024 \"1\"), \"Metformin ER Osmotic\" (2.2030481282, Outlier_Flag_2024 \"0\"), \"Metformin HCl\" (0.056431518), \"Metformin HCl ER\" (0.0599876952) in Avg_Spnd_Per_Dsg_Unt_Wghtd_2024",
-    "verified_on": "2026-10-17",
-    "note": "Part D data year 2024 figure for the osmotic metformin ER tablets, listed by CMS apart from Metformin HCl ER under the same generic name. Present only while NADAC's OSM-TAB / OSMOTIC TB rows join it."
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Metformin ER Osmotic\", Gnrc_Name \"Metformin HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"2.2030481282\"",
+    "verified_on": "2026-12-03",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
   },
   {
     "id": "join-metformin-er-gastric-27241024190",
@@ -372,5 +372,471 @@
     "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00378600291&sorts[0][property]=as_of_date&sorts[0][order]=desc&limit=1\" -> results[0]: ndc_description \"METFORMIN ER 500 MG OSMOTIC TB\", nadac_per_unit \"0.16440\", pricing_unit \"EA\", as_of_date \"2026-10-14\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Gnrc_Name]=Metformin%20HCl\" (the \"latest\" API distribution of \"Medicare Part D Spending by Drug : 2024-01-01\" in https://data.cms.gov/data.json, modified 2026-06-25) -> Mftr_Name \"Overall\" rows with Gnrc_Name \"Metformin HCl\": Brnd_Name \"Glumetza\" (73.009768065), \"Metformin ER Gastric\" (12.37069734, Outlier_Flag_2024 \"1\"), \"Metformin ER Osmotic\" (2.2030481282, Outlier_Flag_2024 \"0\"), \"Metformin HCl\" (0.056431518), \"Metformin HCl ER\" (0.0599876952) in Avg_Spnd_Per_Dsg_Unt_Wghtd_2024",
     "verified_on": "2026-10-17",
     "note": "An osmotic metformin ER tablet (NADAC OSMOTIC TB) belongs to CMS's 'Metformin ER Osmotic' row, not to 'Metformin HCl ER'."
+  },
+  {
+    "id": "mfp-eliquis-5mg-00003-0894-2026-unit",
+    "where": "row",
+    "ndc": "00003089421",
+    "path": "mfp.prices.0.unit_price.value",
+    "value": 4.145072,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 11: ['2026', 'ELIQUIS; ELIQUIS SPRINKLE', 'APIXABAN', '00003-0894', '00003-0894-21', '', '', '1/1/2026', '12/31/2026', '$231.00', '$4.145072', '', '', '', '', '8/15/2024', 'End Date', 'Added for IPAY 2026 announcement. End dated to reflect inflation adjustment']",
+    "verified_on": "2026-12-02",
+    "note": "ELIQUIS 5 MG TABLET. Medicare's negotiated price per unit for NDC-9 00003-0894, 2026-01-01 to 2026-12-31 (column NDC-9 MFP per Unit Price)."
+  },
+  {
+    "id": "mfp-eliquis-5mg-00003-0894-2027-unit",
+    "where": "row",
+    "ndc": "00003089421",
+    "path": "mfp.prices.1.unit_price.value",
+    "value": 4.257193,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 12: ['2026', 'ELIQUIS; ELIQUIS SPRINKLE', 'APIXABAN', '00003-0894', '00003-0894-21', '', '', '1/1/2027', '12/31/2027', '$237.25', '$4.257193', '', '', '', '', '11/23/2026', 'End Date', 'Inflation adjustment for IPAY 2026 NDC. End dated to reflect inflation adjustment']",
+    "verified_on": "2026-12-02",
+    "note": "ELIQUIS 5 MG TABLET. The inflation-adjusted negotiated price per unit from 2027-01-01; the file of 2026-11-25 ends it on 2027-12-31 (the 2028 price follows, record 13). Listed now, it applies only from 2027-01-01."
+  },
+  {
+    "id": "mfp-eliquis-5mg-00003-0894-2027-30day",
+    "where": "row",
+    "ndc": "00003089421",
+    "path": "mfp.prices.1.price_30day.value",
+    "value": 237.25,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 12: ['2026', 'ELIQUIS; ELIQUIS SPRINKLE', 'APIXABAN', '00003-0894', '00003-0894-21', '', '', '1/1/2027', '12/31/2027', '$237.25', '$4.257193', '', '', '', '', '11/23/2026', 'End Date', 'Inflation adjustment for IPAY 2026 NDC. End dated to reflect inflation adjustment']",
+    "verified_on": "2026-12-02",
+    "note": "ELIQUIS 5 MG TABLET. Negotiated price for a 30-day equivalent supply from 2027-01-01 (column Single MFP per 30 DES); 2026 is $231.00 (CSV record 11)."
+  },
+  {
+    "id": "mfp-entresto-sprinkle-00078-1231-recalc-unit",
+    "where": "row",
+    "ndc": "00078123120",
+    "path": "mfp.prices.1.unit_price.value",
+    "value": 5.521349,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 131: ['2026', 'ENTRESTO; ENTRESTO SPRINKLE', 'VALSARTAN / SACUBITRILAT', '00078-1231', '00078-1231-20', '', '', '1/1/2026', '5/31/2026', '$295.00', '$1.229167', '', '', '', '', '5/25/2026', 'End Date', 'Imputed price end dated to 05/31/2026']; CSV record 132: ['2026', 'ENTRESTO; ENTRESTO SPRINKLE', 'VALSARTAN / SACUBITRILAT', '00078-1231', '00078-1231-20', '', '', '6/1/2026', '12/31/2026', '$295.00', '$5.521349', '', '', '', '', '5/25/2026', 'Recalc', 'Price recalculated based on sufficient NDC data']; CSV record 133: ['2026', 'ENTRESTO; ENTRESTO SPRINKLE', 'VALSARTAN / SACUBITRILAT', '00078-1231', '00078-1231-20', '', '', '1/1/2027', '12/31/2026', '$302.98', '$1.262414', '', '', '', '', '11/25/2025', 'Deselect', 'NDC deselected from negotiation program with end date of 12/31/2026']",
+    "verified_on": "2026-12-02",
+    "note": "ENTRESTO SPRINKLE 6-6 MG PELLET. CMS recalculated the per-unit price from 2026-06-01 (Recalc); the imputed $1.229167 ran to 2026-05-31 and is prices.0. Record 133 (Deselect) ends before it starts, so it never applies and is left out: Entresto leaves the program after 2026-12-31."
+  },
+  {
+    "id": "mfp-imbruvica-57962-0007-2026-unit",
+    "where": "mfp_without_nadac",
+    "key": "579620007",
+    "path": "prices.0.unit_price.value",
+    "value": 59.130971,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 174: ['2026', 'IMBRUVICA', 'IBRUTINIB', '57962-0007', '57962-0007-12', '', '', '1/1/2026', '12/31/2026', '$9,319.00', '$59.130971', '', '', '', '', '8/15/2024', 'End Date', 'Added for IPAY 2026 announcement. End dated to reflect inflation adjustment']",
+    "verified_on": "2026-12-02",
+    "note": "IMBRUVICA (ibrutinib), NDC-9 57962-0007, 2026. No NADAC row has an NDC-9 of this selected drug, so its prices are listed in mfp_without_nadac, not on a row."
+  },
+  {
+    "id": "mfp-eliquis-5mg-00003-0894-2028-unit",
+    "where": "row",
+    "ndc": "00003089421",
+    "path": "mfp.prices.2.unit_price.value",
+    "value": 4.40044,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 13: ['2026', 'ELIQUIS; ELIQUIS SPRINKLE', 'APIXABAN', '00003-0894', '00003-0894-21', '', '', '1/1/2028', '', '$245.23', '$4.400440', '', '', '', '', '11/23/2026', 'Inflation', 'Inflation adjustment for IPAY 2026 NDC']",
+    "verified_on": "2026-12-02",
+    "note": "ELIQUIS 5 MG TABLET. The 2028 negotiated price per unit (filed as $4.400440, Type of Update Inflation), from 2028-01-01 with no end date in the file: a future price on 2026-12-02, never today's."
+  },
+  {
+    "id": "mfp-trulicity-00002-1433-2028-unit",
+    "where": "row",
+    "ndc": "00002143380",
+    "path": "mfp.prices.0.unit_price.value",
+    "value": 74.039173,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 705: ['2028', 'TRULICITY', 'DULAGLUTIDE', '00002-1433', '00002-1433-80', '', '', '1/1/2028', '', '$150.00', '$74.039173', '', '', '', '', '11/23/2026', 'New IPAY', 'Added for IPAY 2028 announcement']",
+    "verified_on": "2026-12-02",
+    "note": "TRULICITY (dulaglutide), NDC-9 00002-1433, selected for 2028 (IPAY 2028, New IPAY): its negotiated price per unit from 2028-01-01, with no end date in the file. Before then it is a future price: the card shows Part D's figure and says when this one starts."
+  },
+  {
+    "id": "mfp-trulicity-00002-1433-2028-30day",
+    "where": "row",
+    "ndc": "00002143380",
+    "path": "mfp.prices.0.price_30day.value",
+    "value": 150.0,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 705: ['2028', 'TRULICITY', 'DULAGLUTIDE', '00002-1433', '00002-1433-80', '', '', '1/1/2028', '', '$150.00', '$74.039173', '', '', '', '', '11/23/2026', 'New IPAY', 'Added for IPAY 2028 announcement']",
+    "verified_on": "2026-12-02",
+    "note": "TRULICITY (dulaglutide), IPAY 2028: negotiated price for a 30-day equivalent supply from 2028-01-01 (column Single MFP per 30 DES), CMS's own number, never a package price."
+  },
+  {
+    "id": "mfp-rexulti-59148-0038-2028-unit",
+    "where": "row",
+    "ndc": "59148003813",
+    "path": "mfp.prices.0.unit_price.value",
+    "value": 29.909702,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 701: ['2028', 'REXULTI', 'BREXPIPRAZOLE', '59148-0038', '59148-0038-13', '', '', '1/1/2028', '', '$780.00', '$29.909702', '', '', '', '', '11/23/2026', 'New IPAY', 'Added for IPAY 2028 announcement']",
+    "verified_on": "2026-12-02",
+    "note": "REXULTI (brexpiprazole), NDC-9 59148-0038, selected for 2028 (IPAY 2028, New IPAY): its negotiated price per unit from 2028-01-01, with no end date in the file."
+  },
+  {
+    "id": "mfp-tradjenta-00597-0140-2028-renegotiated-unit",
+    "where": "row",
+    "ndc": "00597014030",
+    "path": "mfp.prices.1.unit_price.value",
+    "value": 2.900133,
+    "source_file": "selected-drug-list-mfp-data-file-20261125.zip",
+    "verified_via": "selected-drug-list-mfp-data-file-20261125.zip (sha256 70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced, 60,269 bytes; CMS serves it from the stable link https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip as cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip), member \"CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv\", read with Python zipfile + csv (utf-8-sig), not OpenBill's builder. Header (CSV record 1): ['IPAY', 'Selected Drug Name', 'Active Ingredient Name or Active Moiety Name', 'NDC-9', 'NDC-11', 'XREF NDC-11', 'HCPCS Code', 'MFP Effective Date', 'MFP End Date', 'Single MFP per 30 DES', 'NDC-9 MFP per Unit Price', 'HCPCS Code Dosage', 'HCPCS Code Dosage Price', 'HCPCS MFP Effective Date', 'HCPCS MFP End Date', 'As of Date', 'Type of Update', 'Remarks']. CSV record 555: ['2027', 'TRADJENTA', 'LINAGLIPTIN', '00597-0140', '00597-0140-30', '', '', '1/1/2027', '12/31/2027', '$78.00', '$2.794808', '', '', '', '', '11/23/2026', 'End Date', 'Selected for renegotiation in IPAY2028. End dated to reflect price adjustment']; CSV record 556: ['2028', 'TRADJENTA', 'LINAGLIPTIN', '00597-0140', '00597-0140-30', '', '', '1/1/2028', '', '$81.00', '$2.900133', '', '', '', '', '11/23/2026', 'Renegotiation', 'Selected for renegotiation in IPAY2028. New row added.']",
+    "verified_on": "2026-12-02",
+    "note": "TRADJENTA (linagliptin), NDC-9 00597-0140: selected for 2027 and renegotiated for 2028. The 2027 price ($2.794808, record 555, IPAY 2027) ends 2027-12-31; the renegotiated price from 2028-01-01 is filed under IPAY 2028 (record 556), and its reason names that year."
+  },
+  {
+    "id": "fee-ohio-lowest-tier",
+    "where": "medicaid_dispensing_fees",
+    "key": "Ohio",
+    "path": "fee_low.value",
+    "value": 8.3,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 21 read with pdftotext -raw -enc UTF-8 -f 21 -l 21 (poppler), not OpenBill's transcription. Ohio, column Professional Dispensing Fee: \"Professional dispensing fee is tiered: Less than 49,999 prescriptions per year = $15.47 Between than 50,000 and 74,999 prescriptions per year = $11.40; Between than 75,000 and 99,999 prescriptions per year = $9.51; 100,000 or more prescriptions per year = $8.30\" (line breaks joined)",
+    "verified_on": "2026-11-08",
+    "note": "Ohio's lowest standard retail tier (100,000 or more prescriptions a year)."
+  },
+  {
+    "id": "fee-ohio-highest-tier",
+    "where": "medicaid_dispensing_fees",
+    "key": "Ohio",
+    "path": "fee_high.value",
+    "value": 15.47,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 21 read with pdftotext -raw -enc UTF-8 -f 21 -l 21 (poppler), not OpenBill's transcription. Ohio, column Professional Dispensing Fee: \"Professional dispensing fee is tiered: Less than 49,999 prescriptions per year = $15.47 Between than 50,000 and 74,999 prescriptions per year = $11.40; Between than 75,000 and 99,999 prescriptions per year = $9.51; 100,000 or more prescriptions per year = $8.30\" (line breaks joined)",
+    "verified_on": "2026-11-08",
+    "note": "Ohio's highest standard retail tier (fewer than 49,999 prescriptions a year)."
+  },
+  {
+    "id": "fee-alaska-off-road-highest",
+    "where": "medicaid_dispensing_fees",
+    "key": "Alaska",
+    "path": "fee_high.value",
+    "value": 22.17,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 1 read with pdftotext -raw -enc UTF-8 -f 1 -l 1 (poppler), not OpenBill's transcription. Alaska, column Professional Dispensing Fee: \"On the Road, Non-Tribal Pharmacy- $11.80\", \"Off the Road, Non-Tribal Pharmacy - $22.17\", \"Tribal Health Pharmacy- $26.81\" (bullets, line breaks joined)",
+    "verified_on": "2026-11-08",
+    "note": "Alaska's off-road, non-tribal fee, the higher of its two standard retail fees ($11.80 on the road). The tribal-pharmacy rate ($26.81) is not a standard retail tier and is kept in fee_text only."
+  },
+  {
+    "id": "fee-kansas-single",
+    "where": "medicaid_dispensing_fees",
+    "key": "Kansas",
+    "path": "fee_low.value",
+    "value": 10.5,
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 8 read with pdftotext -raw -enc UTF-8 -f 8 -l 8 (poppler), not OpenBill's transcription. Kansas, column Professional Dispensing Fee: \"Professional dispensing fee is $10.50\" (line break joined)",
+    "verified_on": "2026-11-08",
+    "note": "Kansas has one standard retail fee, so fee_low and fee_high are both $10.50."
+  },
+  {
+    "id": "fee-texas-formula",
+    "where": "medicaid_dispensing_fees",
+    "key": "Texas",
+    "path": "formula",
+    "value": "((Acquisition Cost + Fixed Component) divided by (1 – the percentage used to calculate the Variable Component)) - Acquisition Cost) + Delivery Incentive + Preferred Generic Incentive",
+    "source_file": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf",
+    "verified_via": "medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf (sha256 37228fa0e1ae504bd20593f2703892bb3eeeadfe7964cf43f3fedecede33075d, 535,996 bytes, downloaded 2026-11-08 from https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf), page 26 read with pdftotext -raw -enc UTF-8 -f 26 -l 26 (poppler), not OpenBill's transcription. Texas, column Professional Dispensing Fee: \"Professional Dispensing fee is: ((Acquisition Cost + Fixed Component) divided by (1 – the percentage used to calculate the Variable Component)) - Acquisition Cost) + Delivery Incentive + Preferred Generic Incentive\" (line breaks joined), and no dollar figure",
+    "verified_on": "2026-11-08",
+    "note": "Texas gives its fee only as a formula, with no values for its parts, so the table writes no figure for Texas. The parentheses are as printed."
+  },
+  {
+    "id": "nadac-ozempic-1mg-pen",
+    "where": "row",
+    "ndc": "00169413001",
+    "path": "nadac.value",
+    "value": 332.00355,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169413001&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN\", nadac_per_unit \"332.00355\", pricing_unit \"ML\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
+  },
+  {
+    "id": "nadac-omeprazole-dr-20-cap",
+    "where": "row",
+    "ndc": "00781286810",
+    "path": "nadac.value",
+    "value": 0.03045,
+    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286810&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03045\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"",
+    "verified_on": "2026-11-08",
+    "note": "OMEPRAZOLE DR 20 MG CAPSULE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-11-04, the week nadac-national-average-drug-acquisition-cost-11-04-2026.csv is built from."
+  },
+  {
+    "id": "nadac-oxycontin-er-10-tab",
+    "where": "row",
+    "ndc": "59011041010",
+    "path": "nadac.value",
+    "value": 5.87472,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=59011041010&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"OXYCONTIN ER 10 MG TABLET\", nadac_per_unit \"5.87472\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "OXYCONTIN ER 10 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
+  },
+  {
+    "id": "nadac-biktarvy-tab",
+    "where": "row",
+    "ndc": "61958250101",
+    "path": "nadac.value",
+    "value": 136.75338,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=61958250101&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"BIKTARVY 50-200-25 MG TABLET\", nadac_per_unit \"136.75338\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "BIKTARVY 50-200-25 MG TABLET. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
+  },
+  {
+    "id": "nadac-humira-cf-40-syringe",
+    "where": "row",
+    "ndc": "00074024302",
+    "path": "nadac.value",
+    "value": 3368.77836,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00074024302&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"HUMIRA(CF) 40 MG/0.4 ML SYRINGE\", nadac_per_unit \"3368.77836\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"",
+    "verified_on": "2026-12-03",
+    "note": "HUMIRA(CF) 40 MG/0.4 ML SYRINGE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from."
+  },
+  {
+    "id": "partd-ozempic-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Ozempic|Semaglutide",
+    "path": "avg_per_unit.value",
+    "value": 306.47791837,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Ozempic\", Gnrc_Name \"Semaglutide\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"306.47791837\"",
+    "verified_on": "2026-12-03",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-omeprazole-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Omeprazole|Omeprazole",
+    "path": "avg_per_unit.value",
+    "value": 0.1715680411,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Omeprazole\", Gnrc_Name \"Omeprazole\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.1715680411\"",
+    "verified_on": "2026-12-03",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-oxycontin-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Oxycontin|Oxycodone HCl",
+    "path": "avg_per_unit.value",
+    "value": 11.300258648,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Oxycontin\", Gnrc_Name \"Oxycodone HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"11.300258648\"",
+    "verified_on": "2026-12-03",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-biktarvy-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Biktarvy|Bictegrav/Emtricit/Tenofov Ala",
+    "path": "avg_per_unit.value",
+    "value": 131.33003212,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Biktarvy\", Gnrc_Name \"Bictegrav/Emtricit/Tenofov Ala\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"131.33003212\"",
+    "verified_on": "2026-12-03",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "partd-humira-cf-avg-per-unit",
+    "where": "part_d_names",
+    "key": "Humira(Cf)|Adalimumab",
+    "path": "avg_per_unit.value",
+    "value": 3407.7232498,
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Humira(Cf)\", Gnrc_Name \"Adalimumab\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"3407.7232498\"",
+    "verified_on": "2026-12-03",
+    "note": "Part D data year 2024 (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024), all strengths and forms under the name. Same CMS dataset as DSD_PTD_RY26_P04_V10_DY24_BGM.csv, read through the data.cms.gov data API rather than the CSV."
+  },
+  {
+    "id": "join-ozempic-pen-00169413001",
+    "where": "row",
+    "ndc": "00169413001",
+    "path": "part_d.key",
+    "value": "Ozempic|Semaglutide",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169413001&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN\", nadac_per_unit \"331.93928\", pricing_unit \"ML\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Ozempic\", Gnrc_Name \"Semaglutide\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"306.47791837\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change unit_count_in_data_year (D05): Ozempic's pens are priced per ML; its tablets (0169-1704, FDA marketing start 2026-04-27) are priced per EA but were not on the market in data year 2024, so they no longer make the name's units mixed."
+  },
+  {
+    "id": "join-omeprazole-dr-00781286810",
+    "where": "row",
+    "ndc": "00781286810",
+    "path": "part_d.key",
+    "value": "Omeprazole|Omeprazole",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286810&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03045\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Omeprazole\", Gnrc_Name \"Omeprazole\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.1715680411\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change rx_forms_by_substance (D06): a delayed-release omeprazole capsule joins CMS's 'Omeprazole' row. That is the one release FDA's prescription omeprazole records carry: all are delayed release, so the DR marker does not set it apart."
+  },
+  {
+    "id": "join-oxycontin-59011041010",
+    "where": "row",
+    "ndc": "59011041010",
+    "path": "part_d.key",
+    "value": "Oxycontin|Oxycodone HCl",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=59011041010&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OXYCONTIN ER 10 MG TABLET\", nadac_per_unit \"5.87436\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Oxycontin\", Gnrc_Name \"Oxycodone HCl\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"11.300258648\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change trade_name_release_marker (D08): NADAC's 'OXYCONTIN ER' is the trade name OXYCONTIN with a release marker; FDA's form is extended release and CMS's single 'Oxycontin' row is that product."
+  },
+  {
+    "id": "join-biktarvy-61958250101",
+    "where": "row",
+    "ndc": "61958250101",
+    "path": "part_d.key",
+    "value": "Biktarvy|Bictegrav/Emtricit/Tenofov Ala",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=61958250101&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"BIKTARVY 50-200-25 MG TABLET\", nadac_per_unit \"136.75307\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Biktarvy\", Gnrc_Name \"Bictegrav/Emtricit/Tenofov Ala\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"131.33003212\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change trade_name_substance_prefix (D09): CMS cuts the generic name to 'Bictegrav/Emtricit/Tenofov Ala'; each cut word is the start of FDA's substance name (bictegravir, emtricitabine, tenofovir alafenamide)."
+  },
+  {
+    "id": "join-humira-cf-syringe-00074024302",
+    "where": "row",
+    "ndc": "00074024302",
+    "path": "part_d.key",
+    "value": "Humira(Cf)|Adalimumab",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00074024302&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"HUMIRA(CF) 40 MG/0.4 ML SYRINGE\", nadac_per_unit \"3368.43679\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Humira(Cf)\", Gnrc_Name \"Adalimumab\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"3407.7232498\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change presentation_words (D10): CMS lists 'Humira(Cf)' and 'Humira(Cf) Pen'; a syringe is not a pen, so it joins the plain row. The pen rows stay withheld: NADAC's per-unit values under the name differ by 1.5x or more."
+  },
+  {
+    "id": "join-meloxicam-7-5-tab-11788004601",
+    "where": "row",
+    "ndc": "11788004601",
+    "path": "part_d.key",
+    "value": "Meloxicam|Meloxicam",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=11788004601&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"MELOXICAM 7.5 MG TABLET\", nadac_per_unit \"0.01681\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2211788-046%22&limit=1\" -> product_ndc \"11788-046\", brand_name \"MELOXICAM\", generic_name \"Meloxicam\", dosage_form \"TABLET\", product_type \"HUMAN PRESCRIPTION DRUG\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> Mftr_Name \"Overall\" rows with Brnd_Name \"Meloxicam\": Gnrc_Name \"Meloxicam\" (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.0843149174\", Tot_Clms_2024 \"12080589\") and Gnrc_Name \"Meloxicam, Submicronized\" (\"15.479499144\", \"21714\")",
+    "verified_on": "2026-11-08",
+    "note": "Join change exact_generic_name (D07): CMS has two 'Meloxicam' rows; FDA's nonproprietary name 'Meloxicam' is exactly the first row's generic name, so the tablet joins it."
+  },
+  {
+    "id": "join-meloxicam-10-cap-70954007710-withheld",
+    "where": "row",
+    "ndc": "70954007710",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=70954007710&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"MELOXICAM 10 MG CAPSULE\", nadac_per_unit \"10.76152\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2270954-077%22&limit=1\" -> product_ndc \"70954-077\", generic_name \"Meloxicam\", dosage_form \"CAPSULE\", application_number \"ANDA211398\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> Mftr_Name \"Overall\" rows with Brnd_Name \"Meloxicam\": Gnrc_Name \"Meloxicam\" (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.0843149174\") and Gnrc_Name \"Meloxicam, Submicronized\" (\"15.479499144\"); the Submicronized row's makers are Lupin Pharmaceu and Novitium/Ani Ph",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for meloxicam capsules (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py): they are the submicronized product, which FDA's label does not name. Joining 'Meloxicam' would show $0.0843 against NADAC's $10.76, about 0.008x. Withheld as before."
+  },
+  {
+    "id": "join-fentanyl-100mcg-2ml-vial-00409909422-withheld",
+    "where": "row",
+    "ndc": "00409909422",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00409909422&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"FENTANYL 100 MCG/2 ML VIAL\", nadac_per_unit \"1.75935\", pricing_unit \"ML\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%220409-9094%22&limit=1\" -> product_ndc \"0409-9094\", generic_name \"FENTANYL CITRATE\", dosage_form \"INJECTION, SOLUTION\", route INTRAMUSCULAR and INTRAVENOUS, labeler_name \"Hospira, Inc.\", application_number \"NDA019115\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> Brnd_Name \"Fentanyl Citrate\", Gnrc_Name \"Fentanyl Citrate\": Overall and its one maker Teva USA (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"13.755870612\", Tot_Clms_2024 \"510\", Tot_Dsg_Unts_2024 \"62091\"); Brnd_Name \"Fentanyl Citrate*\", Gnrc_Name \"Fentanyl Citrate/PF\": Overall (\"1.6108356862\", \"15510\", \"33101.7\"), makers West-Ward/Hikma (4222 claims) and Hospira/Pfizer* (11288 claims)",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for fentanyl citrate vials (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py). Its pick, 'Fentanyl Citrate', is Teva's product at 121.75 units a claim; the vials' makers are under 'Fentanyl Citrate/PF', and FDA's name does not say preservative-free. Joining 'Fentanyl Citrate' showed $13.76 against NADAC's $1.75935 per mL, 7.82x. Withheld as before D07."
+  },
+  {
+    "id": "join-zoledronic-5mg-100ml-55111068852-withheld",
+    "where": "row",
+    "ndc": "55111068852",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=55111068852&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"ZOLEDRONIC ACID 5 MG/100 ML\", nadac_per_unit \"0.46565\", pricing_unit \"ML\", effective_date \"2026-10-21\", explanation_code \"1, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2255111-688%22&limit=1\" -> product_ndc \"55111-688\", generic_name \"Zoledronic Acid\", dosage_form \"INJECTION, SOLUTION\", labeler_name \"Dr.Reddy's Laboratories Ltd\", application_number \"ANDA091363\", package \"100 mL in 1 BOTTLE, GLASS (55111-688-52)\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> Brnd_Name \"Zoledronic Acid\": Gnrc_Name \"Zoledronic Acid\" Overall (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"21.578787773\", Tot_Clms_2024 \"3990\", Tot_Dsg_Unts_2024 \"20234.25\"); Gnrc_Name \"Zoledronic Acid/Mannitol-Water\" Overall (\"1.5434558978\", \"10184\", \"1016672\"), makers including Dr.Reddy'S Lab, Fresenius Kabi, Mylan Instituti and Meitheal Pharma; Gnrc_Name \"Zoledronic Ac/Mannitol/0.9nacl\" Overall (\"1.4790340372\", \"583\", \"58201\")",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for zoledronic acid (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py). Its pick, plain 'Zoledronic Acid', is the 4 mg/5 mL concentrate (5.07 units a claim); the 100 mL bottles' four NADAC labelers are makers of 'Zoledronic Acid/Mannitol-Water' (99.83 units a claim), and FDA names both \"Zoledronic Acid\". Joining the concentrate showed $21.58 against NADAC's $0.46565 per mL, 46.3x. Withheld as before D07."
+  },
+  {
+    "id": "join-solu-cortef-100mg-act-o-vial-00009001104-withheld",
+    "where": "row",
+    "ndc": "00009001104",
+    "path": "part_d_unmatched.code",
+    "value": "ambiguous_name",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00009001104&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"SOLU-CORTEF 100 MG ACT-O-VIAL\", nadac_per_unit \"24.68317\", pricing_unit \"EA\", effective_date \"2026-07-01\", explanation_code \"2, 5\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%220009-0011%22&limit=1\" -> product_ndc \"0009-0011\", brand_name \"Solu-Cortef\", generic_name \"hydrocortisone sodium succinate\", dosage_form \"INJECTION, POWDER, FOR SOLUTION\", package 0009-0011-04 \"25 VIAL, SINGLE-DOSE in 1 PACKAGE (0009-0011-04)  / 2 mL in 1 VIAL, SINGLE-DOSE\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> Brnd_Name \"Solu-Cortef\": Gnrc_Name \"Hydrocortisone Sod Succinate\" Overall (Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"12.01811396\", Tot_Clms_2024 \"1790\", Tot_Dsg_Unts_2024 \"10275.5\") and Gnrc_Name \"Hydrocortisone Sodium Succ/PF\" Overall (\"13.825163871\", \"13384\", \"100019.85\")",
+    "verified_on": "2026-11-08",
+    "note": "The exact-generic rule (D07) is refused for Solu-Cortef (EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py). FDA's name does not say which of CMS's plain and '/PF' rows a vial is, and both rows count mL (fractional unit totals; FDA's vial holds 2 mL) where NADAC prices the vial. Joining the plain row showed $12.02 against NADAC's $24.68317 per vial, 0.49x. Withheld as before D07."
+  },
+  {
+    "id": "join-ozempic-tablet-00169170430-not-in-year",
+    "where": "row",
+    "ndc": "00169170430",
+    "path": "part_d_unmatched.code",
+    "value": "not_in_data_year",
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169170430&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OZEMPIC 4 MG TABLET\", nadac_per_unit \"33.18905\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=10000\" -> row Brnd_Name \"Ozempic\", Gnrc_Name \"Semaglutide\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"306.47791837\" (data year 2024)",
+    "verified_on": "2026-11-08",
+    "note": "Ozempic tablets are priced per EA, Ozempic's pens per ML, and CMS's 2024 average is of the pens: the tablet was not on the market in 2024, so the 2024 average is not its figure (D05)."
+  },
+  {
+    "id": "fda-ozempic-tablet-00169170430-start",
+    "where": "row",
+    "ndc": "00169170430",
+    "path": "part_d_unmatched.start",
+    "value": "2026-04-27",
+    "source_file": "ndctext.zip",
+    "verified_via": "curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%220169-1704%22&limit=1\" -> product_ndc \"0169-1704\", brand_name \"OZEMPIC\", dosage_form \"TABLET\", marketing_start_date \"20260427\", application_number \"NDA213051\"; packaging 0169-1704-30 marketing_start_date \"20260427\"",
+    "verified_on": "2026-11-08",
+    "note": "The FDA NDC Directory's marketing start date for package 0169-1704-30, read through the openFDA NDC API rather than ndctext.zip."
+  },
+  {
+    "id": "nadac-history-tresiba-u100-low",
+    "where": "row",
+    "ndc": "00169266015",
+    "path": "nadac_history.low.value",
+    "value": 9.02986,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&limit=200\" -> count 48: every weekly file from as_of_date 2026-01-07 to 2026-12-02 (the 48 weeks the yearly file of 2026-12-02 stacks), pricing_unit \"ML\" in all 48; the lowest nadac_per_unit is \"9.02986\", filed in the weeks of 2026-05-20, 2026-05-27, 2026-06-03 and 2026-06-10; the first: ndc_description \"TRESIBA FLEXTOUCH 100 UNIT/ML\", nadac_per_unit \"9.02986\", pricing_unit \"ML\", effective_date \"2026-05-20\", as_of_date \"2026-05-20\"",
+    "verified_on": "2026-12-02",
+    "note": "The lowest weekly NADAC of 2026 to 2026-12-02 for TRESIBA FLEXTOUCH 100 UNIT/ML, first filed in the weekly file of 2026-05-20 inside the yearly NADAC file (FX-04)."
+  },
+  {
+    "id": "nadac-history-tresiba-u100-high",
+    "where": "row",
+    "ndc": "00169266015",
+    "path": "nadac_history.high.value",
+    "value": 32.51903,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&limit=200\" -> count 48: every weekly file from as_of_date 2026-01-07 to 2026-12-02 (the 48 weeks the yearly file of 2026-12-02 stacks), pricing_unit \"ML\" in all 48; the highest nadac_per_unit is \"32.51903\", in one week: ndc_description \"TRESIBA FLEXTOUCH 100 UNIT/ML\", nadac_per_unit \"32.51903\", pricing_unit \"ML\", effective_date \"2025-12-17\", as_of_date \"2026-01-07\"",
+    "verified_on": "2026-12-02",
+    "note": "The highest weekly NADAC of 2026 to 2026-12-02 for TRESIBA FLEXTOUCH 100 UNIT/ML, filed in the weekly file of 2026-01-07 inside the yearly NADAC file (FX-04)."
+  },
+  {
+    "id": "nadac-history-tresiba-u100-low-week",
+    "where": "row",
+    "ndc": "00169266015",
+    "path": "nadac_history.low.as_of_date",
+    "value": "2026-05-20",
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&limit=200\" -> count 48: every weekly file from as_of_date 2026-01-07 to 2026-12-02 (the 48 weeks the yearly file of 2026-12-02 stacks), pricing_unit \"ML\" in all 48; the low \"9.02986\" is first filed in the week with as_of_date \"2026-05-20\" (then 2026-05-27, 2026-06-03 and 2026-06-10)",
+    "verified_on": "2026-12-02",
+    "note": "The week the low was first filed in (the earliest of four weeks at that value), which the history's record names as its as_of_date (FX-04)."
+  },
+  {
+    "id": "partd-humira-cf-maker-abbvie",
+    "where": "part_d_names",
+    "key": "Humira(Cf)|Adalimumab",
+    "path": "makers.1",
+    "value": [
+      "Abbvie US LLC",
+      43590,
+      3412.9438416
+    ],
+    "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+    "verified_via": "curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Humira(Cf)\", Gnrc_Name \"Adalimumab\", Mftr_Name \"Abbvie US LLC\": Tot_Clms_2024 \"43590\", Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"3412.9438416\" (the row after Mftr_Name \"Cordavis Limite\": \"3030\", \"3332.6190916\")",
+    "verified_on": "2026-11-08",
+    "note": "A per-maker row (FX-05): [Mftr_Name, Tot_Clms_2024, Avg_Spnd_Per_Dsg_Unt_Wghtd_2024], in the file's order."
+  },
+  {
+    "id": "join-betadine-spray-67618016003-otc",
+    "where": "row",
+    "ndc": "67618016003",
+    "path": "part_d_unmatched.code",
+    "value": "otc_no_fda_record",
+    "source_file": "ndctext.zip",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=67618016003&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"BETADINE 5% SPRAY\", nadac_per_unit \"0.07048\", pricing_unit \"ML\", effective_date \"2026-05-20\", explanation_code \"4, 5, 6\", otc \"Y\", as_of_date \"2026-11-04\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=product_ndc:%2267618-160%22&limit=1\" and the same with product_ndc 67618-0160 -> error NOT_FOUND \"No matches found!\" for both (5-3-2 and 5-4-1 forms of NDC 67618-0160-03); and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Betadine\", Gnrc_Name \"Povidone-Iodine\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.6202083333\"",
+    "verified_on": "2026-11-08",
+    "note": "Join change otc_needs_fda_record: an OTC NDC (NADAC OTC 'Y') with no FDA record cannot pass the OTC monograph check, so it no longer takes CMS's prescription 'Betadine' row ($0.6202083333 against NADAC's $0.07048 per mL, 8.8x)."
   }
 ]

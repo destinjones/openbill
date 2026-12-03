@@ -77,8 +77,9 @@ def _text(fragment: str) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).replace("\xa0", " ").split())
 
 
-def iter_zip_links(page: str):
-    """(href, inner html, the next 160 characters) for each <a ... href="....zip" ...>...</a>.
+def iter_zip_links(page: str, href_re: re.Pattern = HREF_ZIP_RE):
+    """(href, inner html, the next 160 characters) for each <a ... href="....zip" ...>...</a>
+    (or, with href_re, each link whose href that pattern finds in its tag; group 1 is the href).
 
     One forward pass: each "<a" tag start, its first ">", the href in that tag and the first
     "</a>" after it are each found once, so the work is linear in the page. With no ">" or no
@@ -92,7 +93,7 @@ def iter_zip_links(page: str):
         gt = page.find(">", m.end())
         if gt < 0:
             return
-        h = HREF_ZIP_RE.search(page, m.end(), gt)
+        h = href_re.search(page, m.end(), gt)
         if not h:
             pos = gt + 1
             continue

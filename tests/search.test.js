@@ -2,11 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { SYNONYMS, SUGGEST_MIN_LENGTH, normalizeQuery, groupProducts, buildIndex, search, enterChoice, suggest, editDistance } from '../src/core/search.js';
-import { linkRows } from '../src/core/pack.js';
+import { ALIAS_SOURCES, SEARCH_TEXT, SEARCH_TEXT_MAX, SUGGEST_MIN_LENGTH, SUGGEST_TWO_EDITS, SYNONYMS, buildIndex, editDistance, enterChoice, groupProducts, normalizeQuery, search, searchScreen, searchTables, searchText, suggest } from '../src/core/search.js';
+import { DRUGS_SCHEMA, linkRows } from '../src/core/pack.js';
+import { clipText } from '../src/core/hash.js';
+import { issueUrl } from '../src/core/report.js';
 
-const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json', import.meta.url), 'utf8'));
-const LINKED = linkRows(FIXTURE);
+// The search tests read the sample's rows; which schema labels them is tests/pack.test.js's
+// concern. So the sample is linked as the schema pack.js reads, whichever file holds it now.
+const FIXTURE_FILE = ['drugs.v3.sample.json', 'drugs.v4.sample.json'].map((f) => new URL(`./fixtures/${f}`, import.meta.url)).find((u) => existsSync(u));
+const FIXTURE = JSON.parse(readFileSync(FIXTURE_FILE, 'utf8'));
+const LINKED = linkRows({ ...FIXTURE, schema: DRUGS_SCHEMA });
 const products = groupProducts(LINKED);
 const index = buildIndex(products);
 const names = (results) => results.map((r) => r.product.name);
@@ -179,11 +184,12 @@ test('search on data/drugs.json when present', (t) => {
     t.skip(`data/drugs.json is not readable JSON right now (${e.message}); another step may be writing it`);
     return;
   }
-  if (doc.schema !== 'openbill.drugs/3') {
-    t.skip(`data/drugs.json is schema ${JSON.stringify(doc.schema)}, not openbill.drugs/3 yet`);
+  if (doc.schema !== DRUGS_SCHEMA) {
+    t.skip(`data/drugs.json is schema ${JSON.stringify(doc.schema)}, not ${DRUGS_SCHEMA}`);
     return;
   }
-  const idx = buildIndex(groupProducts(linkRows(doc)));
+  // As the page builds it: with FDA's names and the negotiated-price table (FX-09).
+  const idx = buildIndex(groupProducts(linkRows(doc)), searchTables(doc));
   search(idx, 'warm up');
   const { median } = timeSearches(idx, [...QUERIES, 'metformin', 'atorvastatin 20', 'insulin', 'eliquis']);
   assert.ok(median < 10, `median search ${median.toFixed(2)} ms over ${idx.products.length} products`);
@@ -232,12 +238,15 @@ test('editDistance counts insertions, deletions, substitutions and adjacent swap
 test('suggest: "metfromin" → METFORMIN, only for queries that find nothing', () => {
   assert.deepEqual(search(index, 'metfromin'), []);
   const s = suggest(index, 'metfromin');
-  assert.deepEqual(s, [{ query: 'METFORMIN', distance: 1 }]);
+  // These pins used to be { query, distance }. A suggestion now says which line labels it (FX-09):
+  // 'close' for a misspelling, 'different' for a name NADAC lacks that is spelled like another.
+  assert.deepEqual(s, [{ query: 'METFORMIN', distance: 1, kind: 'close' }]);
   assert.deepEqual(names(search(index, s[0].query)), ['METFORMIN HCL 500 MG TABLET']);
-  // Two edits are allowed for words of 5 letters or more; the other words are kept.
-  assert.deepEqual(suggest(index, 'metfrmn 500 mg')[0], { query: 'METFORMIN 500 MG', distance: 2 });
-  assert.deepEqual(suggest(index, 'eliqus'), [{ query: 'ELIQUIS', distance: 1 }]);
-  assert.deepEqual(suggest(index, 'apixibin')[0], { query: 'APIXABAN', distance: 2 });
+  // Two edits are allowed for words of SUGGEST_TWO_EDITS letters or more (it was 5; ADVIL is two
+  // edits from ADVAIR); the other words are kept.
+  assert.deepEqual(suggest(index, 'metfrmn 500 mg')[0], { query: 'METFORMIN 500 MG', distance: 2, kind: 'close' });
+  assert.deepEqual(suggest(index, 'eliqus'), [{ query: 'ELIQUIS', distance: 1, kind: 'close' }]);
+  assert.deepEqual(suggest(index, 'apixibin')[0], { query: 'APIXABAN', distance: 2, kind: 'close' });
   // A Part D name of a linked row is in the vocabulary too.
   assert.ok(index.vocab.has('FIXTULIN'));
   assert.equal(suggest(index, 'fixtullin')[0].query, 'FIXTULIN');
@@ -478,16 +487,22 @@ test('suggest does not offer a longer word that merely holds the query, or two e
   const rows = [row('NYSTATIN 100,000 UNIT/ML SUSP', 1), row('RAPID 5 MG TABLET', 2), row('METFORMIN 500 MG TABLET', 3), row('LOPIDOX 5 MG TABLET', 4)];
   const idx = buildIndex(groupProducts(rows));
   assert.deepEqual(suggest(idx, 'statin'), []);
-  assert.deepEqual(suggest(idx, 'lapid'), [{ query: 'RAPID', distance: 1 }], 'one edit may change the first letter');
-  assert.deepEqual(suggest(idx, 'tapis'), [], 'two edits may not');
-  assert.deepEqual(suggest(idx, 'etformin'), [{ query: 'METFORMIN', distance: 1 }]);
-  assert.deepEqual(suggest(idx, 'metfromn'), [{ query: 'METFORMIN', distance: 2 }]);
+  assert.deepEqual(suggest(idx, 'lapid'), [{ query: 'RAPID', distance: 1, kind: 'close' }], 'one edit may change the first letter');
+  assert.deepEqual(suggest(idx, 'tapis'), [], 'two edits may not (and a 5-letter word gets one)');
+  // "tapis" no longer reaches the first-letter rule, so a 7-letter word checks it: two edits from
+  // LOPIDOX keeping the L is offered, two edits that change it are not.
+  assert.deepEqual(suggest(idx, 'lopidaz'), [{ query: 'LOPIDOX', distance: 2, kind: 'close' }]);
+  assert.deepEqual(suggest(idx, 'topidoz'), [], 'two edits may not change the first letter');
+  assert.deepEqual(suggest(idx, 'etformin'), [{ query: 'METFORMIN', distance: 1, kind: 'close' }]);
+  assert.deepEqual(suggest(idx, 'metfromn'), [{ query: 'METFORMIN', distance: 2, kind: 'close' }]);
 });
 
 // ---------------------------------------------------------------------------------------------
 // The real data: what the audit's table asked for (OB-04, OB-06, OB-13, OB-08, J15).
 
 let real;
+let realDoc = null;
+/** The index the page builds from data/drugs.json, with its tables (searchTables), or a skip. */
 function realIndex(t) {
   if (real !== undefined) {
     if (!real) t.skip('data/drugs.json is not here');
@@ -497,7 +512,10 @@ function realIndex(t) {
   const path = new URL('../data/drugs.json', import.meta.url);
   try {
     const doc = JSON.parse(readFileSync(path, 'utf8'));
-    if (doc.schema === 'openbill.drugs/3') real = buildIndex(groupProducts(linkRows(doc)));
+    if (doc.schema === DRUGS_SCHEMA) {
+      realDoc = doc;
+      real = buildIndex(groupProducts(linkRows(doc)), searchTables(doc));
+    }
   } catch {
     real = null;
   }
@@ -648,4 +666,516 @@ test('real data: the audit’s NDC forms', (t) => {
     assert.ok(r.every((x) => x.guess), q);
     assert.equal(enterChoice(r), null, q);
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// FX-09: a brand NADAC does not price finds its generic through FDA's names; a name NADAC does
+// not have says so; and the search screen's words (the stage 2 wording spec, area "Search").
+
+const FDA_DATE = '2026-11-06';
+const NADAC_DATE = '2026-11-04';
+const fdaRow = (name, ...generics) => ({ name, generics, source: 'fda_ndc', date: FDA_DATE });
+const mfpRow = (name, ingredient, ...prices) => ({ names: [name], ingredient, prices: prices.map(([effective_date, end_date, priced]) => ({ effective_date, end_date, priced })) });
+
+// Invented products, with the shapes the real ones have.
+const TABLE_ROWS = [
+  ...listed('FLUOXETINE HCL 20 MG CAPSULE', 20, 100),
+  ...listed('FLUOXETINE HCL 10 MG CAPSULE', 10, 200),
+  row('OLANZAPINE-FLUOXETINE 6-25 MG CAP', 300, { identity: { nonproprietary_name: 'olanzapine and fluoxetine hydrochloride' } }),
+  row('SULFAMETHOXAZOLE-TMP DS TABLET', 400, { identity: { nonproprietary_name: 'Sulfamethoxazole and Trimethoprim' } }),
+  row('METFORMIN HCL 500 MG TABLET', 500),
+  row('GRISEO 125 MG TAB', 600, { identity: { nonproprietary_name: 'Ultramicrosize griseo' } }),
+  row('PREMARIN 0.625 MG TABLET', 700),
+  row('ADVAIR DISKUS 100-50 INH', 800),
+  row('DOSE PACK 5 MG TABLET', 900),
+  row('EPINEPHRINE 0.3 MG AUTO-INJECT', 1000),
+  row('EPOGEN 2,000 UNIT/ML VIAL', 1100, { identity: { nonproprietary_name: 'epoetin alfa' } }),
+];
+const TABLES = {
+  aliases: [
+    fdaRow('PROZAC', 'Fluoxetine Hydrochloride'),
+    fdaRow('SARAFEM', 'Fluoxetine HCl'),
+    fdaRow('BACTRIM', 'Sulfamethoxazole and Trimethoprim'),
+    fdaRow('BACTRIM DS', 'Sulfamethoxazole and Trimethoprim'),
+    fdaRow('EPIPEN', 'Epinephrine'),
+    fdaRow('TWOFER', 'Fluoxetine Hydrochloride', 'Metformin Hydrochloride'),
+    fdaRow('PREMARIN', 'Estrogens, Conjugated'),
+    fdaRow('REVLIMID', 'lenalidomide'),
+    fdaRow('ULTRAM', 'tramadol hydrochloride'),
+    fdaRow('PRIMAXIN', 'imipenem and cilastatin'),
+    fdaRow('COMBOTRIO', 'fluoxetine and zzzumab'),
+  ],
+  negotiated: [
+    mfpRow('IMBRUVICA', 'ibrutinib', ['2026-01-01', '2026-12-31', true]),
+    mfpRow('XTANDI', 'enzalutamide', ['2028-01-01', null, false]), // IPAY 2028: dates, no price yet
+    mfpRow('POMALYST', 'pomalidomide', ['2026-01-01', '2026-06-30', true]),
+  ],
+  nadacAsOf: NADAC_DATE,
+};
+const tableIndex = buildIndex(groupProducts(TABLE_ROWS), TABLES);
+const bareIndex = buildIndex(groupProducts(TABLE_ROWS));
+const keys = (screen) => screen.lines.map((l) => l.key);
+
+/** Phrases the reader-facing text must never use (stage 2 house rules). */
+const BANNED = ['pharmacies pay', 'what pharmacies pay', 'pharmacy pays', 'part d paid', 'medicare paid', 'medicare pays', 'cost-plus', 'cost plus', '$5.00 fee', "this week's", 'typical cash price', 'goodrx'];
+const banned = (text) => BANNED.filter((b) => text.toLowerCase().replace(/’/g, "'").includes(b));
+
+test('searchTables reads FDA’s names and the negotiated prices without NADAC, and invents nothing', () => {
+  const doc = {
+    sources: { fda_ndc: { as_of_date: FDA_DATE }, nadac: { as_of_date: NADAC_DATE } },
+    fda_names: { PROZAC: ['Fluoxetine Hydrochloride'], 'BACTRIM DS': ['Sulfamethoxazole and Trimethoprim'], EMPTY: [], WRONG: 'fluoxetine', BLANKS: ['', '  ', 7] },
+    mfp_without_nadac: {
+      '00003-0894': { ndc9: '00003-0894', selected_drug: 'ELIQUIS; ELIQUIS SPRINKLE', ingredient: 'apixaban', ipay: 2026, prices: [{ effective_date: '2026-01-01', end_date: '2026-12-31', unit_price: { value: 1.23, kind: 'usd' } }] },
+      '00003-0895': { ndc9: '00003-0895', selected_drug: 'ELIQUIS; ELIQUIS SPRINKLE', ingredient: 'apixaban', ipay: 2026, prices: [{ effective_date: '2027-01-01', end_date: null }] },
+      '50242-0040': { ndc9: '50242-0040', selected_drug: 'XOLAIR', ingredient: 'OMALIZUMAB', ipay: 2028, prices: [{ effective_date: '2028-01-01', end_date: null }] },
+      broken: null,
+      unnamed: { selected_drug: ' ', prices: [] },
+    },
+  };
+  const t = searchTables(doc);
+  assert.deepEqual(t.aliases, [
+    { name: 'PROZAC', generics: ['Fluoxetine Hydrochloride'], source: 'fda_ndc', date: FDA_DATE },
+    { name: 'BACTRIM DS', generics: ['Sulfamethoxazole and Trimethoprim'], source: 'fda_ndc', date: FDA_DATE },
+  ]);
+  // Every alias row names the file it comes from, in words the screen can show.
+  assert.ok(t.aliases.every((a) => typeof ALIAS_SOURCES[a.source] === 'string'));
+  assert.deepEqual(t.negotiated, [
+    {
+      names: ['ELIQUIS', 'ELIQUIS SPRINKLE'],
+      ingredient: 'apixaban',
+      prices: [
+        { effective_date: '2026-01-01', end_date: '2026-12-31', priced: true },
+        { effective_date: '2027-01-01', end_date: null, priced: false },
+      ],
+    },
+    { names: ['XOLAIR'], ingredient: 'OMALIZUMAB', prices: [{ effective_date: '2028-01-01', end_date: null, priced: false }] },
+  ]);
+  assert.equal(t.nadacAsOf, NADAC_DATE);
+  const empty = { aliases: [], negotiated: [], nadacAsOf: null };
+  for (const d of [null, undefined, {}, { fda_names: [], mfp_without_nadac: 'x', sources: [] }]) assert.deepEqual(searchTables(d), empty, JSON.stringify(d));
+  // No date is null, never a guess.
+  assert.deepEqual(searchTables({ fda_names: { A: ['a'] }, sources: { fda_ndc: { as_of_date: 7 } } }).aliases, [{ name: 'A', generics: ['a'], source: 'fda_ndc', date: null }]);
+});
+
+test('a brand NADAC does not price finds its generic, says so, and Enter never opens it', () => {
+  const s = searchScreen(tableIndex, 'Prozac');
+  assert.equal(s.kind, 'alias');
+  assert.deepEqual(s.lines, [
+    { key: 'search.alias', text: 'PROZAC is not priced under that name in NADAC. FDA lists its generic name as fluoxetine hydrochloride.' },
+    { key: 'search.alias.source', text: "Name match from FDA's NDC Directory, file of 2026-11-06." },
+    // The guard is the last line, directly above the first result.
+    { key: 'search.alias.guard', text: 'The prices below are for fluoxetine hydrochloride, not for PROZAC.' },
+  ]);
+  assert.deepEqual(s.suggestions, []);
+  // The generic's own products, in the generic's own order (decision 54), without the combination.
+  const generic = search(tableIndex, 'fluoxetine hydrochloride', { limit: 100 }).filter((r) => r.product.name !== 'OLANZAPINE-FLUOXETINE 6-25 MG CAP');
+  assert.deepEqual(names(s.results), names(generic));
+  assert.deepEqual(names(s.results).sort(), ['FLUOXETINE HCL 10 MG CAPSULE', 'FLUOXETINE HCL 20 MG CAPSULE']);
+  assert.ok(s.results.every((r) => r.alias.name === 'PROZAC' && r.generic === 'Fluoxetine Hydrochloride' && r.alias.source === 'fda_ndc'));
+  assert.ok(names(search(tableIndex, 'fluoxetine', { limit: 100 })).includes('OLANZAPINE-FLUOXETINE 6-25 MG CAP'), 'the generic itself still lists the combination');
+  // A brand's other words narrow by the product's names; one result is still not opened on Enter.
+  const one = searchScreen(tableIndex, 'prozac 20 mg cap');
+  assert.deepEqual(names(one.results), ['FLUOXETINE HCL 20 MG CAPSULE']);
+  assert.equal(one.kind, 'alias');
+  assert.equal(enterChoice(one.results), null, 'a generic’s price is not the brand’s; the reader chooses');
+  assert.deepEqual(names(search(tableIndex, 'prozac 20')), ['FLUOXETINE HCL 20 MG CAPSULE']);
+  assert.deepEqual(search(tableIndex, 'prozac 40'), []);
+  // A combination brand finds the combination, by FDA's name for it, with or without its suffix.
+  for (const q of ['bactrim', 'Bactrim DS', 'bactrim, ds']) {
+    const b = searchScreen(tableIndex, q);
+    assert.deepEqual(names(b.results), ['SULFAMETHOXAZOLE-TMP DS TABLET'], q);
+    assert.match(b.lines[0].text, /^BACTRIM( DS)? is not priced under that name in NADAC\. FDA lists its generic name as sulfamethoxazole and trimethoprim\.$/, q);
+  }
+  // FDA's spelling in lower case, but an abbreviation as FDA writes it; several generics, joined.
+  assert.equal(searchScreen(tableIndex, 'sarafem').lines[0].text, 'SARAFEM is not priced under that name in NADAC. FDA lists its generic name as fluoxetine HCl.');
+  const two = searchScreen(tableIndex, 'twofer');
+  assert.equal(two.lines[2].text, 'The prices below are for fluoxetine hydrochloride or metformin hydrochloride, not for TWOFER.');
+  assert.deepEqual(names(two.results).sort(), ['FLUOXETINE HCL 10 MG CAPSULE', 'FLUOXETINE HCL 20 MG CAPSULE', 'METFORMIN HCL 500 MG TABLET']);
+  // EPIPEN is epinephrine, never EPOGEN (two edits from it).
+  assert.deepEqual(names(searchScreen(tableIndex, 'epipen').results), ['EPINEPHRINE 0.3 MG AUTO-INJECT']);
+  assert.deepEqual(suggest(bareIndex, 'epipen'), [], 'without the table, a 6-letter word is not corrected by two edits');
+  // A brand NADAC prices under its own name never reaches the table.
+  const own = searchScreen(tableIndex, 'premarin');
+  assert.equal(own.kind, 'name');
+  assert.equal(own.results[0].alias, undefined);
+  // With no date for the table, no line claims one.
+  const undated = buildIndex(groupProducts(TABLE_ROWS), { ...TABLES, aliases: [{ ...fdaRow('PROZAC', 'Fluoxetine Hydrochloride'), date: null }] });
+  assert.deepEqual(keys(searchScreen(undated, 'prozac')), ['search.alias', 'search.alias.guard']);
+  // A row from another file names that file.
+  const ob = buildIndex(groupProducts(TABLE_ROWS), { aliases: [{ ...fdaRow('PROZAC', 'Fluoxetine Hydrochloride'), source: 'orange_book' }] });
+  assert.equal(searchScreen(ob, 'prozac').lines[1].text, "Name match from FDA's Orange Book, file of 2026-11-06.");
+});
+
+test('a name NADAC does not have says so, lists nothing else, and links the missing-drug form', () => {
+  const s = searchScreen(tableIndex, ' Revlimid ', { today: '2026-11-08' });
+  assert.equal(s.kind, 'missing');
+  assert.deepEqual(s.results, []);
+  assert.deepEqual(keys(s), ['search.absent', 'search.absent.scope', 'search.absent.report']);
+  assert.equal(s.lines[0].text, "REVLIMID is not in the NADAC file of 2026-11-04, under its own name or its generic's, so we have no average invoice price for it.");
+  assert.equal(s.lines[1].text, 'One reason a drug can be missing: CMS surveys retail pharmacies only, not closed-door or specialty pharmacies that fill mainly by mail.');
+  assert.equal(s.lines[2].text, 'Tell us it is missing (needs a free GitHub account)');
+  assert.equal(s.lines[2].href, issueUrl({ template: 'missing-drug.yml', title: 'Missing drug: REVLIMID', fields: { drug_name: 'Revlimid' } }));
+  assert.ok(s.lines.slice(0, 2).every((l) => l.href === undefined));
+  // By the generic name, and with a strength after the name.
+  assert.match(searchScreen(tableIndex, 'lenalidomide').lines[0].text, /^LENALIDOMIDE is not in the NADAC file of 2026-11-04,/);
+  assert.equal(searchScreen(tableIndex, 'revlimid 10 mg').kind, 'missing');
+  // ULTRAM (tramadol) starts "Ultramicrosize", a word of GRISEO's FDA name. That partial match is
+  // another medicine, so a known missing name lists nothing; without the table it is the partial line.
+  assert.deepEqual(search(tableIndex, 'ultram'), []);
+  assert.equal(searchScreen(tableIndex, 'ultram').kind, 'missing');
+  const partial = searchScreen(bareIndex, 'ultram');
+  assert.equal(partial.kind, 'partial');
+  assert.deepEqual(partial.lines, [{ key: 'search.partial', text: 'No drug is named “ultram”. These names contain it, so check the spelling.' }]);
+  assert.deepEqual(names(partial.results), ['GRISEO 125 MG TAB']);
+  // Never called missing while a product's names have a word of it (FLUOXETINE here).
+  assert.equal(searchScreen(tableIndex, 'combotrio').kind, 'none');
+  // No NADAC date, no claim about the NADAC file.
+  const undated = buildIndex(groupProducts(TABLE_ROWS), { ...TABLES, nadacAsOf: null });
+  assert.equal(searchScreen(undated, 'revlimid').kind, 'none');
+  // A name no table knows is no claim either.
+  assert.equal(searchScreen(tableIndex, 'zzqx').kind, 'none');
+});
+
+test('a negotiated price in force is named for a drug NADAC lacks; no price, no date or a past one is not', () => {
+  const live = searchScreen(tableIndex, 'imbruvica', { today: '2026-11-08' });
+  assert.deepEqual(keys(live), ['search.absent', 'search.mfp_no_nadac', 'search.absent.scope', 'search.absent.report']);
+  assert.equal(live.lines[1].text, 'IMBRUVICA has a Medicare negotiated price for 2026, but the NADAC file has no average invoice price to set beside it.');
+  assert.match(searchScreen(tableIndex, 'ibrutinib', { today: '2026-11-08' }).lines[1].text, /^IBRUTINIB has a Medicare negotiated price for 2026,/);
+  for (const [q, today, why] of [
+    ['imbruvica', null, 'no date to tell by'],
+    ['imbruvica', 'November 8', 'not an ISO date'],
+    ['imbruvica', '2025-12-31', 'not yet in force'],
+    ['imbruvica', '2027-01-01', 'ended'],
+    ['xtandi', '2028-06-01', 'IPAY 2028: no price in the file yet'],
+    ['pomalyst', '2026-11-08', 'ended 2026-06-30'],
+  ]) {
+    const s = searchScreen(tableIndex, q, { today });
+    assert.equal(s.kind, 'missing', `${q} ${why}`);
+    assert.ok(!keys(s).includes('search.mfp_no_nadac'), `${q} on ${today}: ${why}`);
+  }
+  assert.ok(keys(searchScreen(tableIndex, 'pomalyst', { today: '2026-06-30' })).includes('search.mfp_no_nadac'), 'in force on its last day');
+});
+
+test('nothing found: search.no_match and the hint, or a suggestion labelled for what it is', () => {
+  assert.deepEqual(searchScreen(tableIndex, 'zzqx'), {
+    kind: 'none',
+    results: [],
+    lines: [
+      { key: 'search.no_match', text: 'No drug matches “zzqx”. Check the spelling, or type the package code (NDC) on your label.' },
+      { key: 'search.hint', text: 'Type a drug name, brand or generic, or the 10- or 11-digit NDC printed on the package.' },
+    ],
+    suggestions: [],
+  });
+  assert.deepEqual(searchScreen(tableIndex, '   '), { kind: 'none', results: [], lines: [], suggestions: [] });
+  assert.deepEqual(searchScreen(tableIndex, null), { kind: 'none', results: [], lines: [], suggestions: [] });
+  // An NDC that is not in the file is never a missing name, and is not corrected.
+  const ndc = searchScreen(tableIndex, '12345-6789-01');
+  assert.deepEqual([ndc.kind, keys(ndc), ndc.suggestions], ['none', ['search.no_match', 'search.hint'], []]);
+  // With a suggestion, the suggestion row stands where search.no_match would (its slot is for
+  // "no match and no suggestion"), and the hint stays.
+  const typo = searchScreen(tableIndex, 'metfromin');
+  assert.deepEqual(keys(typo), ['search.hint']);
+  assert.deepEqual(typo.suggestions, [{ query: 'METFORMIN', distance: 1, kind: 'close', text: 'METFORMIN: close in spelling. Check it is your medicine.' }]);
+  // A misspelled brand is offered as itself, and then finds its generic.
+  assert.deepEqual(suggest(tableIndex, 'prozak'), [{ query: 'PROZAC', distance: 1, kind: 'close' }]);
+  assert.equal(searchScreen(tableIndex, 'PROZAC').kind, 'alias');
+  // A misspelled missing name is offered as itself, and then says it is missing.
+  assert.deepEqual(suggest(tableIndex, 'revlimd'), [{ query: 'REVLIMID', distance: 1, kind: 'close' }]);
+  // A word that only starts a table's name finds nothing, so it is spelled out.
+  assert.deepEqual(suggest(tableIndex, 'lenalidomid'), [{ query: 'LENALIDOMIDE', distance: 1, kind: 'close' }]);
+  // A known name NADAC lacks is spelled right: what is spelled like it is another medicine.
+  const diff = searchScreen(tableIndex, 'primaxin');
+  assert.equal(diff.kind, 'missing');
+  assert.deepEqual(diff.suggestions, [{ query: 'PREMARIN', distance: 2, kind: 'different', text: 'PREMARIN: spelled like “primaxin”, a different medicine' }]);
+});
+
+test('suggest never offers a different medicine as a near spelling of a short name, or a word from inside a name', () => {
+  assert.equal(SUGGEST_TWO_EDITS, 7);
+  // ADVIL is two edits from ADVAIR (FX-09); a 5-letter word gets one.
+  assert.deepEqual(suggest(tableIndex, 'advil'), []);
+  assert.deepEqual(keys(searchScreen(tableIndex, 'advil')), ['search.no_match', 'search.hint']);
+  // ZPACK is one edit from PACK, which only appears inside DOSE PACK: the first word offered begins a name.
+  assert.deepEqual(suggest(tableIndex, 'zpack'), []);
+  assert.deepEqual(suggest(tableIndex, 'dose pakc'), [{ query: 'DOSE PACK', distance: 1, kind: 'close' }], 'a later word may be any word');
+});
+
+test('searchText fills a slot, keeps the reader’s words to 80 characters and the names within the cap', () => {
+  assert.equal(searchText('search.alias.guard', { generic: 'fluoxetine hydrochloride', brand: 'PROZAC' }), 'The prices below are for fluoxetine hydrochloride, not for PROZAC.');
+  assert.equal(searchText('search.hint'), SEARCH_TEXT['search.hint']);
+  assert.throws(() => searchText('search.nope'), /no search text "search.nope"/);
+  assert.throws(() => searchText('search.alias', { brand: 'PROZAC' }), /search.alias needs \{generic\}/);
+  assert.throws(() => searchText('search.no_match', { query: '' }), /needs \{query\}/);
+  // FX-15: the query as typed, cut to 80 characters, and no further (so a long query can pass the cap).
+  const long = 'q'.repeat(200);
+  assert.equal(clipText(long), `${'q'.repeat(80)}…`);
+  assert.equal(searchText('search.no_match', { query: long }), `No drug matches “${'q'.repeat(80)}…”. Check the spelling, or type the package code (NDC) on your label.`);
+  // A long name from the data is cut, the longest first, until the line fits.
+  const generic = `${'a'.repeat(100)} and ${'b'.repeat(100)}`;
+  const brand = 'B'.repeat(60);
+  const alias = searchText('search.alias', { brand, generic });
+  assert.ok([...alias].length <= SEARCH_TEXT_MAX['search.alias'], alias);
+  assert.ok(alias.startsWith(`${brand} is not priced under that name in NADAC. FDA lists its generic name as aaa`), alias);
+  assert.ok(alias.endsWith('….'), alias);
+  const guard = searchText('search.alias.guard', { generic, brand: 'C'.repeat(150) });
+  assert.ok([...guard].length <= SEARCH_TEXT_MAX['search.alias.guard'], guard);
+  // Every slot, filled with long but likely values, keeps its cap.
+  const values = { brand: 'ABACAVIR-LAMIVUDINE-ZIDOVUDINE', generic: 'abacavir sulfate, lamivudine and zidovudine or abacavir sulfate and lamivudine', alias_source: ALIAS_SOURCES.orange_book, alias_date: FDA_DATE, name: 'LIDOCAINE HYDROCHLORIDE AND EPINEPHRINE BITARTRATE', nadac_asof: NADAC_DATE, mfp_year: '2027', suggestion: 'METFORMIN HCL ER 500 MG OSMOTIC TABLET', query: 'q'.repeat(10) };
+  for (const key of Object.keys(SEARCH_TEXT)) {
+    const text = searchText(key, values);
+    assert.ok([...text].length <= SEARCH_TEXT_MAX[key], `${key}: ${[...text].length} > ${SEARCH_TEXT_MAX[key]}: ${text}`);
+    assert.doesNotMatch(text, /\{\w+\}/, key);
+  }
+});
+
+test('SEARCH_TEXT and SEARCH_TEXT_MAX are the search.* slots of words.js, every one of them (S2C-07)', async () => {
+  const { SLOTS } = await import('../src/core/words.js');
+  const keys = Object.keys(SLOTS).filter((k) => k.startsWith('search.'));
+  assert.deepEqual(Object.keys(SEARCH_TEXT).sort(), [...keys].sort());
+  for (const k of keys) {
+    assert.equal(SEARCH_TEXT[k], SLOTS[k].text, k);
+    assert.equal(SEARCH_TEXT_MAX[k], SLOTS[k].max, k);
+  }
+});
+
+test('the search lines are the wording spec’s, with its caps, and use no banned phrase', () => {
+  // The stage 2 wording spec, area "Search (FX-09)", as written there.
+  assert.deepEqual(SEARCH_TEXT, {
+    'search.alias': '{brand} is not priced under that name in NADAC. FDA lists its generic name as {generic}.',
+    'search.alias.guard': 'The prices below are for {generic}, not for {brand}.',
+    'search.alias.source': 'Name match from {alias_source}, file of {alias_date}.',
+    'search.absent': "{name} is not in the NADAC file of {nadac_asof}, under its own name or its generic's, so we have no average invoice price for it.",
+    'search.absent.scope': 'One reason a drug can be missing: CMS surveys retail pharmacies only, not closed-door or specialty pharmacies that fill mainly by mail.',
+    'search.absent.report': 'Tell us it is missing (needs a free GitHub account)',
+    'search.mfp_no_nadac': '{name} has a Medicare negotiated price for {mfp_year}, but the NADAC file has no average invoice price to set beside it.',
+    'search.suggest.different': '{suggestion}: spelled like “{query}”, a different medicine',
+    'search.suggest.close': '{suggestion}: close in spelling. Check it is your medicine.',
+    'search.no_match': 'No drug matches “{query}”. Check the spelling, or type the package code (NDC) on your label.',
+    'search.partial': 'No drug is named “{query}”. These names contain it, so check the spelling.',
+    'search.hint': 'Type a drug name, brand or generic, or the 10- or 11-digit NDC printed on the package.',
+  });
+  assert.deepEqual(SEARCH_TEXT_MAX, { 'search.alias': 160, 'search.alias.guard': 140, 'search.alias.source': 80, 'search.absent': 160, 'search.absent.scope': 140, 'search.absent.report': 60, 'search.mfp_no_nadac': 140, 'search.suggest.different': 80, 'search.suggest.close': 80, 'search.no_match': 140, 'search.partial': 100, 'search.hint': 140 });
+  assert.deepEqual(ALIAS_SOURCES, { fda_ndc: "FDA's NDC Directory", orange_book: "FDA's Orange Book" });
+  for (const text of [...Object.values(SEARCH_TEXT), ...Object.values(ALIAS_SOURCES)]) assert.deepEqual(banned(text), [], text);
+  // And every line the screens above produce.
+  for (const q of ['prozac', 'bactrim', 'revlimid', 'imbruvica', 'ultram', 'primaxin', 'metfromin', 'zzqx', 'advil']) {
+    const s = searchScreen(tableIndex, q, { today: '2026-11-08' });
+    for (const text of [...s.lines.map((l) => l.text), ...s.suggestions.map((x) => x.text)]) assert.deepEqual(banned(text), [], `${q}: ${text}`);
+  }
+});
+
+/** An alias table as large as FDA's (4,032 rows): half name a generic the products have, half one they do not. */
+function syntheticTables(n) {
+  const letters = (k) => {
+    let s = '';
+    for (let v = k + 1; v > 0; v = Math.floor((v - 1) / 26)) s = String.fromCharCode(65 + ((v - 1) % 26)) + s;
+    return s;
+  };
+  const aliases = Array.from({ length: n }, (_, k) => ({ name: `TRADE${letters(k)}`, generics: [k % 2 ? `generic${k % 900}` : `ABSENT${letters(k)}`], source: 'fda_ndc', date: FDA_DATE }));
+  return { aliases, negotiated: [mfpRow('TRADEZZ', 'absentzz', ['2026-01-01', null, true])], nadacAsOf: NADAC_DATE };
+}
+
+test('search stays within its budget with FDA’s names in the index', (t) => {
+  const rows = synthetic(6000, 5);
+  const plain = buildIndex(groupProducts(rows));
+  const t0 = performance.now();
+  const idx = buildIndex(groupProducts(rows), syntheticTables(4032));
+  const build = performance.now() - t0;
+  assert.equal(idx.aliases.size, 4032);
+  // TRADEB names generic1, which products have; TRADEA names a generic they do not.
+  assert.equal(searchScreen(idx, 'tradeb').kind, 'alias');
+  assert.equal(searchScreen(idx, 'tradea').kind, 'missing');
+  const queries = [...QUERIES, 'tradeb', 'tradea', 'tradeab', 'trade', 'tradezz', 'tradeb 25 mg', 'tradex hcl'];
+  search(idx, 'warm up');
+  const { median, max, slowestQuery } = timeSearches(idx, queries);
+  assert.ok(median < 10, `median search ${median.toFixed(2)} ms`);
+  assert.ok(max < 50, `slowest query "${slowestQuery}", best of three: ${max.toFixed(2)} ms`);
+  t.diagnostic(`with 4,032 alias rows: slowest best of three ${max.toFixed(2)} ms, median ${median.toFixed(2)} ms; build ${build.toFixed(0)} ms; ${idx.known.size} known names, ${idx.extra.size} table words (index without the table: ${plain.vocab.size} words)`);
+  assert.ok(build < 2000, `index build ${build.toFixed(0)} ms`);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The real data: FX-09's findings and D12's names (decision 55: a refresh needs no test edit, so a
+// case whose premise no longer holds says so and steps aside).
+
+const realScreen = (idx, q) => searchScreen(idx, q, { today: '2026-11-08', limit: 1000 });
+/** Whether NADAC names a product with the brand itself; then the alias table is not consulted. */
+const ownName = (idx, brand) => search(idx, brand, { limit: 1000 }).some((r) => !r.alias && r.match !== 'partial');
+
+test('real data: every alias row names its source file and date', (t) => {
+  const idx = realIndex(t);
+  if (!idx) return;
+  const { aliases, nadacAsOf } = searchTables(realDoc);
+  assert.ok(aliases.length > 1000, `${aliases.length} alias rows`);
+  const date = realDoc.sources.fda_ndc.as_of_date;
+  assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(aliases.every((a) => ALIAS_SOURCES[a.source] && a.date === date && a.generics.length > 0));
+  assert.equal(nadacAsOf, realDoc.sources.nadac.as_of_date);
+  t.diagnostic(`${aliases.length} rows from ${ALIAS_SOURCES.fda_ndc}, file of ${date}; ${idx.known.size} known names; ${idx.extra.size} words only the tables use`);
+});
+
+test('real data: FX-09’s brands find their generic, under the alias lines', (t) => {
+  const idx = realIndex(t);
+  if (!idx) return;
+  // Each result is that ingredient by one of its names: its own, or FDA's for its NDCs (a store
+  // brand such as ACID REDUCER is famotidine by FDA's name).
+  for (const [q, want] of [
+    ['prozac', /\bFLUOXETINE\b/],
+    ['pepcid', /\bFAMOTIDINE\b/],
+    ['zithromax', /\bAZITHROMYCIN\b/],
+    ['bactrim', /\bSULFAMETHOXAZOLE\b/],
+    ['ativan', /\bLORAZEPAM\b/],
+    ['valium', /\bDIAZEPAM\b/],
+    ['augmentin', /\bAMOX(ICILLIN)?\b/],
+    ['norco', /\bHYDROCODONE\b/],
+    ['epipen', /\bEPINEPHRINE\b/],
+  ]) {
+    if (ownName(idx, q)) {
+      t.diagnostic(`${q}: NADAC names it now`);
+      continue;
+    }
+    if (!idx.aliases.has(normalizeQuery(q))) {
+      t.diagnostic(`${q}: not in FDA's names in this data`);
+      continue;
+    }
+    const s = realScreen(idx, q);
+    assert.equal(s.kind, 'alias', q);
+    assert.ok(s.results.length > 0, q);
+    for (const r of s.results) assert.ok(r.product.names.some((n) => want.test(n.toUpperCase())), `${q} → ${r.product.name}: ${r.product.names.join(' / ')}`);
+    assert.deepEqual(keys(s), ['search.alias', 'search.alias.source', 'search.alias.guard'], q);
+    assert.match(s.lines[0].text, new RegExp(`^${q.toUpperCase()} is not priced under that name in NADAC\\. FDA lists its generic name as `), q);
+    assert.equal(s.lines[1].text, `Name match from FDA's NDC Directory, file of ${realDoc.sources.fda_ndc.as_of_date}.`);
+    assert.equal(enterChoice(s.results), null, q);
+  }
+  // EPIPEN never opens EPOGEN, nor lists it.
+  assert.ok(!names(realScreen(idx, 'epipen').results).some((n) => /EPOGEN/.test(n)));
+  assert.ok(!suggest(idx, 'epipen').some((s) => /EPOGEN/.test(s.query)));
+  // A strength after the brand narrows to it.
+  if (idx.aliases.has('PROZAC') && !ownName(idx, 'prozac')) {
+    const r = realScreen(idx, 'prozac 20 mg cap').results;
+    assert.ok(r.length > 0 && r.every((x) => /^FLUOXETINE HCL 20 MG CAP/.test(x.product.name)), names(r).join(' | '));
+  }
+});
+
+test('real data: names NADAC does not have say so (D12), and are never another medicine', (t) => {
+  const idx = realIndex(t);
+  if (!idx) return;
+  for (const q of ['revlimid', 'lenalidomide', 'xtandi', 'ibrance', 'vyndamax', 'imbruvica', 'pomalyst', 'ofev', 'jakafi']) {
+    if (ownName(idx, q)) {
+      t.diagnostic(`${q}: NADAC names it now`);
+      continue;
+    }
+    const known = idx.known.get(normalizeQuery(q));
+    if (!known) {
+      t.diagnostic(`${q}: no table knows it in this data`);
+      continue;
+    }
+    const s = realScreen(idx, q);
+    if (s.kind === 'alias') {
+      // FDA's generic name for it has NADAC products of its own (OFEV is nintedanib): those, labelled.
+      const generics = new Set(idx.aliases.get(normalizeQuery(q)).generics);
+      assert.ok(s.results.every((r) => generics.has(r.generic)), q);
+      t.diagnostic(`${q}: NADAC has its generic: ${names(s.results).slice(0, 2).join(', ')}`);
+      continue;
+    }
+    assert.equal(s.kind, 'missing', q);
+    assert.deepEqual(s.results, [], q);
+    assert.equal(s.lines[0].text, `${known.name} is not in the NADAC file of ${realDoc.sources.nadac.as_of_date}, under its own name or its generic's, so we have no average invoice price for it.`);
+    assert.ok(s.suggestions.every((x) => x.kind === 'different'), `${q}: ${JSON.stringify(s.suggestions)}`);
+    assert.ok(s.lines.at(-1).href.includes('template=missing-drug.yml'), q);
+  }
+  // IMBRUVICA has a negotiated price in force on 2026-11-08 (doc.mfp_without_nadac).
+  const imb = Object.values(realDoc.mfp_without_nadac || {}).find((e) => /IMBRUVICA/.test(e.selected_drug));
+  if (imb && !ownName(idx, 'imbruvica') && imb.prices.some((p) => p.unit_price && p.effective_date <= '2026-11-08' && (!p.end_date || p.end_date >= '2026-11-08'))) {
+    const s = realScreen(idx, 'imbruvica');
+    assert.deepEqual(keys(s), ['search.absent', 'search.mfp_no_nadac', 'search.absent.scope', 'search.absent.report']);
+    assert.equal(s.lines[1].text, 'IMBRUVICA has a Medicare negotiated price for 2026, but the NADAC file has no average invoice price to set beside it.');
+  } else t.diagnostic('IMBRUVICA: no negotiated price in force on 2026-11-08 in this data, or NADAC has it');
+});
+
+test('real data: brands NADAC names stay as they were; names no table has get no other medicine', (t) => {
+  const idx = realIndex(t);
+  if (!idx) return;
+  for (const brand of ['lipitor', 'zoloft', 'synthroid', 'ozempic']) {
+    if (!idx.products.some((p) => p.name.startsWith(brand.toUpperCase()))) {
+      t.diagnostic(`${brand}: NADAC has no product of that name in this data`);
+      continue;
+    }
+    const s = realScreen(idx, brand);
+    assert.equal(s.kind, 'name', brand);
+    assert.ok(s.results[0].product.name.startsWith(brand.toUpperCase()), `${brand} → ${s.results[0].product.name}`);
+    assert.equal(s.results[0].alias, undefined);
+  }
+  // FX-09's names that neither NADAC nor this alias table has: over-the-counter brands (TYLENOL,
+  // ADVIL), and brands FDA no longer lists (GLUCOPHAGE, FLOMAX). Stage 1 offered ADVAIR for advil
+  // and MOTION for motrin; now nothing, or the generic once a table has the name.
+  for (const q of ['tylenol', 'advil', 'motrin', 'benadryl', 'claritin', 'zyrtec', 'flonase', 'glucophage', 'flomax', 'cymbalta', 'mobic', 'keflex', 'coumadin', 'elavil', 'namenda']) {
+    const s = realScreen(idx, q);
+    if (s.kind !== 'none') {
+      t.diagnostic(`${q}: ${s.kind} in this data (${names(s.results).slice(0, 2).join(', ')})`);
+      assert.notEqual(s.kind, 'partial', q);
+      continue;
+    }
+    assert.deepEqual(s.suggestions, [], `${q}: ${JSON.stringify(s.suggestions)}`);
+    assert.deepEqual(keys(s), ['search.no_match', 'search.hint'], q);
+  }
+});
+
+test('real data: misspellings find the medicine meant, within suggest’s budget', (t) => {
+  const idx = realIndex(t);
+  if (!idx) return;
+  suggest(idx, 'warm upp');
+  for (const [q, want, kind] of [
+    ['amoxicilin', 'AMOXICILLIN', 'name'],
+    ['gabapentine', 'GABAPENTIN', 'name'],
+    ['flouxetine', 'FLUOXETINE', 'name'],
+    ['prozak', 'PROZAC', 'alias'],
+    ['zithromx', 'ZITHROMAX', 'alias'],
+    ['lipitorr', 'LIPITOR', 'name'],
+    ['ozempik', 'OZEMPIC', 'name'],
+    ['synthroyd', 'SYNTHROID', 'name'],
+    ['revlimd', 'REVLIMID', 'missing'],
+    ['imbruvca', 'IMBRUVICA', 'missing'],
+  ]) {
+    const times = [];
+    let s;
+    for (let i = 0; i < 3; i += 1) {
+      const t0 = performance.now();
+      s = suggest(idx, q);
+      times.push(performance.now() - t0);
+    }
+    const ms = Math.min(...times);
+    assert.ok(ms < 150, `suggest(${q}) took ${ms.toFixed(1)} ms at best of 3`);
+    const screen = realScreen(idx, want);
+    if (screen.kind !== kind) {
+      t.diagnostic(`${want}: ${screen.kind} in this data, not ${kind}`);
+      continue;
+    }
+    assert.deepEqual(s[0], { query: want, distance: 1, kind: 'close' }, `${q} → ${JSON.stringify(s)}`);
+  }
+  // A word from inside a name is not offered (stage 1 offered PACK for zpack).
+  assert.ok(!suggest(idx, 'zpack').some((s) => s.query === 'PACK'));
+});
+
+test('real data: search with the tables stays within its budget', (t) => {
+  const idx = realIndex(t);
+  if (!idx) return;
+  const queries = [...QUERIES, 'metformin', 'atorvastatin 20', 'insulin', 'eliquis', 'prozac', 'prozac 20 mg', 'bactrim ds', 'epipen', 'revlimid', 'imbruvica', 'tylenol', 'advil', 'lipitor', 'ultram', 'zzqx'];
+  search(idx, 'warm up');
+  const { median, max, slowestQuery } = timeSearches(idx, queries);
+  assert.ok(median < 10, `median search ${median.toFixed(2)} ms`);
+  assert.ok(max < 50, `slowest query "${slowestQuery}", best of three: ${max.toFixed(2)} ms`);
+  // The whole screen, suggestions included, for queries that find nothing.
+  let slowScreen = 0;
+  for (const q of ['revlimid', 'tylenol', 'advil', 'zzqx', 'metfromin', 'primaxin']) {
+    const best = Math.min(
+      ...[0, 1, 2].map(() => {
+        const t0 = performance.now();
+        realScreen(idx, q);
+        return performance.now() - t0;
+      }),
+    );
+    slowScreen = Math.max(slowScreen, best);
+    assert.ok(best < 150, `searchScreen(${q}) took ${best.toFixed(1)} ms at best of 3`);
+  }
+  t.diagnostic(`real data with the tables: search median ${median.toFixed(2)} ms, slowest "${slowestQuery}" ${max.toFixed(2)} ms best of 3; slowest screen with suggestions ${slowScreen.toFixed(1)} ms`);
 });

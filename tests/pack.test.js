@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PACK_FORMAT, DRUGS_SCHEMA, TABLE_KEYS, packDrugs, unpackDrugs, linkRows } from '../src/core/pack.js';
+import { PACK_FORMAT, DRUGS_SCHEMA, TABLE_KEYS, TRANSFORMS, CHUNK_ITEMS, packDrugs, packedText, packedTextReader, unpackDrugs, createUnpacker, linkRows } from '../src/core/pack.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json', import.meta.url), 'utf8'));
 const viaJson = (x) => JSON.parse(JSON.stringify(x));
 const roundTrip = (doc) => unpackDrugs(viaJson(packDrugs(doc)));
 
-test('pack round trip: the v3 fixture, tables included', () => {
-  assert.equal(FIXTURE.schema, 'openbill.drugs/3');
+test('pack round trip: the fixture (schema /4), tables included', () => {
+  assert.equal(FIXTURE.schema, 'openbill.drugs/4');
   const back = roundTrip(FIXTURE);
   assert.deepStrictEqual(back, FIXTURE);
   assert.equal(JSON.stringify(back), JSON.stringify(FIXTURE), 'same key order, byte for byte');
@@ -28,9 +28,11 @@ test('pack round trip: the v3 fixture, tables included', () => {
 test('pack: format version and determinism', () => {
   const p = packDrugs(FIXTURE);
   assert.equal(p.format, PACK_FORMAT);
-  assert.equal(PACK_FORMAT, 'openbill.pack/2');
+  // pack/3 (decision 78): a row's package NDC, and what a string quotes of its own item, are written once.
+  assert.equal(PACK_FORMAT, 'openbill.pack/3');
   assert.equal(JSON.stringify(packDrugs(FIXTURE)), JSON.stringify(p));
-  assert.throws(() => unpackDrugs({ ...p, format: 'openbill.pack/1' }), /expected format openbill\.pack\/2/);
+  assert.throws(() => unpackDrugs({ ...p, format: 'openbill.pack/2' }), /expected format openbill\.pack\/3/);
+  assert.throws(() => unpackDrugs({ ...p, transforms: [[99]] }), /unknown transform 99/);
   assert.throws(() => unpackDrugs(null), /expected format/);
   assert.throws(() => unpackDrugs({ ...p, rows: p.rows - 1 }), /belong to no table/);
   assert.throws(() => packDrugs({ schema: 'x' }), /rows array/);
@@ -88,7 +90,7 @@ test('pack: tables that are not objects of objects are kept as is, still lossles
   const docs = [
     { rows: [{ a: 1 }], part_d_names: null, part_b_codes: { J1: 'not an object' } },
     { rows: [{ a: 1 }], part_d_names: {}, part_b_codes: [] },
-    { part_b_codes: { J1: { hcpcs: 'J1', labelers: ['A', 'B'] }, J2: { hcpcs: 'J2', labelers: [] } }, rows: [], schema: 'openbill.drugs/3' },
+    { part_b_codes: { J1: { hcpcs: 'J1', labelers: ['A', 'B'] }, J2: { hcpcs: 'J2', labelers: [] } }, rows: [], schema: 'openbill.drugs/4' },
   ];
   for (const doc of docs) {
     assert.deepStrictEqual(roundTrip(doc), doc, JSON.stringify(doc));
@@ -138,6 +140,128 @@ function bigDoc(n) {
   return { ...viaJson(FIXTURE), part_d_names: names, part_b_codes: codes, rows };
 }
 
+test('pack/3 writes a package NDC, a quoted string and a repeated value once, and reads them back', () => {
+  const row = (ndc, pkg, desc, partB = null) => ({
+    ndc,
+    name: 'X',
+    identity: { package_ndc: pkg, package_description: desc },
+    nadac: { value: 1.5, effective_date: '2026-11-18' },
+    nadac_history: { low: { value: 1.5, effective_date: '2026-11-18', as_of_date: '2026-11-18' }, high: { value: 2, effective_date: '2026-01-07', as_of_date: '2026-01-14' } },
+    part_b: partB,
+  });
+  const doc = {
+    schema: DRUGS_SCHEMA,
+    rows: [
+      row('69452035325', '69452-353-25', '180 TABLET in 1 BOTTLE (69452-353-25)'),
+      row('70000065601', '70000-0656-1', '1 BLISTER PACK in 1 CARTON (70000-0656-1) / 10 TABLET in 1 BLISTER PACK'),
+      row('00002143380', '0002-1433-80', '1 PEN in 1 CARTON (0002-1433-80) and (0002-1433-80) again', {
+        hcpcs: 'J1',
+        package_size: { value: 1, reason: "FDA's package description (1 PEN in 1 CARTON (0002-1433-80) and (0002-1433-80) again) gives 1 per NDC (0002-1433-80)." },
+      }),
+      // Not the row's NDC with dashes, and a description that does not quote it: kept as they are.
+      row('12345678901', '12345-678-901', 'no NDC in here'),
+      row('00002143380', '2-1433-80', ''),
+    ],
+    part_d_names: {
+      'Abacavir|Abacavir Sulfate': { brand_name: 'Abacavir', generic_name: 'Abacavir Sulfate', claims: { value: 3, reason: 'Part D claims for Abacavir / Abacavir Sulfate, all makers.' } },
+      'A|A': { brand_name: '', generic_name: 'A', claims: { value: 1, reason: 'for  / A' } },
+    },
+  };
+  const p = packDrugs(doc);
+  const used = p.transforms.map(([id]) => TRANSFORMS[id].path.join('.'));
+  for (const path of ['identity.package_ndc', 'identity.package_description', 'part_b.package_size.reason', 'claims.reason', 'nadac_history.low.as_of_date']) assert.ok(used.includes(path), path);
+  const json = JSON.stringify(p);
+  assert.doesNotMatch(json, /69452-353-25|70000-0656-1|0002-1433-80/, 'the dashed NDCs are not stored');
+  assert.match(json, /12345-678-901/, 'one that is not the NDC with dashes is stored as it is');
+  assert.doesNotMatch(json, /for Abacavir \/ Abacavir Sulfate/, 'the names in the reason are marks');
+  assert.equal(json.split('2026-11-18').length - 1, 1, 'a date the rows repeat is stored once');
+  assert.equal(JSON.stringify(roundTrip(doc)), JSON.stringify(doc));
+  assert.deepStrictEqual(roundTrip(doc), doc);
+
+  // A doc whose strings use every mark character, with a number and true where a transform would
+  // write them: those transforms are left out, and the doc still reads back exactly.
+  const odd = viaJson(doc);
+  odd.rows[0].identity.package_description = 'uses ~^`@|#$ all';
+  odd.rows[1].identity.package_ndc = 5;
+  odd.rows[2].nadac_history.low.value = true;
+  const q = packDrugs(odd);
+  const kept = q.transforms.map(([id]) => TRANSFORMS[id]);
+  assert.deepEqual(kept.filter((t) => t.kind === 'quote'), [], 'no marks left');
+  assert.ok(!kept.some((t) => t.path.join('.') === 'identity.package_ndc'), 'a number at package_ndc');
+  assert.ok(!kept.some((t) => t.path.join('.') === 'nadac_history.low.value'), 'true at the low value');
+  assert.equal(JSON.stringify(roundTrip(odd)), JSON.stringify(odd));
+  assert.deepStrictEqual(roundTrip(odd), odd);
+});
+
+test('createUnpacker rebuilds the doc a slice at a time, the same as unpackDrugs', () => {
+  const p = viaJson(packDrugs(FIXTURE));
+  for (const n of [1, 2, 7, 1000]) {
+    const u = createUnpacker(viaJson(p));
+    assert.throws(() => u.doc(), /not every item/);
+    let steps = 0;
+    while (!u.step(n)) steps++;
+    assert.equal(steps, Math.ceil(u.total / n) - 1, `slices of ${n}`);
+    assert.equal(JSON.stringify(u.doc()), JSON.stringify(FIXTURE));
+  }
+  // The values come in chunks of CHUNK_ITEMS items, after everything else; given one at a time, as a
+  // page reading the data as it arrives gives them, the unpacker goes as far as it has them.
+  const big = bigDoc(5000);
+  const { chunks, ...header } = viaJson(packDrugs(big));
+  assert.equal(chunks.length, Math.ceil((5000 + Object.keys(big.part_d_names || {}).length + Object.keys(big.part_b_codes || {}).length) / CHUNK_ITEMS));
+  const u = createUnpacker({ ...header, chunks: [] });
+  assert.equal(u.step(10), false, 'nothing to do before the first chunk');
+  for (const c of chunks) {
+    u.add(c);
+    u.step(CHUNK_ITEMS / 2);
+    u.step(CHUNK_ITEMS);
+  }
+  assert.equal(u.step(1), true);
+  assert.equal(JSON.stringify(u.doc()), JSON.stringify(big));
+});
+
+test('packedText is the packed JSON with a chunk a line, and packedTextReader reads it in any pieces', () => {
+  const big = bigDoc(5000);
+  const packed = viaJson(packDrugs(big));
+  const text = packedText(packed);
+  assert.deepEqual(JSON.parse(text), packed);
+  assert.equal(text.split('\n').length, packed.chunks.length + 2);
+  // As the page reads it: the header, then each chunk as it completes, then the fields after them.
+  for (const size of [3, 997, 65536, text.length]) {
+    const reader = packedTextReader();
+    const parts = [];
+    for (let at = 0; at < text.length; at += size) for (const read of reader.push(text.slice(at, at + size))) parts.push(read());
+    const [header, ...chunks] = parts;
+    assert.deepEqual(header.chunks, [], `pieces of ${size}`);
+    assert.equal(chunks.length, packed.chunks.length, `pieces of ${size}`);
+    const u = createUnpacker(header);
+    for (const c of chunks) {
+      u.add(c);
+      u.step(CHUNK_ITEMS);
+    }
+    for (const fields of reader.end()) Object.assign(header, fields);
+    assert.equal(u.step(1), true);
+    assert.equal(JSON.stringify(u.doc()), JSON.stringify(big), `pieces of ${size}`);
+  }
+  // JSON with no line breaks (packed some other way) is read whole at the end.
+  const whole = packedTextReader();
+  assert.deepEqual(whole.push(JSON.stringify(packed)), []);
+  assert.deepEqual(whole.end(), [packed]);
+  // A text cut short is refused, not read as far as it goes.
+  const cut = packedTextReader();
+  cut.push(text.slice(0, text.lastIndexOf('\n') - 5));
+  assert.throws(() => cut.end());
+  // A chunk after the last line break is refused by how the tail must start (review CT-5) …
+  const late = packedTextReader();
+  late.push(text.slice(0, text.lastIndexOf('\n') + 1));
+  late.push(`${JSON.stringify(packed.chunks[0])}],"x":1}`);
+  assert.throws(() => late.end(), /does not end as packedText\(\) ends it/);
+  // … and a tail with a "chunks" key of its own, which would bring chunks back, by its own check.
+  const twice = packedTextReader();
+  twice.push(text.slice(0, text.lastIndexOf('\n') + 1));
+  twice.push(`],"chunks":[${JSON.stringify(packed.chunks[0])}]}`);
+  assert.throws(() => twice.end(), /a "chunks" key of its own/);
+});
+
 test('pack is small: under 35% of the full JSON', () => {
   const doc = bigDoc(10000);
   const full = JSON.stringify(doc).length;
@@ -147,7 +271,7 @@ test('pack is small: under 35% of the full JSON', () => {
   assert.equal(linkRows(doc).length, 10000);
 });
 
-test('pack round trip on data/drugs.json (schema openbill.drugs/3)', (t) => {
+test('pack round trip on data/drugs.json (schema openbill.drugs/4)', (t) => {
   const path = new URL('../data/drugs.json', import.meta.url);
   if (!existsSync(path)) {
     t.skip('data/drugs.json does not exist yet');
@@ -166,7 +290,8 @@ test('pack round trip on data/drugs.json (schema openbill.drugs/3)', (t) => {
   }
   const full = JSON.stringify(doc).length;
   const packedJson = JSON.stringify(packDrugs(doc));
-  assert.ok(packedJson.length < 0.35 * full, `packed ${packedJson.length} vs full ${full}`);
+  // pack/3 writes 7.9 MB of the 75 MB, where pack/2 wrote 10.3 MB (decision 78).
+  assert.ok(packedJson.length < 0.15 * full, `packed ${packedJson.length} vs full ${full}`);
   const back = unpackDrugs(JSON.parse(packedJson));
   assert.deepStrictEqual(back, doc);
   assert.equal(JSON.stringify(back), JSON.stringify(doc), 'same key order, byte for byte');
@@ -276,7 +401,9 @@ test("linkRows passes a row's route_from, route, product_ndc and inner_of throug
 });
 
 test('linkRows refuses a wrong schema and dangling keys', () => {
-  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/2' }), /reads schema openbill\.drugs\/3/);
+  // Schema /4 since stage 2 (row.mfp, the state fee table): a /3 doc is refused like any other.
+  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/3' }), /reads schema openbill\.drugs\/4/);
+  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/2' }), /reads schema openbill\.drugs\/4/);
   assert.throws(() => linkRows(null), /rows array/);
   const d = viaJson(FIXTURE);
   d.rows.find((r) => r.ndc === SAMPLE.ndc).part_d.key = 'Nope|Nope';

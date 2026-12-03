@@ -13,6 +13,7 @@ on:
       - "**/*.md"
       - "src/build/**"
       - "src/core/sources.js"
+      - "src/core/help.js" # the help routes' pages (decision 79), also cited in DECISIONS.md
       - "src/core/config.js"
       - ".github/workflows/external-links.yml"
 

@@ -203,14 +203,19 @@ export function formatMoney(dollars) {
  * Format a per-unit price exactly to the source's precision, up to 5 decimals (rounded
  * half-up beyond that), trailing zeros trimmed, at least 2 decimals, thousands separators:
  * "$0.01451", "$0.0788", "$5.52114", "$29,874.448", "$1.00". A positive price too small
- * to show at 5 decimals is "<$0.00001", never "$0.00".
+ * to show at 5 decimals is "<$0.00001", never "$0.00". `maxDp` raises the cap for a source
+ * filed with more decimals: a Medicare negotiated price keeps all six (formatUnitPrice(4.145072, 6)
+ * is "$4.145072"; the spec's arith.mfp).
  * @param {number} dollars
+ * @param {number} [maxDp] 2 to 10, default 5
  * @returns {string}
  */
-export function formatUnitPrice(dollars) {
+export function formatUnitPrice(dollars, maxDp = 5) {
   requireFinite(dollars, 'formatUnitPrice');
-  const d = roundDecimal(toDecimal(dollars), 5);
-  if (d.int === 0n && dollars !== 0) return dollars > 0 ? ELLIPSIS_PRICE : '-' + ELLIPSIS_PRICE;
+  if (!Number.isInteger(maxDp) || maxDp < 2 || maxDp > 10) throw new RangeError(`formatUnitPrice: maxDp must be 2 to 10, got ${maxDp}`);
+  const d = roundDecimal(toDecimal(dollars), maxDp);
+  const tiny = maxDp === 5 ? ELLIPSIS_PRICE : `<$0.${'0'.repeat(maxDp - 1)}1`;
+  if (d.int === 0n && dollars !== 0) return dollars > 0 ? tiny : '-' + tiny;
   const r = render(d, { minDp: 2 });
   return (r.neg ? '-$' : '$') + r.body;
 }

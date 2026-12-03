@@ -3,14 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import {
   RULES,
-  HONESTY,
   DEFAULT_EA_QUANTITY,
   DEFAULT_EA_OTHER_QUANTITY,
   QUANTITY_CHIPS,
   eaForm,
   EXTREME_HIGH,
   EXTREME_LOW,
-  EXTREME_HEADLINE,
   PART_B_SETTING_NOTE,
   PART_B_SETTING_NOTES,
   partBSettingKind,
@@ -39,17 +37,33 @@ import {
   WHOLESALE_MIN_UNITS,
   defaultQuantity,
   summarizeProduct,
-  COST_PLUS,
-  COST_PLUS_CAVEATS,
   PAID_MAX_USD,
   PAID_MAX_CHARS,
-  PART_D_UNMATCHED_REASON,
-  PAID_PRIVACY,
-  costPlusEstimate,
+  PART_D_REASON_CODES,
   parsePaid,
   paidComparison,
+  mfpStatus,
+  isPenUnderPumpCode,
+  medicaidFeeMedian,
+  medicaidFormula,
+  packageCount,
+  compareVars,
+  multipleWords,
+  FEW_CLAIMS,
+  MEDICAID_FEE_TYPES,
+  MEDICAID_FEE_TIER,
+  NAME_WIDE_PRODUCT_FACTOR,
+  NAME_WIDE_MAKER_FACTOR,
+  TIME_GAP_FACTOR,
+  nameWideTests,
+  nameWide,
+  timeGap,
+  partDName,
+  sourceName,
 } from '../src/core/rules.js';
-import { validateRecord } from '../src/core/provenance.js';
+// Moved to words.js in stage 2 (one wording module).
+import { HONESTY, EXTREME_HEADLINE, PAID_PRIVACY, NOT_YOUR_PRICE, say } from '../src/core/words.js';
+import { validateRecord, formatValue, formatRecordPrice, unitDecimals, NEGOTIATED_PRICE_DP } from '../src/core/provenance.js';
 import { SOURCE_INFO } from '../src/core/sources.js';
 import { normalizeNdc } from '../src/core/ndc.js';
 import { formatMoney, quantityProblem, divideMoney } from '../src/core/money.js';
@@ -81,8 +95,11 @@ function records(v, out = []) {
   return out;
 }
 
-test('the fixture is schema v3, every record in it is valid, and it is marked as fixture data', () => {
-  assert.equal(FIXTURE.schema, 'openbill.drugs/3');
+test('the fixture is schema v4, every record in it is valid, and it is marked as fixture data', () => {
+  // Schema /4 since stage 2: the ELIQUIS row carries negotiated prices, and the doc the state fee table.
+  assert.equal(FIXTURE.schema, 'openbill.drugs/4');
+  assert.ok(FIXTURE.rows.some((r) => r.mfp), 'a row with negotiated prices');
+  assert.ok(Object.keys(FIXTURE.medicaid_dispensing_fees).length > 50, 'the state fee table');
   assert.match(FIXTURE.fixture, /not real data/);
   const all = records({ rows: FIXTURE.rows, d: FIXTURE.part_d_names, b: FIXTURE.part_b_codes });
   assert.ok(all.length >= 45, `${all.length} records`);
@@ -114,13 +131,14 @@ test('RULES: one entry per rule the page applies, all fields in plain words', ()
       'unit-total',
       'default-quantity',
       'reference-price',
+      'negotiated-price',
       'part-b-per-nadac-unit',
       'part-b-coinsurance',
       'spread',
-      'part-b-single-labeler',
       'extreme-gap',
-      'part-d-name-outlier',
-      'cost-plus',
+      'name-wide-average',
+      'time-gap',
+      'medicaid-fee-estimate',
       'what-you-paid',
       'freshness',
     ],
@@ -154,17 +172,24 @@ test('RULES: abbreviations are explained where they first appear; thresholds mat
     assert.ok(first.description.includes(explanation), `${term} first appears in ${first.id} without "${explanation}"`);
   }
   const text = RULES.map((r) => r.description).join(' ');
-  for (const word of ['labeler', 'outlier', 'crosswalk', 'derived', 'estimated', 'Part D', 'Part B']) assert.ok(text.includes(word), word);
+  // 'labeler' left with the single-labeler rule (W05); the card's Part B line says "companies".
+  for (const word of ['outlier', 'crosswalk', 'derived', 'estimated', 'Part D', 'Part B', 'negotiated price', 'Medicaid']) assert.ok(text.includes(word), word);
+  assert.ok(!/labeler/.test(text), 'no rule needs the word labeler now');
   const byId = Object.fromEntries(RULES.map((r) => [r.id, r]));
-  assert.ok(byId.freshness.description.includes(`${SOURCE_INFO.nadac.stale_after_days} days for NADAC`));
-  assert.ok(byId.freshness.description.includes(`${SOURCE_INFO.asp_limits.stale_after_days} days for Part B`));
-  assert.ok(byId.freshness.description.includes(`${SOURCE_INFO.partd.stale_after_days} days for Part D`));
-  assert.ok(byId['extreme-gap'].description.includes(`${EXTREME_HIGH}× or more, or ${EXTREME_LOW}× or less`));
+  // The spec's wording (method.rule.freshness, method.rule.extreme), with the code's numbers.
+  assert.ok(byId.freshness.description.includes(`stale after ${SOURCE_INFO.nadac.stale_after_days} days`));
+  assert.ok(byId.freshness.description.includes(`out of date after ${SOURCE_INFO.nadac.out_of_date_after_days} days`));
+  assert.ok(byId.freshness.description.includes(`stale ${SOURCE_INFO.asp_limits.stale_after_days} days after their quarter starts`));
+  assert.ok(byId.freshness.description.includes(`stale ${SOURCE_INFO.partd.stale_after_days} days after it ends`));
+  assert.equal(EXTREME_LOW, 0.2, 'the rule says "a fifth"');
+  assert.ok(byId['extreme-gap'].description.includes(`${EXTREME_HIGH} times or more, or a fifth or less`));
   assert.ok(byId['default-quantity'].description.includes(`it starts at ${DEFAULT_EA_QUANTITY}`) || byId['default-quantity'].description.includes(`starts at ${DEFAULT_EA_QUANTITY},`));
   // Decision 48: the rule says which EA products start at 30 and which at 1, and the buttons each gets.
   assert.ok(byId['default-quantity'].description.includes(`starts at ${DEFAULT_EA_OTHER_QUANTITY}, with buttons for 1, 2, 3`));
   assert.ok(byId['default-quantity'].description.includes('with buttons for 30, 60, 90'));
-  assert.match(byId['default-quantity'].summary, /30 for an oral tablet or capsule priced per EA; 1 for anything else priced per EA/);
+  // FX-01, FX-02: the count in one FDA package first, 30 otherwise; a 1 nothing backs is a placeholder.
+  assert.match(byId['default-quantity'].summary, /for an oral tablet or capsule priced per EA, the count in one package when every FDA-listed NDC gives the same count under 30, otherwise 30/);
+  assert.match(byId['default-quantity'].summary, /anything else starts at 1 unit, a placeholder/);
   assert.ok(byId['unit-total'].description.includes('<$0.01'));
 });
 
@@ -289,7 +314,10 @@ test('partBPerNadacUnit: reconciled unit converts exactly', () => {
 test('partBPerNadacUnit: Missing with the reason when it cannot convert', () => {
   const none = partBPerNadacUnit(APAP);
   assert.equal(none.missing, true);
-  assert.match(none.reason, /not in the current quarter’s Medicare Part B NDC-HCPCS crosswalk/);
+  // The spec's slot reason.partb.not_in_crosswalk since the stage 2 review (F-K), with the quarter
+  // when the caller knows it.
+  assert.equal(none.reason, "This NDC is not in Medicare Part B's NDC-to-billing-code list for the current quarter.");
+  assert.equal(partBPerNadacUnit(APAP, 'Oct 1 to Dec 31, 2026').reason, "This NDC is not in Medicare Part B's NDC-to-billing-code list for Oct 1 to Dec 31, 2026.");
   const nullUnit = partBPerNadacUnit(TESTOSTERONE);
   assert.equal(nullUnit.missing, true);
   assert.match(nullUnit.reason, /package unit for J1071 could not be matched to the NADAC unit \(ML\)/);
@@ -352,16 +380,20 @@ test('referencePrice: Part D first, Part B as the alternate, both reasons when n
   const d = referencePrice(METFORMIN);
   assert.equal(d.kind, 'part_d');
   assert.equal(d.tense, 'past');
-  assert.equal(d.label, 'Medicare Part D average spending');
+  // F1, FX-06: label.partd names the figure CMS defines, gross cost, and its data year.
+  assert.equal(d.label, 'Medicare Part D gross cost, 2024');
   assert.equal(d.record, METFORMIN.part_d.avg_per_unit);
   assert.equal(d.alternate, null);
-  assert.match(d.part_b_reason, /not in the current quarter’s Medicare Part B/);
-  assert.match(d.reason, /average spending per EA for “Metformin Hcl”, 2024-01-01 to 2024-12-31, matched to this NDC by its generic name\./);
+  assert.deepEqual([...d.alternates], []);
+  assert.match(d.part_b_reason, /^This NDC is not in Medicare Part B's NDC-to-billing-code list for the current quarter\.$/); // reason.partb.not_in_crosswalk (stage 2 review F-K)
+  assert.match(d.reason, /gross cost per EA for “Metformin Hcl”, 2024-01-01 to 2024-12-31, matched to this NDC by its generic name\./);
   // Both usable: Part D on the card, Part B in the provenance panel with the coverage setting.
   const both = referencePrice(FIXTULIN);
   assert.equal(both.kind, 'part_d');
   assert.equal(both.record.value, 5);
   assert.equal(both.alternate.kind, 'part_b');
+  assert.deepEqual(both.alternates.map((a) => a.kind), ['part_b']);
+  assert.equal(both.alternate.label, 'Medicare Part B payment limit');
   assert.equal(both.alternate.tense, 'present');
   assert.equal(both.alternate.record.value, 6); // 3 × 20 ÷ (10 × 1)
   assert.equal(both.alternate.record.state, 'derived');
@@ -375,16 +407,93 @@ test('referencePrice: Part D first, Part B as the alternate, both reasons when n
   assert.equal(b.tense, 'present');
   assert.equal(b.record.value, 151.25);
   assert.equal(b.alternate, null);
-  assert.equal(b.part_d_reason, PART_D_UNMATCHED_REASON);
+  // FX-11: a row with no builder code for its missing Part D figure says only reason.fallback,
+  // which is true whatever the reason (it used to be one paragraph listing every reason).
+  assert.equal(b.part_d_reason, say('reason.fallback'));
   assert.ok(b.reason.includes(PART_B_SETTING_NOTE));
   assert.equal(referencePrice(ONDANSETRON).kind, 'part_b');
   // Part B present but not convertible, no Part D: missing with both reasons, Part D first.
   const t = referencePrice(TESTOSTERONE);
   assert.equal(t.missing, true);
   assert.match(t.part_b_reason, /could not be matched/);
-  assert.equal(t.part_d_reason, PART_D_UNMATCHED_REASON);
-  assert.match(t.reason, /^No Medicare reference price\. Part D: .+ Part B: /);
+  assert.equal(t.part_d_reason, say('reason.fallback'));
+  assert.match(t.reason, /^No Medicare figure\. Part D: .+ Part B: /);
   assert.equal(referencePrice(APAP).missing, true);
+});
+
+// F3: the negotiated price in force on the date leads; Part D's figure moves to the alternates.
+test('referencePrice and mfpStatus: the Medicare negotiated price in force on a date comes first', () => {
+  assert.equal(ELIQUIS.mfp.prices.length, 2, 'linkRows passes row.mfp through');
+  const live = mfpStatus(ELIQUIS, '2026-11-08');
+  assert.equal(live.status, 'live');
+  assert.equal(live.price.unit_price.value, 4.145072);
+  assert.equal(live.next.effective_date, '2027-01-01');
+  assert.equal(live.next.unit_price.value, 4.257193);
+  assert.equal(live.ends, false, 'a later row follows, so the drug stays in the program');
+  assert.deepEqual(live.later.map((e) => e.effective_date), ['2027-01-01'], 'later: every future price, next first');
+  // A 2028 price (CMS's file of 2026-11-25) is a future price on 2026-12-02: in later, never in force.
+  const y2028 = clone(ELIQUIS);
+  y2028.mfp.prices = [...y2028.mfp.prices.map((e, i) => (i === 1 ? { ...e, end_date: '2027-12-31' } : e)), { ...y2028.mfp.prices[1], effective_date: '2028-01-01', end_date: null, unit_price: { ...y2028.mfp.prices[1].unit_price, value: 4.40044 } }];
+  const dec2 = mfpStatus(y2028, '2026-12-02');
+  assert.deepEqual([dec2.status, dec2.price.unit_price.value, dec2.next.effective_date], ['live', 4.145072, '2027-01-01']);
+  assert.deepEqual(dec2.later.map((e) => [e.effective_date, e.unit_price.value]), [['2027-01-01', 4.257193], ['2028-01-01', 4.40044]]);
+  assert.deepEqual([mfpStatus(y2028, '2027-12-31').price.unit_price.value, mfpStatus(y2028, '2027-12-31').next.effective_date], [4.257193, '2028-01-01']);
+  assert.deepEqual([mfpStatus(y2028, '2028-01-01').price.unit_price.value, mfpStatus(y2028, '2028-01-01').next, mfpStatus(y2028, '2028-01-01').later.length], [4.40044, null, 0]);
+  assert.equal(referencePrice(y2028, { date: '2026-12-02' }).record.value, 4.145072, "the 2028 price is not today's");
+  const r = referencePrice(ELIQUIS, { date: '2026-11-08' });
+  assert.equal(r.kind, 'mfp');
+  assert.equal(r.label, 'Medicare negotiated price, 2026');
+  assert.equal(r.record.value, 4.145072);
+  assert.equal(r.record.state, 'filed');
+  assert.deepEqual(r.alternates.map((a) => a.kind), ['part_d']);
+  assert.equal(r.alternate, null);
+  // Static pages judge it on the NADAC file's date (2026-10-14 in the fixture).
+  assert.equal(referencePrice(ELIQUIS).kind, 'mfp');
+  // The next row on its first day, and the dates around the row's ends.
+  assert.equal(mfpStatus(ELIQUIS, '2027-01-01').price.unit_price.value, 4.257193);
+  assert.equal(mfpStatus(ELIQUIS, '2026-12-31').price.unit_price.value, 4.145072);
+  assert.equal(mfpStatus(ELIQUIS, '2025-12-31').status, 'upcoming');
+  assert.equal(referencePrice(ELIQUIS, { date: '2025-12-31' }).kind, 'part_d', 'before it starts, Part D');
+  // A drug leaving the program: the row in force ends 2026-12-31 and nothing follows.
+  const leaving = clone(ELIQUIS);
+  leaving.mfp.prices = [leaving.mfp.prices[0]];
+  assert.equal(mfpStatus(leaving, '2026-11-08').ends, true);
+  // The data was not refreshed after the price ended: no negotiated price is used.
+  const ended = mfpStatus(leaving, '2027-02-01');
+  assert.equal(ended.status, 'ended');
+  assert.equal(ended.price.end_date, '2026-12-31');
+  assert.equal(referencePrice(leaving, { date: '2027-02-01' }).kind, 'part_d');
+  // A selection with a start date and no price in the file: 'unpriced', whatever the year (no
+  // CMS deadline is built in), on any date; a row with no dated entry at all is 'none'.
+  const unpriced = clone(ELIQUIS);
+  unpriced.mfp.prices = [{ effective_date: '2029-01-01', end_date: null }];
+  for (const d of ['2026-11-08', '2026-12-02', '2029-06-01']) assert.equal(mfpStatus(unpriced, d).status, 'unpriced', d);
+  assert.deepEqual([mfpStatus(unpriced, '2026-12-02').next, [...mfpStatus(unpriced, '2026-12-02').later]], [null, []]);
+  unpriced.mfp.prices = [{ effective_date: null, end_date: null }];
+  assert.equal(mfpStatus(unpriced, '2026-12-02').status, 'none');
+  assert.equal(mfpStatus(METFORMIN, '2026-11-08').status, 'none');
+  assert.throws(() => mfpStatus(ELIQUIS, '11/08/2026'), /YYYY-MM-DD/);
+});
+
+// Owner call 15: a pen under a pump-insulin code has no Part B figure; a pump cartridge keeps it.
+test('isPenUnderPumpCode: a pen under a pump-insulin code gets no Part B figure', () => {
+  assert.equal(FIXTULIN.part_b.hcpcs, 'J1817');
+  const desc = 'Insulin for insulin pump use';
+  const pen = clone(FIXTULIN);
+  pen.name = 'FIXTULIN 100 UNIT/ML KWIKPEN';
+  pen.part_b.short_description = desc;
+  pen.part_d = null;
+  assert.equal(isPenUnderPumpCode(pen), true);
+  const r = referencePrice(pen);
+  assert.equal(r.missing, true);
+  assert.equal(r.part_b_reason, say('reason.partb.pen_insulin'));
+  const s = summarizeProduct([pen], 1, { sources: FIXTURE.sources });
+  assert.deepEqual({ ...s.medicare_reason }, { key: 'reason.partb.pen_insulin', text: say('reason.partb.pen_insulin') });
+  for (const name of ['FIXTULIN FLEXPEN', 'FIXTULIN PENFILL CARTRIDGE', 'FIXTULIN SOLOSTAR', 'FIXTULIN FLEXTOUCH', 'FIXTULIN CARTRIDGE']) assert.equal(isPenUnderPumpCode({ ...pen, name }), true, name);
+  for (const name of ['FIXTULIN PUMPCART', 'FIXTULIN 100 UNIT/ML VIAL']) assert.equal(isPenUnderPumpCode({ ...pen, name }), false, name);
+  const pump = { ...pen, name: 'FIXTULIN PUMPCART 100 UNIT/ML' };
+  assert.equal(referencePrice(pump).kind, 'part_b', 'a pump cartridge keeps the Part B limit');
+  assert.equal(isPenUnderPumpCode({ ...pen, part_b: { ...pen.part_b, short_description: 'Injection, fixtumab, 10 mg' } }), false, 'not a pump code');
 });
 
 test('referencePrice: the Part D tests (outlier, blank flag, unit) and falling back to Part B', () => {
@@ -419,21 +528,25 @@ test('referencePrice: the Part D tests (outlier, blank flag, unit) and falling b
   assert.match(referencePrice(noAvg).reason, /no usable average/);
 });
 
-test('spread: Part B with a single labeler is derived; shared codes are estimated, saying how many', () => {
+test('spread: every Part B comparison is estimated (W05); a shared code says how many companies', () => {
   const s = spreadForRow(FIXTUMAB);
   assert.equal(s.kind, 'part_b');
   assert.equal(s.record.kind, 'ratio');
   assert.equal(s.record.value, 3.025);
-  assert.equal(s.record.state, 'derived');
+  // The single-labeler rule is gone: the limit is built from sales prices after discounts, plus 6%.
+  assert.equal(s.record.state, 'estimated');
+  assert.ok(s.record.reason.includes(say('compare.partb.basis')), s.record.reason);
   assert.equal(s.record.source_url, 'methodology.html#spread');
   assert.equal(s.record.effective_date, '2026-09-23', 'oldest input');
-  assert.equal(s.sentence, 'Medicare pays 3.0× what pharmacies pay.');
+  assert.equal(s.sentence, "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is 3.0 times the average invoice price in the NADAC file of 2026-10-14.");
+  assert.equal(s.labelers, 1);
   assert.deepEqual(validateRecord(s.record), []);
   const shared = spreadForRow(ONDANSETRON);
   assert.equal(shared.record.state, 'estimated');
   assert.equal(shared.record.value, 0.24);
-  assert.match(shared.record.reason, /Estimated because: 2 labelers share HCPCS J2405 on the CMS crosswalk, so its payment limit is an average across all their products billed under that code, not this NDC’s own price\./);
-  assert.equal(shared.sentence, 'Medicare pays 76% less than pharmacies pay.');
+  assert.equal(shared.labelers, 2);
+  assert.ok(shared.record.reason.includes("Part B sets one limit for code J2405, which covers products from 2 companies. It is not this product's own price."), shared.record.reason);
+  assert.equal(shared.sentence, "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is 76% below the average invoice price in the NADAC file of 2026-10-14.");
   const unknown = clone(FIXTUMAB);
   delete unknown.part_b.labelers;
   assert.match(spreadForRow(unknown).record.reason, /list of labelers for HCPCS J9990 is missing/);
@@ -459,20 +572,22 @@ test('distinctLabelers: spellings of one company count once, and are quoted', ()
   const d = distinctLabelers(['UCB, INC.', 'UCB, Inc.']);
   assert.equal(d.length, 1);
   assert.deepEqual([...d[0].spellings], ['UCB, INC.', 'UCB, Inc.']);
-  // Single company, two spellings: derived (no "lesser of" note on the fixture's code), and the
-  // reason quotes both spellings.
+  // Single company, two spellings: one company, so no "shared" line (every Part B comparison is
+  // estimated now, W05).
   const two = clone(FIXTUMAB);
   two.part_b.labelers = [two.part_b.labelers[0].toUpperCase(), two.part_b.labelers[0]];
   const sp = spreadForRow(two);
-  assert.equal(sp.record.state, 'derived');
-  assert.ok(sp.record.reason.includes(`“${two.part_b.labelers[0]}” and “${two.part_b.labelers[1]}”`), sp.record.reason);
+  assert.equal(sp.record.state, 'estimated');
+  assert.equal(sp.labelers, 1);
+  assert.doesNotMatch(sp.record.reason, /covers products from/);
   // Several companies, one written twice: counted once, and said.
   const shared = clone(ONDANSETRON);
   shared.part_b.labelers = [...shared.part_b.labelers, shared.part_b.labelers[0].toUpperCase()];
   const r = spreadForRow(shared).record;
   assert.equal(r.state, 'estimated');
-  assert.match(r.reason, /2 labelers share HCPCS J2405/);
+  assert.match(r.reason, /covers products from 2 companies/);
   assert.match(r.reason, /Counted once each though written more than one way/);
+  assert.ok(r.reason.includes(`“${shared.part_b.labelers[0]}” and “${shared.part_b.labelers[2]}”`), r.reason);
 });
 
 // Review BOUT-5: a product far dearer than the other products CMS averages under its Part D
@@ -525,14 +640,27 @@ test('nameOutlier: exactly the factor is flagged', () => {
   assert.equal(flagged(0.39998), null, 'just under is not');
 });
 
-test('what you paid: exactly 1.05× is a multiple, exactly 0.95× is "about"', () => {
-  const base = summarizeProduct(rowsNamed('ELIQUIS'), 60).pack;
-  const pack = { ...base, min: { ...base.min, value: 100 }, max: { ...base.max, value: 100 }, same: true };
-  const at = (paid) => paidComparison(paid, pack, { missing: true, reason: 'none' }).sentence;
-  assert.match(at(105), /× what pharmacies pay for this pack/, 'exactly 1.05 is stated as a multiple');
-  assert.match(at(104.99), /about what pharmacies pay for this pack/, 'just under is "about"');
-  assert.match(at(95), /about what pharmacies pay for this pack/, 'exactly 0.95 is "about"');
-  assert.match(at(94.99), /5% less than what pharmacies pay for this pack/, 'just under 0.95 is a percentage');
+// Owner call 6: what you were charged is set beside the average invoice price as a difference in
+// dollars, never as a multiple. The ELIQUIS fixture: 60 × $9.87654 = $592.5924, shown $592.59.
+test('what you paid: a difference in dollars from the unrounded total, to the cent', () => {
+  const s = summarizeProduct(rowsNamed('ELIQUIS'), 60, { set: true });
+  const at = (paid) => paidComparison(paid, s);
+  const same = at(592.59);
+  assert.equal(same.form, 'same');
+  assert.equal(same.sentence, 'For the 60 tablets you set, $592.59 matches the average invoice price to the cent.');
+  const more = at(600);
+  assert.equal(more.form, 'more');
+  assert.equal(more.diff.max, 7.4076, 'from the unrounded total');
+  assert.equal(more.sentence, 'For the 60 tablets you set, $600.00 is $7.41 more than the average invoice price ($592.59).');
+  assert.equal(at(500).sentence, 'For the 60 tablets you set, $500.00 is $92.59 less than the average invoice price ($592.59).');
+  assert.equal(at(592.6).form, 'more', 'one cent over the rounded total is more');
+  assert.equal(at(592.6).sentence, 'For the 60 tablets you set, $592.60 is $0.01 more than the average invoice price ($592.59).');
+  for (const r of [same, more, at(500)]) {
+    assert.doesNotMatch(r.sentence, /×| times /, 'never a multiple');
+    assert.equal(r.context, say('paid.context'));
+    assert.equal(r.check_rule, null, 'the reader set the quantity');
+  }
+  assert.equal(more.how, 'Your number, $600.00, minus $592.59 (CMS NADAC, filed). Worked out in this page.');
 });
 
 test('spreadForRow: Part D is always estimated with the caveats, quoting the Part D reason', () => {
@@ -540,7 +668,8 @@ test('spreadForRow: Part D is always estimated with the caveats, quoting the Par
   assert.equal(s.kind, 'part_d');
   assert.equal(s.record.state, 'estimated');
   assert.equal(s.record.value, 4.900068918);
-  assert.equal(s.sentence, 'Medicare paid 4.9× what pharmacies pay.');
+  assert.equal(s.sentence, "Medicare Part D's 2024 average gross cost per tablet is 4.9 times the average invoice price in the NADAC file of 2026-10-14.");
+  assert.equal(s.headline, null);
   const reason = s.record.reason;
   assert.match(reason, /every strength and form sold under “Metformin Hcl” into one figure/);
   assert.match(reason, /covers 2024-01-01 to 2024-12-31; the NADAC price is from the file of 2026-10-14/);
@@ -549,14 +678,19 @@ test('spreadForRow: Part D is always estimated with the caveats, quoting the Par
   assert.ok(spreadForRow(SERTRALINE).record.reason.includes(PART_D_BLANK_FLAG_NOTE), 'blank flag repeated on the spread');
   // Even a Part D figure per the same unit with a single maker is estimated.
   assert.equal(spreadForRow(FIXTULIN).record.state, 'estimated');
-  assert.equal(spreadForRow(FIXTULIN).sentence, 'Medicare paid 1.3× what pharmacies pay.');
+  assert.equal(spreadForRow(FIXTULIN).sentence, "Medicare Part D's 2024 average gross cost per mL is 1.3 times the average invoice price in the NADAC file of 2026-10-14.");
   assert.equal(spreadForRow(LEVO).missing, true);
   assert.equal(spreadForRow(APAP).missing, true);
+  // F3: never a multiple against a negotiated price.
+  const m = spreadForRow(ELIQUIS, undefined, { date: '2026-11-08' });
+  assert.equal(m.missing, true);
+  assert.equal(m.negotiated, true);
+  assert.equal(m.reason, say('compare.mfp.none'));
 });
 
 // Contract: "Any estimated spread at or above 20× or at or below 0.2× also carries the caveat that
 // the two figures may not describe the same unit or product. The number is shown, never hidden."
-test('spread: an estimated spread ≥ 20× or ≤ 0.2× carries the extreme-gap caveat; derived ones do not', () => {
+test('spread: an estimated spread ≥ 20× or ≤ 0.2× carries the extreme-gap caveat', () => {
   const withAvg = (v) => {
     const r = clone(METFORMIN);
     r.part_d.avg_per_unit.value = v;
@@ -566,8 +700,9 @@ test('spread: an estimated spread ≥ 20× or ≤ 0.2× carries the extreme-gap 
   // NADAC is $0.01451: 0.2902 / 0.01451 = 20 exactly; 0.002902 / 0.01451 = 0.2 exactly.
   assert.equal(withAvg(0.2902).value, 20);
   assert.match(withAvg(0.2902).reason, caveat);
-  assert.match(withAvg(0.2902).reason, /At 20\.0×, the Medicare figure is 20 or more times what pharmacies pay\. A gap that large means the two figures may not describe the same unit or product, or the price may have changed between their dates;/);
-  assert.match(withAvg(0.002902).reason, /At 0\.20×, the Medicare figure is 0\.2 times what pharmacies pay or less\. A gap that large/);
+  // compare.extreme.record_reason, in words (F1).
+  assert.match(withAvg(0.2902).reason, /At 20\.0 times, the Medicare figure is 20 or more times the average invoice price\. A gap that large means the two figures may not describe the same unit or product, or the price may have changed between their dates;/);
+  assert.match(withAvg(0.002902).reason, /At 0\.20 times, the Medicare figure is 0\.2 times the average invoice price or less\. A gap that large/);
   assert.doesNotMatch(withAvg(0.29).reason, caveat); // 19.99×
   assert.equal(withAvg(0.002902).value, 0.2);
   assert.match(withAvg(0.002902).reason, caveat);
@@ -575,13 +710,14 @@ test('spread: an estimated spread ≥ 20× or ≤ 0.2× carries the extreme-gap 
   assert.match(withAvg(2.6118).reason, caveat); // 180×
   assert.equal(withAvg(2.6118).value, 180, 'the number is still given');
   assert.doesNotMatch(spreadForRow(METFORMIN).record.reason, caveat);
-  // Derived (single-labeler Part B) spreads are not given the caveat.
+  // Every Part B comparison is estimated now (W05), so a single-labeler code past 20× has it too.
   const big = clone(FIXTUMAB);
   big.nadac.value = 7; // 151.25 / 7 = 21.6×
-  const d = spreadForRow(big).record;
-  assert.equal(d.state, 'derived');
-  assert.doesNotMatch(d.reason, caveat);
-  // A shared Part B code is estimated, so it is.
+  const d = spreadForRow(big);
+  assert.equal(d.record.state, 'estimated');
+  assert.match(d.record.reason, caveat);
+  assert.equal(d.headline, EXTREME_HEADLINE);
+  assert.equal(d.sentence, "Part B's limit is 21.6 times the average invoice price. A gap this size can mean the two count different units or products.");
   const small = clone(ONDANSETRON);
   small.nadac.value = 0.6; // 0.12 / 0.6 = 0.2×
   assert.match(spreadForRow(small).record.reason, caveat);
@@ -594,52 +730,75 @@ test('spread: an estimated spread ≥ 20× or ≤ 0.2× carries the extreme-gap 
 test('spread: different units force estimated; bad calls throw', () => {
   const s = spread(METFORMIN.nadac, { ...METFORMIN.part_d.avg_per_unit, per: 'ML' }, { comparable: true });
   assert.equal(s.state, 'estimated');
-  assert.match(s.reason, /per ML but NADAC is per EA/);
+  assert.match(s.reason, /The Medicare figure is per ML but NADAC is per EA/);
   assert.throws(() => spread(METFORMIN.nadac, METFORMIN.part_d.avg_per_unit, {}), /comparable/);
   assert.throws(() => spread(METFORMIN.nadac, METFORMIN.part_d.avg_per_unit, { comparable: false }), /caveat/);
   assert.throws(() => spread(METFORMIN.nadac, { ...METFORMIN.part_d.claims }, { comparable: true }), /kind usd/);
 });
 
+const PD = { pd_year: '2024', unit_word: 'tablet', nadac_asof: '2026-11-04' };
+const PB = { kind: 'part_b', quarter: 'Oct 1 to Dec 31, 2026', unit_word: 'mL', nadac_asof: '2026-11-04' };
+const pdLine = (rest) => `Medicare Part D's 2024 average gross cost per tablet is ${rest} the average invoice price in the NADAC file of 2026-11-04.`;
+
+// F1, F2, FX-06: the "How the two compare" sentences, with the thresholds on the unrounded ratio.
 test('describeSpread thresholds and wording', () => {
-  assert.equal(describeSpread(4.9), 'Medicare paid 4.9× what pharmacies pay.');
-  assert.equal(describeSpread(4.9, { tense: 'present' }), 'Medicare pays 4.9× what pharmacies pay.');
-  assert.equal(describeSpread(167.2), 'Medicare paid 167× what pharmacies pay.');
-  assert.equal(describeSpread(1.05), 'Medicare paid 1.1× what pharmacies pay.');
-  assert.equal(describeSpread(1.0499), 'Medicare paid about what pharmacies pay.');
-  assert.equal(describeSpread(1), 'Medicare paid about what pharmacies pay.');
-  assert.equal(describeSpread(0.95), 'Medicare paid about what pharmacies pay.');
-  assert.equal(describeSpread(0.9499), 'Medicare paid 5% less than pharmacies pay.');
-  assert.equal(describeSpread(0.92), 'Medicare paid 8% less than pharmacies pay.');
-  assert.equal(describeSpread(0.925), 'Medicare paid 8% less than pharmacies pay.'); // 7.5% half-up, exact
-  assert.equal(describeSpread(0.24, { tense: 'present' }), 'Medicare pays 76% less than pharmacies pay.');
-  assert.equal(describeSpread(0.004), 'Medicare paid less than 1% of what pharmacies pay.');
-  assert.equal(describeSpread({ value: 4.9 }), 'Medicare paid 4.9× what pharmacies pay.');
-  for (const bad of [0, -1, NaN, null, undefined, '4.9', {}]) assert.throws(() => describeSpread(bad), TypeError, String(bad));
+  assert.equal(describeSpread(13.067493138, PD), pdLine('13.1 times'), 'the showcase');
+  assert.equal(describeSpread(4.9, PD), pdLine('4.9 times'));
+  assert.equal(describeSpread(4.9, { ...PD, kind: 'part_d' }), pdLine('4.9 times'));
+  assert.equal(describeSpread(1.05, PD), pdLine('1.1 times'));
+  assert.equal(describeSpread(1.0499, PD), pdLine('about the same as'));
+  assert.equal(describeSpread(1, PD), pdLine('about the same as'));
+  assert.equal(describeSpread(0.95, PD), pdLine('about the same as'));
+  assert.equal(describeSpread(0.9499, PD), pdLine('5% below'));
+  assert.equal(describeSpread(0.92, PD), pdLine('8% below'));
+  assert.equal(describeSpread(0.925, PD), pdLine('8% below')); // 7.5% half-up, exact
+  assert.equal(describeSpread(0.2001, PD), pdLine('80% below'), 'at most 80%');
+  assert.equal(describeSpread(19.97, PD), pdLine('19.97 times'), 'never shown as the threshold');
+  assert.equal(describeSpread(20, PD), "Part D's 2024 figure is 20.0 times the average invoice price. Different units, averaged strengths or a price change can cause a gap that size.");
+  assert.equal(describeSpread(167.2, PD), "Part D's 2024 figure is 167 times the average invoice price. Different units, averaged strengths or a price change can cause a gap that size.");
+  assert.equal(describeSpread(0.2, PD), "Part D's 2024 figure is a fifth of the average invoice price or less. Different units, averaged strengths or a price change can cause a gap that size.");
+  assert.equal(describeSpread(0.24, PB), "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is 76% below the average invoice price in the NADAC file of 2026-11-04.");
+  assert.equal(describeSpread(3, PB), "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is 3.0 times the average invoice price in the NADAC file of 2026-11-04.");
+  assert.equal(describeSpread(1, PB), "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is about the same as the average invoice price in the NADAC file of 2026-11-04.");
+  assert.equal(describeSpread(0.1, PB), "Part B's limit is a fifth of the average invoice price or less. A gap this size can mean the two count different units or products.");
+  assert.equal(describeSpread({ value: 4.9 }, PD), pdLine('4.9 times'));
+  for (const bad of [0, -1, NaN, null, undefined, '4.9', {}]) assert.throws(() => describeSpread(bad, PD), TypeError, String(bad));
+  assert.throws(() => describeSpread(4.9, { unit_word: 'tablet', nadac_asof: '2026-11-04' }), /no value for \{pd_year\}/, 'never a sentence with a hole');
+  for (const r of [0.1, 0.5, 1, 4.9, 30]) for (const o of [PD, PB]) assert.doesNotMatch(describeSpread(r, o), /pharmac(y|ies) pay|Medicare paid|Medicare pays|×/i);
 });
 
 test('describeSpreadRange', () => {
-  assert.equal(describeSpreadRange(4.9, 4.94), 'Medicare paid 4.9× what pharmacies pay.');
-  assert.equal(describeSpreadRange(2.1, 4.9), 'Medicare paid between 2.1× and 4.9× what pharmacies pay, depending on the NDC.');
-  assert.equal(describeSpreadRange(0.97, 1.02, { tense: 'present' }), 'Medicare pays about what pharmacies pay.');
-  assert.equal(describeSpreadRange({ value: 0.92 }, { value: 4.9 }), 'Medicare paid between 0.92× and 4.9× what pharmacies pay, depending on the NDC.');
+  assert.equal(describeSpreadRange(4.9, 4.94, PD), pdLine('4.9 times'));
+  assert.equal(describeSpreadRange(2.1, 4.9, PD), "Medicare Part D's 2024 average gross cost per tablet is 2.1 to 4.9 times the average invoice price in the NADAC file of 2026-11-04, depending on the NDC.");
+  assert.equal(describeSpreadRange(0.97, 1.02, PB), "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is about the same as the average invoice price in the NADAC file of 2026-11-04.");
+  // Ends below 0.95 are still written as multiples.
+  assert.equal(describeSpreadRange({ value: 0.92 }, { value: 4.9 }, PD), "Medicare Part D's 2024 average gross cost per tablet is 0.92 to 4.9 times the average invoice price in the NADAC file of 2026-11-04, depending on the NDC.");
+  assert.equal(describeSpreadRange(0.8, 1.3, PB), "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is 0.80 to 1.3 times the average invoice price in the NADAC file of 2026-11-04, depending on the NDC.");
 });
 
-test('freshness: NADAC by file date, 14-day threshold', () => {
+// FX-03: NADAC is stale from 15 days and out of date past 60; the lines are the spec's.
+test('freshness: NADAC by file date, stale after 14 days, out of date after 60', () => {
   const rec = METFORMIN.nadac;
   const f = freshness(rec, SOURCE_INFO.nadac, '2026-10-17');
-  assert.deepEqual({ stale: f.stale, age_days: f.age_days, date: f.date, basis: f.basis }, { stale: false, age_days: 3, date: '2026-10-14', basis: 'as_of_date' });
-  assert.equal(f.message, 'CMS NADAC file dated 2026-10-14: 3 days old. New CMS NADAC files come out every week.');
+  assert.deepEqual({ stale: f.stale, tier: f.tier, chip: f.chip, age_days: f.age_days, date: f.date, basis: f.basis }, { stale: false, tier: 'ok', chip: null, age_days: 3, date: '2026-10-14', basis: 'as_of_date' });
+  assert.equal(f.message, 'NADAC file of 2026-10-14: 3 days old. CMS posts a new file every week.');
   assert.equal(freshness(rec, SOURCE_INFO.nadac, '2026-10-28').stale, false); // exactly 14 days
   const s = freshness(rec, SOURCE_INFO.nadac, '2026-10-29');
-  assert.equal(s.stale, true);
-  assert.equal(s.age_days, 15);
-  assert.match(s.message, /^Stale: CMS NADAC file dated 2026-10-14 is 15 days old, past the 14 days/);
-  assert.equal(freshness(rec, SOURCE_INFO.nadac, '2026-10-15').message, 'CMS NADAC file dated 2026-10-14: 1 day old. New CMS NADAC files come out every week.');
+  assert.deepEqual([s.stale, s.tier, s.chip, s.age_days], [true, 'stale', 'stale', 15]);
+  assert.equal(s.message, 'The NADAC file of 2026-10-14 is 15 days old. CMS posts a new one every week, so this price may have changed.');
+  assert.equal(freshness(rec, SOURCE_INFO.nadac, '2026-10-15').message, 'NADAC file of 2026-10-14: 1 day old. CMS posts a new file every week.');
+  const sixty = freshness(rec, SOURCE_INFO.nadac, '2026-12-13');
+  assert.deepEqual([sixty.age_days, sixty.tier], [60, 'stale'], 'exactly 60 days is still only stale');
+  const out = freshness(rec, SOURCE_INFO.nadac, '2026-12-14');
+  assert.deepEqual([out.stale, out.tier, out.chip, out.age_days], [true, 'out_of_date', 'out of date', 61]);
+  assert.equal(out.message, 'The NADAC file of 2026-10-14 is 61 days old. Do not rely on this price.');
+  for (const day of ['2026-10-15', '2026-10-29', '2026-12-14']) assert.doesNotMatch(freshness(rec, SOURCE_INFO.nadac, day).message, /this week/i);
   // Falls back to effective_date without as_of_date, and says so.
   const { as_of_date, ...noAsOf } = rec;
   const fb = freshness(noAsOf, SOURCE_INFO.nadac, '2026-10-17');
   assert.equal(fb.date, '2026-09-23');
   assert.equal(fb.age_days, 24);
+  assert.equal(fb.tier, 'stale');
   assert.match(fb.message, /effective 2026-09-23 \(no file date given\)/);
 });
 
@@ -652,22 +811,34 @@ test('freshness: Part D from the end of the data year, Part B from the start of 
   assert.equal(d.date, '2024-12-31');
   assert.equal(d.age_days, 655);
   assert.equal(d.stale, false);
+  // The fixture's Part D record has no file date: the plain sentence.
   assert.equal(d.message, 'Medicare Part D data year ending 2024-12-31: 655 days old. New Medicare Part D files come out once a year.');
   assert.equal(freshness(pd, SOURCE_INFO.partd, '2027-07-03').stale, true); // 914 days
   assert.equal(freshness(pd, SOURCE_INFO.partd, '2027-07-02').stale, false); // exactly 913
+  // With the file's date, the spec's lines (fresh.partd, fresh.partd.stale with the file's own age).
+  const filed = { ...pd, as_of_date: '2026-06-25' };
+  assert.equal(freshness(filed, SOURCE_INFO.partd, '2026-10-17').message, "2024 is the newest data year in CMS's Part D Spending by Drug file of 2026-06-25.");
+  const late = freshness(filed, SOURCE_INFO.partd, '2027-07-03');
+  assert.equal(late.tier, 'stale');
+  assert.equal(late.message, 'The Part D file of 2026-06-25 is 373 days old. CMS posts a new data year once a year, so this figure may have changed.');
   const pl = ONDANSETRON.part_b.payment_limit;
   const b = freshness(pl, SOURCE_INFO.asp_limits, '2026-10-17');
   assert.equal(b.date, '2026-10-01');
   assert.equal(b.age_days, 16);
   assert.equal(b.stale, false);
-  assert.match(b.message, /^Medicare Part B quarter starting 2026-10-01: 16 days old/);
+  assert.equal(b.message, 'Part B limits are set for one quarter. These are for Oct 1 to Dec 31, 2026.');
   assert.equal(freshness(pl, SOURCE_INFO.asp_limits, '2027-01-09').stale, false); // exactly 100
-  assert.equal(freshness(pl, SOURCE_INFO.asp_limits, '2027-01-10').stale, true);
+  const bs = freshness(pl, SOURCE_INFO.asp_limits, '2027-01-10');
+  assert.equal(bs.stale, true);
+  assert.equal(bs.message, 'Past its quarter: these Part B limits applied Oct 1 to Dec 31, 2026. A newer CMS file should be in use.');
   assert.equal(freshness(ONDANSETRON.part_b.bill_units_per_package, SOURCE_INFO.asp_crosswalk, '2026-10-17').age_days, 16);
   // `sources` entries work too.
   assert.equal(freshness(FIXTURE.sources.nadac, SOURCE_INFO.nadac, '2026-10-17').age_days, 3);
   assert.equal(freshness(FIXTURE.sources.partd, SOURCE_INFO.partd, '2026-10-17').date, '2024-12-31');
   assert.equal(freshness(FIXTURE.sources.asp_limits, SOURCE_INFO.asp_limits, '2026-10-17').date, '2026-10-01');
+  // The new sources: the negotiated price file and the state fee table, by their file dates.
+  assert.equal(freshness(FIXTURE.sources.mfp, SOURCE_INFO.mfp, '2026-11-08').age_days, 6);
+  assert.equal(freshness(FIXTURE.sources.medicaid_fees, SOURCE_INFO.medicaid_fees, '2026-11-08').tier, 'ok');
 });
 
 test('freshness: a date after today counts as 0 days and is never stale; the clock is blamed only for a day', () => {
@@ -790,9 +961,29 @@ function product(rows) {
 
 test('defaultQuantity: 30 per EA for an oral tablet or capsule; one package per ML or GM when every listed NDC agrees', () => {
   const ea = defaultQuantity(product(rowsNamed('METFORMIN')));
-  assert.deepEqual({ ...ea }, { qty: 30, unit: 'EA', reason: ea.reason, chips: [30, 60, 90], form: ea.form });
+  // Stage 2: the start says which rule chose it, and the card's note is the spec's line (qty.reason.rule30).
+  assert.deepEqual({ ...ea }, {
+    qty: 30,
+    unit: 'EA',
+    start: 'rule30',
+    // FX-01 (1): the 30 start is not a package, and offers no FDA chip.
+    is_package: false,
+    placeholder: false,
+    placeholder_key: null,
+    placeholder_line: null,
+    package_qty: null,
+    inner: null, // one inner unit of an FDA wholesale pack only (stage 2 review F-E)
+    note: { key: 'qty.reason.rule30', text: say('qty.reason.rule30') },
+    reason: ea.reason,
+    chips: [30, 60, 90],
+    fda_chip: null,
+    form: ea.form,
+    unit_words: ea.unit_words,
+  });
+  assert.equal(ea.note.text, '30 is a starting number, not your prescription. Change it to match your label.');
+  assert.equal(ea.unit_words.plural, 'tablets');
   assert.equal(ea.chips, QUANTITY_CHIPS.oral);
-  assert.equal(ea.reason, 'NADAC prices this product per EA, and the FDA NDC Directory lists 1 of its 2 NDCs (it does not list the other one) as an oral tablet (dosage form “TABLET”, route “ORAL”), so one EA is one tablet. The card starts at 30 tablets, a common one-month supply of a once-a-day medicine; change it to match your prescription.');
+  assert.equal(ea.reason, 'NADAC prices this product per EA, and the FDA NDC Directory lists 1 of its 2 NDCs (it does not list the other one) as an oral tablet (dosage form “TABLET”, route “ORAL”), so one EA is one tablet. The card starts at 30 tablets. 30 is a starting number, not your prescription. Change it to match your label.');
   assert.deepEqual(JSON.parse(JSON.stringify(ea.form)), {
     oral_solid: true,
     plain: true,
@@ -817,8 +1008,12 @@ test('defaultQuantity: 30 per EA for an oral tablet or capsule; one package per 
   assert.deepEqual([ond.qty, ond.unit], [2, 'ML']);
   assert.match(ond.reason, /gives 2 mL in one package for this product’s NDC \(“2 mL in 1 VIAL \(90006-004-10\)”\), so the card starts at one package: 2 ML\./);
   assert.deepEqual([defaultQuantity(product([FIXTULIN])).qty, defaultQuantity(product([AMOX])).qty, defaultQuantity(product([FIXTUMAB])).qty], [10, 50, 4]);
-  // ML and GM have no buttons and no EA form.
-  assert.deepEqual([defaultQuantity(product([FIXTULIN])).chips, defaultQuantity(product([FIXTULIN])).form], [[], null]);
+  // ML and GM have no EA form. FX-01 (4): one agreed FDA package amount is offered as the one chip,
+  // with its unit and FDA named (qty.chip.fda); it used to have no buttons.
+  const tulin = defaultQuantity(product([FIXTULIN]));
+  assert.deepEqual([[...tulin.chips], tulin.form, tulin.is_package, tulin.start], [[10], null, true, 'package']);
+  // The accessible name starts with the visible text (WCAG 2.5.3; stage 2 review S2C-13).
+  assert.deepEqual({ ...tulin.fda_chip }, { qty: 10, text: '10 mL (FDA package)', aria: '10 mL (FDA package): 10 mL, one package as FDA lists it' });
   // Grams; and the rows array works as well as a product.
   const gm = clone(AMOX);
   gm.unit = 'GM';
@@ -898,11 +1093,11 @@ test('summarizeProduct: two NDCs with different NADAC values, one with Part D', 
   assert.deepEqual(s.reference.ndcs, ['90001000101']);
   assert.equal(s.reference.without.length, 1);
   assert.equal(s.reference.without[0].ndc, '90002000201');
-  assert.match(s.reference.without[0].reason, /No Medicare reference price/);
+  assert.match(s.reference.without[0].reason, /^No Medicare figure\. Part D: .+ Part B: /);
   assert.equal(s.reference.alternate, null);
   assert.equal(s.spread.state, 'estimated');
   assert.equal(s.spread.range.min.value, 4.900068918);
-  assert.equal(s.spread.sentence, 'Medicare paid 4.9× what pharmacies pay.');
+  assert.equal(s.spread.sentence, "Medicare Part D's 2024 average gross cost per tablet is 4.9 times the average invoice price in the NADAC file of 2026-10-14.");
   assert.equal(s.coinsurance, null);
   assert.equal(s.generic_nadac, null);
   assert.deepEqual(s.names, { proprietary: ['Metformin Hydrochloride'], nonproprietary: ['metformin hydrochloride'] });
@@ -914,6 +1109,7 @@ test('summarizeProduct: two NDCs with different NADAC values, one with Part D', 
     with_identity: 1,
     with_part_b: 0,
     with_part_d: 1,
+    with_mfp: 0,
     with_reference: 1,
     with_spread: 1,
     carried_forward: 0,
@@ -935,8 +1131,9 @@ test('summarizeProduct: Part B products, both references, a brand, and products 
   assert.equal(b.reference.kind, 'part_b');
   assert.equal(b.reference.tense, 'present');
   assert.equal(b.reference.range.min.value, 0.12);
-  assert.equal(b.spread.state, 'estimated', 'two labelers share J2405');
-  assert.equal(b.spread.sentence, 'Medicare pays 76% less than pharmacies pay.');
+  assert.equal(b.spread.state, 'estimated', 'every Part B comparison is estimated (W05)');
+  assert.equal(b.spread.sentence, "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is 76% below the average invoice price in the NADAC file of 2026-10-14.");
+  assert.deepEqual(b.compare.lines.map((l) => l.key), ['compare.partb.less', 'compare.partb.basis', 'compare.partb.shared', 'compare.below']);
   assert.equal(b.coinsurance.min.value, 0.012);
   assert.equal(b.pack.min.value, 1);
   assert.equal(b.pack.same, true);
@@ -944,8 +1141,12 @@ test('summarizeProduct: Part B products, both references, a brand, and products 
   assert.deepEqual([b.default_quantity.qty, b.default_quantity.unit], [2, 'ML']);
 
   const x = summarizeProduct(rowsNamed('FIXTUMAB'), 4);
-  assert.equal(x.spread.state, 'derived');
-  assert.equal(x.spread.sentence, 'Medicare pays 3.0× what pharmacies pay.');
+  assert.equal(x.spread.state, 'estimated', 'a single labeler too, now (W05)');
+  assert.equal(x.spread.sentence, "Medicare Part B's payment limit per mL for Oct 1 to Dec 31, 2026 is 3.0 times the average invoice price in the NADAC file of 2026-10-14.");
+  // Part B's own who-keeps line since the stage 2 review (F-F): Part B pays the provider, so no
+  // plan or PBM is named.
+  assert.deepEqual(x.compare.lines.map((l) => l.key), ['compare.partb.more', 'compare.partb.basis', 'compare.f2.partb']);
+  assert.ok(x.compare.lines.every((l) => !/plan|PBM|pharmacy benefit/.test(l.text)), 'no Part D party on a Part B card');
   assert.equal(x.pack.min.value, 200);
 
   const both = summarizeProduct(rowsNamed('FIXTULIN'), 10);
@@ -955,13 +1156,18 @@ test('summarizeProduct: Part B products, both references, a brand, and products 
   assert.equal(both.reference.alternate.range.min.value, 6);
   assert.deepEqual(both.reference.alternate.ndcs, ['90012000110']);
   assert.equal(both.per_ndc[0].alternate_spread.record.value, 1.5);
-  assert.equal(both.per_ndc[0].alternate_spread.record.state, 'derived', 'one labeler');
-  assert.equal(both.spread.sentence, 'Medicare paid 1.3× what pharmacies pay.');
+  assert.equal(both.per_ndc[0].alternate_spread.record.state, 'estimated', 'one labeler, still estimated (W05)');
+  assert.equal(both.spread.sentence, "Medicare Part D's 2024 average gross cost per mL is 1.3 times the average invoice price in the NADAC file of 2026-10-14.");
   assert.deepEqual(both.freshness_inputs.map((f) => f.source), ['nadac', 'partd', 'asp_limits', 'asp_crosswalk']);
 
   const e = summarizeProduct(rowsNamed('ELIQUIS'), 60);
   assert.equal(e.generic_nadac.min.value, 0.81234);
-  assert.equal(e.spread.sentence, 'Medicare paid 1.1× what pharmacies pay.');
+  // F3: the fixture's ELIQUIS has a negotiated price in force on its NADAC file's date, so no multiple.
+  assert.equal(e.reference.kind, 'mfp');
+  assert.equal(e.spread.missing, true);
+  assert.equal(e.spread.reason, say('compare.mfp.none'));
+  assert.equal(e.compare.form, 'mfp');
+  assert.deepEqual(e.freshness_inputs.map((f) => f.source), ['nadac', 'partd', 'mfp']);
   assert.equal(e.pack.min.value, 592.59);
 
   const a = summarizeProduct(rowsNamed('ACETAMINOPHEN'), 100);
@@ -996,7 +1202,7 @@ test('summarizeProduct: mixed Part D and Part B NDCs use Part D and list the oth
   assert.equal(s.reference.kind, 'part_d');
   assert.deepEqual(s.reference.ndcs, ['90006000499']);
   assert.equal(s.reference.without[0].ndc, ONDANSETRON.ndc);
-  assert.match(s.reference.without[0].reason, /only a Part B reference, which is not mixed with the Part D figures/);
+  assert.equal(s.reference.without[0].reason, 'This NDC has only a Part B figure, which is not mixed with the Part D figures of the other NDCs; see this NDC’s own details.');
   assert.equal(s.counts.with_reference, 2);
 });
 
@@ -1016,7 +1222,7 @@ test('summarizeProduct: quantity problems and bad input', () => {
   assert.equal(s.nadac.records.length, 1);
   assert.equal(s.nadac.count, 2);
   assert.equal(s.nadac.same, true);
-  assert.equal(s.spread.sentence, 'Medicare paid 4.9× what pharmacies pay.');
+  assert.equal(s.spread.sentence, "Medicare Part D's 2024 average gross cost per tablet is 4.9 times the average invoice price in the NADAC file of 2026-10-14.");
   assert.ok(Object.isFrozen(s) && Object.isFrozen(s.counts) && Object.isFrozen(s.per_ndc));
 });
 
@@ -1058,59 +1264,76 @@ test('spreadForRow: the Part D caveat names a brand equal to its generic once', 
   assert.match(spreadForRow(r).record.reason, /sold under “Glucophage” \/ “Metformin Hcl” into/);
 });
 
-// Every product of the real data, when it is schema v3: the rules never throw, every number is a
-// valid record, no pack total is zero, and the derived/estimated split follows the contract.
-test('summarizeProduct over every product in data/drugs.json (schema openbill.drugs/3)', (t) => {
+// Every product of the real data (schema /4): the rules never throw, every number is a valid
+// record, no pack total is zero, every comparison is estimated (W05), none is made against a
+// negotiated price (F3), an extreme one leads with EXTREME_HEADLINE, and no line on the card uses
+// a banned phrase.
+const BANNED_RE = /pharmacies pay|pharmacy pays|part d paid|medicare paid|medicare pays|cost-plus|cost plus|\$5\.00 fee|this week['’]s|typical cash price|goodrx/i;
+let REAL = null;
+/** data/drugs.json at schema openbill.drugs/4, linked and grouped once for the tests that read it; else null (skipped). */
+function realProducts(t) {
+  if (REAL) return REAL;
   const path = new URL('../data/drugs.json', import.meta.url);
   if (!existsSync(path)) {
     t.skip('data/drugs.json does not exist yet');
-    return;
+    return null;
   }
   let doc;
   try {
     doc = JSON.parse(readFileSync(path, 'utf8'));
   } catch (e) {
     t.skip(`data/drugs.json is not readable JSON right now (${e.message}); it may be mid-write`);
-    return;
+    return null;
   }
-  if (doc.schema !== 'openbill.drugs/3') {
-    t.skip(`data/drugs.json is schema ${JSON.stringify(doc.schema)}, not openbill.drugs/3 yet`);
-    return;
+  if (doc.schema !== 'openbill.drugs/4') {
+    t.skip(`data/drugs.json is schema ${JSON.stringify(doc.schema)}, not openbill.drugs/4`);
+    return null;
   }
-  const products = groupProducts(linkRows(doc));
+  REAL = { doc, products: groupProducts(linkRows(doc)) };
+  return REAL;
+}
+test('summarizeProduct over every product in data/drugs.json (schema openbill.drugs/4)', (t) => {
+  const real = realProducts(t);
+  if (!real) return;
+  const { doc, products } = real;
   let partB = 0;
+  let negotiated = 0;
   for (const p of products) {
-    const s = summarizeProduct(p.rows, 1);
+    const s = summarizeProduct(p.rows, 1, { fees: doc.medicaid_dispensing_fees, sources: doc.sources });
     const q = s.default_quantity;
     assert.equal(quantityProblem(q.qty), null, `${p.name}: default quantity ${q.qty}`);
     assert.ok(q.reason.length > 20, p.name);
     assert.equal(q.unit, s.unit, p.name);
     if (!s.pack.missing) for (const r of [s.pack.min, s.pack.max]) assert.ok(r.value > 0 && validateRecord(r).length === 0, p.name);
     for (const x of s.per_ndc) {
+      if (x.reference.kind === 'mfp') negotiated++;
+      // A card on the negotiated price has no multiple at all; a card where only some NDCs have one
+      // (note.mfp.partial) compares Part D or Part B, never the negotiated price.
+      if (s.reference.kind === 'mfp') {
+        assert.equal(x.spread.missing, true, x.ndc);
+        assert.equal(x.spread.negotiated, true, x.ndc);
+        continue;
+      }
       if (x.spread.missing) continue;
+      assert.notEqual(x.spread.kind, 'mfp', x.ndc);
       assert.deepEqual(validateRecord(x.spread.record), [], x.ndc);
-      if (x.spread.kind === 'part_d') assert.equal(x.spread.record.state, 'estimated', x.ndc);
-      if (x.spread.kind === 'part_b') {
-        partB++;
-        const ls = distinctLabelers(x.row.part_b.labelers);
-        const single = Array.isArray(ls) && ls.length === 1;
-        // The payment limit file's Notes say a "lesser of" or reference add-on limit is not the
-        // single labeler's own price, so those stay estimated (review PARTB-8).
-        const noted = /Notes column for this code: '[^']*(lesser of|reference add-on)/i.test(x.row.part_b.payment_limit.reason);
-        assert.equal(x.spread.record.state, single && !noted ? 'derived' : 'estimated', x.ndc);
-      }
+      assert.equal(x.spread.record.state, 'estimated', x.ndc);
+      if (x.spread.kind === 'part_b') partB++;
       const v = x.spread.record.value;
-      if (x.spread.record.state === 'estimated' && (v >= 20 || v <= 0.2)) {
+      if (v >= 20 || v <= 0.2) {
         assert.match(x.spread.record.reason, /may not describe the same unit or product/, x.ndc);
-        // Contract: the card does not lead with "Medicare paid 99% less" for it.
-        assert.equal(x.spread.sentence, EXTREME_HEADLINE, x.ndc);
+        // Contract: the card does not lead with a "% below" sentence for it.
+        assert.equal(x.spread.headline, EXTREME_HEADLINE, x.ndc);
       } else {
-        assert.notEqual(x.spread.sentence, EXTREME_HEADLINE, x.ndc);
+        assert.equal(x.spread.headline, null, x.ndc);
       }
-      if (s.spread.range && s.spread.range.records.includes(x.spread.record) && x.spread.extreme) assert.equal(s.spread.sentence, EXTREME_HEADLINE, p.name);
+      if (s.spread.range && s.spread.range.records.includes(x.spread.record) && x.spread.extreme) assert.equal(s.spread.headline, EXTREME_HEADLINE, p.name);
     }
+    if (s.reference.kind === 'mfp') assert.equal(s.spread.missing, true, p.name);
+    const shown = [...(s.compare.lines || []), ...(s.reference.notes || []), ...(s.mfp.notes || [])].map((l) => l.text);
+    for (const line of shown) assert.doesNotMatch(line, BANNED_RE, `${p.name}: ${line}`);
   }
-  assert.ok(products.length > 1000 && partB > 0, `${products.length} products, ${partB} Part B spreads`);
+  assert.ok(products.length > 1000 && partB > 0 && negotiated > 0, `${products.length} products, ${partB} Part B spreads, ${negotiated} NDCs at a negotiated price`);
 });
 
 // Static checks over src/core: DOM-free, and the module conventions build.js relies on.
@@ -1139,32 +1362,42 @@ test('src/core follows the bundler conventions', () => {
 
 // Review regression: HONESTY and STATE_INFO used typographic apostrophes (’) where the
 // owner's brief and docs/ARCHITECTURE.md, which say "copy these rules verbatim", use '.
+// Stage 2: the `derived` summary is the wording spec's (method.state.derived), because the brief's
+// example used a banned phrase. docs/ARCHITECTURE.md now gives the spec's line, so the todo that
+// stood here until it did is a plain test.
+const archLine = (contract, state, summary) => {
+  const line = summary[0].toLowerCase() + summary.slice(1);
+  return contract.includes(`- \`${state}\` — ${line}`) || contract.includes(`- \`${state}\` — ${summary}`);
+};
 test('HONESTY lines and state summaries appear verbatim in docs/ARCHITECTURE.md', async () => {
   const { STATE_INFO } = await import('../src/core/provenance.js');
   const contract = readFileSync(new URL('../docs/ARCHITECTURE.md', import.meta.url), 'utf8');
   for (const h of HONESTY) assert.ok(contract.includes(`- ${h.markdown}\n`), h.markdown);
   for (const [state, info] of Object.entries(STATE_INFO)) {
-    const line = info.summary[0].toLowerCase() + info.summary.slice(1);
-    assert.ok(contract.includes(`- \`${state}\` — ${line}`) || contract.includes(`- \`${state}\` — ${info.summary}`), state);
+    if (state === 'derived') continue;
+    assert.ok(archLine(contract, state, info.summary), state);
   }
+  assert.equal(STATE_INFO.derived.summary, say('method.state.derived'));
+  assert.doesNotMatch(STATE_INFO.derived.summary, /Medicare pays/i);
+});
+test('docs/ARCHITECTURE.md gives the stage 2 derived summary', async () => {
+  const { STATE_INFO } = await import('../src/core/provenance.js');
+  const contract = readFileSync(new URL('../docs/ARCHITECTURE.md', import.meta.url), 'utf8');
+  assert.ok(archLine(contract, 'derived', STATE_INFO.derived.summary));
 });
 
 // Review regressions from running the rules over every real product (core-check, 2026-10-17).
 
-// A derived Part B spread (ABILIFY ASIMTUFII, J0402) gave only the arithmetic and the inputs,
-// so its reason never said why it was derived. The contract requires the reason "in substance
-// for derived and estimated".
-test('spread: a derived Part B spread says it is derived because one labeler bills under the code', () => {
+// A Part B spread (ABILIFY ASIMTUFII, J0402) gave only the arithmetic and the inputs, so its
+// reason never said why it was what it was. The contract requires the reason "in substance for
+// derived and estimated". Stage 2 (W05): no Part B comparison is derived any more, even with one
+// labeler, because the limit is built from sales prices after discounts, plus 6%; the reason says so.
+test('spread: a single-labeler Part B spread is estimated, and its reason says why', () => {
   const s = spreadForRow(FIXTUMAB).record;
-  assert.equal(s.state, 'derived');
-  assert.match(
-    s.reason,
-    /= 3\.0×\. Derived because only one labeler, Fixture Biologics, Inc\., is listed for HCPCS J9990 on the CMS crosswalk, so the payment limit comes from that company’s own products under the code, not an average across companies\. Inputs:/,
-  );
-  // Estimated (shared) codes do not get that sentence.
-  assert.doesNotMatch(spreadForRow(ONDANSETRON).record.reason, /Derived because/);
-  // Nor do Part D spreads.
-  assert.doesNotMatch(spreadForRow(METFORMIN).record.reason, /Derived because/);
+  assert.equal(s.state, 'estimated');
+  assert.match(s.reason, /= 3\.0×\. Inputs:/);
+  assert.ok(s.reason.includes(`Estimated because: ${say('compare.partb.basis')}`), s.reason);
+  for (const r of [FIXTUMAB, ONDANSETRON, METFORMIN]) assert.doesNotMatch(spreadForRow(r).record.reason, /Derived because/);
 });
 
 // The Part B reference reason gave only the generic setting note; the code's own short
@@ -1226,8 +1459,9 @@ test('partBPerNadacUnit: a package size with no per (unit not stated) gives no P
 // Review regressions, 2026-10-18 (NUM-2/UI-6/CORE-1/DOC-2, NUM-3/CORE-2/DOC-3, NUM-5, NUM-6,
 // PARTB-8, PARTB-9).
 
-// Contract: an extreme estimated spread's headline is EXTREME_HEADLINE, never "Medicare paid 99%
-// less than pharmacies pay." (describeSpread's sentence); the multiple is still given.
+// Contract: an extreme estimated spread's headline is EXTREME_HEADLINE, never a "% less" sentence;
+// the multiple is still given. Stage 2: the headline is its own field and the sentence is the
+// spec's extreme line (compare.partd.extreme.high/low, compare.partb.extreme.high/low).
 test('spread: an extreme estimated spread leads with "These two figures may not measure the same thing"', () => {
   assert.equal(EXTREME_HEADLINE, 'These two figures may not measure the same thing');
   const withAvg = (v) => {
@@ -1236,33 +1470,41 @@ test('spread: an extreme estimated spread leads with "These two figures may not 
     return r;
   };
   for (const v of [0.002902, 0.0001, 0.2902, 2.6118]) {
-    const sp = spreadForRow(withAvg(v));
+    const row = withAvg(v);
+    const sp = spreadForRow(row);
     assert.equal(sp.extreme, true, String(v));
-    assert.equal(sp.sentence, EXTREME_HEADLINE, String(v));
+    assert.equal(sp.headline, EXTREME_HEADLINE, String(v));
+    assert.equal(sp.sentence, describeSpread(sp.record.value, compareVars(row)), String(v));
+    assert.match(sp.sentence, /^Part D's 2024 figure is .+ the average invoice price( or less)?\. Different units, averaged strengths or a price change can cause a gap that size\.$/);
     assert.equal(isExtremeSpread(sp.record), true);
-    assert.doesNotMatch(sp.sentence, /less than|% less|what pharmacies pay/);
-    const s = summarizeProduct([withAvg(v)], 30);
+    assert.doesNotMatch(sp.sentence, /less than|% less|% below|pharmacies pay/);
+    const s = summarizeProduct([row], 30);
     assert.equal(s.spread.extreme, true);
-    assert.equal(s.spread.sentence, EXTREME_HEADLINE);
+    assert.equal(s.spread.headline, EXTREME_HEADLINE);
+    assert.equal(s.spread.sentence, sp.sentence);
+    assert.equal(s.compare.form, 'extreme');
     assert.ok(s.spread.range.min.value > 0, 'the multiple is still given');
   }
-  // Just inside the limits: the plain sentence.
-  assert.equal(spreadForRow(withAvg(0.00291)).sentence, 'Medicare paid 80% less than pharmacies pay.');
+  // Just inside the limits: the plain sentence, no headline.
+  assert.equal(spreadForRow(withAvg(0.00291)).sentence, "Medicare Part D's 2024 average gross cost per tablet is 80% below the average invoice price in the NADAC file of 2026-10-14.");
+  assert.equal(spreadForRow(withAvg(0.00291)).headline, null);
   assert.equal(spreadForRow(withAvg(0.29)).extreme, false);
-  // A derived spread is not extreme, however large.
+  // A single-labeler Part B spread is estimated now (W05), so past 20× it is extreme too.
   const big = clone(FIXTUMAB);
   big.nadac.value = 7;
   const d = spreadForRow(big);
-  assert.equal(d.record.state, 'derived');
-  assert.equal(d.extreme, false);
-  assert.equal(d.sentence, 'Medicare pays 21.6× what pharmacies pay.');
-  // A range with one extreme end takes the headline.
+  assert.equal(d.record.state, 'estimated');
+  assert.equal(d.extreme, true);
+  assert.equal(d.headline, EXTREME_HEADLINE);
+  assert.equal(d.sentence, "Part B's limit is 21.6 times the average invoice price. A gap this size can mean the two count different units or products.");
+  // A range with one extreme end takes the headline, and the sentence is that end's.
   const ok = clone(METFORMIN);
   const bad = withAvg(0.002902);
   bad.ndc = '90001000199';
   const s = summarizeProduct([ok, bad], 30);
   assert.equal(s.spread.range.records.length, 2);
-  assert.equal(s.spread.sentence, EXTREME_HEADLINE);
+  assert.equal(s.spread.headline, EXTREME_HEADLINE);
+  assert.equal(s.spread.sentence, "Part D's 2024 figure is a fifth of the average invoice price or less. Different units, averaged strengths or a price change can cause a gap that size.");
   // The rule's own text says so, so methodology.html states it.
   const rule = RULES.find((r) => r.id === 'extreme-gap');
   assert.ok(rule.description.includes(`“${EXTREME_HEADLINE}”`));
@@ -1278,14 +1520,10 @@ test('formatSpreadMultiple: no spread without the extreme headline is shown at a
   assert.equal(formatSpreadMultiple(0.2), '0.20×');
   assert.equal(formatSpreadMultiple(20), '20.0×');
   assert.equal(formatSpreadMultiple(4.9), '4.9×');
-  assert.equal(describeSpreadRange(0.5, 19.97), 'Medicare paid between 0.50× and 19.97× what pharmacies pay, depending on the NDC.');
-  const path = new URL('../data/drugs.json', import.meta.url);
-  const doc = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
-  if (!doc || doc.schema !== 'openbill.drugs/3') {
-    t.skip('data/drugs.json (openbill.drugs/3) is not there');
-    return;
-  }
-  const products = groupProducts(linkRows(doc));
+  assert.equal(describeSpreadRange(0.5, 19.97, PD), "Medicare Part D's 2024 average gross cost per tablet is 0.50 to 19.97 times the average invoice price in the NADAC file of 2026-11-04, depending on the NDC.");
+  const real = realProducts(t);
+  if (!real) return;
+  const { products } = real;
   const looksExtreme = (shown) => shown.startsWith('<') || Number(shown.replace(/[×,]/g, '')) <= EXTREME_LOW || Number(shown.replace(/[×,]/g, '')) >= EXTREME_HIGH;
   let n = 0;
   for (const p of products) {
@@ -1405,9 +1643,11 @@ test('spread: a single-labeler Part B code noted "lesser of" or "reference add-o
     assert.ok(s.record.reason.includes(`Notes for the code say “${note}”`), note);
     assert.doesNotMatch(s.record.reason, /Derived because/);
   }
+  // Any other note: estimated too now (W05), with no "Only one company" sentence.
   const other = clone(FIXTUMAB);
   other.part_b.payment_limit.reason += " Notes column for this code: 'Payment limit updated'.";
-  assert.equal(spreadForRow(other).record.state, 'derived');
+  assert.equal(spreadForRow(other).record.state, 'estimated');
+  assert.doesNotMatch(spreadForRow(other).record.reason, /Only one company/);
   // Extreme and noted: the caveat and the headline follow.
   const low = clone(FIXTUMAB);
   low.part_b.payment_limit.reason += " Notes column for this code: '8% of reference add-on applied'.";
@@ -1439,204 +1679,183 @@ test('partBSettingNote: oral, inhalation and other Part B codes get their own se
   assert.deepEqual(summarizeProduct([oral], 4).reference.setting_notes, [PART_B_SETTING_NOTES.oral]);
 });
 
-// ---- Phase 2: the cost-plus estimate and "what you were charged" ----
+// ---- F4: NADAC plus the median Medicaid dispensing fee, and "what you were charged" ----
+// Stage 2 deletes the cost-plus estimate (COST_PLUS, costPlusEstimate, costPlusFormula,
+// COST_PLUS_WHAT): it took a fee from a company's website. F4 adds the median of the state
+// Medicaid fees in CMS's table instead (owner call 2), always estimated, and compares nothing with it.
 
-// The showcase's NADAC unit price (docs/ARCHITECTURE.md, "Showcase": ARIPIPRAZOLE 10 MG TABLET,
-// 30 × $0.11173, NADAC eff. 2026-09-23), in a hand-made record: only the value is from the
-// contract; the reason says so and the file name is the fixture's.
-const SHOWCASE_NADAC = Object.freeze({
-  value: 0.11173,
+// The fixture carries the real table (data/drugs.json → medicaid_dispensing_fees, the quarter
+// ending September 2026, posted 2026-10-22).
+const FEES = FIXTURE.medicaid_dispensing_fees;
+
+// ARIPIPRAZOLE 10 MG TABLET's NADAC per tablet in the file of 2026-11-04 ($0.11861), in a
+// hand-made record: only the value is from the data; the reason says so and the file name is the
+// fixture's.
+const ARIPIPRAZOLE_NADAC = Object.freeze({
+  value: 0.11861,
   kind: 'usd',
   state: 'filed',
-  reason: 'The showcase NADAC price per EA quoted in docs/ARCHITECTURE.md; a test record, not read from a file here.',
+  reason: 'The NADAC price per EA of ARIPIPRAZOLE 10 MG TABLET in the file of 2026-11-04; a test record, not read from a file here.',
   source_name: 'CMS NADAC',
   source_url: 'https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704',
-  source_file: 'fixture-nadac-20261014.csv',
-  effective_date: '2026-09-23',
-  retrieved_date: '2026-10-17',
-  as_of_date: '2026-10-14',
+  source_file: 'fixture-nadac-20261104.csv',
+  effective_date: '2026-10-29',
+  retrieved_date: '2026-11-08',
+  as_of_date: '2026-11-04',
   per: 'EA',
 });
+const packOf = (rec, qty) => ({ qty, min: unitTotal(rec, qty), max: unitTotal(rec, qty), same: true });
 
-test('COST_PLUS: the two parameters of the published method, where they come from, and no Cost Plus price', () => {
-  assert.ok(Object.isFrozen(COST_PLUS));
-  assert.deepEqual(Object.keys(COST_PLUS), ['markup_pct', 'fee_usd', 'basis', 'description', 'sources']);
-  assert.equal(COST_PLUS.markup_pct, 15);
-  assert.equal(COST_PLUS.fee_usd, 5);
-  assert.equal(COST_PLUS.basis, 'per fill');
-  assert.match(COST_PLUS.description, /15% markup/);
-  assert.match(COST_PLUS.description, /The \$5\.00 fee is the one the company’s own website showed on 2026-10-18/);
-  // The 2023 KFF article reports a lower fee than $5.00, so it is cited for the method only (H7).
-  assert.match(COST_PLUS.description, /\(February 2023\) describes the same method, with a lower labor fee than today’s/);
-  assert.match(COST_PLUS.description, /KFF Health News/);
-  assert.match(COST_PLUS.description, /copies no price from Cost Plus Drugs/);
-  assert.ok(Object.isFrozen(COST_PLUS.sources));
-  assert.deepEqual(
-    COST_PLUS.sources.map((s) => s.url),
-    ['https://kffhealthnews.org/news/article/mark-cuban-cost-plus-drugs-pharma-industry', 'https://www.costplusdrugs.com/'],
-  );
-  for (const s of COST_PLUS.sources) {
-    assert.ok(Object.isFrozen(s));
-    assert.deepEqual(Object.keys(s), ['label', 'url']);
-    assert.ok(s.label.trim());
-    assert.match(s.url, /^https:\/\//);
-  }
-  // The only dollar figures anywhere in COST_PLUS are the $5.00 fee: no Cost Plus drug price,
-  // and no "retail price at other pharmacies" figure.
-  const text = JSON.stringify(COST_PLUS);
-  assert.deepEqual([...new Set(text.match(/\$[\d,.]*\d/g))], ['$5.00']);
-  assert.doesNotMatch(text, /retail price|typical cash price/i);
+test('the cost-plus estimate is gone from the core', async () => {
+  const rules = await import('../src/core/rules.js');
+  for (const name of ['COST_PLUS', 'COST_PLUS_CAVEATS', 'COST_PLUS_WHAT', 'costPlusEstimate', 'costPlusFormula']) assert.equal(rules[name], undefined, name);
+  assert.equal(RULES.find((r) => r.id === 'cost-plus'), undefined);
+  const s = summarizeProduct(rowsNamed('METFORMIN'), 60);
+  assert.equal(s.cost_plus, undefined);
 });
 
-test('RULES cost-plus and what-you-paid: lay wording built from the constants, honest about what they are', () => {
-  const byId = Object.fromEntries(RULES.map((r) => [r.id, r]));
-  const cp = byId['cost-plus'];
-  assert.equal(cp.title, 'Cost-plus estimate');
-  for (const f of ['summary', 'formula', 'description']) {
-    assert.match(cp[f], /15%/, f);
-    assert.match(cp[f], /\$5\.00/, f);
-    assert.match(cp[f], /shipping not included|shipping is not included/i, f);
+test('medicaidFeeMedian: the median of 50 lowest-tier state fees is $10.50, with its counts and range (owner call 2)', () => {
+  assert.deepEqual([...MEDICAID_FEE_TYPES], ['state', 'DC']);
+  assert.equal(MEDICAID_FEE_TIER, 'fee_low');
+  const f = medicaidFeeMedian(FEES);
+  assert.ok(Object.isFrozen(f));
+  assert.equal(f.value, 10.5);
+  assert.equal(f.text, '$10.50');
+  assert.equal(f.filed_value, true, 'both middle fees are $10.50');
+  assert.deepEqual([...f.middle], ['Kansas', 'South Carolina', 'South Dakota']);
+  assert.deepEqual({ ...f.counts, nadac_named: { ...f.counts.nadac_named } }, {
+    entries: 53,
+    used: 50,
+    at_or_below: 27,
+    at_or_above: 26,
+    equal: 3,
+    tiered: 14,
+    nadac_named: { yes: 46, no: 6, partial: 1 },
+  });
+  assert.deepEqual([f.range.low.value, f.range.low_jurisdiction, f.range.high.value, f.range.high_jurisdiction], [8.3, 'Ohio', 12.83, 'Montana']);
+  // The highest tier of each tiered state instead: $10.755 exactly, shown $10.76 (owner call 20).
+  assert.deepEqual({ ...f.other_tier }, { value: 10.755, text: '$10.76 (exactly $10.755)' });
+  assert.deepEqual({ ...f.top_tier }, { jurisdiction: 'Alaska', value: 22.17 });
+  // Texas gives only a formula; Guam and Puerto Rico are territories.
+  assert.deepEqual(f.excluded.map((x) => [x.jurisdiction, x.reason]), [
+    ['Guam', 'a territory, not one of the 50 states or DC'],
+    ['Puerto Rico', 'a territory, not one of the 50 states or DC'],
+    ['Texas', 'the table gives its fee only as a formula, with no dollar values'],
+  ]);
+  assert.deepEqual(validateRecord(f.record), []);
+  assert.equal(f.record.state, 'derived');
+  assert.equal(f.record.per, 'prescription');
+  assert.equal(f.record.source_url, 'methodology.html#medicaid-fee-estimate');
+  assert.match(f.record.reason, /the two middle fees are \$10\.50 and \$10\.50, so the median is \$10\.50, a fee Kansas, South Carolina, South Dakota set exactly/);
+  // An even count with two different middle fees: their exact half, and no state sets it.
+  const two = Object.fromEntries(['Alabama', 'Alaska'].map((k, i) => [k, { ...FEES[k], fee_low: { ...FEES[k].fee_low, value: [10, 10.75][i] }, fee_high: null }]));
+  const m = medicaidFeeMedian(two);
+  assert.equal(m.value, 10.375);
+  assert.equal(m.text, '$10.38');
+  assert.equal(m.filed_value, false);
+  assert.deepEqual([...m.middle], []);
+  for (const bad of [null, [], 'x']) assert.throws(() => medicaidFeeMedian(bad), TypeError);
+  assert.throws(() => medicaidFeeMedian({}), /no usable fee/);
+  assert.throws(() => medicaidFeeMedian({ Texas: FEES.Texas }), /no usable fee/);
+});
+
+test('medicaidFormula: aripiprazole 10 mg × 30 is $3.56 + $10.50 = $14.06, estimated, with the spec’s lines', () => {
+  const pack = packOf(ARIPIPRAZOLE_NADAC, 30);
+  assert.equal(pack.min.value, 3.56); // 30 × $0.11861 = $3.5583
+  const r = medicaidFormula(pack, FEES);
+  assert.ok(Object.isFrozen(r));
+  assert.equal(r.held, false);
+  assert.equal(r.qty, 30);
+  assert.equal(r.min.value, 14.06);
+  assert.equal(r.max, r.min);
+  assert.equal(r.same, true);
+  assert.deepEqual(validateRecord(r.min), []);
+  assert.equal(r.min.state, 'estimated');
+  assert.equal(r.min.source_url, 'methodology.html#medicaid-fee-estimate');
+  assert.equal(r.min.per, '30 EA');
+  assert.ok(r.min.reason.includes('$3.56 + $10.50 = $14.06'), r.min.reason);
+  assert.ok(r.min.reason.includes(say('note.f4.hero')));
+  assert.equal(r.formula, '$3.56 NADAC + $10.50 median Medicaid dispensing fee = $14.06');
+  assert.deepEqual(r.lines.map((l) => [l.key, l.text]), [
+    ['label.f4', 'NADAC + median Medicaid fee'],
+    ['f4.formula', '$3.56 NADAC + $10.50 median Medicaid dispensing fee = $14.06'],
+    ['note.f4.hero', 'Our estimate for one fill. Not a cash price and not a quote.'],
+    ['note.f4.per_fill', 'The fee is added once, whatever quantity you set, because states pay it per fill.'],
+    ['fresh.fees', 'State fee table for the quarter ending September 2026, posted by CMS on 2026-10-22.'],
+  ]);
+  // The same fill on the lowest and the highest lowest-tier fee: $3.56 + $8.30 and + $12.83.
+  assert.deepEqual([r.state_range.lo, r.state_range.hi], [11.86, 16.39]);
+  assert.deepEqual(r.panel.map((l) => l.key), ['panel.f4', 'panel.f4.range']);
+  assert.equal(r.panel[1].text, "On each state's lowest standard tier, fees run from $8.30 to $12.83, so the same fill would come to $11.86 to $16.39 by this method.");
+  assert.ok(r.panel[0].text.startsWith('How this estimate is built. We add $10.50 once to the NADAC total'));
+  // Never a multiple, and never called a cash price except to say it is not one.
+  for (const l of [...r.lines, ...r.panel]) assert.doesNotMatch(l.text, /×| times |typical cash price|cost.plus|goodrx/i, l.key);
+});
+
+test('medicaidFormula: a range by NDC, withheld on a placeholder quantity, Missing with the pack’s reason', () => {
+  const s = summarizeProduct(rowsNamed('METFORMIN'), 60, { fees: FEES }); // pack $0.87 to $0.96
+  const f = s.medicaid_fee;
+  assert.equal(f.held, false);
+  assert.deepEqual([f.min.value, f.max.value, f.same], [11.37, 11.46, false]);
+  assert.equal(f.formula, '$0.87 to $0.96 NADAC + $10.50 median Medicaid dispensing fee = $11.37 to $11.46');
+  assert.equal(f.lines[1].key, 'f4.formula.range');
+  assert.deepEqual(f, medicaidFormula(s.pack, FEES));
+  // Owner call 12: on a placeholder quantity the figure is withheld; the fee and its panel stay.
+  const held = medicaidFormula(s.pack, FEES, { placeholder: true });
+  assert.equal(held.held, true);
+  assert.equal(held.value, "We don't know yet");
+  assert.equal(held.held_line, 'We need the amount on your label to make this estimate.');
+  assert.equal(held.min, undefined);
+  assert.deepEqual(held.lines.map((l) => l.key), ['label.f4', 'f4.held']);
+  assert.deepEqual(held.panel.map((l) => l.key), ['panel.f4']);
+  assert.equal(held.fee.value, 10.5);
+  // HEPARIN's package is unknown, so its card starts at a placeholder: held there too.
+  const hep = summarizeProduct(rowsNamed('HEPARIN'), 1, { fees: FEES });
+  assert.equal(hep.quantity.placeholder, true);
+  assert.equal(hep.medicaid_fee.held, true);
+  // A quantity the reader set is not a placeholder.
+  assert.equal(summarizeProduct(rowsNamed('HEPARIN'), 1, { fees: FEES, set: true }).medicaid_fee.held, false);
+  // No pack total: Missing with the same reason; no table: Missing.
+  const none = summarizeProduct(rowsNamed('METFORMIN'), undefined, { fees: FEES });
+  assert.equal(none.medicaid_fee.missing, true);
+  assert.equal(none.medicaid_fee.reason, none.pack.reason);
+  assert.equal(summarizeProduct(rowsNamed('METFORMIN'), 60).medicaid_fee.reason, 'No state fee table was given.');
+  assert.throws(() => medicaidFormula({ qty: 1, min: { value: 1 }, max: { value: 1 }, same: true }, FEES), /not a valid record/);
+  // Every product of the fixture gets the estimate or a reason; none is compared with it.
+  for (const p of groupProducts(LINKED)) {
+    const x = summarizeProduct(p.rows, 1, { fees: FEES, set: true });
+    if (x.medicaid_fee.missing) assert.equal(x.medicaid_fee.reason, x.pack.reason, p.name);
+    else assert.equal(x.medicaid_fee.min.state, 'estimated', p.name);
   }
-  assert.match(cp.description, /not a price any pharmacy quoted/);
-  assert.match(cp.description, /Cost Plus Drugs’ own costs differ from NADAC/);
-  assert.match(cp.description, /There is no spread against this estimate/);
-  assert.match(cp.description, /always labelled estimated/);
-  // The worked example is hypothetical and computed from COST_PLUS: $10.00 + $1.50 + $5.00.
-  assert.match(cp.description, /if pharmacies pay \$10\.00 for a pack, the estimate is \$10\.00 \+ \$1\.50 \+ \$5\.00 = \$16\.50\./);
+});
+
+test('RULES medicaid-fee-estimate and what-you-paid: the spec’s method text, honest about what they are', () => {
+  const byId = Object.fromEntries(RULES.map((r) => [r.id, r]));
+  const f4 = byId['medicaid-fee-estimate'];
+  assert.equal(f4.title, 'NADAC plus the median Medicaid dispensing fee');
+  const fee = medicaidFeeMedian(FEES);
+  assert.equal(f4.description, say('panel.f4', { fee: fee.text }));
+  assert.match(f4.summary, /\$10\.50 once per fill/);
+  assert.match(f4.summary, /Always estimated\. Not a cash price\. Nothing is compared with it as a multiple\./);
+  assert.match(f4.formula, /\+ \$10\.50 per fill$/);
+  // The numbers in the method text are the ones the table gives.
+  assert.ok(f4.description.includes(`${fee.counts.at_or_below} of the ${fee.counts.used} are $10.50 or less and ${fee.counts.at_or_above} are $10.50 or more`));
+  assert.ok(f4.description.includes(`a median of ${fee.other_tier.text}`));
+  assert.ok(f4.description.includes(`from ${formatMoney(fee.range.low.value)} (${fee.range.low_jurisdiction},`));
+  assert.ok(f4.description.includes(`to ${formatMoney(fee.range.high.value)} (${fee.range.high_jurisdiction})`));
+  assert.ok(f4.description.includes(`reach ${formatMoney(fee.top_tier.value)} (${fee.top_tier.jurisdiction},`));
   const wp = byId['what-you-paid'];
+  assert.equal(wp.description, say('method.rule.paid'));
   assert.ok(wp.description.includes(PAID_PRIVACY), 'the privacy sentence, as on the card');
   assert.match(PAID_PRIVACY, /browser’s history keeps it/, 'says the browser history keeps the amount (history.replaceState)');
-  assert.doesNotMatch(wp.description, /never stores, logs or sends|kept only in/);
-  assert.ok(wp.description.includes(formatMoney(PAID_MAX_USD)), 'the upper limit comes from PAID_MAX_USD');
-  assert.match(wp.description, /your number/);
-  for (const r of [cp, wp]) assert.doesNotMatch(`${r.summary} ${r.formula} ${r.description}`, /typical cash price|cash price is/i);
+  // The spec's method text no longer states the upper limit; parsePaid's own tests pin PAID_MAX_USD.
+  assert.match(wp.description, /no multiple/);
+  assert.match(wp.formula, /no multiple$/);
+  for (const r of [f4, wp]) assert.doesNotMatch(`${r.summary} ${r.formula} ${r.description}`, /typical cash price|cash price is|cost.plus|pharmacies pay/i);
 });
 
-test('costPlusEstimate: the showcase, 30 × $0.11173 → $3.35 + $0.50 + $5.00 = $8.85, estimated, with NADAC’s file and dates', () => {
-  const r = costPlusEstimate(SHOWCASE_NADAC, 30);
-  assert.deepEqual(validateRecord(r), []);
-  assert.ok(Object.isFrozen(r));
-  assert.equal(r.value, 8.85);
-  assert.equal(r.kind, 'usd');
-  assert.equal(r.state, 'estimated');
-  assert.equal(r.source_name, 'OpenBill calculation');
-  assert.equal(r.source_url, 'methodology.html#cost-plus');
-  assert.equal(r.source_file, SHOWCASE_NADAC.source_file);
-  assert.equal(r.effective_date, '2026-09-23');
-  assert.equal(r.retrieved_date, '2026-10-17');
-  assert.equal(r.as_of_date, '2026-10-14');
-  assert.equal(r.per, '30 EA');
-  assert.equal(r.period, undefined);
-  assert.ok(r.reason.startsWith(RULES.find((x) => x.id === 'cost-plus').summary), 'opens with the rule summary');
-  assert.ok(
-    r.reason.includes('30 × $0.11173 per EA = $3.35 (exactly $3.3519, rounded half-up to the cent), what pharmacies pay for the pack by NADAC; plus a 15% markup, $0.50; plus a $5.00 pharmacy fee per fill: $3.35 + $0.50 + $5.00 = $8.85.'),
-    r.reason,
-  );
-  for (const c of COST_PLUS_CAVEATS) assert.ok(r.reason.includes(c), c);
-  assert.match(r.reason, /a model, not a price any pharmacy quoted/);
-  assert.match(r.reason, /Cost Plus Drugs’ own costs differ from NADAC/);
-  assert.match(r.reason, /Shipping is not included/);
-  assert.doesNotMatch(r.reason, /typical cash price/i);
-  // Quantity as a string is the same.
-  assert.equal(costPlusEstimate(SHOWCASE_NADAC, '30').value, 8.85);
-});
-
-test('costPlusEstimate: integer cents, each step rounded half-up', () => {
-  const rec = (value, per = 'EA') => ({ ...SHOWCASE_NADAC, value, per });
-  // A pack that is already whole cents: 60 × $0.01451 = $0.8706 → $0.87; 15% of 87¢ = 13.05¢ → 13¢.
-  assert.equal(costPlusEstimate(rec(0.01451), 60).value, 6);
-  // Markup exactly half a cent rounds up: 10¢ × 15% = 1.5¢ → 2¢; $0.10 + $0.02 + $5.00.
-  assert.equal(costPlusEstimate(rec(0.01), 10).value, 5.12);
-  // Pack exactly half a cent rounds up: 1 × $0.005 → 1¢; markup 0.15¢ → 0¢.
-  assert.equal(costPlusEstimate(rec(0.005), 1).value, 5.01);
-  // A pack under half a cent counts as $0.00: the estimate is the fee alone, and says why.
-  const tiny = costPlusEstimate(rec(0.00001), 30);
-  assert.equal(tiny.value, 5);
-  assert.match(tiny.reason, /30 × \$0\.00001 per EA = \$0\.0003, what pharmacies pay for the pack by NADAC, which is under half a cent and counts as \$0\.00 here/);
-  // Floating point would get these wrong: 1.15 × 100 is not 114.99999999999999 here.
-  assert.equal(costPlusEstimate(rec(1), 100).value, 120); // $100 + $15 + $5
-  assert.equal(costPlusEstimate(rec(0.1), 3).value, 5.35); // 0.1 × 3 = 0.30 → 30¢ + 4.5¢ → 5¢
-  // Large packs keep every digit: 9999 × $12,345.67891 = $123,444,443.42109 → $123,444,443.42;
-  // 15% = $18,516,666.513 → $18,516,666.51; + $5.00 (checked with Python's decimal module).
-  const big = costPlusEstimate(rec(12345.67891), 9999);
-  assert.equal(big.value, 141961114.93);
-  assert.ok(big.reason.includes('(exactly $123,444,443.42109, rounded half-up to the cent)'), big.reason);
-  assert.ok(big.reason.includes('$123,444,443.42 + $18,516,666.51 + $5.00 = $141,961,114.93.'), big.reason);
-  // Decimal quantities, and per ML.
-  const ml = costPlusEstimate(rec(0.5, 'ML'), 2.5);
-  assert.equal(ml.value, 6.44); // $1.25 + 18.75¢ → 19¢ + $5.00
-  assert.equal(ml.per, '2.5 ML');
-  // No `per` on the input: none on the estimate.
-  const { per: _per, ...noPer } = SHOWCASE_NADAC;
-  assert.equal(costPlusEstimate(noPer, 30).per, undefined);
-});
-
-test('costPlusEstimate: unusable quantities are Missing; bad records throw', () => {
-  for (const q of [0, -1, 'x', '', 10000, 1.2345, null, undefined, NaN, Infinity]) {
-    const r = costPlusEstimate(SHOWCASE_NADAC, q);
-    assert.equal(r.missing, true, String(q));
-    assert.equal(r.reason, quantityProblem(q), String(q));
-  }
-  assert.throws(() => costPlusEstimate(null, 30), /not a valid record/);
-  assert.throws(() => costPlusEstimate({ ...SHOWCASE_NADAC, kind: 'ratio' }, 30), /must be kind usd/);
-  assert.throws(() => costPlusEstimate({ ...SHOWCASE_NADAC, value: 0 }, 30), /not a valid record/);
-});
-
-test('summarizeProduct: cost_plus over the NADAC range, Missing exactly when the pack total is', () => {
-  const s = summarizeProduct(rowsNamed('METFORMIN'), 60);
-  assert.equal(s.cost_plus.qty, 60);
-  assert.ok(Object.isFrozen(s.cost_plus));
-  // $0.87 + 13¢ + $5.00; $0.96 + 14.4¢ → 14¢ + $5.00.
-  assert.equal(s.cost_plus.min.value, 6);
-  assert.equal(s.cost_plus.max.value, 6.1);
-  assert.equal(s.cost_plus.same, false);
-  assert.deepEqual(s.cost_plus.min, costPlusEstimate(s.nadac.min, 60));
-  assert.deepEqual(s.cost_plus.max, costPlusEstimate(s.nadac.max, 60));
-  for (const r of [s.cost_plus.min, s.cost_plus.max]) {
-    assert.deepEqual(validateRecord(r), []);
-    assert.equal(r.state, 'estimated');
-    assert.equal(r.source_url, 'methodology.html#cost-plus');
-    assert.equal(r.source_file, 'fixture-nadac-20261014.csv');
-  }
-  // One NDC: same.
-  const one = summarizeProduct(rowsNamed('ELIQUIS'), 60);
-  assert.equal(one.cost_plus.same, true);
-  assert.equal(one.cost_plus.min.value, 686.48); // 60 × $9.87654 = $592.5924 → $592.59; + $88.89 (88.8885) + $5.00
-  // Different NADAC values that round to the same estimate are `same`.
-  const a = clone(METFORMIN);
-  const b = clone(METFORMIN);
-  b.ndc = '90001000199';
-  b.nadac.value = 0.01452;
-  const near = summarizeProduct([a, b], 1);
-  assert.equal(near.nadac.same, false);
-  assert.equal(near.cost_plus.same, true);
-  // Missing when the pack total is, with the same reason.
-  for (const [rows, q] of [
-    [rowsNamed('METFORMIN'), undefined],
-    [rowsNamed('METFORMIN'), 0],
-    [rowsNamed('METFORMIN'), 'x'],
-  ]) {
-    const x = summarizeProduct(rows, q);
-    assert.equal(x.cost_plus.missing, true);
-    assert.equal(x.cost_plus.reason, x.pack.reason);
-  }
-  const g = clone(METFORMIN);
-  g.ndc = '90001000102';
-  g.unit = 'GM';
-  g.nadac.per = 'GM';
-  g.part_d = null;
-  const mixed = summarizeProduct([clone(METFORMIN), g], 30);
-  assert.equal(mixed.cost_plus.missing, true);
-  assert.match(mixed.cost_plus.reason, /different units/);
-  // Every product in the fixture gets an estimate (it needs only NADAC), and none is a spread.
-  for (const p of groupProducts(LINKED)) {
-    const x = summarizeProduct(p.rows, 1);
-    assert.equal(x.cost_plus.min.state, 'estimated', p.name);
-    assert.equal(x.cost_plus.min.kind, 'usd', p.name);
-  }
-});
-
-test('parsePaid: a positive amount in dollars and cents, up to $100,000.00, else a plain reason', () => {
+// parsePaid: every failure says paid.unreadable, which never repeats what was typed; `code` says why.
+test('parsePaid: a positive amount in dollars and cents, up to $100,000.00, else paid.unreadable with a code', () => {
   const ok = (x, v) => assert.deepEqual(parsePaid(x), { valid: true, value: v }, JSON.stringify(x));
   ok('12', 12);
   ok('12.50', 12.5);
@@ -1653,33 +1872,35 @@ test('parsePaid: a positive amount in dollars and cents, up to $100,000.00, else
   ok(12.5, 12.5);
   ok(100000, 100000);
   assert.equal(PAID_MAX_USD, 100000);
-  const bad = (x, re) => {
+  const UNREADABLE = 'That amount could not be read. Type what you were charged in dollars and cents, like 12.50.';
+  assert.equal(say('paid.unreadable'), UNREADABLE);
+  const bad = (x, code) => {
     const r = parsePaid(x);
     assert.equal(r.valid, false, JSON.stringify(x));
-    assert.match(r.problem, re, JSON.stringify(x));
+    assert.equal(r.problem, UNREADABLE, JSON.stringify(x));
+    assert.equal(r.code, code, JSON.stringify(x));
     assert.ok(Object.isFrozen(r));
   };
-  bad('', /No amount entered/);
-  bad('   ', /No amount entered/);
-  bad(undefined, /No amount entered/);
-  bad(null, /No amount entered/);
-  bad('0', /more than \$0/);
-  bad('0.00', /more than \$0/);
-  bad(0, /more than \$0/);
-  bad('-5', /more than \$0/);
-  bad('-$5', /more than \$0/);
-  bad('$-5', /more than \$0/);
-  bad(-5, /more than \$0/);
-  bad('100000.01', /up to \$100,000\.00/);
-  bad('1,000,000', /up to \$100,000\.00/);
-  bad(1e21, /up to \$100,000\.00/);
-  bad('12.345', /at most two digits after the point/);
-  bad(12.345, /at most two digits after the point/);
-  bad('0.004', /at most two digits after the point/);
+  bad('', 'empty');
+  bad('   ', 'empty');
+  bad(undefined, 'empty');
+  bad(null, 'empty');
+  bad('0', 'not_positive');
+  bad('0.00', 'not_positive');
+  bad(0, 'not_positive');
+  bad('-5', 'not_positive');
+  bad('-$5', 'not_positive');
+  bad('$-5', 'not_positive');
+  bad(-5, 'not_positive');
+  bad('100000.01', 'too_large');
+  bad('1,000,000', 'too_large');
+  bad(1e21, 'too_large');
+  bad('12.345', 'decimals');
+  bad(12.345, 'decimals');
+  bad('0.004', 'decimals');
   for (const x of ['abc', '12abc', '1e3', '0x10', 'Infinity', 'NaN', '12,34', '1,2345', '$', '.', '12 50', '€12', '$$12', '12$', true, {}, [], NaN, Infinity]) {
-    bad(x, /not an amount in dollars|No amount entered/);
+    bad(x, 'not_amount');
   }
-  // A problem never repeats what was typed (the page shows it next to the input).
   assert.doesNotMatch(parsePaid('<script>').problem, /script/);
 });
 
@@ -1697,106 +1918,706 @@ test('parsePaid: a crafted, very long amount (e.g. a link’s &paid=) is refused
     }
     const took = Math.min(...times);
     assert.equal(r.valid, false, `${x.length} characters`);
-    assert.match(r.problem, /too long to be an amount|up to \$100,000\.00/);
+    assert.ok(['too_long', 'too_large'].includes(r.code), `${x.length} characters: ${r.code}`);
     assert.ok(took < 50, `${x.length} characters took ${took.toFixed(1)} ms at best of 3`);
   }
   // Zero-padding cannot slip a value past the limit or be read as an amount it is not.
   assert.equal(parsePaid('0000001').value, 1);
   assert.equal(parsePaid('0012.50').value, 12.5);
-  assert.match(parsePaid('0001000000').problem, /up to \$100,000\.00/);
-  assert.match(parsePaid('9999999999').problem, /up to \$100,000\.00/);
+  assert.equal(parsePaid('0001000000').code, 'too_large');
+  assert.equal(parsePaid('9999999999').code, 'too_large');
   assert.equal(parsePaid('0.50').value, 0.5);
   // The longest plain amount a person types still works.
   assert.equal(parsePaid('$100,000.00').value, 100000);
   assert.equal(parsePaid(`  $100,000.00  `).value, 100000);
   // paidComparison goes through the same check.
-  const pack = { qty: 30, min: unitTotal(SHOWCASE_NADAC, 30), max: unitTotal(SHOWCASE_NADAC, 30), same: true };
-  assert.equal(paidComparison('9'.repeat(1e6), pack, pack).valid, false);
+  const s = summarizeProduct(rowsNamed('ELIQUIS'), 60, { set: true });
+  assert.deepEqual({ ...paidComparison('9'.repeat(1e6), s) }, { valid: false, problem: say('paid.unreadable'), code: 'too_long' });
 });
 
-test('paidComparison: the showcase — what you paid as multiples of NADAC and the cost-plus estimate', () => {
-  const pack = { qty: 30, min: unitTotal(SHOWCASE_NADAC, 30), max: unitTotal(SHOWCASE_NADAC, 30), same: true };
-  const est = costPlusEstimate(SHOWCASE_NADAC, 30);
-  const cp = { qty: 30, min: est, max: est, same: true };
-  const c = paidComparison('12.00', pack, cp);
-  assert.ok(Object.isFrozen(c));
-  assert.equal(c.valid, true);
-  assert.equal(c.paid, 12);
-  assert.equal(c.vs_pharmacy.min, 3.5820895522); // 12 ÷ 3.35
-  assert.equal(c.vs_pharmacy.max, 3.5820895522);
-  assert.equal(c.vs_pharmacy.same, true);
-  assert.deepEqual(c.vs_pharmacy.inputs, [pack.min, pack.max]);
-  assert.equal(c.vs_cost_plus.min, 1.3559322034); // 12 ÷ 8.85
-  assert.equal(c.sentence, 'You paid 3.6× what pharmacies pay for this pack, and 1.4× the cost-plus estimate.');
-  assert.equal(c.problem, undefined);
-  assert.doesNotMatch(c.sentence, /typical cash price/i);
-  // $16.80 is 1.9× the estimate.
-  assert.equal(paidComparison(16.8, pack, cp).sentence, 'You paid 5.0× what pharmacies pay for this pack, and 1.9× the cost-plus estimate.');
-});
-
-test('paidComparison: ranges, near 1, below 1, and nothing to compare with', () => {
-  const s = summarizeProduct(rowsNamed('METFORMIN'), 60); // pack $0.87 to $0.96; cost-plus $6.00 to $6.10
-  const r = paidComparison('3.48', s.pack, s.cost_plus);
-  assert.equal(r.vs_pharmacy.min, 3.625); // 3.48 ÷ 0.96: the dearest pack gives the smallest multiple
-  assert.equal(r.vs_pharmacy.max, 4); // 3.48 ÷ 0.87
-  assert.equal(r.vs_pharmacy.same, false);
-  assert.equal(r.vs_cost_plus.min, divideMoney(3.48, 6.1, 10));
-  assert.equal(r.vs_cost_plus.max, 0.58);
-  assert.equal(
-    r.sentence,
-    'You paid between 3.6× and 4.0× what pharmacies pay for this pack, depending on the NDC, and between 42% and 43% less than the cost-plus estimate, depending on the NDC.',
-  );
-  // One end "about", the other a multiple: the multiples.
-  assert.match(paidComparison('6.35', s.pack, s.cost_plus).sentence, /, and between 1\.0× and 1\.1× the cost-plus estimate, depending on the NDC\.$/);
-  // Both ends "about": said once.
-  assert.match(paidComparison('6.00', s.pack, s.cost_plus).sentence, /, and about the cost-plus estimate\.$/);
-  assert.match(paidComparison('6.10', s.pack, s.cost_plus).sentence, /, and about the cost-plus estimate\.$/);
-  // 3 ÷ 6.10 is 51% less and 3 ÷ 6.00 is 50% less: a range.
-  assert.match(paidComparison('3.00', s.pack, s.cost_plus).sentence, /, and between 50% and 51% less than the cost-plus estimate, depending on the NDC\.$/);
-  const one = summarizeProduct(rowsNamed('ELIQUIS'), 60); // pack $592.59; cost-plus $686.48
-  assert.equal(paidComparison('592.59', one.pack, one.cost_plus).sentence, 'You paid about what pharmacies pay for this pack, and 14% less than the cost-plus estimate.');
-  assert.equal(paidComparison('0.01', one.pack, one.cost_plus).sentence, 'You paid less than 1% of what pharmacies pay for this pack, and less than 1% of the cost-plus estimate.');
-  // Equal multiples after formatting are said once, not as "between 4.0× and 4.0×".
-  // Two NDCs whose packs round to the same cent ($0.8706 and $0.8712 → $0.87) give one multiple.
+test('paidComparison: ranges by NDC, the starting-number check, and withheld on a placeholder', () => {
+  const s = summarizeProduct(rowsNamed('METFORMIN'), 60, { set: true }); // 60 × $0.01451 = $0.8706; 60 × $0.016 = $0.96
+  const r = paidComparison('3.48', s);
+  assert.ok(Object.isFrozen(r));
+  assert.equal(r.form, 'range');
+  assert.deepEqual({ ...r.diff }, { min: 2.52, max: 2.6094 });
+  assert.equal(r.sentence, 'For the 60 tablets you set, $3.48 is $2.52 to $2.61 more than the average invoice price, which runs $0.87 to $0.96 by NDC.');
+  assert.equal(r.how, 'Your number, $3.48, minus $0.87 to $0.96 (CMS NADAC, filed). Worked out in this page.');
+  assert.deepEqual(r.lines.map((l) => l.key), ['paid.range', 'paid.context']);
+  const less = paidComparison('0.50', s);
+  assert.equal(less.form, 'range_less');
+  assert.equal(less.sentence, 'For the 60 tablets you set, $0.50 is $0.37 to $0.46 less than the average invoice price, which runs $0.87 to $0.96 by NDC.');
+  const span = paidComparison('0.90', s);
+  assert.equal(span.form, 'span');
+  assert.equal(span.sentence, 'For the 60 tablets you set, $0.90 is between $0.06 less and $0.03 more than the average invoice price, depending on the NDC.');
+  for (const x of [r, less, span]) assert.doesNotMatch(x.sentence, /×| times |cost.plus|pharmacies pay/);
+  // Two NDCs whose packs round to the same cent ($0.8706 and $0.8712 → $0.87) give one sentence.
   const twin = clone(METFORMIN);
   twin.ndc = '90001000199';
   twin.nadac.value = 0.01452;
-  const near = summarizeProduct([clone(METFORMIN), twin], 60);
+  const near = summarizeProduct([clone(METFORMIN), twin], 60, { set: true });
   assert.equal(near.pack.same, false);
-  const nc = paidComparison('3.48', near.pack, near.cost_plus);
-  assert.equal(nc.vs_pharmacy.same, true);
-  assert.equal(nc.sentence, 'You paid 4.0× what pharmacies pay for this pack, and 42% less than the cost-plus estimate.');
-  // No quantity: valid input, nothing to compare with, and the reason.
-  const none = summarizeProduct(rowsNamed('METFORMIN'));
-  const n = paidComparison('12', none.pack, none.cost_plus);
-  assert.equal(n.valid, true);
-  assert.equal(n.vs_pharmacy.missing, true);
-  assert.equal(n.vs_cost_plus.missing, true);
-  assert.equal(n.sentence, 'We can’t compare what you paid yet: No quantity entered.');
-  // Only one of the two available.
-  const onlyPack = paidComparison('12', s.pack, { missing: true, reason: 'x' });
-  assert.equal(onlyPack.sentence, 'You paid between 12.5× and 13.8× what pharmacies pay for this pack, depending on the NDC.');
-  assert.equal(onlyPack.vs_cost_plus.reason, 'x');
-  // 12 ÷ 6.10 = 1.97 and 12 ÷ 6.00 = 2: both "2.0×", said once.
-  const onlyCp = paidComparison('12', { missing: true, reason: 'x' }, s.cost_plus);
-  assert.equal(onlyCp.sentence, 'You paid 2.0× the cost-plus estimate.');
-  assert.equal(paidComparison('12', null, undefined).vs_pharmacy.missing, true);
-  // Invalid input: no multiples at all.
-  const bad = paidComparison('0', s.pack, s.cost_plus);
-  assert.deepEqual(bad, { valid: false, problem: 'What you paid must be more than $0.' });
-  assert.equal(paidComparison('200000', s.pack, s.cost_plus).valid, false);
-  // Records that are not usd records are refused.
-  assert.throws(() => paidComparison('12', { min: { value: 1 }, max: { value: 1 } }, s.cost_plus), /not a valid record/);
+  assert.equal(paidComparison('0.87', near).form, 'same');
+  // The card's own starting number of 30: the sentence, then the check (paid.check_rule).
+  const start = summarizeProduct(rowsNamed('ELIQUIS'), 30);
+  assert.equal(start.quantity.start, 'rule30');
+  const c = paidComparison('300', start);
+  assert.equal(c.check_rule, 'This compares with 30 tablets, our starting number. Is that how many you got?');
+  assert.deepEqual(c.lines.map((l) => l.key), ['paid.more', 'paid.check_rule', 'paid.context']);
+  // A placeholder quantity: nothing is compared, and the card says what it needs.
+  const hep = summarizeProduct(rowsNamed('HEPARIN'), 1);
+  assert.equal(hep.quantity.placeholder, true);
+  const h = paidComparison('12', hep);
+  assert.equal(h.valid, true);
+  assert.equal(h.held, true);
+  assert.equal(h.form, null);
+  assert.equal(h.diff, null);
+  assert.equal(h.sentence, hep.quantity.placeholder_line);
+  assert.equal(h.sentence, "We don't know how much one package holds. Enter the amount on your label, in mL, to compare.");
+  // No quantity: held with the pack's reason.
+  const none = summarizeProduct(rowsNamed('METFORMIN'), undefined, { set: true });
+  const n = paidComparison('12', none);
+  assert.equal(n.held, true);
+  assert.equal(n.sentence, 'No quantity entered.');
+  // Invalid input: no comparison at all; a call without the card's summary is refused.
+  assert.deepEqual({ ...paidComparison('0', s) }, { valid: false, problem: say('paid.unreadable'), code: 'not_positive' });
+  assert.equal(paidComparison('200000', s).valid, false);
+  assert.throws(() => paidComparison('12', s.pack), /needs summarizeProduct\(\) of the card/);
 });
 
+// ---- F3: the Medicare negotiated price on the card ----
 
-test('PART_D_UNMATCHED_REASON: true whatever the builder’s reason was, so it never says no Part D row exists', () => {
-  // Regression: rows without a Part D join used to say "No Medicare Part D spending row matched this
-  // drug by brand or generic name", which is false when Part D has a row with the name that the
-  // builder refused (mixed_units for AMOXICILLIN 500 MG CAPSULE, whose Part D row 700 exists).
-  assert.doesNotMatch(PART_D_UNMATCHED_REASON, /No Medicare Part D spending row matched/);
-  assert.match(PART_D_UNMATCHED_REASON, /^OpenBill did not match this NDC to a usable Medicare Part D spending row\. Either Part D has none for it, or/);
-  for (const why of ['mix units', 'routes', 'release forms', 'over the counter']) assert.ok(PART_D_UNMATCHED_REASON.includes(why), why);
+test('summarizeProduct: a negotiated price in force leads the card, with no multiple (F3)', () => {
+  const at = (rows, date, qty = 60) => summarizeProduct(rows, qty, { date, set: true, sources: FIXTURE.sources });
+  const s = at(rowsNamed('ELIQUIS'), '2026-11-08');
+  assert.equal(s.reference.kind, 'mfp');
+  assert.equal(s.reference.label, 'Medicare negotiated price, 2026');
+  assert.equal(s.reference.range.min.value, 4.145072);
+  assert.equal(s.reference.pack.min.value, 248.7); // 60 × $4.145072 = $248.70432
+  assert.equal(s.reference.arith, '60 × $4.145072 per tablet', 'six decimals, as CMS files it');
+  assert.deepEqual(s.reference.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.hero', "A Part D plan's price cannot be more than this, plus any dispensing fee."],
+    ['honesty.not_your_price', NOT_YOUR_PRICE],
+  ]);
+  // Part D's figure moves to the panel.
+  assert.deepEqual(s.reference.alternates.map((a) => [a.kind, a.label]), [['part_d', 'Medicare Part D gross cost, 2024']]);
+  assert.equal(s.reference.alternate, null);
+  assert.equal(s.counts.with_mfp, 1);
+  assert.deepEqual([s.mfp.status, s.mfp.live, s.mfp.ndcs, s.mfp.chip], ['live', 1, 1, null]);
+  assert.deepEqual(s.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
+  ]);
+  // No multiple, ever: the hero says so, and the lines say which side NADAC is on.
+  assert.equal(s.spread.missing, true);
+  assert.equal(s.spread.negotiated, true);
+  assert.deepEqual([s.compare.form, s.compare.shown, s.compare.multiple, s.compare.words], ['mfp', false, null, null]);
+  assert.equal(s.compare.hero, say('value.not_compared'));
+  assert.deepEqual(s.compare.lines.map((l) => [l.key, l.text]), [
+    ['compare.mfp.none', 'We show no multiple against a negotiated price.'],
+    ['compare.mfp.below', 'The average invoice price is above the negotiated price. That does not show a loss.'],
+    ['compare.mfp.below.why', 'The maker must make this price available to the pharmacy, either up front or as a refund after the fill. A refund is off the invoice, so NADAC leaves it out.'],
+  ]);
+  for (const x of s.per_ndc) assert.equal(x.spread.negotiated, true);
+  assert.ok(s.freshness_inputs.some((f) => f.source === 'mfp'));
+  // NADAC at or under the negotiated price: the ceiling line instead.
+  const cheap = clone(ELIQUIS);
+  cheap.nadac.value = 3;
+  assert.deepEqual(at([cheap], '2026-11-08').compare.lines.map((l) => l.key), ['compare.mfp.none', 'compare.mfp.ceiling']);
+  // A drug leaving the program: the row in force ends 2026-12-31 and nothing follows.
+  const leaving = clone(ELIQUIS);
+  leaving.mfp.prices = [leaving.mfp.prices[0]];
+  assert.deepEqual(at([leaving], '2026-11-08').mfp.notes.map((n) => [n.key, n.text])[0], [
+    'note.mfp.ends',
+    "This drug leaves Medicare's negotiation program on 2027-01-01, so this price applies only through 2026-12-31.",
+  ]);
+  // The data was not refreshed after the price ended: Part D on the card, and the out-of-date chip.
+  const ended = at([leaving], '2027-02-01');
+  assert.equal(ended.reference.kind, 'part_d');
+  assert.deepEqual([ended.mfp.status, ended.mfp.chip], ['ended', 'out of date']);
+  assert.deepEqual(ended.mfp.notes.map((n) => n.text), ['Out of date: this negotiated price ended on 2026-12-31. A newer CMS file is needed.']);
+  // The default date is the NADAC file's (static pages): 2026-10-14 in the fixture.
+  assert.equal(summarizeProduct(rowsNamed('ELIQUIS'), 60).reference.kind, 'mfp');
+  assert.equal(summarizeProduct(rowsNamed('ELIQUIS'), 60).mfp.date, '2026-10-14');
+  assert.throws(() => summarizeProduct(rowsNamed('ELIQUIS'), 60, { date: '11/08/2026' }), /YYYY-MM-DD/);
+});
+
+test('summarizeProduct: a negotiated price on only some NDCs, not yet started, or with no price in the file', () => {
+  const at = (rows, date) => summarizeProduct(rows, 60, { date, set: true, sources: FIXTURE.sources });
+  // Only when every NDC on the card has a live row (note.mfp.partial).
+  const other = clone(ELIQUIS);
+  other.ndc = '90003000399';
+  other.mfp = null;
+  const partial = at([ELIQUIS, other], '2026-11-08');
+  assert.equal(partial.reference.kind, 'part_d');
+  assert.equal(partial.compare.form, 'plain', 'the multiple is against Part D, never the negotiated price');
+  assert.deepEqual([partial.mfp.status, partial.mfp.live, partial.mfp.ndcs], ['partial', 1, 2]);
+  assert.deepEqual(partial.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.partial', "Only 1 of this product's 2 NDCs has a Medicare negotiated price, so the card shows Part D's figure."],
+  ]);
+  assert.ok(partial.reference.alternates.some((a) => a.kind === 'mfp'), 'the negotiated price is in the panel');
+  // Before it starts. The price after the first one (2027's) is a future price too, so it follows,
+  // said the way note.mfp.next says it (it used to be left out).
+  const soon = at([ELIQUIS], '2025-12-31');
+  assert.equal(soon.reference.kind, 'part_d');
+  assert.deepEqual(soon.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.upcoming', "Medicare's negotiated price for this drug starts on 2026-01-01: $4.145072 per tablet. Until then the card shows Part D's 2024 figure."],
+    ['note.mfp.later', "Medicare's negotiated price from 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set."],
+  ]);
+  // Selected with a start date but no price in the file (CMS's 2026-11-25 file prices every 2028
+  // selection it kept, so no real row says this on 2026-12-02): one line, the same on every date,
+  // with no CMS deadline built in. It used to switch on 2026-11-30 and say the 2028 prices were
+  // not posted; they are, so that line and its date are gone.
+  const unpriced = clone(ELIQUIS);
+  unpriced.mfp.prices = [{ effective_date: '2029-01-01', end_date: null }];
+  for (const d of ['2026-11-30', '2026-12-02', '2027-12-01']) {
+    const u = at([unpriced], d);
+    assert.equal(u.mfp.status, 'unpriced', d);
+    assert.deepEqual(u.mfp.notes.map((n) => [n.key, n.text]), [
+      ['note.mfp.unpriced', "Medicare picked this drug for a negotiated price that starts on 2029-01-01. Our copy of CMS's file does not have the price yet."],
+    ], d);
+  }
+  // A 2028 price, as CMS's file of 2026-11-25 gives it, is a future price on 2026-12-02: after the
+  // next (2027) line, "From 2028-01-01: ..." the same way, and the card's price stays 2026's.
+  const y2028 = clone(ELIQUIS);
+  y2028.mfp.prices = [...y2028.mfp.prices.map((e, i) => (i === 1 ? { ...e, end_date: '2027-12-31' } : e)), { ...y2028.mfp.prices[1], effective_date: '2028-01-01', end_date: null, unit_price: { ...y2028.mfp.prices[1].unit_price, value: 4.40044 } }];
+  const dec2 = at([y2028], '2026-12-02');
+  assert.deepEqual([dec2.reference.kind, dec2.reference.label, dec2.reference.range.min.value], ['mfp', 'Medicare negotiated price, 2026', 4.145072]);
+  assert.deepEqual(dec2.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
+    ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
+  ]);
+  assert.ok(!dec2.mfp.notes.some((n) => /not (yet )?(posted|published)|2026-11-30|don't know/.test(n.text)), 'nothing says a posted price is missing');
+  // In 2027 the 2028 price is the next one; from 2028-01-01 it is the card's price.
+  assert.deepEqual(at([y2028], '2027-06-01').mfp.notes.map((n) => n.key), ['note.mfp.next', 'note.mfp.partd_moved']);
+  assert.match(at([y2028], '2027-06-01').mfp.notes[0].text, /^From 2028-01-01: \$4\.40044 per tablet/);
+  const in2028 = at([y2028], '2028-01-01');
+  assert.deepEqual([in2028.reference.label, in2028.reference.range.min.value, in2028.mfp.notes.map((n) => n.key)], ['Medicare negotiated price, 2028', 4.40044, ['note.mfp.partd_moved']]);
+  // Not started yet, with a renegotiated price after the first (Tradjenta: 2027, then 2028): the
+  // upcoming line names the first; the later one follows, said the same way as note.mfp.next.
+  const reneg = clone(y2028);
+  reneg.mfp.prices = reneg.mfp.prices.slice(1);
+  assert.deepEqual(at([reneg], '2026-12-02').mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.upcoming', "Medicare's negotiated price for this drug starts on 2027-01-01: $4.257193 per tablet. Until then the card shows Part D's 2024 figure."],
+    ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
+  ]);
+  // Selected for 2028 only (Trulicity, Rexulti): before 2028 it is upcoming, as a 2027 drug was.
+  const only2028 = clone(y2028);
+  only2028.mfp.prices = only2028.mfp.prices.slice(2);
+  assert.deepEqual(at([only2028], '2026-12-02').mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.upcoming', "Medicare's negotiated price for this drug starts on 2028-01-01: $4.40044 per tablet. Until then the card shows Part D's 2024 figure."],
+  ]);
+  assert.equal(at([only2028], '2026-12-02').reference.kind, 'part_d');
+  // No negotiated price at all: nothing said.
+  const none = at(rowsNamed('METFORMIN'), '2026-11-08');
+  assert.deepEqual([none.mfp.status, [...none.mfp.notes]], ['none', []]);
+  // Every card that shows a Medicare figure says the honesty line.
+  for (const p of groupProducts(LINKED)) {
+    const x = summarizeProduct(p.rows, 1, { date: '2026-11-08' });
+    if (!x.reference.missing) assert.ok(x.reference.notes.some((n) => n.text === NOT_YOUR_PRICE), p.name);
+  }
+});
+
+// ---- FX-01, FX-02: where the starting quantity came from ----
+
+test('packageCount and the FDA package start: fewer than 30 tablets in every listed package (FX-02)', () => {
+  assert.equal(packageCount('60 TABLET, FILM COATED in 1 BOTTLE, PLASTIC (0003-0894-21)'), 60);
+  assert.equal(packageCount('14 TABLET in 1 BLISTER PACK (0000-0000-00)'), 14);
+  assert.equal(packageCount('1 BLISTER PACK in 1 CARTON (0000-0000-01) / 14 TABLET in 1 BLISTER PACK'), 14);
+  assert.equal(packageCount('3 BLISTER PACK in 1 CARTON (0000-0000-01) / 10 TABLET in 1 BLISTER PACK'), 30);
+  assert.equal(packageCount('30 CAPSULE in 1 BOTTLE (0000-0000-02)'), 30);
+  assert.equal(packageCount('4 FILM in 1 POUCH (0000-0000-03)'), 4);
+  assert.equal(packageCount('6 LOZENGE in 1 BOX'), 6);
+  for (const bad of ['10 mL in 1 VIAL', null, undefined, '', 42]) assert.equal(packageCount(bad), null, String(bad));
+  const withPack = (desc) => {
+    const r = clone(METFORMIN);
+    r.identity.package_description = desc;
+    return r;
+  };
+  const dq = defaultQuantity([withPack('14 TABLET in 1 BLISTER PACK (90001-001-01)')]);
+  assert.deepEqual([dq.qty, dq.start, dq.package_qty, [...dq.chips], dq.placeholder], [14, 'package', 14, [14, 30, 60, 90], false]);
+  assert.deepEqual({ ...dq.note }, { key: 'qty.reason.fda_count', text: "FDA's NDC Directory lists 14 tablets in one package, so the card starts there. Change it to match your label." });
+  assert.match(dq.reason, /gives 14 tablets in one package for this product’s NDC \(“14 TABLET in 1 BLISTER PACK \(90001-001-01\)”\), fewer than 30, so the card starts at one package: 14\./);
+  // 30 or more in a package, or NDCs that disagree: the starting number of 30.
+  assert.equal(defaultQuantity([withPack('30 TABLET in 1 BOTTLE (90001-001-01)')]).start, 'rule30');
+  const other = withPack('28 TABLET in 1 BLISTER PACK (90001-001-02)');
+  other.ndc = '90001000102';
+  assert.equal(defaultQuantity([withPack('14 TABLET in 1 BLISTER PACK (90001-001-01)'), other]).start, 'rule30');
+  // On the card: the kicker and the phrase say it is one package.
+  const s = summarizeProduct([withPack('14 TABLET in 1 BLISTER PACK (90001-001-01)')], 14);
+  assert.equal(s.quantity.start, 'package');
+  assert.equal(s.quantity.kicker, 'For 1 package: 14 tablets');
+  assert.equal(s.quantity.vars.qty_phrase, '1 package (14 tablets)');
+  assert.equal(summarizeProduct([withPack('14 TABLET in 1 BLISTER PACK (90001-001-01)')], 30).quantity.kicker, 'For the 30 tablets you set');
+});
+
+test('summarizeProduct: the quantity says where it came from; a placeholder holds the comparisons back (FX-01)', () => {
+  const e30 = summarizeProduct(rowsNamed('ELIQUIS'), 30);
+  assert.deepEqual([e30.quantity.start, e30.quantity.kicker], ['rule30', 'For 30 tablets, our starting number']);
+  assert.deepEqual({ ...e30.quantity.note }, { key: 'qty.reason.rule30', text: '30 is a starting number, not your prescription. Change it to match your label.' });
+  const e60 = summarizeProduct(rowsNamed('ELIQUIS'), 60);
+  assert.deepEqual([e60.quantity.start, e60.quantity.kicker, e60.quantity.note], ['reader', 'For the 60 tablets you set', null]);
+  assert.equal(summarizeProduct(rowsNamed('ELIQUIS'), 30, { set: true }).quantity.start, 'reader', 'the reader typed 30');
+  // No package size: a placeholder, said on the card; no comparison and no F4 figure.
+  const f = clone(FIXTULIN);
+  f.identity = null;
+  const p = summarizeProduct([f], 1, { fees: FEES });
+  assert.deepEqual([p.quantity.start, p.quantity.placeholder, p.quantity.placeholder_key], ['placeholder', true, 'qty.placeholder']);
+  assert.equal(p.quantity.kicker, 'For 1 mL, not a package');
+  assert.equal(p.quantity.placeholder_line, "We don't know how much one package holds. Enter the amount on your label, in mL, to compare.");
+  assert.equal(p.compare.form, 'placeholder');
+  assert.deepEqual(p.compare.lines.map((l) => l.key), ['qty.placeholder']);
+  assert.equal(p.compare.multiple, null);
+  assert.equal(p.medicaid_fee.held, true);
+  // Owner call 14: no multiple anywhere on a placeholder, not even the per-unit one. The spread
+  // and each NDC's own spread are Missing with the card's line (they used to carry the plain
+  // sentence and its multiple, which a page could still show).
+  assert.equal(p.compare.kind, 'part_d');
+  assert.deepEqual({ ...p.spread }, { missing: true, reason: p.quantity.placeholder_line, suppressed: 'placeholder' });
+  assert.deepEqual(p.per_ndc.map((x) => [x.spread.missing, x.spread.suppressed]), [[true, 'placeholder']]);
+  assert.equal(p.counts.with_spread, 1, 'the count still says the NDC has a comparison');
+  assert.doesNotMatch(JSON.stringify([p.compare, p.spread, p.per_ndc.map((x) => [x.spread, x.alternate_spread])]), /times|×/);
+  // Counted forms: the count line.
+  const kit = clone(METFORMIN);
+  kit.identity.dosage_form = 'KIT';
+  kit.identity.package_description = '1 KIT in 1 CARTON (90001-001-01)';
+  kit.ndc = '90001000101';
+  const k = summarizeProduct([kit], 1);
+  assert.deepEqual([k.quantity.start, k.quantity.placeholder_key], ['placeholder', 'qty.placeholder.count']);
+  assert.equal(k.quantity.placeholder_line, "We don't know how much one package holds. Enter the count on your label to compare.");
+  assert.deepEqual([k.spread.missing, k.spread.suppressed, k.spread.reason], [true, 'placeholder', k.quantity.placeholder_line]);
+  // The reader's own number is held too, with the same line, and no figure of any kind.
+  const kPaid = paidComparison(400, k);
+  assert.deepEqual([kPaid.held, kPaid.form, kPaid.diff, kPaid.how, kPaid.sentence], [true, null, null, null, k.quantity.placeholder_line]);
+  // Under a cent for the amount set: compare one unit instead (qty.tiny).
+  const tiny = summarizeProduct(rowsNamed('METFORMIN'), 0.1, { set: true });
+  assert.equal(tiny.compare.form, 'tiny');
+  assert.match(tiny.compare.lines[0].text, /^This total is under 1 cent\. Compare the price for 1 tablet instead: \$0\.016/);
+  assert.deepEqual([tiny.spread.missing, tiny.spread.suppressed, tiny.spread.reason], [true, 'tiny', tiny.compare.lines[0].text]);
+  assert.ok(tiny.per_ndc.every((x) => x.spread.missing));
+});
+
+// ---- FX-11: why a card has no Medicare figure ----
+
+test('summarizeProduct: why there is no Medicare figure, in the spec’s words (FX-11)', () => {
+  const why = (rows) => {
+    const s = summarizeProduct(rows, 1, { sources: FIXTURE.sources });
+    return s.medicare_reason && [s.medicare_reason.key, s.medicare_reason.text];
+  };
+  assert.equal(why(rowsNamed('METFORMIN')), null, 'a card with a figure needs no reason');
+  assert.deepEqual(why(rowsNamed('LEVOTHYROXINE')), ['reason.partd.outlier', 'CMS flags its 2024 Part D figure for this name as an outlier, so we do not use it.']);
+  assert.deepEqual(why(rowsNamed('TESTOSTERONE')), ['reason.partb.unit', 'Part B bills it per 1 MG. We could not turn that into a price per mL.']);
+  // The crosswalk's "PER 1000 UNITS" is not written "per PER".
+  assert.deepEqual(why(rowsNamed('HEPARIN')), ['reason.partb.unit', 'Part B bills it per 1000 UNITS. We could not turn that into a price per mL.']);
+  const apap = (fields) => [{ ...clone(APAP), ...fields }];
+  assert.deepEqual(why(apap({})), ['reason.fallback', 'We could not safely match this to a Medicare figure. The details are in Sources and method.']);
+  assert.deepEqual(why(apap({ part_d_unmatched: { code: 'otc_no_exact_name' } })), ['reason.partd.otc', "Sold without a prescription. Part D's file leaves those drugs out."]);
+  assert.deepEqual(why(apap({ part_d_unmatched: { code: 'otc_monograph', name: 'Acetaminophen' } }))[0], 'reason.partd.otc_rx_row');
+  assert.deepEqual(why(apap({ part_d_unmatched: { code: 'mixed_units', name: 'Apap', units: { EA: 4, ML: 2 } } })), [
+    'reason.partd.mixed_units',
+    "Products under Part D's name Apap are priced in different units (EA, ML), and tablet is not the clear majority, so we do not use it.",
+  ]);
+  // 141 characters with the units, past the cap of 140: the units stay in the panel.
+  assert.deepEqual(why(apap({ part_d_unmatched: { code: 'mixed_units', name: 'Acetaminophen', units: { EA: 4, ML: 2 } } })), [
+    'reason.partd.mixed_units',
+    "Products under Part D's name Acetaminophen are priced in different units, and tablet is not the clear majority, so we do not use it.",
+  ]);
+  assert.deepEqual(why(apap({ part_d_unmatched: { code: 'no_brand_name', name: 'Acetaminophen ER' } })), [
+    'reason.partd.other_form',
+    "Medicare Part D's 2024 file has Acetaminophen ER only in another form or release, such as extended-release, so we do not use it.",
+  ]);
+  assert.deepEqual(why(apap({ part_d_unmatched: { code: 'no_generic_name' } }))[0], 'reason.partd.no_row');
+  assert.deepEqual(why(apap({ part_d_unmatched: { code: 'not_in_data_year', start: '2025-03-01' } })), [
+    'reason.partd.not_in_year',
+    "FDA lists this product as first marketed on 2025-03-01, after 2024, so Part D's 2024 figure cannot include it.",
+  ]);
+  assert.deepEqual(why(apap({ part_b_unmatched: 'ambiguous_crosswalk' })), ['reason.partb.ambiguous', 'This NDC is listed under more than one Part B billing code, so no single limit applies.']);
+  assert.deepEqual(why(apap({ part_b_unmatched: 'not_in_crosswalk' })), [
+    'reason.partb.not_in_crosswalk',
+    "This NDC is not in Medicare Part B's NDC-to-billing-code list for Oct 1 to Dec 31, 2026.",
+  ]);
+  // A long Part D name keeps the line within its cap: the units go first, then the wording shortens.
+  const long = why(apap({ part_d_unmatched: { code: 'mixed_units', name: 'Acetaminophen-Codeine Phosphate', units: { EA: 4, ML: 2 } } }));
+  assert.equal(long[0], 'reason.partd.mixed_units');
+  assert.ok(long[1].length <= 140, long[1]);
+  assert.doesNotMatch(long[1], /\(EA, ML\)/);
+  assert.equal(long[1], "Products under Part D's name Acetaminophen-Codeine Phosphate mix units, and tablet is not the clear majority, so we do not use it.");
+});
+
+// ---- The showcase cards on the real data (data/drugs.json of 2026-12-02) ----
+
+// The figures of the NADAC file of 2026-12-02 and CMS's negotiated price file of 2026-11-25, on
+// 2026-12-02. Moved since the 2026-11-04 build (the same core over that file still gives its
+// figures: $3.56, 13.1×, $14.06; Eliquis $331.29): aripiprazole's NADAC rose from $0.11861 to
+// $0.12366 a tablet (eff. 2026-11-18), so $3.71, 12.5× and $14.21; Eliquis's from $5.52144 to
+// $5.52099, so $331.26. The 2026-11-25 file adds Eliquis's 2028 price, a future price after the
+// 2027 one (note.mfp.later), never the card's.
+test('the showcase cards on the real data: aripiprazole 10 mg × 30 and Eliquis 5 mg × 60', (t) => {
+  const real = realProducts(t);
+  if (!real) return;
+  const { doc, products } = real;
+  if (doc.sources.nadac.as_of_date !== '2026-12-02' || doc.sources.mfp.as_of_date !== '2026-11-25') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these figures are from`);
+    return;
+  }
+  real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
+  const card = (name, qty) => {
+    const p = products.find((x) => x.name === name);
+    assert.ok(p, name);
+    return summarizeProduct(p.rows, qty, { partDContext: real.context, date: '2026-12-02', fees: doc.medicaid_dispensing_fees, sources: doc.sources });
+  };
+  const a = card('ARIPIPRAZOLE 10 MG TABLET', 30);
+  assert.deepEqual([a.quantity.start, a.quantity.kicker], ['rule30', 'For 30 tablets, our starting number']);
+  assert.deepEqual([a.pack.label, a.pack.min.value, a.pack.arith], ['Average invoice price (NADAC)', 3.71, '30 × $0.12366 per tablet']);
+  assert.deepEqual([a.reference.label, a.reference.pack.min.value, a.reference.arith], ['Medicare Part D gross cost, 2024', 46.5, '30 × $1.54994 per tablet, 2024 average']);
+  assert.deepEqual(a.reference.notes.map((n) => n.key), ['note.partd.hero', 'note.partd.full', 'honesty.not_your_price']);
+  assert.deepEqual([a.compare.form, a.compare.hero, a.compare.words], ['plain', '12.5×', '12.5 times']);
+  assert.deepEqual(a.compare.lines.map((l) => [l.key, l.text]), [
+    ['compare.partd.plain.more', "Medicare Part D's 2024 average gross cost per tablet is 12.5 times the average invoice price in the NADAC file of 2026-12-02."],
+    ['compare.partd.years', "Part D's 2024 figure and this 2026 NADAC are from different years, and only Part D's includes dispensing fees and tax."],
+    ['compare.f2', 'No public file says who keeps the difference. It could be the pharmacy, the plan or its pharmacy benefit manager (PBM).'],
+    ['compare.f2.rebates', 'Drug-maker rebates are in neither figure.'],
+  ]);
+  assert.equal(a.medicaid_fee.formula, '$3.71 NADAC + $10.50 median Medicaid dispensing fee = $14.21');
+  assert.equal(a.medicaid_fee.min.value, 14.21);
+  const e = card('ELIQUIS 5 MG TABLET', 60);
+  assert.deepEqual([e.pack.min.value, e.pack.arith], [331.26, '60 × $5.52099 per tablet']);
+  assert.deepEqual([e.reference.kind, e.reference.label, e.reference.pack.min.value, e.reference.arith], ['mfp', 'Medicare negotiated price, 2026', 248.7, '60 × $4.145072 per tablet']);
+  assert.deepEqual(e.reference.alternates.map((x) => [x.label, x.pack.min.value]), [['Medicare Part D gross cost, 2024', 578.22]]);
+  assert.deepEqual(e.mfp.notes.map((n) => [n.key, n.text]), [
+    ['note.mfp.next', 'From 2027-01-01: $4.257193 per tablet, $255.43 for the 60 tablets you set.'],
+    ['note.mfp.later', "Medicare's negotiated price from 2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set."],
+    ['note.mfp.partd_moved', "Part D's 2024 figure is in Sources and method. It is from before this negotiated price began on 2026-01-01."],
+  ]);
+  assert.deepEqual(e.compare.lines.map((l) => l.key), ['compare.mfp.none', 'compare.mfp.below', 'compare.mfp.below.why']);
+  assert.equal(e.medicaid_fee.formula, '$331.26 NADAC + $10.50 median Medicaid dispensing fee = $341.76');
+});
+
+// ---- FX-05: one Part D average across a name's products; FX-04: NADAC that moved a lot ----
+
+// Products under METFORMIN's Part D name ("Metformin Hcl", $0.0711 per EA), each a clone with its
+// own NADAC description and price.
+const underMetformin = (name, ndc, nadac, part_d = {}) => {
+  const r = clone(METFORMIN);
+  r.name = name;
+  r.ndc = ndc;
+  r.nadac.value = nadac;
+  Object.assign(r.part_d, part_d);
+  return r;
+};
+
+test('nameWideTests: a Part D name is flagged when its products read both ways, sit 3× apart, or its makers do (FX-05)', () => {
+  assert.equal(NAME_WIDE_PRODUCT_FACTOR, 3);
+  assert.equal(NAME_WIDE_MAKER_FACTOR, 1.5);
+  const key = METFORMIN.part_d.key;
+  const test1 = (rows) => nameWideTests(rows).get(key);
+  // Rule a: $0.0711 is 1.42 times one product's $0.05 and 0.89 times the other's $0.08.
+  const flip = test1([underMetformin('A 500 MG TABLET', '90001000301', 0.05), underMetformin('B 500 MG TABLET', '90001000401', 0.08)]);
+  assert.deepEqual([flip.flagged, flip.test, flip.flip, flip.apart, flip.maker, flip.products, flip.lo, flip.hi], [true, 'flip', true, false, false, 2, 0.05, 0.08]);
+  assert.equal(flip.partd_name, 'Metformin Hcl');
+  // Rule b: both read above, but $0.01 and $0.03 are exactly 3 times apart.
+  const apart = test1([underMetformin('A 500 MG TABLET', '90001000301', 0.01), underMetformin('B 500 MG TABLET', '90001000401', 0.03)]);
+  assert.deepEqual([apart.flagged, apart.test, apart.flip, apart.apart], [true, 'apart', false, true]);
+  assert.equal(test1([underMetformin('A 500 MG TABLET', '90001000301', 0.01), underMetformin('B 500 MG TABLET', '90001000401', 0.0299)]).flagged, false, 'just under 3 times');
+  // A product's median is the lower median of its own NDCs.
+  const med = test1([
+    underMetformin('A 500 MG TABLET', '90001000301', 0.01),
+    underMetformin('A 500 MG TABLET', '90001000302', 0.02),
+    underMetformin('A 500 MG TABLET', '90001000303', 0.5),
+    underMetformin('B 500 MG TABLET', '90001000401', 0.03),
+  ]);
+  assert.deepEqual([med.lo, med.hi, med.products], [0.02, 0.03, 2]);
+  // Rule d, one product: makers sorted by average, the one where claims first reach half.
+  const makers = [['Maker Y', 40, 0.2], ['Maker X', 60, 0.04]];
+  const one = test1([underMetformin('A 500 MG TABLET', '90001000301', 0.02, { makers })]);
+  assert.deepEqual([one.flagged, one.test, one.flip, one.apart, one.maker], [true, 'maker', false, false, true]);
+  assert.deepEqual({ ...one.median_maker }, { name: 'Maker X', claims: 60, avg: 0.04 });
+  assert.equal(one.maker_ratio, 0.0711 / 0.04);
+  // Exactly 1.5 times is flagged; half the claims exactly is enough.
+  const exact = (avg) => test1([underMetformin('A 500 MG TABLET', '90001000301', 0.5, { avg_per_unit: { ...METFORMIN.part_d.avg_per_unit, value: avg }, makers: [['P', 50, 0.5], ['Q', 50, 3]] })]);
+  assert.equal(exact(0.75).maker, true);
+  assert.equal(exact(0.75).median_maker.name, 'P');
+  assert.equal(exact(0.7499).maker, false);
+  // No makers, one product: nothing to test.
+  assert.equal(test1([underMetformin('A 500 MG TABLET', '90001000301', 0.02)]).flagged, false);
+  // Rows without a usable Part D figure (the outlier flag, another unit) are left out.
+  const out = underMetformin('B 500 MG TABLET', '90001000401', 0.08, { outlier: true });
+  assert.equal(test1([underMetformin('A 500 MG TABLET', '90001000301', 0.05), out]).products, 1);
+  assert.equal(nameWideTests([APAP, HEPARIN]).size, 0);
+  // Read from a partDNameContext(); a hand-made context, or none, gives no test.
+  const rows = [underMetformin('A 500 MG TABLET', '90001000301', 0.05), underMetformin('B 500 MG TABLET', '90001000401', 0.08)];
+  assert.equal(nameWide(rows[0], partDNameContext(rows)).test, 'flip');
+  assert.equal(nameWide(rows[0], new Map()), null);
+  assert.equal(nameWide(rows[0]), null);
+  assert.equal(nameWide(APAP, partDNameContext(rows)), null);
+});
+
+test('summarizeProduct: a flagged Part D name shows both figures and no multiple, and says which test applied', () => {
+  const a = underMetformin('A 500 MG TABLET', '90001000301', 0.05);
+  const b = underMetformin('B 500 MG TABLET', '90001000401', 0.08);
+  const context = partDNameContext([a, b]);
+  const s = summarizeProduct([a], 30, { partDContext: context });
+  assert.equal(s.compare.form, 'name_wide');
+  assert.equal(s.compare.headline, 'One Part D average covers every strength and form of Metformin Hcl');
+  assert.deepEqual(s.compare.lines.map((l) => [l.key, l.text]), [
+    ['compare.name_wide.flip', 'Set against that one average, some products under this name come out above their average invoice price and some below.'],
+    // Spec: compare.no_multiple comes after the name-wide reason line, then compare.partd.years.
+    ['compare.no_multiple', 'So we show both figures, but no multiple.'],
+    ['compare.partd.years', "Part D's 2024 figure and this 2026 NADAC are from different years, and only Part D's includes dispensing fees and tax."],
+  ]);
+  assert.deepEqual([s.compare.shown, s.compare.hero, s.compare.words], [false, say('value.not_compared'), null]);
+  assert.equal(s.compare.multiple.min.value, divideMoney(0.0711, 0.05, 10), 'the multiple stays for Sources and method');
+  assert.equal(s.compare.name_wide.test, 'flip');
+  // No plain sentence anywhere on the summary.
+  assert.equal(s.spread.suppressed, 'name_wide');
+  assert.equal(s.spread.sentence, s.compare.lines[0].text);
+  assert.equal(s.spread.headline, s.compare.headline);
+  assert.doesNotMatch(JSON.stringify([s.compare.lines, s.spread.sentence]), / times the average invoice price/);
+  // Without the context there is no test, so the plain sentence (and the page must pass it).
+  assert.equal(summarizeProduct([a], 30).compare.form, 'plain');
+  assert.equal(summarizeProduct([a], 30).spread.suppressed, null);
+  // The other tests' lines.
+  const lo = underMetformin('A 500 MG TABLET', '90001000301', 0.01);
+  const hi = underMetformin('B 500 MG TABLET', '90001000401', 0.03);
+  assert.deepEqual(summarizeProduct([lo], 30, { partDContext: partDNameContext([lo, hi]) }).compare.lines[0], {
+    key: 'compare.name_wide.apart',
+    text: 'The products under this name have average invoice prices from $0.01 to $0.03 per tablet.',
+  });
+  const m = underMetformin('A 500 MG TABLET', '90001000301', 0.02, { makers: [['Maker Y', 40, 0.2], ['Maker X', 60, 0.04]] });
+  assert.deepEqual(summarizeProduct([m], 30, { partDContext: partDNameContext([m]) }).compare.lines[0], {
+    key: 'compare.name_wide.maker',
+    text: "At least half of this name's 2024 Part D claims were at makers averaging a third or more below the overall average.",
+  });
+  // An extreme gap leads: extreme, then name-wide, then time gap, then plain.
+  const x = underMetformin('A 500 MG TABLET', '90001000301', 0.001);
+  assert.equal(summarizeProduct([x], 30, { partDContext: partDNameContext([x, b]) }).compare.form, 'extreme');
+});
+
+// The weekly history the builder keeps on each row (row.nadac_history: the first week, the lowest
+// and the highest filed value, and on some NDCs the weekly values as runs).
+const history = (low, lowWeek, high, highWeek, series) => ({
+  from: '2026-01-07',
+  low: { ...METFORMIN.nadac, value: low, as_of_date: lowWeek, effective_date: lowWeek },
+  high: { ...METFORMIN.nadac, value: high, as_of_date: highWeek, effective_date: highWeek },
+  ...(series ? { series } : {}),
+});
+const WEEKS = { nadac: { history: { weeks: ['2026-01-07', '2026-01-14', '2026-01-21', '2026-01-28'] } } };
+
+test('timeGap: any NDC, or the product’s weekly lower median, moved 3 times or more (FX-04)', () => {
+  assert.equal(TIME_GAP_FACTOR, 3);
+  const withHistory = (ndc, h) => ({ ...clone(METFORMIN), ndc, nadac_history: h });
+  const moved = timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.0301, '2026-01-07'))], WEEKS);
+  assert.deepEqual(
+    { ...moved, lo: { ...moved.lo }, hi: { ...moved.hi } },
+    { moved: 'ndc', ndc: '90001000101', one_ndc: false, ratio: 0.0301 / 0.01, lo: { value: 0.01, date: '2026-05-20' }, hi: { value: 0.0301, date: '2026-01-07' }, span_start: '2026-01-07', ndcs_moved: 1 },
+  );
+  assert.equal(timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.03, '2026-01-07'))]).ratio, 3, 'exactly 3 times');
+  assert.equal(timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.0299, '2026-01-07'))]), null);
+  assert.equal(timeGap([METFORMIN]), null, 'no history');
+  // Of two NDCs, one moved: "one of its NDCs".
+  const two = timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.04, '2026-01-07')), withHistory('90001000102', history(0.02, '2026-05-20', 0.021, '2026-01-07'))]);
+  assert.deepEqual([two.moved, two.ndc, two.one_ndc], ['ndc', '90001000101', true]);
+  // The weekly lower median moved although no NDC did: NDCs that stop and start being priced.
+  const series = [
+    withHistory('90001000101', history(0.1, '2026-01-07', 0.1, '2026-01-07', [[0, 1, 0.1]])),
+    withHistory('90001000102', history(0.1, '2026-01-07', 0.1, '2026-01-07', [[0, 1, 0.1]])),
+    withHistory('90001000103', history(0.5, '2026-01-21', 0.5, '2026-01-21', [[2, 3, 0.5]])),
+  ];
+  const med = timeGap(series, WEEKS);
+  assert.deepEqual([med.moved, med.ndc, med.one_ndc, med.ratio, med.ndcs_moved], ['median', null, false, 5, 0]);
+  assert.deepEqual([{ ...med.lo }, { ...med.hi }], [{ value: 0.1, date: '2026-01-07' }, { value: 0.5, date: '2026-01-21' }]);
+  assert.equal(timeGap(series).lo.date, null, 'without the weeks there are no dates for the median');
+});
+
+test('summarizeProduct: NADAC that moved a lot shows both figures and no multiple against Part D', () => {
+  const r = { ...clone(METFORMIN), nadac_history: history(0.01, '2026-05-20', 0.0301, '2026-01-07') };
+  const s = summarizeProduct([r], 30, { sources: { ...FIXTURE.sources, nadac: { ...FIXTURE.sources.nadac, ...WEEKS.nadac } } });
+  assert.equal(s.compare.form, 'time_gap');
+  assert.equal(s.compare.headline, 'This average invoice price changed a lot in 2026');
+  assert.deepEqual(s.compare.lines.map((l) => [l.key, l.text]), [
+    ['compare.time.body', "In NADAC files from 2026-01-07 to 2026-10-14, it ran from $0.01 to $0.0301 per tablet. Part D's figure is from 2024, so we do not compare them."],
+  ]);
+  assert.deepEqual([s.compare.shown, s.compare.hero, s.compare.time_gap.moved], [false, say('value.not_compared'), 'ndc']);
+  assert.equal(s.spread.suppressed, 'time_gap');
+  assert.equal(s.spread.sentence, s.compare.lines[0].text);
+  // One NDC of two moved.
+  const other = { ...clone(METFORMIN), ndc: '90001000199', nadac_history: history(0.014, '2026-05-20', 0.015, '2026-01-07') };
+  const oneOf = summarizeProduct([r, other], 30).compare.lines[0];
+  assert.equal(oneOf.key, 'compare.time.body.one');
+  assert.match(oneOf.text, /, one of its NDCs ran from \$0\.01 to \$0\.0301 per tablet\./);
+  // Name-wide comes first; an extreme gap before both.
+  const b = underMetformin('B 500 MG TABLET', '90001000401', 0.08);
+  const flip = { ...underMetformin('A 500 MG TABLET', '90001000301', 0.05), nadac_history: history(0.01, '2026-05-20', 0.0301, '2026-01-07') };
+  assert.equal(summarizeProduct([flip], 30, { partDContext: partDNameContext([flip, b]) }).compare.form, 'name_wide');
+  const big = { ...underMetformin('A 500 MG TABLET', '90001000301', 0.001), nadac_history: history(0.001, '2026-05-20', 0.0301, '2026-01-07') };
+  assert.equal(summarizeProduct([big], 30).compare.form, 'extreme');
+  // Part B is not tested against a past year.
+  const pb = { ...clone(FIXTUMAB), nadac_history: history(10, '2026-05-20', 50, '2026-01-07') };
+  assert.equal(summarizeProduct([pb], 4).compare.kind, 'part_b');
+  assert.equal(summarizeProduct([pb], 4).compare.form, summarizeProduct([FIXTUMAB], 4).compare.form);
+  assert.notEqual(summarizeProduct([pb], 4).compare.form, 'time_gap');
+});
+
+test('FX-04 and FX-05 on the real data: 39 products moved, and the named cards', (t) => {
+  const real = realProducts(t);
+  if (!real) return;
+  const { doc, products } = real;
+  if (doc.sources.nadac.as_of_date !== '2026-12-02') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these counts are from`);
+    return;
+  }
+  real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
+  // The stage 2 measurement on the 2026-11-04 build was 34 products moved 3 times or more (3 only
+  // by the weekly median); the same core over that file still gives 34. The yearly file of
+  // 2026-12-02 stacks 48 weeks, not 44, and 5 more products moved within them (Eslicarbazepine
+  // 600 mg, Isotretinoin 40 mg, Prednisolone 5 mg/5 mL, Verapamil ER and SR 240 mg): 39, none lost.
+  const moved = products.filter((p) => timeGap(p.rows, doc.sources));
+  assert.equal(moved.length, 39);
+  assert.equal(moved.filter((p) => timeGap(p.rows, doc.sources).moved === 'median' && timeGap(p.rows, doc.sources).ndcs_moved === 0).length, 3);
+  const card = (name) => summarizeProduct(products.find((p) => p.name === name).rows, 30, { partDContext: real.context, set: true, sources: doc.sources, date: '2026-12-02' });
+  const tresiba = card('TRESIBA FLEXTOUCH 100 UNIT/ML');
+  assert.equal(tresiba.compare.form, 'time_gap');
+  assert.equal(tresiba.compare.lines[0].text, "In NADAC files from 2026-01-07 to 2026-12-02, it ran from $9.02986 to $32.51903 per mL. Part D's figure is from 2024, so we do not compare them.");
+  assert.deepEqual([card('COLCHICINE 0.6 MG TABLET').compare.form, card('COLCHICINE 0.6 MG TABLET').compare.name_wide.test], ['name_wide', 'flip']);
+  const carb = card('CARBINOXAMINE MALEATE 4 MG TAB').compare;
+  assert.deepEqual([carb.form, carb.name_wide.test, carb.name_wide.maker_ratio], ['name_wide', 'maker', 6.0146310192087675]);
+  assert.equal(card('ARIPIPRAZOLE 10 MG TABLET').compare.form, 'plain');
+});
+
+// tools/sweep_rules.mjs over the real data. The counts were first pinned to the stage 2
+// measurement of the 2026-11-04 build (measure.json, "fresh"); they are now the 2026-12-02 build's
+// (NADAC file of 2026-12-02, FDA directory of 2026-12-02, negotiated price file of 2026-11-25). The
+// same core over the 2026-11-04 file still gives every 2026-11-04 count below, so each move is the
+// data's, not a rule's. Moved with the 2026-12-02 data (+325 rows, -270; 43 product names gone, 38
+// new): FX-01 placeholders 1,170 (EA 658 -> 659, ML 284 -> 283), ML or GM package readings 1,211 ->
+// 1,213; FX-02 package-count starts 229 -> 223 (10 left: 8 are names gone from NADAC, such as
+// STROMECTOL 3 MG TABLET and SUTAB 1.479-0.225-0.188 GM TAB, now SUTAB TABLET; DUAL ACTION PAIN
+// 250-125 MG gained an NDC and GNP SLEEP AID 25 MG CAPLET's second NDC an FDA listing of 100, so
+// both start at 30. 4 came, among them XOCOVA 125 MG at 7); FX-04 34 -> 39 products and 13 -> 14
+// time-gap cards (48 weekly files, not 44); FX-05 267 -> 269 names, 1,052 -> 1,057 products,
+// 7,500 -> 7,442 rows, 978 cards both (Diazepam* is a new maker-only name); FX-11 2,513 -> 2,504
+// cards with no Medicare figure. The negotiated price counts on the NADAC file's date did not move
+// (76 NDCs, 39 and 37 products): the 2026-11-25 file adds 2028 prices, which start after it.
+// The notes from the 2026-11-04 build, kept:
+// - FX-05: measured 255 names, 985 products, 7,248 rows, 918 cards. On the rows whose Part D key
+//   and spread are what they were then, the core flags 252 names, 980 products and 7,240 rows,
+//   and agrees name by name on 1,392 of the 1,395 names; the other 3 (Ciprofloxacin HCl*,
+//   Metronidazole*, Prednisolone Sodium Phosphate*: 5 products, 8 rows) lost every Part D row to
+//   the later join checks (multi_route_minority, mixed_units). Those joins added 696 rows and 95
+//   names, so 267 names, 1,052 products and 7,500 rows on 2026-11-04. Cards: 909 of the 918 are still
+//   name-wide; Ciprofloxacin (3) and Metronidazole (1) have no Medicare figure now, and Xarelto (5)
+//   is a negotiated-price card; 69 more are new, mostly cards that had no Part D figure then.
+// - FX-04: 34 products, as measured; of the 16 that showed a plain Part D sentence then, 13 are
+//   time-gap cards, Bimatoprost is name-wide (the lead order puts FX-05 first) and the two Fiasp
+//   cards are negotiated-price cards.
+test('sweep_rules: the stage 2 rules over every product of the real data, as measured', async (t) => {
+  const real = realProducts(t);
+  if (!real) return;
+  const { doc, products } = real;
+  if (doc.sources.nadac.as_of_date !== '2026-12-02' || doc.sources.mfp.as_of_date !== '2026-11-25') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these counts are from`);
+    return;
+  }
+  const { sweep } = await import('../tools/sweep_rules.mjs');
+  const s = sweep(doc);
+  // FX-01: 1,170 placeholder starts; none shows a multiple, and the reader's number is held on every one.
+  assert.deepEqual([s.fx01.placeholder, s.fx01.placeholder_by_unit], [1170, { EA: 659, GM: 216, ML: 283, mixed: 12 }]);
+  assert.deepEqual([s.fx01.multiple_shown_on_placeholder, s.fx01.paid_held_on_placeholder], [0, 1170]);
+  assert.equal(s.fx01.is_package, 223 + 1213, 'FX-02 counts and the 1,213 ML or GM package readings');
+  // FX-02: 223 oral solids start at one FDA package count, with this build's spread of counts.
+  assert.equal(s.fx02.package_count_starts, 223);
+  assert.deepEqual(s.fx02.by_count, { 1: 9, 2: 1, 3: 4, 4: 9, 6: 8, 7: 1, 8: 5, 9: 6, 10: 8, 12: 11, 14: 13, 15: 2, 16: 10, 18: 4, 20: 31, 21: 3, 24: 71, 25: 11, 28: 16 });
+  assert.deepEqual(s.fx02.fda_chip_over_cap, []);
+  for (const want of ['XOFLUZA 80 MG TABLET: 1', 'XOFLUZA 40 MG TABLET: 1', 'NURTEC ODT 75 MG TABLET: 8', 'DIFICID 200 MG TABLET: 20', 'METHYLPREDNISOLONE 4 MG DOSEPK: 21', 'XOCOVA 125 MG TABLET: 7']) assert.ok(s.fx02.list.includes(want), want);
+  // FX-04: 39 products; every Part D comparison still names its data year.
+  assert.equal(s.fx04.products, 39);
+  assert.equal(s.fx04.cards_time_gap_set, 14);
+  assert.deepEqual(s.fx04.part_d_cards_without_a_year, []);
+  for (const name of ['TRESIBA FLEXTOUCH 100 UNIT/ML', 'DAPAGLIFLOZIN-METFORMIN ER 10-1,000 MG TABLET']) assert.ok(s.fx04.list.includes(`${name}: part_d:time_gap`), name);
+  assert.ok(s.fx04.list.includes('BIMATOPROST 0.03% EYE DROPS: part_d:name_wide'));
+  // FX-05 today (see above for the measured 255 / 985 / 7,248 / 918, and 267 / 1,052 / 7,500 / 978 on 2026-11-04).
+  assert.deepEqual([s.fx05.names_flagged, s.fx05.products_flagged, s.fx05.rows_flagged, s.fx05.cards_name_wide_set], [269, 1057, 7442, 978]);
+  assert.ok(s.fx05.maker_only.includes('Carbinoxamine Maleate'));
+  // MFP: 76 NDCs in force on the NADAC file's date, 39 products with one on some NDC, 37 with one
+  // on every NDC (the two dapagliflozin products have NDCs outside the negotiated price).
+  assert.deepEqual([s.mfp.rows_live, s.mfp.products_some_ndc_live, s.mfp.cards_negotiated], [76, 39, 37]);
+  // FX-11: every card with no Medicare figure says a specific reason; none falls back.
+  assert.equal(s.fx11.cards_without_medicare, 2504);
+  assert.deepEqual(s.fx11.fallback, []);
+  // The named cards.
+  real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
+  const rowsOf = (name) => products.find((p) => p.name === name).rows;
+  const at = (name, qty, set) => summarizeProduct(rowsOf(name), qty, { partDContext: real.context, set, sources: doc.sources, date: '2026-12-02' });
+  // ADVAIR 250-50 DISKUS: a placeholder (one inhaler priced per EA); $400 is held until a count is set.
+  const advair = at('ADVAIR 250-50 DISKUS', defaultQuantity(rowsOf('ADVAIR 250-50 DISKUS')).qty, false);
+  assert.deepEqual([advair.quantity.start, advair.compare.form, advair.compare.shown, advair.spread.suppressed], ['placeholder', 'placeholder', false, 'placeholder']);
+  const held = paidComparison(400, advair);
+  assert.deepEqual([held.held, held.diff, held.sentence], [true, null, "We don't know how much one package holds. Enter the count on your label to compare."]);
+  // At 60: a dollar difference against the NADAC total of 60 × $3.12138 = $187.2828, no multiple
+  // ($3.12178 in the 2026-11-04 file).
+  const advair60 = at('ADVAIR 250-50 DISKUS', 60, true);
+  const paid60 = paidComparison(400, advair60);
+  assert.equal(paid60.sentence, 'For the 60 each you set, $400.00 is $212.72 more than the average invoice price ($187.28).');
+  assert.equal(paid60.diff.min, 212.7172);
+  assert.equal(advair60.compare.form, 'name_wide');
+  assert.doesNotMatch(JSON.stringify(paid60), /times|×/);
+  // Amoxicillin 250 mg/5 mL at 100 mL: $12 against NADAC totals of $2.439 to $3.033, from the
+  // unrounded totals (12 − 3.033 = 8.967, 12 − 2.439 = 9.561); $2.446 to $3.053 on 2026-11-04.
+  const amox = paidComparison(12, at('AMOXICILLIN 250 MG/5 ML SUSP', 100, true));
+  assert.deepEqual({ ...amox.diff }, { min: 8.967, max: 9.561 });
+  assert.equal(amox.sentence, 'For the 100 mL you set, $12.00 is $8.97 to $9.56 more than the average invoice price, which runs $2.44 to $3.03 by NDC.');
+  // XOFLUZA: FDA lists one tablet in one package, so the card starts there, with FDA's chip first.
+  const xof = defaultQuantity(rowsOf('XOFLUZA 80 MG TABLET'));
+  assert.deepEqual([xof.qty, xof.start, xof.is_package, [...xof.chips], xof.fda_chip.text, xof.note.text], [1, 'package', true, [1, 30, 60, 90], '1 (FDA package)', "FDA's NDC Directory lists 1 tablet in one package, so the card starts there. Change it to match your label."]);
+  assert.equal(at('XOFLUZA 80 MG TABLET', 1, false).quantity.kicker, 'For 1 package: 1 tablet');
+  for (const [name, qty] of [['NURTEC ODT 75 MG TABLET', 8], ['DIFICID 200 MG TABLET', 20], ['METHYLPREDNISOLONE 4 MG DOSEPK', 21]]) {
+    assert.deepEqual([defaultQuantity(rowsOf(name)).qty, defaultQuantity(rowsOf(name)).start], [qty, 'package'], name);
+  }
+});
+
+// FX-11: each row with no Part D figure says its own reason, from the builder's code (W11, J14).
+// The old card said one paragraph listing every reason (PART_D_UNMATCHED_REASON); decision 47 left
+// storing the per-row reason for a schema change, which openbill.drugs/4 made.
+test('FX-11: every Part D code the builder writes has its own reason line, and a refused row is never "no row"', () => {
+  // The builder's codes (PART_D_UNMATCHED in tools/build_drugs.py) and the core's agree, so no
+  // code the build writes falls through to reason.fallback.
+  const py = readFileSync(new URL('../tools/build_drugs.py', import.meta.url), 'utf8');
+  const at = py.indexOf('PART_D_UNMATCHED = {');
+  const block = py.slice(at).split(/\r?\n\}\r?\n/)[0];
+  const codes = [...block.matchAll(/^    "([a-z_]+)":/gm)].map((m) => m[1]).sort();
+  assert.ok(codes.length >= 19, `read ${codes.length} codes`);
+  assert.deepEqual([...PART_D_REASON_CODES], codes);
+  const sources = { partd: { period: '2024-01-01/2024-12-31' }, asp_limits: { period: '2026-10-01/2026-12-31' } };
+  const why = (u, extra = {}) => referencePrice({ ...clone(METFORMIN), part_d: null, part_b: null, part_d_unmatched: u, ...extra }, { sources }).part_d_reason;
+  // Regression (decision 47): amoxicillin 500 mg capsules have a Part D row that the builder
+  // refused for mixed units; the line names that row and never says there is none.
+  const amox = why({ code: 'mixed_units', name: 'Amoxicillin', units: { EA: 40, ML: 31 } });
+  assert.equal(amox, "Products under Part D's name Amoxicillin are priced in different units (EA, ML), and tablet is not the clear majority, so we do not use it.");
+  assert.doesNotMatch(amox, /no row/);
+  // no_brand_name / no_generic_name: "another form" when the builder names a Part D row of that
+  // name in another form or release, "no row" only when it names none.
+  assert.equal(why({ code: 'no_generic_name', name: 'Nifedipine ER' }), "Medicare Part D's 2024 file has Nifedipine ER only in another form or release, such as extended-release, so we do not use it.");
+  // Reworded after the stage 2 review (F-B, decision 75): CMS files some names cut at 30 characters,
+  // so the line no longer says the file has no row, or that the drug is OTC or under 11 claims.
+  assert.equal(why({ code: 'no_brand_name' }), "We found no row under this name in Medicare Part D's 2024 file. CMS shortens some long names, and leaves out drugs with under 11 claims.");
+  assert.equal(why({ code: 'otc_no_exact_name' }), say('reason.partd.otc'));
+  assert.equal(why({ code: 'not_in_data_year', start: '2025-03-01' }), "FDA lists this product as first marketed on 2025-03-01, after 2024, so Part D's 2024 figure cannot include it.");
+  assert.equal(why({ code: 'no_value' }), "Part D's row for this drug has no per-unit figure for 2024.");
+  // A code whose words are missing (no Part D name for a route code) or a code the core does not
+  // know says reason.fallback, never a guess.
+  assert.equal(why({ code: 'multi_route_tie' }), say('reason.fallback'));
+  assert.equal(why({ code: 'a_new_code' }), say('reason.fallback'));
+  assert.equal(why(undefined), say('reason.fallback'));
+  // A long Part D name keeps mixed_units under its cap: the units go, then "mix units".
+  const long = why({ code: 'mixed_units', name: 'Ipratropium Bromide/Albuterol Sulfate', units: { EA: 1, GM: 2, ML: 3 } });
+  assert.ok(long.length <= 140, long);
+  assert.doesNotMatch(long, /\(EA, GM, ML\)/);
+  for (const code of PART_D_REASON_CODES) {
+    const text = why({ code, name: 'Amoxicillin', units: { EA: 1, ML: 2 }, start: '2025-03-01' });
+    assert.notEqual(text, say('reason.fallback'), code);
+    assert.ok(text.length <= 160, code);
+  }
 });
 
 // Decision 48: kits, pens, syringes, patches and anything not plainly an oral tablet or capsule
@@ -1907,7 +2728,7 @@ test('defaultQuantity: with no FDA listing, the NADAC name decides; when it cann
   }
   assert.equal(
     by('LEVO-T 100 MCG TABLET').reason,
-    'NADAC prices this product per EA. The FDA NDC Directory does not list its NDC, but its NADAC name (“LEVO-T 100 MCG TABLET”) says “TABLET”, an oral tablet, so one EA is one tablet. The card starts at 30 tablets, a common one-month supply of a once-a-day medicine; change it to match your prescription.',
+    'NADAC prices this product per EA. The FDA NDC Directory does not list its NDC, but its NADAC name (“LEVO-T 100 MCG TABLET”) says “TABLET”, an oral tablet, so one EA is one tablet. The card starts at 30 tablets. 30 is a starting number, not your prescription. Change it to match your label.',
   );
   for (const [name, word, one] of [
     ['PERSERIS ER 120 MG SYRINGE KIT', 'SYRINGE', 'unit (EA)'],
@@ -2263,7 +3084,15 @@ test('defaultQuantity: a wholesale case or multi-pack starts at one inner unit, 
   };
   const caseRow = gm('90050000106', '40 CARTON in 1 CASE (90050-001-06) / 1 BOTTLE in 1 CARTON / 60 g in 1 BOTTLE');
   const one = defaultQuantity([caseRow]);
-  assert.deepEqual([one.qty, one.unit, [...one.chips], one.form], [60, 'GM', [], null]);
+  // FX-01 (4): the inner unit FDA's description gives is the package reading, offered as the one chip.
+  // Since the stage 2 review (F-E) its words name that inner unit, not "1 package", and the chip's
+  // accessible name starts with its visible text (S2C-13).
+  assert.deepEqual([one.qty, one.unit, [...one.chips], one.form, one.fda_chip.text], [60, 'GM', [60], null, '60 g (1 carton)']);
+  assert.equal(one.fda_chip.aria, '60 g (1 carton): 60 grams, one carton of an FDA pack');
+  assert.deepEqual({ ...one.inner }, { word: 'carton', plural: 'cartons', count: 40 });
+  assert.deepEqual({ ...one.note }, { key: 'qty.reason.fda_amount.inner', text: "FDA's NDC Directory lists 40 cartons in one package, so the card starts at one carton: 60 grams. Change it to match your label." });
+  const atStart = summarizeProduct([caseRow], 60);
+  assert.deepEqual([atStart.quantity.start, atStart.quantity.kicker, atStart.quantity.vars.qty_phrase], ['package', 'For 1 carton: 60 grams', '1 carton (60 grams)']);
   assert.equal(
     one.reason,
     'NADAC prices this product per GM. In the FDA NDC Directory, NDC 90050-0001-06 (“40 CARTON in 1 CASE (90050-001-06) / 1 BOTTLE in 1 CARTON / 60 g in 1 BOTTLE”) is a shipping case of 40 cartons, 2,400 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it. So the card starts at one carton: 60 GM. Change it to match your prescription.',
@@ -2308,7 +3137,7 @@ test('defaultQuantity: tablets and films under the tongue or against the cheek s
     assert.deepEqual([d.qty, [...d.chips], d.form.oral_solid, d.form.mouth, d.form.plain, d.form.one], [30, [30, 60, 90], true, true, false, one], `${form} ${route}`);
     assert.equal(
       d.reason,
-      `NADAC prices this product per EA, and the FDA NDC Directory lists its NDC as a ${one} taken ${place} (dosage form “${form}”, route “${route}”), so one EA is one ${one}. OpenBill counts a tablet or film taken under the tongue or against the cheek as an oral solid, like one that is swallowed. The card starts at 30 ${one}s, a common one-month supply of a once-a-day medicine; change it to match your prescription.`,
+      `NADAC prices this product per EA, and the FDA NDC Directory lists its NDC as a ${one} taken ${place} (dosage form “${form}”, route “${route}”), so one EA is one ${one}. OpenBill counts a tablet or film taken under the tongue or against the cheek as an oral solid, like one that is swallowed. The card starts at 30 ${one}s. 30 is a starting number, not your prescription. Change it to match your label.`,
     );
   }
   // Swallowed and sublingual tablets under one name: still tablets, still 30.
@@ -2344,7 +3173,7 @@ test('defaultQuantity: an outlier FDA listing does not decide when most NDCs and
   assert.deepEqual(JSON.parse(JSON.stringify(d.form.daily)), { count: 2, forms: ['TABLET', 'TABLET, FILM COATED'], routes: ['ORAL'] });
   assert.equal(
     d.reason,
-    'NADAC prices this product per EA, and its NADAC name (“FIXTOSTAT 40 MG TABLET”) says “TABLET”. The FDA NDC Directory lists 3 of its 4 NDCs (it does not list the other one), 2 of them as oral tablets (dosage forms “TABLET”, “TABLET, FILM COATED”, route “ORAL”), so one EA is one tablet. It lists the other one, NDC 90001-0001-03, as dosage form “FILM” with route “ORAL”. That matches neither the NADAC name nor the product’s other NDCs and looks like an error in the listing, so OpenBill goes by the majority. The card starts at 30 tablets, a common one-month supply of a once-a-day medicine; change it to match your prescription.',
+    'NADAC prices this product per EA, and its NADAC name (“FIXTOSTAT 40 MG TABLET”) says “TABLET”. The FDA NDC Directory lists 3 of its 4 NDCs (it does not list the other one), 2 of them as oral tablets (dosage forms “TABLET”, “TABLET, FILM COATED”, route “ORAL”), so one EA is one tablet. It lists the other one, NDC 90001-0001-03, as dosage form “FILM” with route “ORAL”. That matches neither the NADAC name nor the product’s other NDCs and looks like an error in the listing, so OpenBill goes by the majority. The card starts at 30 tablets. 30 is a starting number, not your prescription. Change it to match your label.',
   );
   // Two outliers, each named.
   const two = defaultQuantity([tab('90001000101'), tab('90001000102'), tab('90001000105'), tab('90001000103', 'TABLET', 'PARENTERAL'), tab('90001000104', 'TABLET', 'PARENTERAL')]);
@@ -2366,4 +3195,254 @@ test('defaultQuantity: an outlier FDA listing does not decide when most NDCs and
   const before = JSON.stringify(rows);
   defaultQuantity(rows);
   assert.equal(JSON.stringify(rows), before);
+});
+
+// ---- Stage 2 review: one regression test per finding fixed, and the surviving mutants ----
+
+test('stage 2 review: multiples under 0.01 are said in words, never with a "<" sign (behaviour F-E)', () => {
+  assert.equal(formatSpreadMultiple(0.004), '<0.01×', 'the hero value keeps its sign');
+  assert.equal(multipleWords(0.004), 'less than 0.01 times');
+  assert.equal(multipleWords(13.067), '13.1 times');
+  assert.doesNotMatch(multipleWords(0.0001), /</);
+});
+
+test('stage 2 review: Part D names as CMS files them, brand first; source names without "file file" (claims F-C, F-I)', () => {
+  assert.equal(partDName({ brand_name: 'Abilify', generic_name: 'Aripiprazole' }), 'Abilify');
+  assert.equal(partDName({ brand_name: null, generic_name: ' Aripiprazole ' }), 'Aripiprazole');
+  assert.equal(partDName({ brand_name: 'Ciprofloxacin HCl*', generic_name: 'Ciprofloxacin HCl*' }), 'Ciprofloxacin HCl*', 'CMS’s * (more than one route) stays');
+  assert.equal(partDName(null), '');
+  assert.equal(sourceName(SOURCE_INFO.mfp), 'CMS Medicare negotiated price');
+  assert.equal(sourceName(SOURCE_INFO.nadac), 'CMS NADAC');
+  const rec = ELIQUIS.mfp.prices[0].unit_price;
+  const f = freshness(rec, SOURCE_INFO.mfp, '2026-11-08');
+  // The cadence agrees with "files" (stage 2 leftover): it read "files come out as CMS updates it".
+  assert.equal(f.message, 'CMS Medicare negotiated price file dated 2026-11-02: 6 days old. New CMS Medicare negotiated price files come out when CMS adds, changes or ends a price.');
+  assert.doesNotMatch(freshness(rec, SOURCE_INFO.mfp, '2027-03-01').message, /file file|files files/);
+});
+
+test('every source’s plain freshness line agrees in number: no "files … it" (stage 2 leftover)', () => {
+  // The line every source without its own slot gets: an age, then when new files come out.
+  for (const [id, info] of Object.entries(SOURCE_INFO)) {
+    const m = freshness({ as_of_date: '2026-11-02', effective_date: '2026-11-02' }, { ...info, age_from: 'as_of_date', id: `plain-${id}` }, '2026-11-08').message;
+    assert.match(m, /^.+: 6 days old\. New .+ files come out .+\.$/, `${id}: ${m}`);
+    assert.doesNotMatch(m, /files come out\b[^.]*\bit\./, `${id}: ${m}`);
+  }
+});
+
+test('stage 2 review: a negotiated price prints as CMS files it, to 6 decimals (claims F-J, numbers F-A)', () => {
+  assert.equal(NEGOTIATED_PRICE_DP, 6);
+  const mfp = ELIQUIS.mfp.prices[0].unit_price;
+  assert.deepEqual([unitDecimals(mfp), formatRecordPrice(mfp), formatValue(mfp)], [6, '$4.145072', '$4.145072 per unit']);
+  assert.deepEqual([unitDecimals(METFORMIN.nadac), formatRecordPrice(METFORMIN.nadac)], [5, '$0.01451']);
+  const s = summarizeProduct([ELIQUIS], 60, { set: true, date: '2026-11-08' });
+  assert.equal(s.reference.arith, '60 × $4.145072 per tablet');
+});
+
+test('stage 2 review: the negotiated price as an alternate says why there is no multiple (claims F-D)', () => {
+  // One NDC of the card has a negotiated price, the other not: the card compares Part D, and the
+  // negotiated price in Sources and method carries its own lines instead of a multiple.
+  const other = clone(ELIQUIS);
+  other.ndc = '90003000399';
+  delete other.mfp;
+  const s = summarizeProduct([ELIQUIS, other], 60, { date: '2026-11-08' });
+  assert.equal(s.reference.kind, 'part_d');
+  const alt = s.reference.alternates.find((a) => a.kind === 'mfp');
+  assert.deepEqual(alt.compare_lines.map((l) => l.key), ['compare.mfp.none', 'compare.mfp.below', 'compare.mfp.below.why']);
+  assert.ok(Object.isFrozen(alt.compare_lines));
+  assert.equal(summarizeProduct([ELIQUIS], 60, { date: '2026-11-08' }).reference.alternates[0].compare_lines, null, 'a Part D alternate has none');
+});
+
+test('stage 2 review: Part B names no plan or PBM in the who-keeps line (claims F-F)', () => {
+  const s = summarizeProduct([FIXTUMAB], 4);
+  assert.equal(s.compare.kind, 'part_b');
+  const keys = s.compare.lines.map((l) => l.key);
+  assert.ok(keys.includes('compare.f2.partb'), keys.join(' '));
+  assert.ok(!keys.includes('compare.f2') && !keys.includes('compare.f2.rebates'), keys.join(' '));
+  assert.doesNotMatch(JSON.stringify(s.compare.lines), /plan|PBM/);
+});
+
+test('stage 2 review: an OTC product’s F4 estimate says the Rx fee median leaves out OTC fees (claims F-L)', () => {
+  // Minnesota's prescribed-OTC fee, as the fee table transcribes CMS's PDF.
+  const csv = readFileSync(new URL('../tools/sources/medicaid_dispensing_fees.csv', import.meta.url), 'utf8');
+  const mn = csv.split(/\r?\n/).find((l) => l.startsWith('Minnesota,'));
+  assert.match(mn, /prescribed over-the-counter drugs that are not ""covered outpatient drugs"" is \$3\.65\./);
+  const otc = { ...clone(METFORMIN), otc: true };
+  const s = summarizeProduct([otc], 30, { fees: FEES });
+  assert.deepEqual({ ...s.medicaid_fee.otc_line }, { key: 'note.f4.otc', text: "Sold without a prescription. The $10.50 median leaves out fees for over-the-counter drugs, which can be lower: Minnesota's is $3.65." });
+  assert.deepEqual(s.medicaid_fee.lines.map((l) => l.key), ['label.f4', 'f4.formula', 'note.f4.hero', 'note.f4.per_fill', 'note.f4.otc', 'fresh.fees']);
+  assert.equal(summarizeProduct([METFORMIN], 30, { fees: FEES }).medicaid_fee.otc_line, null);
+});
+
+test('stage 2 review: a typed FDA package amount is still the package start (S2C-01, S2C-08)', () => {
+  const pack = clone(METFORMIN);
+  pack.identity.package_description = '14 TABLET in 1 BLISTER PACK (90001-001-01)';
+  const typed = summarizeProduct([pack], 14, { set: true });
+  assert.deepEqual([typed.quantity.start, typed.quantity.kicker, typed.quantity.is_package], ['package', 'For 1 package: 14 tablets', true]);
+  assert.equal(paidComparison(5, typed).sentence, 'For 1 package (14 tablets), $5.00 is $4.80 more than the average invoice price ($0.20).');
+  const plusOne = summarizeProduct([pack], 15, { set: true });
+  assert.deepEqual([plusOne.quantity.start, plusOne.quantity.kicker, plusOne.quantity.is_package], ['reader', 'For the 15 tablets you set', false]);
+  // is_package is true on a package start only.
+  assert.equal(summarizeProduct(rowsNamed('ELIQUIS'), 30).quantity.is_package, false, 'rule30');
+  assert.equal(summarizeProduct(rowsNamed('ELIQUIS'), 60).quantity.is_package, false, 'reader');
+});
+
+test('stage 2 review: the few-claims line under 100 claims, on plain and name-wide cards (S2C-02)', () => {
+  assert.equal(FEW_CLAIMS, 100);
+  const claims = (n) => ({ claims: { ...METFORMIN.part_d.claims, value: n } });
+  const keys = (s) => s.compare.lines.map((l) => l.key);
+  const plain = (n) => summarizeProduct([underMetformin('A 500 MG TABLET', '90001000301', 0.05, claims(n))], 30);
+  assert.equal(plain(99).compare.form, 'plain');
+  assert.deepEqual(keys(plain(99)), ['compare.partd.plain.more', 'compare.partd.years', 'compare.partd.few_claims', 'compare.f2', 'compare.f2.rebates']);
+  assert.equal(plain(99).compare.lines[2].text, "Medicare's 2024 figure for this name rests on only 99 Part D claims.");
+  assert.ok(!keys(plain(100)).includes('compare.partd.few_claims'), 'exactly 100 claims is enough');
+  const wide = (n) => {
+    const a = underMetformin('A 500 MG TABLET', '90001000301', 0.05, claims(n));
+    const b = underMetformin('B 500 MG TABLET', '90001000401', 0.08, claims(n));
+    return summarizeProduct([a], 30, { partDContext: partDNameContext([a, b]) });
+  };
+  assert.equal(wide(99).compare.form, 'name_wide');
+  assert.deepEqual(keys(wide(99)), ['compare.name_wide.flip', 'compare.no_multiple', 'compare.partd.years', 'compare.partd.few_claims']);
+  assert.deepEqual(keys(wide(100)), ['compare.name_wide.flip', 'compare.no_multiple', 'compare.partd.years']);
+});
+
+test('stage 2 review: the who-keeps line follows the high end of a multiple range (S2C-03)', () => {
+  // NDCs at 0.90 and 1.2 times: some of the card is above, so F2 and the rebates line, not compare.below.
+  const s = summarizeProduct([underMetformin('A 500 MG TABLET', '90001000301', 0.0711 / 0.9), underMetformin('A 500 MG TABLET', '90001000302', 0.0711 / 1.2)], 30);
+  assert.deepEqual([s.compare.form, s.compare.hero], ['plain', '0.90× to 1.2×']);
+  assert.deepEqual(s.compare.lines.map((l) => l.key), ['compare.partd.plain.range', 'compare.partd.years', 'compare.f2', 'compare.f2.rebates']);
+  const below = summarizeProduct([underMetformin('A 500 MG TABLET', '90001000301', 0.0711 / 0.9), underMetformin('A 500 MG TABLET', '90001000302', 0.0711 / 1.04)], 30);
+  assert.equal(below.compare.lines.at(-1).key, 'compare.below');
+});
+
+test('stage 2 review: the FX-04 and FX-05 thresholds, exactly on and just past them (S2C-09)', () => {
+  // FX-04: the weekly lower median moving exactly 3 times is flagged; 2.99 times is not.
+  const withHistory = (ndc, h) => ({ ...clone(METFORMIN), ndc, nadac_history: h });
+  const medianMoving = (high) => [
+    withHistory('90001000101', history(1, '2026-01-07', 1, '2026-01-07', [[0, 1, 1]])),
+    withHistory('90001000102', history(1, '2026-01-07', 1, '2026-01-07', [[0, 1, 1]])),
+    withHistory('90001000103', history(high, '2026-01-21', high, '2026-01-21', [[2, 3, high]])),
+  ];
+  assert.deepEqual([timeGap(medianMoving(3)).moved, timeGap(medianMoving(3)).ratio], ['median', 3]);
+  assert.equal(timeGap(medianMoving(2.99)), null);
+  // FX-05 rule a: exactly 1.05 times reads above; exactly 0.95 does not read below.
+  const key = METFORMIN.part_d.key;
+  const avg = (v) => ({ avg_per_unit: { ...METFORMIN.part_d.avg_per_unit, value: v } });
+  const atHigh = nameWideTests([underMetformin('A 500 MG TABLET', '90001000301', 1, avg(1.05)), underMetformin('B 500 MG TABLET', '90001000401', 2, avg(1.05))]).get(key);
+  assert.deepEqual([atHigh.flagged, atHigh.test, atHigh.apart, atHigh.maker], [true, 'flip', false, false]);
+  const atLow = nameWideTests([underMetformin('A 500 MG TABLET', '90001000301', 1, avg(0.95)), underMetformin('B 500 MG TABLET', '90001000401', 0.5, avg(0.95))]).get(key);
+  assert.deepEqual([atLow.flagged, atLow.flip, atLow.apart, atLow.maker], [false, false, false, false]);
+});
+
+test('stage 2 review: the FX-01 and FX-02 guards no other test reaches (S2C-10)', () => {
+  // A pack range from $0.004 to $0.02 is not "under a cent": only a whole range under it is.
+  const range = summarizeProduct([underMetformin('A 500 MG TABLET', '90001000301', 0.004), underMetformin('A 500 MG TABLET', '90001000302', 0.02)], 1, { set: true });
+  assert.deepEqual([range.pack.min.value, range.pack.max.value, range.compare.form], [0.004, 0.02, 'plain']);
+  // A NADAC unit OpenBill has no start for: a placeholder at 1, with everything held.
+  const odd = { ...clone(METFORMIN), unit: 'XX' };
+  const dq = defaultQuantity([odd]);
+  assert.deepEqual([dq.qty, dq.start, dq.placeholder], [1, 'placeholder', true]);
+  assert.equal(dq.reason, 'NADAC prices this product per XX, a unit OpenBill has no starting quantity for, so the card starts at 1 XX.');
+  const s = summarizeProduct([odd], 1, { fees: FEES });
+  assert.deepEqual([s.quantity.start, s.quantity.placeholder, s.compare.shown, s.medicaid_fee.held, paidComparison(5, s).held], ['placeholder', true, false, true, true]);
+  // FX-02 counts tablets, capsules, lozenges, troches and films only, each level in one container.
+  assert.equal(packageCount('1 KIT in 1 CARTON (0000-0000-01)'), null);
+  assert.equal(packageCount('1 BLISTER PACK in 1 CARTON (0000-0000-01)'), null);
+  assert.equal(packageCount('10 TABLET in 2 BLISTER PACK (0000-0000-01)'), null);
+  assert.equal(packageCount('2 BLISTER PACK in 1 CARTON (0000-0000-01) / 4 TABLET in 1 BLISTER PACK'), 8);
+});
+
+test('stage 2 review: five choices the spec makes that no real product reaches today (S2C-11)', () => {
+  // C09: of two NDCs that moved, the card names the one that moved most.
+  const withHistory = (ndc, h) => ({ ...clone(METFORMIN), ndc, nadac_history: h });
+  const two = timeGap([withHistory('90001000101', history(0.01, '2026-05-20', 0.04, '2026-01-07')), withHistory('90001000102', history(0.01, '2026-05-20', 0.06, '2026-01-07'))]);
+  assert.deepEqual([two.ndc, two.ratio, two.ndcs_moved], ['90001000102', 6, 2]);
+  // D10: a maker with no claims, or a zero average, is not a maker for rule d.
+  const key = METFORMIN.part_d.key;
+  const noClaims = nameWideTests([underMetformin('A 500 MG TABLET', '90001000301', 0.02, { makers: [['Zero', 0, 0.01]] })]).get(key);
+  assert.deepEqual([noClaims.median_maker, noClaims.maker, noClaims.flagged], [null, false, false]);
+  const zeroAvg = nameWideTests([underMetformin('A 500 MG TABLET', '90001000301', 0.06, { makers: [['Free', 50, 0], ['X', 50, 0.06]] })]).get(key);
+  assert.deepEqual([zeroAvg.median_maker.name, zeroAvg.maker, zeroAvg.flagged], ['X', false, false]);
+  // D21: any Part D name on the card can flag it, not only the first NDC's.
+  const a = underMetformin('A 500 MG TABLET', '90001000301', 0.05);
+  const other = { key: 'Other Name|Other Name', brand_name: null, generic_name: 'Other Name' };
+  const b = underMetformin('A 500 MG TABLET', '90001000302', 0.05, other);
+  const c = underMetformin('B 500 MG TABLET', '90001000401', 0.08, other);
+  const context = partDNameContext([a, b, c]);
+  assert.equal(nameWide(a, context).flagged, false);
+  const card = summarizeProduct([a, b], 30, { partDContext: context });
+  assert.deepEqual([card.per_ndc[0].ndc, card.compare.form, card.compare.headline], ['90001000301', 'name_wide', 'One Part D average covers every strength and form of Other Name']);
+  // E05: when both ends are extreme, the card names the high one.
+  const both = summarizeProduct([underMetformin('A 500 MG TABLET', '90001000301', 0.711), underMetformin('A 500 MG TABLET', '90001000302', 0.0711 / 25)], 30);
+  assert.equal(both.compare.form, 'extreme');
+  assert.deepEqual(both.compare.lines[0], { key: 'compare.partd.extreme.high', text: "Part D's 2024 figure is 25.0 times the average invoice price. Different units, averaged strengths or a price change can cause a gap that size." });
+  // F04: of two negotiated prices in force on a date, the one that took effect last applies.
+  const overlap = clone(ELIQUIS);
+  const first = overlap.mfp.prices[0];
+  overlap.mfp.prices = [first, { ...first, effective_date: '2026-06-01', unit_price: { ...first.unit_price, value: 4.1, effective_date: '2026-06-01' } }];
+  assert.deepEqual([mfpStatus(overlap, '2026-11-08').price.effective_date, mfpStatus(overlap, '2026-11-08').price.unit_price.value], ['2026-06-01', 4.1]);
+  assert.equal(mfpStatus(overlap, '2026-05-31').price.unit_price.value, 4.145072);
+});
+
+// Re-pinned to the 2026-12-02 build: the OTC counts (1,209 / 962 / 247 on 2026-11-04) and
+// XOFLUZA's NADAC ($161.90 then, $161.88 now) moved with the data; every other line is unchanged.
+test('stage 2 review on the real data: the named cards (claims F-B, F-C, F-D, F-L; S2C-01, S2C-02, S2C-08)', (t) => {
+  const real = realProducts(t);
+  if (!real) return;
+  const { doc, products } = real;
+  if (doc.sources.nadac.as_of_date !== '2026-12-02' || doc.sources.mfp.as_of_date !== '2026-11-25') {
+    t.skip(`data/drugs.json is the NADAC file of ${doc.sources.nadac.as_of_date}, not the 2026-12-02 build these cards are from`);
+    return;
+  }
+  real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
+  const rowsOf = (name) => products.find((p) => p.name === name).rows;
+  const at = (name, qty, set) => summarizeProduct(rowsOf(name), qty, { partDContext: real.context, set, sources: doc.sources, date: '2026-12-02', fees: doc.medicaid_dispensing_fees });
+  // F-C: Abilify's Part D figure is CMS's Abilify row, and the note says so.
+  const abilify = at('ABILIFY 10 MG TABLET', 30, false).reference.notes.find((n) => n.key === 'note.partd.full');
+  assert.match(abilify.text, /every strength, form and route sold as Abilify, so it is not this product's own price\.$/);
+  // F-B: a name CMS files cut at 30 characters; the line does not say the drug is OTC or rare.
+  const amox = at('AMOX-CLAV 875-125 MG TABLET', 20, true).medicare_reason;
+  assert.deepEqual([amox.key, amox.text], ['reason.partd.no_row', "We found no row under this name in Medicare Part D's 2024 file. CMS shortens some long names, and leaves out drugs with under 11 claims."]);
+  // F-D: the Prasco dapagliflozin NDCs: a Part D card whose negotiated-price alternate is a ceiling.
+  for (const name of ['DAPAGLIFLOZIN 10 MG TABLET', 'DAPAGLIFLOZIN 5 MG TABLET']) {
+    const s = at(name, 30, false);
+    assert.equal(s.reference.kind, 'part_d', name);
+    assert.deepEqual(s.reference.alternates.map((a) => [a.kind, a.compare_lines.map((l) => l.key)]), [['mfp', ['compare.mfp.none', 'compare.mfp.ceiling']]], name);
+  }
+  // F-L: 1,203 products have an OTC NDC; the 953 with an F4 figure all say the fee median leaves OTC out.
+  const otc = products.filter((p) => p.rows.some((r) => r.otc === true));
+  const f4 = otc.map((p) => summarizeProduct(p.rows, defaultQuantity(p.rows).qty, { fees: doc.medicaid_dispensing_fees, sources: doc.sources }).medicaid_fee);
+  assert.deepEqual([otc.length, f4.filter((f) => !f.held && f.otc_line && f.otc_line.key === 'note.f4.otc').length, f4.filter((f) => f.held).length], [1203, 953, 250]);
+  // S2C-01 and S2C-08: XOFLUZA typed at its FDA package of 1 is still the package start.
+  const xof = at('XOFLUZA 80 MG TABLET', 1, true);
+  assert.deepEqual([xof.quantity.start, xof.quantity.kicker, xof.quantity.is_package], ['package', 'For 1 package: 1 tablet', true]);
+  assert.equal(paidComparison(165, xof).sentence, 'For 1 package (1 tablet), $165.00 is $3.12 more than the average invoice price ($161.88).');
+  assert.deepEqual([at('XOFLUZA 80 MG TABLET', 2, true).quantity.start, at('XOFLUZA 80 MG TABLET', 2, true).quantity.is_package], ['reader', false]);
+  assert.deepEqual([at('ARIPIPRAZOLE 10 MG TABLET', 30, false).quantity.start, at('ARIPIPRAZOLE 10 MG TABLET', 30, false).quantity.is_package], ['rule30', false]);
+  // S2C-02: ZOMACTON's name rests on 46 claims; the name-wide card says so.
+  const zom = at('ZOMACTON 10 MG VIAL', 1, true).compare;
+  assert.equal(zom.form, 'name_wide');
+  assert.equal(zom.lines.at(-1).text, "Medicare's 2024 figure for this name rests on only 46 Part D claims.");
+});
+
+test('stage 2 review: each name-wide test is worked out when a card asks, and equals the full set (behaviour F-B)', (t) => {
+  // Fixture: the context answers the same as nameWideTests, before and after a first call.
+  const rows = [underMetformin('A 500 MG TABLET', '90001000301', 0.05), underMetformin('B 500 MG TABLET', '90001000401', 0.08), APAP, HEPARIN];
+  const context = partDNameContext(rows);
+  const all = nameWideTests(rows);
+  assert.deepEqual(nameWide(rows[0], context), all.get(rows[0].part_d.key));
+  assert.equal(nameWide(rows[1], context), nameWide(rows[0], context), 'one test per name, kept');
+  assert.equal(nameWide(APAP, context), null);
+  // Real data: every row with a Part D name gets the test nameWideTests gives over all rows.
+  const real = realProducts(t);
+  if (!real) return;
+  const linked = real.products.flatMap((p) => p.rows);
+  const fresh = partDNameContext(linked);
+  const tests = nameWideTests(linked);
+  let rowsChecked = 0;
+  for (const r of linked) {
+    if (!r.part_d || !r.part_d.key) continue;
+    rowsChecked++;
+    assert.deepEqual(nameWide(r, fresh), tests.get(r.part_d.key) || null, r.ndc);
+  }
+  assert.ok(rowsChecked > 10000, `${rowsChecked} rows`);
 });

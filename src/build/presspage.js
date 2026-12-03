@@ -8,9 +8,11 @@
 // drug page shows, and the model's own counts); the DOIs come from CITATION.cff, which
 // tools/site.mjs reads and passes in. The page has no script at all.
 
-import { html, joinHtml, link, chip, honestyLine, honestyText, honestyList, provTexts, sourceList, headHtml, masthead, footer, crumbs, page, quantityKicker, appHash, ogImagePath, drugFacts } from './drugpage.js';
+import { html, joinHtml, link, chip, honestyLine, honestyList, provTexts, sourceList, headHtml, masthead, footer, crumbs, page, quantityKicker, appHash, ogImagePath, drugFacts } from './drugpage.js';
 import { revealFacts, revealQuery, REVEAL_LAYOUTS, REVEAL_DURATION_CS } from './reveal.js';
-import { formatCount } from '../core/money.js';
+import { formatCount, formatUnitPrice } from '../core/money.js';
+import { formatSpreadMultiple } from '../core/rules.js';
+import { say, fill, swap, SLOTS, NOT_YOUR_PRICE } from '../core/words.js';
 import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 
 /** The press page sits one folder below the site root. */
@@ -84,14 +86,55 @@ export function citationDois(cff) {
  * The press page's figures and counts, from the model: drugFacts() for the showcase and the
  * counts of the whole build. Counting the products with a Medicare figure reads every product's
  * facts; tools/site.mjs renders the page after the class and A–Z pages, which have worked them out.
+ *
+ * The base rate (press.base_rate, W06) is computed from the same facts: every product whose drug
+ * page shows a Part D multiple, each counted once at its starting quantity by the lower end of its
+ * multiple (a range across NDCs is rare), their median, and how high the showcase ranks. The
+ * negotiated-price example (press.mfp_example) is ELIQUIS 5 MG TABLET, the spec's example, when
+ * its page shows a negotiated price, else the first such product by name.
  * @param {object} model buildModel()
  * @param {{ name: string, rows: object[] }} product the showcase
  */
 export function pressFacts(model, product) {
   const f = revealFacts(model, product);
   const ndcs = new Set(model.rows.map((r) => r.ndc)).size;
-  const withMedicare = model.products.filter((p) => !drugFacts(model, p).medicare.missing).length;
-  return { f, products: model.products.length, ndcs, withMedicare };
+  const all = model.products.map((p) => drugFacts(model, p));
+  const withMedicare = all.filter((x) => !x.medicare.missing).length;
+  return { f, products: model.products.length, ndcs, withMedicare, baseRate: baseRate(all, f), mfp: mfpExample(model, all) };
+}
+
+/** The middle of a list of numbers. */
+function median(xs) {
+  const s = [...xs].sort((a, b) => a - b);
+  const n = s.length;
+  return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+}
+
+/** press.base_rate's three figures, or null when the showcase has no Part D multiple. */
+function baseRate(all, f) {
+  const shown = all.filter((x) => x.compare.shown && x.compare.kind === 'part_d');
+  const mine = f.compare.shown && f.compare.kind === 'part_d' ? f.compare.multiple.min.value : null;
+  if (!shown.length || mine === null) return null;
+  const values = shown.map((x) => x.compare.multiple.min.value);
+  const rank = values.filter((v) => v > mine).length + 1;
+  return { n: shown.length, median: formatSpreadMultiple(median(values)), topPct: Math.ceil((100 * rank) / shown.length) };
+}
+
+/** How many selected drugs have a negotiated price starting in a year, from the data (rows, and selected drugs NADAC lacks). */
+function selectedDrugs(doc, year) {
+  const names = new Set();
+  for (const r of doc.rows) if (r.mfp && r.mfp.ipay === year) names.add(r.mfp.selected_drug);
+  for (const x of Object.values(doc.mfp_without_nadac || {})) if (x.ipay === year) names.add(x.selected_drug);
+  return names.size;
+}
+
+/** The negotiated-price example for press.mfp_example, or null. */
+function mfpExample(model, all) {
+  const live = all.filter((x) => !x.medicare.missing && x.medicare.kind === 'mfp' && x.medicare.pack && x.pharmacy.kind === 'pack');
+  const pick = live.find((x) => x.name === 'ELIQUIS 5 MG TABLET') || [...live].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))[0];
+  if (!pick) return null;
+  const year = Number(pick.medicare.year);
+  return { f: pick, year, n: selectedDrugs(model.doc, year) };
 }
 
 /** "a generic drug" or "a brand-name drug", from NADAC's rate-setting classes (G, B). */
@@ -102,15 +145,16 @@ function drugKind(f) {
   return 'a drug';
 }
 
-/** What Medicare paid, as the paragraph and the page word it. */
-function medicareWords(f) {
-  const m = f.medicare;
-  if (m.kind === 'part_d') return `Medicare Part D paid ${m.text}, its ${m.year ? `${m.year} ` : ''}average across every strength and form sold under the name`;
-  return `Medicare Part B’s payment limit comes to ${m.text}`;
+
+/** "aripiprazole 10 mg tablets": the showcase's name in running text, plural for a tablet or capsule. */
+function runningName(name) {
+  const n = name.toLowerCase();
+  return /\b(tablet|capsule)$/.test(n) ? `${n}s` : n;
 }
 
 /**
- * The paragraph a journalist can paste as it stands. Every number and date in it is the build's.
+ * The paragraph a journalist can paste as it stands (press.paragraph). Every number and date in
+ * it is the build's; the showcase has a Part D figure and a multiple (revealFacts() checks).
  * @param {object} model
  * @param {object} pf pressFacts()
  * @param {{ doi: string }[]} dois
@@ -118,15 +162,54 @@ function medicareWords(f) {
  */
 export function pressParagraph(model, pf, dois) {
   const { f } = pf;
-  const doi = dois[0] ? ` (DOI ${dois[0].doi})` : '';
-  return [
-    `${APP_NAME} (${SITE_URL}) is a free, open-source website that puts what US pharmacies pay for a prescription drug next to what Medicare pays for it, with the source file and dates on every number.`,
-    `It covers ${formatCount(pf.products)} drug products (${formatCount(pf.ndcs)} National Drug Codes) in the CMS National Average Drug Acquisition Cost (NADAC) file of ${model.doc.sources.nadac.as_of_date}.`,
-    `Take ${f.name.toLowerCase()}: for ${f.qtyText}, pharmacies pay ${f.pharmacy.text}, and ${medicareWords(f)}.`,
-    `${f.spread.sentence.replace(/\.$/, '')}, a comparison ${APP_NAME} labels ${f.spread.state}.`,
-    honestyText('not-your-price', { firstSentenceOnly: true }),
-    `${APP_NAME} has no ads, accounts or tracking; its code is MIT licensed, and each release is archived on Zenodo${doi}.`,
-  ].join(' ');
+  const v = f.s.quantity.vars;
+  let template = SLOTS['press.paragraph'].text;
+  if (!dois[0]) template = swap(template, ' (DOI {doi})', '');
+  return fill(template, {
+    site: SITE_URL,
+    products: formatCount(pf.products),
+    ndcs: formatCount(pf.ndcs),
+    nadac_asof: model.doc.sources.nadac.as_of_date,
+    showcase_name: runningName(f.name),
+    qty_phrase: v.qty_phrase,
+    nadac_pack: f.pharmacy.text,
+    pd_year: f.medicare.year,
+    unit_word: v.unit_word,
+    partd_pack: f.medicare.text,
+    multiple_words: f.compare.words,
+    fee: f.f4.fee,
+    f4_total: f.f4.text,
+    doi: dois[0] ? dois[0].doi : 'none',
+  });
+}
+
+/** press.base_rate, directly after the paragraph, or null (open question 2: it ships only when computed). */
+export function pressBaseRate(pf) {
+  const b = pf.baseRate;
+  if (!b) return null;
+  return say('press.base_rate', { n_partd: formatCount(b.n), median_multiple: b.median, top_pct: `${b.topPct}%` });
+}
+
+/** press.mfp_example, the second paragraph, or null. */
+export function pressMfpExample(pf) {
+  const x = pf.mfp;
+  if (!x) return null;
+  const f = x.f;
+  // "Eliquis 5 mg" (the slot's sample): FDA's brand name, which NADAC and FDA write in capitals, in
+  // title case, with the strength from the NADAC name. Without a brand name, the NADAC name alone.
+  const raw = f.s.names.proprietary[0];
+  const brand = raw ? (/[a-z]/.test(raw) ? raw : raw.toLowerCase().replace(/(^|[\s-])([a-z])/g, (m, a, b) => a + b.toUpperCase())) : null;
+  const strength = (/\d[\d.,]*\s*(MG|MCG|ML|UNIT)\b/i.exec(f.name) || [''])[0].toLowerCase();
+  return say('press.mfp_example', {
+    mfp_name: brand ? (strength ? `${brand} ${strength}` : brand) : f.name,
+    n_mfp: formatCount(x.n),
+    mfp_year: String(x.year),
+    mfp_unit: formatUnitPrice(f.medicare.records[0].value, 6),
+    unit_word: f.s.unit_words.word,
+    mfp_pack: f.medicare.text,
+    qty: f.s.quantity.vars.qty,
+    nadac_pack: f.pharmacy.text,
+  });
 }
 
 // ---------------------------------------------------------------- the page
@@ -140,29 +223,42 @@ function provBlock(key, lines) {
 
 function headline(f) {
   const m = f.medicare;
+  const c = f.compare;
+  const [nadacLabel, compareLabel] = [say('press.card.labels', {}, 0), say('press.card.labels', {}, 1)];
   return html`<section class="card press-card" aria-label="The showcase figures">
 <p class="card-kicker">${quantityKicker(f)} · ${f.name}</p>
 <section class="fig fig-pharmacy" aria-labelledby="press-ph">
-<h3 id="press-ph" class="fig-label">Pharmacies pay</h3>
+<h3 id="press-ph" class="fig-label">${nadacLabel}</h3>
 <p class="fig-value"><span class="amount" data-figure="pharmacy">${f.pharmacy.text}</span> ${chip(f.pharmacy.state)}</p>
 <p class="arith mono">${f.pharmacy.arith}</p>
+${f.pharmacy.hero ? html`<p class="fig-note">${f.pharmacy.hero}</p>` : ''}
 ${provBlock('pharmacy', provTexts(f.pharmacy.records))}
 </section>
 <section class="fig fig-medicare" aria-labelledby="press-md">
 <h3 id="press-md" class="fig-label">${m.label}</h3>
 <p class="fig-value"><span class="amount" data-figure="medicare">${m.text}</span> ${chip(m.state)}</p>
 <p class="arith mono">${m.arith}</p>
-${m.kind === 'part_d' ? html`<p class="why">The ${m.year ? `${m.year} ` : ''}average across every strength and form sold under the name, not this product’s own price.</p>` : ''}
+${m.kind === 'part_d' ? html`<p class="why">${say('press.card_note_partd', { pd_year: m.year })}</p>` : m.hero ? html`<p class="fig-note">${m.hero}</p>` : ''}
 <p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>
 ${provBlock('medicare', provTexts(m.records, m.inputs))}
 </section>
 <hr class="rule">
 <section class="spread" aria-labelledby="press-sp">
-<h3 id="press-sp" class="fig-label">The spread</h3>
-<p class="fig-value"><span class="multiple" data-figure="spread">${f.spread.text}</span> ${chip(f.spread.state)}</p>
-<p class="spread-sentence">${f.spread.sentence}</p>
-${f.spread.caveats.first ? html`<p class="caveat">${f.spread.caveats.first}</p>` : ''}
-${provBlock('spread', provTexts(f.spread.records, f.spread.inputs))}
+<h3 id="press-sp" class="fig-label">${compareLabel}</h3>
+<p class="fig-value"><span class="multiple" data-figure="spread" aria-hidden="true">${c.hero}</span><span class="visually-hidden">${c.words}</span> ${chip(c.multiple.state)}</p>
+${joinHtml(
+    c.lines.map((l, i) => html`<p class="${i === 0 ? 'spread-sentence' : 'caveat'}" data-line="${l.key}">${l.text}</p>`),
+    '\n',
+  )}
+${provBlock('spread', provTexts(f.s.spread.range.records, f.s.spread.inputs))}
+</section>
+<section class="fig fig-f4" aria-labelledby="press-f4">
+<h3 id="press-f4" class="fig-label">${say('label.f4')}</h3>
+<p class="fig-value"><span class="amount" data-figure="f4">${f.f4.text}</span> ${chip(f.f4.state)}</p>
+<p class="arith mono">${f.f4.formula}</p>
+<p class="fig-note">${say('note.f4.hero')}</p>
+${provBlock('f4', provTexts(f.f4.records, f.f4.inputs))}
+<p class="prov mono" data-prov="f4-fees">${say('fresh.fees')}</p>
 </section>
 <p class="card-cta">${link(`${UP}${f.path}`, `${f.name}: its drug page`, ' class="button"')} ${link(`${UP}${appHash(f.name, f.qty)}`, 'The interactive card')}</p>
 </section>`;
@@ -180,24 +276,38 @@ ${picture}
 </figure>`;
 }
 
-/** The figures as words, for the pictures' alt text. */
-function figuresInWords(f) {
+/**
+ * The figures as words, for the pictures' alt text (press.figures_words). The card screenshots and
+ * the clip draw the comparison, so they add press.figures_words.compare before the last sentence.
+ * Alt text says what the picture shows, so `f4: false` leaves out the NADAC + median Medicaid fee
+ * clause for a picture that does not draw it: the clip never has, and the screenshots end above it
+ * since the card puts the comparison first (decision 70).
+ */
+export function figuresInWords(f, { compare = false, f4 = true } = {}) {
   const m = f.medicare;
-  return `pharmacies pay ${f.pharmacy.text} for ${f.qtyText} (${f.pharmacy.state}); ${m.label} ${m.text} (${m.state}${m.year ? `, ${m.year} average` : ''}); the spread, ${f.spread.text} (${f.spread.state})`;
+  let template = SLOTS['press.figures_words'].text;
+  if (!f4) template = swap(template, '; NADAC + median Medicaid fee {f4_total} (estimated)', '');
+  const text = fill(template, { nadac_pack: f.pharmacy.text, qty_text: f.qtyText, nadac_state: f.pharmacy.state, medicare_label: m.label, medicare_pack: m.text, medicare_state: m.state, f4_total: f.f4.text });
+  if (!compare || !f.compare.shown) return text;
+  const last = text.lastIndexOf('. ');
+  return `${text.slice(0, last)}${say('press.figures_words.compare', { multiple_words: f.compare.words, compare_state: f.compare.multiple.state })}${text.slice(last)}`;
 }
 
 function pictures(f) {
   const wide = REVEAL_LAYOUTS.wide;
   const tall = REVEAL_LAYOUTS.tall;
   const secs = REVEAL_DURATION_CS / 100;
+  // The figures in the order the clip shows them, then the source lines; the required line ends it.
+  const shown = figuresInWords(f, { compare: true, f4: false });
+  const figuresOnly = shown.slice(0, shown.lastIndexOf(`. ${NOT_YOUR_PRICE}`));
   const clipAlt = (shape) =>
-    `A ${secs}-second ${shape} clip of the ${APP_NAME} card: the search box types “${revealQuery(f.name)}”, the card for ${f.name} resolves, then ${figuresInWords(f)}, then the source lines appear.`;
+    `A ${secs}-second ${shape} clip of the ${APP_NAME} card: the search box types “${revealQuery(f.name)}”, the card for ${f.name} resolves, then ${figuresOnly}, then the source lines appear. ${NOT_YOUR_PRICE}`;
   const shots = PRESS_SHOTS.map((s) =>
     figure({
       src: s.file,
       width: s.viewport.width,
       height: s.viewport.height,
-      alt: `The ${APP_NAME} card for ${f.name} ${s.what}: ${figuresInWords(f)}.`,
+      alt: `The ${APP_NAME} card for ${f.name} ${s.what}: ${figuresInWords(f, { compare: true, f4: false })}`,
       caption: html`The card ${s.what}, ${String(s.viewport.width)}×${String(s.viewport.height)}.`,
       downloads: [{ href: s.file, text: 'PNG' }],
       cls: s.isMobile ? ' press-phone' : '',
@@ -267,7 +377,9 @@ export function renderPressPage(model, product, { dois }) {
   const canonical = `${SITE_URL}${PRESS_PATH}`;
   const paragraph = pressParagraph(model, pf, dois);
   const title = `Press kit | ${APP_NAME}`;
-  const description = `${APP_NAME}’s press kit: the numbers, pictures, a ${REVEAL_DURATION_CS / 100}-second clip and a paragraph to paste, from the CMS NADAC file of ${model.doc.sources.nadac.as_of_date}. For ${f.qtyText} of ${f.name}, pharmacies pay ${f.pharmacy.text}; ${m.label} ${m.text}${m.year ? ` (${m.year} average)` : ''}: ${f.spread.text}, ${f.spread.state}. ${honestyText('not-your-price', { firstSentenceOnly: true })}`;
+  const description = say('press.meta', { secs: REVEAL_DURATION_CS / 100, nadac_asof: model.doc.sources.nadac.as_of_date });
+  const baseRateLine = pressBaseRate(pf);
+  const mfpLine = pressMfpExample(pf);
   const crumbList = [
     { name: APP_NAME, href: UP, url: SITE_URL },
     { name: 'Press kit', href: '', url: canonical },
@@ -278,7 +390,7 @@ ${masthead(model, UP)}
 ${crumbs(crumbList)}
 <main id="main">
 <h1 class="page-title">Press kit</h1>
-<p class="lede">${APP_NAME} puts what US pharmacies pay for a drug next to what Medicare pays for it, with a source and a date on every number. This page has what you need to write about it. Every number on it is computed from the data in this build of the site, by the same code as the drug pages.</p>
+<p class="lede">${say('press.lede')} This page has what you need to write about it. Every number on it is computed from the data in this build of the site, by the same code as the drug pages.</p>
 <section class="prose" aria-labelledby="h-numbers">
 <h2 id="h-numbers">The headline numbers</h2>
 <p>The example ${APP_NAME} leads with is ${f.name}, ${f.qtyText}: ${drugKind(f)} whose gap between the two figures is large, but not so large that the two may not measure the same thing.</p>
@@ -298,6 +410,8 @@ ${sourceList(model)}
 <h2 id="h-paste">A paragraph you can paste</h2>
 <p class="why">Written to be quoted as it stands. Its numbers are this build’s.</p>
 <blockquote class="paste"><p>${paragraph}</p></blockquote>
+${baseRateLine ? html`<p data-line="press.base_rate">${baseRateLine}</p>` : ''}
+${mfpLine ? html`<p data-line="press.mfp_example">${mfpLine}</p>` : ''}
 </section>
 ${pictures(f)}
 <section class="prose" aria-labelledby="h-cite">
@@ -325,7 +439,7 @@ ${footer(model, UP)}`;
     description,
     canonical,
     ogImage: `${SITE_URL}${ogImagePath('site')}`,
-    ogAlt: `${APP_NAME}: what pharmacies pay and what Medicare paid, with a source and date on every number.`,
+    ogAlt: say('press.og_alt'),
     up: UP,
   });
   return {

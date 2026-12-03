@@ -1,10 +1,18 @@
 // Product search over the linked rows of data/drugs.json (linkRows() in pack.js). A product
 // is every row (NDC) with the same NADAC description (`name`). Index once with
-// buildIndex(groupProducts(rows)); each search is a linear scan of precomputed strings, well
-// under 10 ms for ~6,000 products. suggest() offers spelling corrections for a query that
-// finds nothing. The order of the results is decision 54; it uses no displayed figure.
+// buildIndex(groupProducts(rows), searchTables(doc)); each search is a linear scan of precomputed
+// strings, well under 10 ms for ~6,000 products. suggest() offers spelling corrections for a query
+// that finds nothing. The order of the results is decision 54; it uses no displayed figure.
+//
+// A brand NADAC does not price under its own name finds the products of the generic name FDA lists
+// for it (FX-09), marked as the generic's and never opened by Enter; a drug name that neither NADAC
+// nor its generic's name finds is said to be missing (searchScreen), and a spelling suggestion for
+// a name the tables know is labelled a different medicine. The words are SEARCH_TEXT.
 
 import { looksLikeNdc, readNdc } from './ndc.js';
+import { clipText } from './hash.js';
+import { issueUrl } from './report.js';
+import { SLOTS } from './words.js';
 
 /**
  * Abbreviations folded together, so "metformin hydrochloride" finds "METFORMIN HCL".
@@ -52,6 +60,14 @@ const ORAL_SOLID_WORDS = new Set(['TABLET', 'CAPSULE', 'TB', 'CP', 'CPLT', 'CHEW
 const INJECTED_ROUTE = /INTRA|SUBCUTANEOUS|PARENTERAL|EPIDURAL|PERINEURAL|INFILTRATION/;
 /** A name that starts with two ingredients: HYDROCODONE-ACETAMINOPHEN, not OXYCODONE HCL. */
 const COMBINATION_NAME = /^[A-Z]{4,}-[A-Z]{3,}/;
+/**
+ * How FDA's generic names (and Part D's) join ingredients: "Sulfamethoxazole and Trimethoprim",
+ * "Hydrocodone/APAP", "LIDOCAINE HYDROCHLORIDE,EPINEPHRINE BITARTRATE". No hyphen: FDA writes a
+ * biosimilar as "adalimumab-afzb". The comma is only read in FDA's names: Part D cuts its names
+ * with commas ("Insulin Glargine,Hum.Rec.Anlog").
+ */
+const JOINED_NAME = /\b(?:and|with)\b|[/&+]/i;
+const JOINED_FDA_NAME = /\b(?:and|with)\b|[/&+,]/i;
 /**
  * Listed by under a quarter as many NDCs as the most-listed one beside it is rare: few makers, and
  * usually a higher price. A rare strength waits behind its family's common ones, and a query's
@@ -162,11 +178,15 @@ function factsOf(product) {
     if (!STRENGTH_UNITS.has(t)) family.push(FAMILY_WORDS[t] || t);
   }
   let claims = 0;
+  // FDA names more than one ingredient for one of its NDCs: LIDOCAINE 1%-EPI 1:100,000 is
+  // "Lidocaine Hydrochloride and Epinephrine", though its own name does not start with two.
+  let mixture = false;
   for (const r of product.rows) {
     const c = r.part_d && r.part_d.claims && r.part_d.claims.value;
     if (typeof c === 'number' && c > claims) claims = c;
     const id = r.identity;
     if (id) {
+      if (typeof id.nonproprietary_name === 'string' && JOINED_FDA_NAME.test(id.nonproprietary_name)) mixture = true;
       if (typeof id.route === 'string' && INJECTED_ROUTE.test(id.route)) injected = true;
       if (typeof id.dosage_form === 'string') {
         if (id.dosage_form.startsWith('INJECTION')) injected = true;
@@ -176,7 +196,8 @@ function factsOf(product) {
     }
   }
   const first = tokens.find((t) => !NUMBER_RE.test(t)) || '';
-  return { key: family.join(' '), strength, claims, release, injected, oralSolid: oralSolid && !injected, combination: COMBINATION_NAME.test(product.name), first, ndcs: product.rows.length, familyNdcs: 0, familyClaims: 0, rank: 0 };
+  const combination = COMBINATION_NAME.test(product.name);
+  return { key: family.join(' '), strength, claims, release, injected, oralSolid: oralSolid && !injected, combination, mixture: mixture || combination, first, ndcs: product.rows.length, familyNdcs: 0, familyClaims: 0, rank: 0 };
 }
 
 function compareStrength(a, b) {
@@ -224,25 +245,65 @@ function rankProducts(products, facts) {
   });
 }
 
+/** The generic names of an alias row: `generics`, or the one `generic` of an older row. */
+function aliasGenerics(row) {
+  if (Array.isArray(row.generics)) return row.generics.filter((g) => typeof g === 'string' && g.trim());
+  return typeof row.generic === 'string' && row.generic.trim() ? [row.generic] : [];
+}
+
 /**
  * Build the search index for a list of products (from groupProducts). `vocab` maps every
  * word of the searchable names (letters only, at least SUGGEST_MIN_LENGTH long, raw and
- * synonym forms) to the number of products whose names use it; suggest() reads it.
+ * synonym forms) to the number of products whose names use it; suggest() reads it, with `extra`
+ * (the words of the tables below that no product uses, each counted 0) and `starts` (every word
+ * that begins a name: the first word of a suggestion must be one).
  *
- * `aliases` is where a table of names NADAC does not use can plug in (rows of { name, generic,
- * source }, where source names the file the row came from): search() falls back on it, and marks
- * what it returns, since a generic's price is not the brand's. Nothing passes one yet.
+ * The tables come from searchTables(doc):
+ * - `aliases`: rows of { name, generics, source, date }, a brand name and the generic names FDA
+ *   lists for it, from the file `source` of `date` (an older row may give one `generic`). search()
+ *   falls back on them, and marks what they return, since a generic's price is not the brand's.
+ * - `negotiated`: rows of { names, ingredient, prices } for drugs with a Medicare negotiated
+ *   price whose NDCs NADAC does not have (data/drugs.json mfp_without_nadac).
+ * - `nadacAsOf`: the NADAC file's As of Date, which searchScreen() names when a drug is missing.
+ * Every name in them is `known`: searchScreen() can say that NADAC does not have it.
  *
  * @param {Product[]} products
- * @param {{ aliases?: Iterable<{ name: string, generic: string, source: string }> }} [opts]
- * @returns {{ products: Product[], entries: object[], byNdc: Map<string, number>, byCode: Map<string, number[]>, vocab: Map<string, number>, facts: object[], aliases: Map<string, object> }}
+ * @param {{ aliases?: Iterable<{ name: string, generics?: string[], generic?: string, source: string, date?: string|null }>, negotiated?: Iterable<{ names: string[], ingredient?: string|null, prices: { effective_date: string|null, end_date: string|null, priced: boolean }[] }>, nadacAsOf?: string|null }} [opts]
+ * @returns {{ products: Product[], entries: object[], byNdc: Map<string, number>, byCode: Map<string, number[]>, vocab: Map<string, number>, facts: object[], aliases: Map<string, object>, known: Map<string, object>, extra: Map<string, number>, starts: Set<string>, tokensOf: string[][], nadacAsOf: string|null }}
  */
-export function buildIndex(products, { aliases = [] } = {}) {
+export function buildIndex(products, opts) {
+  const steps = buildIndexSteps(products, opts);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+// Products, aliases and negotiated rows between two pauses of buildIndexSteps().
+const INDEX_SLICE = 500;
+
+/**
+ * buildIndex() as a generator: it pauses (yields) after every INDEX_SLICE products, aliases or
+ * negotiated rows and between its phases, and returns the same index. The page runs it a slice at
+ * a time so no one task is long (decision 78); buildIndex() runs it straight through.
+ * @param {Product[]} products
+ * @param {object} [opts] as for buildIndex()
+ * @returns {Generator<undefined, ReturnType<typeof buildIndex>, void>}
+ */
+export function buildIndexSteps(products, opts) {
+  return indexSteps(products, opts);
+}
+
+/** The generator behind buildIndexSteps(), which exports it as a plain function (the bundler's conventions). */
+function* indexSteps(products, { aliases = [], negotiated = [], nadacAsOf = null } = {}) {
   const entries = [];
   const byNdc = new Map();
   const byCode = new Map();
   const vocab = new Map();
-  products.forEach((p, i) => {
+  const starts = new Set();
+  const tokensOf = [];
+  for (let i = 0; i < products.length; i++) {
+    if (i % INDEX_SLICE === INDEX_SLICE - 1) yield;
+    const p = products[i];
     for (const ndc of p.ndcs) {
       byNdc.set(ndc, i);
       const code = ndc.slice(0, 9);
@@ -251,6 +312,7 @@ export function buildIndex(products, { aliases = [] } = {}) {
       else if (list[list.length - 1] !== i) list.push(i);
     }
     const words = new Set();
+    const all = new Set();
     for (const n of p.names) {
       const rawTokens = basic(n);
       const canonTokens = rawTokens.map((t) => SYNONYMS[t] || t);
@@ -259,15 +321,67 @@ export function buildIndex(products, { aliases = [] } = {}) {
       if (!canon) continue;
       const tokens = [...new Set([...rawTokens, ...canonTokens])];
       entries.push({ i, name: n, own: n === p.name, raw, canon, tokens, first: rawTokens[0] });
-      for (const t of tokens) if (t.length >= SUGGEST_MIN_LENGTH && WORD_RE.test(t)) words.add(t);
+      starts.add(rawTokens[0]);
+      for (const t of tokens) {
+        all.add(t);
+        if (t.length >= SUGGEST_MIN_LENGTH && WORD_RE.test(t)) words.add(t);
+      }
     }
+    tokensOf.push([...all]);
     for (const w of words) vocab.set(w, (vocab.get(w) || 0) + 1);
-  });
-  const facts = products.map(factsOf);
+  }
+  const facts = [];
+  for (let i = 0; i < products.length; i++) {
+    if (i % INDEX_SLICE === INDEX_SLICE - 1) yield;
+    facts.push(factsOf(products[i]));
+  }
+  yield;
   rankProducts(products, facts);
+  yield;
+
   const aliasMap = new Map();
-  for (const a of aliases) aliasMap.set(normalizeQuery(a.name), a);
-  return { products, entries, byNdc, byCode, vocab, facts, aliases: aliasMap };
+  const known = new Map();
+  const extra = new Map();
+  // A name the tables know: what it is called, the generic names it is known by, and its
+  // negotiated-price rows. Its words can be suggested, and its first word begins a name.
+  const learn = (name, fields) => {
+    const key = normalizeQuery(name);
+    if (!key) return;
+    let k = known.get(key);
+    if (!k) {
+      k = { name: name.trim().replace(/\s+/g, ' ').toUpperCase(), generics: [], alias: null, negotiated: [] };
+      known.set(key, k);
+    }
+    if (fields.alias && !k.alias) k.alias = fields.alias;
+    for (const g of fields.generics || []) if (!k.generics.includes(g)) k.generics.push(g);
+    if (fields.negotiated) k.negotiated.push(fields.negotiated);
+    const tokens = basic(name);
+    if (tokens.length) starts.add(tokens[0]);
+    for (const t of tokens) if (t.length >= SUGGEST_MIN_LENGTH && WORD_RE.test(t) && !vocab.has(t)) extra.set(t, 0);
+  };
+  let n = 0;
+  for (const a of aliases) {
+    if (++n % INDEX_SLICE === 0) yield;
+    if (!a || typeof a.name !== 'string') continue;
+    const key = normalizeQuery(a.name);
+    const generics = aliasGenerics(a);
+    if (!key || !generics.length) continue;
+    // Two rows that read the same once punctuation is gone ("BACTRIM DS", "BACTRIM, DS") are one.
+    const prev = aliasMap.get(key);
+    const row = prev ? Object.freeze({ ...prev, generics: [...new Set([...aliasGenerics(prev), ...generics])] }) : a;
+    aliasMap.set(key, row);
+    learn(a.name, { alias: row, generics });
+    for (const g of generics) learn(g, { generics: [g] });
+  }
+  for (const row of negotiated) {
+    if (++n % INDEX_SLICE === 0) yield;
+    if (!row || !Array.isArray(row.names)) continue;
+    const generics = typeof row.ingredient === 'string' && row.ingredient.trim() ? [row.ingredient] : [];
+    for (const name of row.names) if (typeof name === 'string') learn(name, { generics, negotiated: row });
+    for (const g of generics) learn(g, { generics, negotiated: row });
+  }
+  for (const k of known.values()) Object.freeze(k.generics);
+  return { products, entries, byNdc, byCode, vocab, facts, aliases: aliasMap, known, extra, starts, tokensOf, nadacAsOf: typeof nadacAsOf === 'string' ? nadacAsOf : null };
 }
 
 function readQuery(text) {
@@ -468,8 +582,14 @@ function ndcResults(index, read) {
  * a word other than the name's first (see isPartial). The order is, in turn: how the product
  * meets the query (the TIER_ constants), whether every word was whole, a form to hold back
  * (nameHits), then rankProducts(). Each product appears once. `own` says the matched name is the
- * product's own. A table passed to buildIndex answers a query nothing else fits, and each of those
- * results says which row of it led there (alias).
+ * product's own.
+ *
+ * When no name has every query word whole (only partial matches, or names the last word merely
+ * starts), the alias table passed to buildIndex is read (aliasResults): a query that is a brand in
+ * it, or starts with one ("prozac 20"), lists the products of the generic names FDA gives that
+ * brand, in the same order, each saying which row led there (alias) and through which generic name
+ * (generic). A known name that neither NADAC nor its generic's name finds (missingName) lists
+ * nothing, since what its letters start can only be another medicine.
  *
  * @param {ReturnType<typeof buildIndex>} index
  * @param {string} query
@@ -486,15 +606,106 @@ export function search(index, query, { limit = 20 } = {}) {
   const q = readQuery(query);
   if (!q) return [];
   const hits = nameHits(index, q);
-  const alias = index.aliases && (!hits.length || hits[0].tier === TIER_PARTIAL) ? index.aliases.get(q.canonText) : null;
-  if (alias) {
-    const generic = readQuery(alias.generic);
-    if (generic) {
-      const via = nameHits(index, generic);
-      if (via.length) return via.slice(0, limit).map((h) => ({ ...hitResult(index, h), alias }));
-    }
+  if (!hits.some(namedBy)) {
+    const via = aliasResults(index, q);
+    if (via.length) return via.slice(0, limit);
+    if (hits.length && missingName(index, q)) return [];
   }
   return hits.slice(0, limit).map((h) => hitResult(index, h));
+}
+
+/** A product whose name has every query word whole: NADAC names the query. */
+function namedBy(h) {
+  return h.tier !== TIER_PARTIAL && h.whole;
+}
+
+/** The longest run of a query's first words that is a key of `map`, and the words after it. */
+function leadingKey(map, q) {
+  if (!(map instanceof Map) || !map.size) return null;
+  for (let n = q.canon.length; n > 0; n--) {
+    const value = map.get(q.canon.slice(0, n).join(' '));
+    if (value) return { value, rest: n < q.canon.length ? { raw: q.raw.slice(n), canon: q.canon.slice(n), last: q.canon.length - n - 1 } : null };
+  }
+  return null;
+}
+
+/**
+ * Whether a generic name's hit is that generic: every word whole, never a partial match, and for
+ * one ingredient never a product of several (PIOGLITAZONE-METFORMIN is not pioglitazone, and
+ * LIDOCAINE 1%-EPI is not lidocaine), by its own name, by FDA's name for one of its NDCs, or by
+ * the name that matched.
+ */
+function isTheGeneric(index, h, single) {
+  if (h.tier === TIER_PARTIAL || !h.whole) return false;
+  if (!single) return true;
+  if (index.facts[h.i].mixture) return false;
+  return !(h.entry.own ? COMBINATION_NAME.test(h.entry.name) : JOINED_NAME.test(h.entry.name));
+}
+
+/**
+ * The products a query reaches through the alias table: for the brand its first words name, each
+ * generic name of its row searched in turn (decision 54's order), kept where isTheGeneric(), and
+ * where the query's other words ("prozac 20 mg") are words of the product's names. Each result
+ * also says { alias, generic }: the row, and the generic name that found it.
+ */
+function aliasResults(index, q) {
+  const found = leadingKey(index.aliases, q);
+  if (!found) return [];
+  const row = found.value;
+  const out = [];
+  const seen = new Set();
+  for (const generic of aliasGenerics(row)) {
+    const g = readQuery(generic);
+    if (!g) continue;
+    const single = !JOINED_FDA_NAME.test(generic);
+    for (const h of nameHits(index, g)) {
+      if (seen.has(h.i) || !isTheGeneric(index, h, single)) continue;
+      if (found.rest && !wordsStart(found.rest, index.tokensOf[h.i])) continue;
+      seen.add(h.i);
+      out.push({ ...hitResult(index, h), alias: row, generic });
+    }
+  }
+  return out;
+}
+
+/** Joining words, and the words FDA adds to a generic name for its form, salt or route. */
+const NOT_INGREDIENT = new Set(
+  (
+    'AND WITH PLUS FOR OF THE IN ' +
+    'INJ INJECTION INJECTABLE SOLN SUSP TABLET CAPSULE CRM OINT LOT GEL JELLY TOPICAL ORAL FILM COATED POWDER KIT SPRAY PATCH ' +
+    'EXTENDED RELEASE DELAYED CHEWABLE CONCENTRATE EMULSION SYRUP ELIXIR LIQUID DROP OPHTHALMIC OTIC NASAL RECTAL VAGINAL ' +
+    'SUPPOSITORY TRANSDERMAL INHALATION AEROSOL FOAM SHAMPOO WASH CLEANSER PASTE RINSE ENTERIC ORALLY DISINTEGRATING ' +
+    'LYOPHILIZED SINGLE DOSE USE INTRAVENOUS SUBCUTANEOUS INTRAMUSCULAR ' +
+    'HCL HBR SOD CALCIUM MAGNESIUM SULFATE ACETATE CITRATE MALEATE MESYLATE BESYLATE TARTRATE BITARTRATE SUCCINATE FUMARATE ' +
+    'PHOSPHATE BROMIDE CHLORIDE DIHYDRATE MONOHYDRATE TRIHYDRATE HEMIHYDRATE ANHYDROUS ESYLATE TOSYLATE DISODIUM HYCLATE ' +
+    'MONOBASIC DIBASIC HUMAN RECOMBINANT'
+  ).split(' '),
+);
+
+/** The words of a name that name its ingredients, each searched alone by missingName(). */
+function ingredientWords(name) {
+  return basic(name)
+    .map((t) => SYNONYMS[t] || t)
+    .filter((t) => t.length >= 4 && WORD_RE.test(t) && !NOT_INGREDIENT.has(t));
+}
+
+/**
+ * The known name (buildIndex) a query is, or starts with, when NADAC has none of it: not one
+ * ingredient word of that name or of any generic name it is known by finds a product, alone,
+ * by any name, except as a partial match. So a name is never called missing while a product's
+ * names have a word of it (ABACAVIR, LAMIVUDINE AND ZIDOVUDINE is not missing while ABACAVIR is
+ * there). null otherwise, and for a name with no word to look for.
+ */
+function missingName(index, q) {
+  const found = leadingKey(index.known, q);
+  if (!found) return null;
+  const k = found.value;
+  const words = new Set([k.name, ...k.generics].flatMap(ingredientWords));
+  if (!words.size) return null;
+  for (const w of words) {
+    if (nameHits(index, readQuery(w)).some((h) => h.tier !== TIER_PARTIAL)) return null;
+  }
+  return k;
 }
 
 /**
@@ -551,44 +762,75 @@ export function editDistance(a, b, max = Infinity) {
 }
 
 /**
- * Spelling suggestions for a query that finds nothing: [{ query, distance }], best first, at
- * most `limit` (default 3). Each query word that is not a word of any product name (and does
- * not start one) is compared with the index vocabulary (buildIndex): words within 2 edits
- * for query words of 5 or more letters, within 1 edit for 3 or 4 letters (see editDistance);
- * shorter words, numbers and NDCs are never corrected. A longer word that merely holds the query
- * is not offered (STATIN is not a misspelling of NYSTATIN), and two edits must keep the first
- * letter (LOPID is not RAPID); one edit may do either.
+ * Shortest query word that suggest() corrects by two edits; shorter ones take one. Two edits on a
+ * shorter word are most of it: ADVIL to ADVAIR, MOTRIN to MOTION, ALEVE to ALOE (FX-09).
+ */
+export const SUGGEST_TWO_EDITS = 7;
+
+/**
+ * The spelling neighbours of each query word, or the word itself (d 0) when it is left alone.
+ * With tableWords, the words of the tables' names (index.extra) count as spelled right and can be
+ * offered; without, only product words do.
+ */
+function spellOptions(index, tokens, { tableWords }) {
+  const vocab = index.vocab instanceof Map ? index.vocab : new Map();
+  const extra = tableWords && index.extra instanceof Map ? index.extra : new Map();
+  const starts = index.starts instanceof Set ? index.starts : null;
+  const own = [...vocab.keys()];
+  const words = [...own, ...extra.keys()];
+  return tokens.map((t, k) => {
+    const canon = SYNONYMS[t] || t;
+    // A word that starts a product word is still being typed. One that only starts a table's word
+    // finds nothing, so it is spelled out: "lenalidomid" is LENALIDOMIDE, which NADAC does not have.
+    const known = vocab.has(t) || vocab.has(canon) || extra.has(t) || own.some((w) => w.startsWith(t));
+    if (known || t.length < SUGGEST_MIN_LENGTH || !WORD_RE.test(t)) return [{ word: t, d: 0 }];
+    const max = t.length >= SUGGEST_TWO_EDITS ? 2 : 1;
+    const found = [];
+    for (const w of words) {
+      if (Math.abs(w.length - t.length) > max) continue;
+      // The first word offered begins a name: never a word from inside one (PACK, AUTO, ACTION) or
+      // a fragment NADAC's 30 characters left (AMOXICIL, ATORVAST).
+      if (k === 0 && starts && !starts.has(w)) continue;
+      const d = editDistance(t, w, max);
+      if (d > max || (d > 1 && (w.includes(t) || w[0] !== t[0]))) continue;
+      found.push({ word: w, d, n: vocab.get(w) || 0 });
+    }
+    found.sort((a, b) => a.d - b.d || b.n - a.n || (a.word < b.word ? -1 : a.word > b.word ? 1 : 0));
+    return found.length ? found.slice(0, 3) : [{ word: t, d: 0 }];
+  });
+}
+
+/**
+ * Spelling suggestions for a query that finds nothing: [{ query, distance, kind }], best first, at
+ * most `limit` (default 3). Each query word that is not a word of any product name or of the
+ * tables (and does not start one) is compared with the index vocabulary (buildIndex): words within
+ * 2 edits for query words of SUGGEST_TWO_EDITS or more letters, within 1 edit for shorter ones
+ * from SUGGEST_MIN_LENGTH (see editDistance); shorter words, numbers and NDCs are never corrected.
+ * A longer word that merely holds the query is not offered (STATIN is not a misspelling of
+ * NYSTATIN), two edits must keep the first letter (LOPID is not RAPID; one edit may do either), and
+ * the first word offered must begin a name.
  * Candidates are ranked by total edits, then by how many products use the word. Only corrected
- * queries for which search() finds something are returned, in normalized upper case:
- * suggest(index, 'metfromin') → [{ query: 'METFORMIN', distance: 1 }]. A query that already finds
- * something gives [].
+ * queries that search() finds something for, or that are known names NADAC does not have, are
+ * returned, in normalized upper case: suggest(index, 'metfromin') →
+ * [{ query: 'METFORMIN', distance: 1, kind: 'close' }]. A query that already finds something gives [].
+ *
+ * kind 'close' is a word close in spelling (search.suggest.close). kind 'different' is for a query
+ * that is itself a name the tables know, which NADAC does not have: only product words are
+ * offered, each another medicine (search.suggest.different).
  * @param {ReturnType<typeof buildIndex>} index
  * @param {string} query
  * @param {{ limit?: number }} [opts]
- * @returns {{ query: string, distance: number }[]}
+ * @returns {{ query: string, distance: number, kind: 'close'|'different' }[]}
  */
 export function suggest(index, query, { limit = 3 } = {}) {
   if (typeof query !== 'string' || !query.trim() || looksLikeNdc(query)) return [];
   if (search(index, query, { limit: 1 }).length) return [];
   const tokens = basic(query);
   if (!tokens.length) return [];
-  const vocab = index.vocab instanceof Map ? index.vocab : new Map();
-  const words = [...vocab.keys()];
-  const options = tokens.map((t) => {
-    const canon = SYNONYMS[t] || t;
-    const known = vocab.has(t) || vocab.has(canon) || words.some((w) => w.startsWith(t));
-    if (known || t.length < SUGGEST_MIN_LENGTH || !WORD_RE.test(t)) return [{ word: t, d: 0 }];
-    const max = t.length >= 5 ? 2 : 1;
-    const found = [];
-    for (const w of words) {
-      if (Math.abs(w.length - t.length) > max) continue;
-      const d = editDistance(t, w, max);
-      if (d > max || (d > 1 && (w.includes(t) || w[0] !== t[0]))) continue;
-      found.push({ word: w, d, n: vocab.get(w) });
-    }
-    found.sort((a, b) => a.d - b.d || b.n - a.n || (a.word < b.word ? -1 : a.word > b.word ? 1 : 0));
-    return found.length ? found.slice(0, 3) : [{ word: t, d: 0 }];
-  });
+  const q = readQuery(query);
+  // A known name is spelled right; what is near it in spelling is another medicine.
+  const known = Boolean(q && missingName(index, q));
+  const options = spellOptions(index, tokens, { tableWords: !known });
   const candidates = [options.map((o) => o[0])];
   options.forEach((o, i) => {
     for (let k = 1; k < o.length; k++) candidates.push(options.map((x, j) => (j === i ? o[k] : x[0])));
@@ -601,7 +843,240 @@ export function suggest(index, query, { limit = 3 } = {}) {
   for (const c of scored) {
     if (out.length >= limit) break;
     if (out.some((o) => o.query === c.query)) continue;
-    if (search(index, c.query, { limit: 1 }).length) out.push(Object.freeze(c));
+    const reaches = search(index, c.query, { limit: 1 }).length > 0;
+    if (known && reaches) out.push(Object.freeze({ ...c, kind: 'different' }));
+    else if (!known && (reaches || missingName(index, readQuery(c.query)))) out.push(Object.freeze({ ...c, kind: 'close' }));
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tables, and what the search screen says (FX-09)
+
+/** How the search screen names the file an alias row comes from (search.alias.source). */
+export const ALIAS_SOURCES = Object.freeze({
+  fda_ndc: "FDA's NDC Directory",
+  orange_book: "FDA's Orange Book",
+});
+
+/**
+ * The tables buildIndex() reads, from a drugs doc (schema openbill.drugs/4):
+ * - aliases: one row per entry of doc.fda_names, { name, generics, source: 'fda_ndc', date }:
+ *   FDA's proprietary name, upper case, and the nonproprietary names its NDC Directory lists under
+ *   it, from the file of sources.fda_ndc.as_of_date. Prescription records only (the builder's
+ *   choice); a table with over-the-counter names is read the same way.
+ * - negotiated: doc.mfp_without_nadac grouped by selected drug, { names, ingredient, prices }: the
+ *   names CMS's negotiated-price file gives the drug ("ELIQUIS; ELIQUIS SPRINKLE" is two), its
+ *   ingredient, and each price row's dates, and whether it has a price (IPAY 2028 rows have none).
+ * - nadacAsOf: sources.nadac.as_of_date.
+ * Anything missing or malformed gives an empty table, never an invented row.
+ * @param {object} doc
+ * @returns {{ aliases: object[], negotiated: object[], nadacAsOf: string|null }}
+ */
+export function searchTables(doc) {
+  const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const sources = doc && plain(doc.sources) ? doc.sources : {};
+  const dateOf = (s) => (plain(s) && typeof s.as_of_date === 'string' ? s.as_of_date : null);
+  const fdaDate = dateOf(sources.fda_ndc);
+  const aliases = [];
+  if (doc && plain(doc.fda_names)) {
+    for (const [name, generics] of Object.entries(doc.fda_names)) {
+      if (!Array.isArray(generics)) continue;
+      const list = generics.filter((g) => typeof g === 'string' && g.trim());
+      if (name.trim() && list.length) aliases.push(Object.freeze({ name, generics: Object.freeze(list), source: 'fda_ndc', date: fdaDate }));
+    }
+  }
+  const byDrug = new Map();
+  if (doc && plain(doc.mfp_without_nadac)) {
+    for (const e of Object.values(doc.mfp_without_nadac)) {
+      if (!plain(e) || typeof e.selected_drug !== 'string' || !e.selected_drug.trim()) continue;
+      let d = byDrug.get(e.selected_drug);
+      if (!d) {
+        d = { names: e.selected_drug.split(';').map((s) => s.trim()).filter(Boolean), ingredient: typeof e.ingredient === 'string' ? e.ingredient : null, prices: [] };
+        byDrug.set(e.selected_drug, d);
+      }
+      for (const p of Array.isArray(e.prices) ? e.prices : []) {
+        if (!plain(p)) continue;
+        const priced = plain(p.unit_price) && typeof p.unit_price.value === 'number';
+        d.prices.push(Object.freeze({ effective_date: typeof p.effective_date === 'string' ? p.effective_date : null, end_date: typeof p.end_date === 'string' ? p.end_date : null, priced }));
+      }
+    }
+  }
+  const negotiated = [...byDrug.keys()].sort().map((k) => {
+    const d = byDrug.get(k);
+    return Object.freeze({ names: Object.freeze(d.names), ingredient: d.ingredient, prices: Object.freeze(d.prices) });
+  });
+  return { aliases, negotiated, nadacAsOf: dateOf(sources.nadac) };
+}
+
+/**
+ * The year of the negotiated price in force on `today` (ISO) for any of a known name's rows: a
+ * row with a price whose effective date is on or before today and whose end date is blank or on
+ * or after it (rows that end before they start were left out by the builder). The latest such
+ * year, or null: none in force, or no date to tell by.
+ */
+function negotiatedYear(k, today) {
+  if (typeof today !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
+  let year = null;
+  for (const n of k.negotiated) {
+    for (const p of n.prices) {
+      if (!p.priced || !p.effective_date || p.effective_date > today || (p.end_date && p.end_date < today)) continue;
+      const y = p.effective_date.slice(0, 4);
+      if (!year || y > year) year = y;
+    }
+  }
+  return year;
+}
+
+/** The search screen's slots (the stage 2 wording spec, area "Search (FX-09)"), in this order. */
+const SEARCH_KEYS = Object.freeze([
+  'search.alias',
+  'search.alias.guard',
+  'search.alias.source',
+  'search.absent',
+  'search.absent.scope',
+  'search.absent.report',
+  'search.mfp_no_nadac',
+  'search.suggest.different',
+  'search.suggest.close',
+  'search.no_match',
+  'search.partial',
+  'search.hint',
+]);
+
+/**
+ * The search screen's words, read from SLOTS in words.js so there is one copy of each (stage 2
+ * review S2C-07: this table was a second copy that the page showed, and nothing compared the two).
+ * The facts behind each line are in its slot's comment (od-01, nadac-26, nadac-07, mfp-33).
+ * searchText() fills them; the caps are SEARCH_TEXT_MAX.
+ */
+export const SEARCH_TEXT = Object.freeze(Object.fromEntries(SEARCH_KEYS.map((k) => [k, SLOTS[k].text])));
+
+/** Each search slot's character cap (the spec's max_chars, counted in code points), from SLOTS. */
+export const SEARCH_TEXT_MAX = Object.freeze(Object.fromEntries(SEARCH_KEYS.map((k) => [k, SLOTS[k].max])));
+
+/** Placeholders that hold names from the data, which searchText() may shorten to keep a cap. */
+const NAME_FIELDS = ['generic', 'brand', 'name', 'suggestion'];
+
+/** Shortest a name is cut to, to keep a line within its cap. */
+const NAME_MIN = 12;
+
+const codePoints = (s) => [...s].length;
+
+/**
+ * One search slot, filled. Every placeholder must be given. The reader's own words ({query}) are
+ * cut to clipText()'s 80 characters (FX-15) and no further; if the line is then still over its cap,
+ * the longest of the names from the data is shortened, with "…", until it fits (or is NAME_MIN
+ * characters). The text is plain: the caller escapes it.
+ * searchText('search.alias.guard', { generic: 'fluoxetine hydrochloride', brand: 'PROZAC' }) →
+ * 'The prices below are for fluoxetine hydrochloride, not for PROZAC.'
+ * @param {string} key  a key of SEARCH_TEXT
+ * @param {Record<string, string>} [values]
+ * @returns {string}
+ */
+export function searchText(key, values = {}) {
+  if (!Object.prototype.hasOwnProperty.call(SEARCH_TEXT, key)) throw new Error(`no search text ${JSON.stringify(key)}`);
+  const template = SEARCH_TEXT[key];
+  const vals = {};
+  for (const [, field] of template.matchAll(/\{(\w+)\}/g)) {
+    const v = values[field];
+    if (v === undefined || v === null || String(v) === '') throw new Error(`${key} needs {${field}}`);
+    vals[field] = field === 'query' ? clipText(String(v)) : String(v);
+  }
+  const fill = () => template.replace(/\{(\w+)\}/g, (_, f) => vals[f]);
+  let text = fill();
+  const max = SEARCH_TEXT_MAX[key];
+  while (codePoints(text) > max) {
+    const field = NAME_FIELDS.filter((f) => f in vals && vals[f].length > NAME_MIN).sort((a, b) => vals[b].length - vals[a].length)[0];
+    if (!field) break;
+    vals[field] = clipText(vals[field], Math.max(NAME_MIN, vals[field].length - (codePoints(text) - max) - 1));
+    text = fill();
+  }
+  return text;
+}
+
+/** Words FDA's generic names keep as written: short all-capital ones (APAP) and mixed case (HCl). */
+const KEEP_CASE = /^(?!AND$|WITH$|FOR$|OF$|IN$)[A-Z]{2,4}$|[a-z][A-Z]|^[A-Z][a-z]*[A-Z]/;
+
+/**
+ * A generic name as the search lines write it: FDA's spelling in lower case, except abbreviations
+ * (Hydrocodone/APAP → hydrocodone/APAP), so it reads as a name and not as a product.
+ */
+function genericWords(g) {
+  return g.trim().replace(/\s+/g, ' ').replace(/[A-Za-z]+/g, (w) => (KEEP_CASE.test(w) ? w : w.toLowerCase()));
+}
+
+/** "a", "a or b", "a, b or c". */
+function orList(list) {
+  return list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}`;
+}
+
+/**
+ * What the search screen shows for a query, from search() and suggest():
+ * { kind, results, lines, suggestions }, with `lines` the slot lines to show in order, each
+ * { key, text } (plus href for the report link), and each suggestion { query, distance, kind,
+ * text }. kind is:
+ * - 'name' or 'ndc': results, and no line here (the count and Enter lines are the page's own).
+ * - 'alias': the results are a brand's generic (search()): search.alias, search.alias.source,
+ *   then search.alias.guard, directly above the first result. {generic} is each generic name that
+ *   found a result, in the order found.
+ * - 'partial': every result is a partial match: search.partial.
+ * - 'missing': a known name NADAC does not have (missingName): search.absent, then
+ *   search.mfp_no_nadac when a negotiated price is in force on `today`, search.absent.scope and
+ *   search.absent.report, a link to the missing-drug form. Suggestions, if any, are labelled
+ *   search.suggest.different.
+ * - 'none': nothing at all: search.no_match (only when there is no suggestion, as the spec's
+ *   slot says), then search.hint; the suggestions (search.suggest.close) go above the hint.
+ * {query} is the query as typed, trimmed and cut by clipText(). The text is plain: escape it.
+ * @param {ReturnType<typeof buildIndex>} index
+ * @param {string} query
+ * @param {{ limit?: number, today?: string|null }} [opts]
+ * @returns {{ kind: string, results: ReturnType<typeof search>, lines: { key: string, text: string, href?: string }[], suggestions: { query: string, distance: number, kind: string, text: string }[] }}
+ */
+export function searchScreen(index, query, { limit = 20, today = null } = {}) {
+  const results = search(index, query, { limit });
+  const said = typeof query === 'string' ? query.trim() : '';
+  const line = (key, values) => ({ key, text: searchText(key, values) });
+  if (results.length) {
+    const top = results[0];
+    if (top.alias) {
+      const brand = top.alias.name.trim().replace(/\s+/g, ' ').toUpperCase();
+      const shown = [];
+      const seen = new Set();
+      for (const r of results) {
+        const key = normalizeQuery(r.generic);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        shown.push(genericWords(r.generic));
+      }
+      const generic = orList(shown);
+      const lines = [line('search.alias', { brand, generic })];
+      const source = ALIAS_SOURCES[top.alias.source] || top.alias.source;
+      if (source && top.alias.date) lines.push(line('search.alias.source', { alias_source: source, alias_date: top.alias.date }));
+      lines.push(line('search.alias.guard', { generic, brand }));
+      return { kind: 'alias', results, lines, suggestions: [] };
+    }
+    if (results.every((r) => r.match === 'partial')) return { kind: 'partial', results, lines: [line('search.partial', { query: said })], suggestions: [] };
+    return { kind: top.match.startsWith('ndc') ? 'ndc' : 'name', results, lines: [], suggestions: [] };
+  }
+  if (!said) return { kind: 'none', results, lines: [], suggestions: [] };
+  const q = looksLikeNdc(query) ? null : readQuery(query);
+  const gone = q && index.nadacAsOf ? missingName(index, q) : null;
+  const suggestions = suggest(index, query).map((s) => ({
+    ...s,
+    text: s.kind === 'different' ? searchText('search.suggest.different', { suggestion: s.query, query: said }) : searchText('search.suggest.close', { suggestion: s.query }),
+  }));
+  if (gone) {
+    const lines = [line('search.absent', { name: gone.name, nadac_asof: index.nadacAsOf })];
+    const year = negotiatedYear(gone, today);
+    if (year) lines.push(line('search.mfp_no_nadac', { name: gone.name, mfp_year: year }));
+    lines.push(line('search.absent.scope', {}));
+    const report = line('search.absent.report', {});
+    report.href = issueUrl({ template: 'missing-drug.yml', title: `Missing drug: ${clipText(gone.name)}`, fields: { drug_name: clipText(said) } });
+    lines.push(report);
+    return { kind: 'missing', results, lines, suggestions };
+  }
+  const lines = suggestions.length ? [] : [line('search.no_match', { query: said })];
+  lines.push(line('search.hint', {}));
+  return { kind: 'none', results, lines, suggestions };
 }
