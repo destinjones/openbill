@@ -14,8 +14,9 @@ import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
 import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
 import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidLadder, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
 import { siblings, genericOption, SIBLING_LIMIT } from '../../src/core/related.js';
-import { askAtCounter } from '../../src/core/counter.js';
-import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, PAID_PRIVACY, say, unitWords } from '../../src/core/words.js';
+import { askAtCounter, nadacFileDate } from '../../src/core/counter.js';
+import { citeNumber, asofView } from '../../src/core/cite.js';
+import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, PAID_PRIVACY, say, strongParts, unitWords } from '../../src/core/words.js';
 import { formatMoney, formatMultiple, formatUnitPrice, formatCount } from '../../src/core/money.js';
 import { formatNdc } from '../../src/core/ndc.js';
 import { SOURCE_INFO } from '../../src/core/sources.js';
@@ -2096,6 +2097,218 @@ test('What to ask: with no navigator.clipboard the older copy command is used, a
   await page.locator('#ask-copy').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#ask-status')).toHaveText(say('n2.copy_failed'));
+  await seen.check();
+});
+
+// ---------------------------------------------------------------------------------------------
+// N8 (decision 87): "Use this number". A 44px control in the card's foot, after "Shareable page"
+// and "Wrong? Tell us", opens core's citeNumber() for the card: the sentences, what they show and
+// do not show, a dated link, a footnote, an APA reference and a BibTeX entry, each with a copy
+// button on the one copy path "What to ask" uses, and the government's own records as plain links
+// the page never requests. A dated link (&asof=) says whether this page holds the file it names.
+
+/** What "Use this number" should show for a card: core's, with the page's build and the product's page. */
+async function citeFor(page, name, qty, set = false) {
+  const build = JSON.parse(await page.locator('#openbill-build').textContent()).build_id;
+  const slug = siteSlugs(products.map((p) => p.name)).get(name);
+  return citeNumber(summarizeProduct(byName.get(name).rows, qty, coreOpts({ set })), { build_id: build, page_url: `${SITE_URL}drug/${slug}/` });
+}
+
+const CITE_CARDS = [
+  [DEFAULT, DEFAULT_QTY],
+  ['ELIQUIS 5 MG TABLET', 60],
+];
+
+for (const [NAME, QTY] of CITE_CARDS) {
+  test(`Use this number, ${NAME} × ${QTY}: a 44px control in the card's foot; core's sentences, claims, citations and links; nothing requested`, async ({ page }) => {
+    skipIfGone(NAME);
+    const seen = await open(page, PAGE + hashFor(NAME, QTY));
+    const x = await citeFor(page, NAME, QTY);
+    const s = expected(NAME, QTY).s;
+    const cite = page.locator('#cite');
+    const summaryEl = cite.locator('> summary');
+    await expect(cite).toHaveJSProperty('open', false);
+    await expect(summaryEl).toHaveText(say('cite.summary'));
+    // Built when it opens, as Sources and method is.
+    expect(await page.locator('#cite-body').innerHTML()).toBe('');
+    // In the card's foot: after "Wrong? Tell us", before Sources and method, in reading order.
+    const order = await page.evaluate(() => {
+      const [r, c, p] = ['report', 'cite', 'panel'].map((id) => document.getElementById(id));
+      const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return c.parentElement.classList.contains('card-foot') && r.parentElement === c.parentElement && follows(r, c) && follows(c, p);
+    });
+    expect(order).toBe(true);
+    expect((await summaryEl.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await settledClick(page, summaryEl);
+    await expect(cite).toHaveJSProperty('open', true);
+    const body = page.locator('#cite-body');
+    await expect(body.locator('.cite-intro')).toHaveText(x.intro);
+    await expect(page.locator('#cite-quote p')).toHaveText(x.quote.lines.map((l) => l.text));
+    await expect(body.locator('.cite-can li')).toHaveText(x.can.map((l) => l.text));
+    await expect(body.locator('.cite-cannot li')).toHaveText(x.cannot.map((l) => l.text.replace(/<\/?strong>/g, '')));
+    await expect(body.locator('.cite-cannot li strong')).toHaveText(x.cannot.map((l) => strongParts(l.text)[0].text));
+    await expect(page.locator('#cite-link')).toHaveText(x.link.url);
+    await expect(page.locator('#cite-footnote')).toHaveText(x.footnote);
+    await expect(page.locator('#cite-apa')).toHaveText(x.apa);
+    expect(await page.locator('#cite-bibtex').textContent()).toBe(x.bibtex);
+    const buttons = body.locator('button.cite-copy');
+    await expect(buttons).toHaveText([0, 1, 2, 3, 4].map((i) => say('cite.copy', undefined, i)));
+    for (const b of await buttons.all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    // Check it yourself: plain links to the government's records, opened only by the reader.
+    const links = body.locator('.cite-checks a');
+    await expect(links).toHaveText(x.checks.map((c) => c.text));
+    for (const [i, c] of x.checks.entries()) {
+      await expect(links.nth(i)).toHaveAttribute('href', c.href);
+      await expect(links.nth(i)).toHaveAttribute('target', '_blank');
+      await expect(links.nth(i)).toHaveAttribute('rel', /noopener/);
+    }
+    await expect(body.locator('.cite-says')).toHaveText(x.checks.map((c) => c.says));
+    expect(x.checks.map((c) => c.kind)).toEqual(expect.arrayContaining(['nadac', 'fda']));
+    await expect(body.locator(`a[href="${SITE_URL}methodology.html#use-this-number"]`)).toHaveText(say('cite.method'));
+    // The figures the card shows, with their state and file date; a multiple only where the card shows
+    // one; Medicare's price is not your price wherever a Medicare figure is.
+    const quote = x.quote.text;
+    expect(quote).toMatch(new RegExp(`\\((filed|published|derived|estimated); CMS NADAC file of ${nadacFileDate(s)}, effective \\d{4}-\\d{2}-\\d{2}`));
+    if (!s.reference.missing) expect(await body.textContent()).toContain(NOT_YOUR_PRICE);
+    if (s.compare.form === 'plain' && s.compare.shown) expect(quote).toContain(s.compare.lines[0].text);
+    else expect(await body.textContent()).not.toMatch(/\d times\b|×/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scrolling').toBe(true);
+    // A new quantity rebuilds it while it is open; the dated link follows.
+    await page.locator('#qty').fill('90');
+    const at90 = await citeFor(page, NAME, 90, true);
+    await expect(page.locator('#cite-link')).toHaveText(at90.link.url);
+    await expect(page.locator('#cite-quote p').first()).toHaveText(at90.quote.lines[0].text);
+    await seen.check();
+  });
+}
+
+test('Use this number: each copy button copies its own text and says which; the copies never carry the amount', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); } } });
+  });
+  const seen = await open(page, PAGE + hashFor(DEFAULT, DEFAULT_QTY, '587.00'));
+  const x = await citeFor(page, DEFAULT, DEFAULT_QTY);
+  await settledClick(page, page.locator('#cite > summary'));
+  const want = [x.quote.text, x.link.url, x.footnote, x.apa, x.bibtex];
+  const buttons = page.locator('#cite-body button.cite-copy');
+  for (let i = 0; i < want.length; i++) {
+    await buttons.nth(i).click();
+    await expect(page.locator('#cite-status')).toHaveText(say('cite.copied', undefined, i));
+  }
+  expect(await page.evaluate(() => window.__copied)).toEqual(want);
+  for (const t of want) expect(t).not.toMatch(/587/);
+  await seen.check();
+});
+
+test('Use this number: a clipboard that refuses falls back to the older copy command, as "What to ask" does; a refusal of both says how to copy by hand', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__copied = null;
+    window.__refuse = false;
+    window.__asked = 0;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          window.__asked += 1;
+          throw new DOMException('Write permission denied.', 'NotAllowedError');
+        },
+      },
+    });
+    document.execCommand = (cmd) => {
+      const buf = document.querySelector('textarea.copy-buffer');
+      if (cmd !== 'copy' || !buf || window.__refuse) return false;
+      window.__copied = buf.value.slice(buf.selectionStart, buf.selectionEnd);
+      return true;
+    };
+  });
+  const seen = await open(page, PAGE + hashFor(DEFAULT, DEFAULT_QTY));
+  const x = await citeFor(page, DEFAULT, DEFAULT_QTY);
+  await settledClick(page, page.locator('#cite > summary'));
+  // From the keyboard, so the button has focus in every engine; focus comes back to it after the copy.
+  const bib = page.locator('#cite-body button.cite-copy[data-copy="bibtex"]');
+  await bib.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#cite-status')).toHaveText(say('cite.copied', undefined, 4));
+  expect(await page.evaluate(() => window.__copied)).toBe(x.bibtex);
+  await expect(page.locator('textarea.copy-buffer')).toHaveCount(0);
+  await expect(bib).toBeFocused();
+  // "What to ask" takes the same path: the clipboard first, then the older command.
+  await page.locator('#ask-copy').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ask-status')).toHaveText(say('n2.copied'));
+  expect(await page.evaluate(() => window.__copied)).toBe(askAtCounter(expected(DEFAULT, DEFAULT_QTY).s, null, { insulin: false }).copy);
+  expect(await page.evaluate(() => window.__asked)).toBe(2);
+  await page.evaluate(() => {
+    window.__refuse = true;
+  });
+  await bib.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#cite-status')).toHaveText(say('cite.copy_failed'));
+  await seen.check();
+});
+
+test('a dated link naming the file this page holds: it says so above the figures, which are the ones cited; the address keeps the date', async ({ page }) => {
+  const s = expected(DEFAULT, DEFAULT_QTY).s;
+  const held = nadacFileDate(s);
+  const v = asofView(s, held);
+  expect(v.kind).toBe('same');
+  const seen = await open(page, PAGE + hashFor(DEFAULT, DEFAULT_QTY) + `&asof=${held}`);
+  const note = page.locator('#asof');
+  await expect(note).toHaveAttribute('role', 'note');
+  await expect(note.locator('p')).toHaveText(v.lines.map((l) => l.text));
+  await expect(note.locator('a')).toHaveCount(0);
+  const order = await page.evaluate(() => Boolean(document.getElementById('asof').compareDocumentPosition(document.getElementById('figures')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(order, 'above the figures').toBe(true);
+  await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(expected(DEFAULT, DEFAULT_QTY).pharmacy);
+  expect((await hashParams(page)).get('asof')).toBe(held);
+  // The card's own dated link is this address.
+  const x = await citeFor(page, DEFAULT, DEFAULT_QTY);
+  expect(new URL(page.url()).hash).toBe(x.link.url.slice(SITE_URL.length));
+  await seen.check();
+});
+
+test('a dated link naming another NADAC file: both dates, "We don’t know yet what this file said." and that file’s record; setting a quantity takes it away', async ({ page }) => {
+  const s = expected(DEFAULT, DEFAULT_QTY).s;
+  const held = nadacFileDate(s);
+  const older = dayAfter(held, -7);
+  const v = asofView(s, older);
+  expect(v.kind).toBe('differs');
+  const seen = await open(page, PAGE + hashFor(DEFAULT, DEFAULT_QTY) + `&asof=${older}`);
+  const note = page.locator('#asof');
+  await expect(note.locator('p')).toHaveText([...v.lines.map((l) => l.text), v.link.text]);
+  await expect(note).toContainText(older);
+  await expect(note).toContainText(held);
+  await expect(note).toContainText(say('cite.asof.unknown'));
+  const a = note.locator('a');
+  await expect(a).toHaveAttribute('href', v.link.href);
+  expect(new URL(v.link.href).host).toBe('data.medicaid.gov');
+  expect(new URL(v.link.href).searchParams.get('conditions[1][value]')).toBe(older);
+  await expect(a).toHaveAttribute('target', '_blank');
+  await expect(a).toHaveAttribute('rel', /noopener/);
+  // The figures are this page's file's, never a figure worked out for the other.
+  await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(expected(DEFAULT, DEFAULT_QTY).pharmacy);
+  expect((await hashParams(page)).get('asof')).toBe(older);
+  // The reader sets a quantity: the note was about the figures the link cited, so it goes, and so
+  // does the date in the address.
+  await page.locator('#qty').fill('60');
+  await expect(note).toHaveCount(0);
+  await expect.poll(async () => (await hashParams(page)).get('qty')).toBe('60');
+  expect((await hashParams(page)).has('asof')).toBe(false);
+  await seen.check();
+});
+
+test('a dated link whose date is not a date: left out of the address, said back as text, never as markup', async ({ page }) => {
+  const s = expected(DEFAULT, DEFAULT_QTY).s;
+  const bad = '<b>yesterday</b>';
+  const seen = await open(page, PAGE + hashFor(DEFAULT, DEFAULT_QTY) + `&asof=${encodeURIComponent(bad)}`);
+  const note = page.locator('#asof');
+  await expect(note).toHaveText(asofView(s, bad).lines[0].text);
+  await expect(note).toContainText(bad);
+  await expect(note.locator('b')).toHaveCount(0);
+  await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(expected(DEFAULT, DEFAULT_QTY).pharmacy);
+  expect((await hashParams(page)).has('asof')).toBe(false);
+  expect((await hashParams(page)).get('qty')).toBe(String(DEFAULT_QTY));
   await seen.check();
 });
 

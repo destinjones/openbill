@@ -1234,7 +1234,8 @@ html[data-ready="error"] .try {
   margin-top: 16px;
 }
 
-.panel > summary {
+.panel > summary,
+.cite > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1246,18 +1247,94 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.panel > summary::-webkit-details-marker {
+.panel > summary::-webkit-details-marker,
+.cite > summary::-webkit-details-marker {
   display: none;
 }
 
-.panel > summary::after {
+.panel > summary::after,
+.cite > summary::after {
   content: '+';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.panel[open] > summary::after {
+.panel[open] > summary::after,
+.cite[open] > summary::after {
   content: '\2212';
+}
+
+/* Use this number (N8): sentences, citations and links that run long; every line wraps at 360px. */
+.cite-body {
+  padding: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.cite-body h3 {
+  margin: 20px 0 8px;
+  padding-top: 12px;
+  font-size: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.cite-body h4 {
+  margin: 14px 0 4px;
+  font-size: 0.9375rem;
+}
+
+.cite-body p,
+.cite-list {
+  margin: 4px 0;
+  font-size: 0.875rem;
+}
+
+.cite-list {
+  padding-left: 1.25rem;
+}
+
+.cite-list li {
+  margin: 6px 0;
+}
+
+.cite-quote {
+  padding: 8px 10px;
+  border-left: 3px solid var(--rule-strong);
+}
+
+.cite-text {
+  margin: 4px 0;
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+pre.cite-bibtex {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-checks a {
+  font-weight: 600;
+}
+
+.cite-says {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+}
+
+/* A dated link's file date, above the figures as "Your NDC" is. */
+.asof {
+  margin: 8px 0;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  border-left: 3px solid var(--rule-strong);
+  overflow-wrap: anywhere;
+}
+
+.asof p {
+  margin: 2px 0;
 }
 
 .report,
@@ -1647,7 +1724,8 @@ html[data-ready="error"] .try {
     align-items: flex-start;
   }
 
-  .card-foot .panel {
+  .card-foot .panel,
+  .card-foot .cite {
     flex: 1 1 100%;
   }
 }
@@ -1676,7 +1754,8 @@ html[data-ready="error"] .try {
   .paid,
   .told,
   .ask-actions,
-  .skip {
+  .skip,
+  .cite:not([open]) {
     display: none;
   }
 

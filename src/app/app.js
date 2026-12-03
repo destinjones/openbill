@@ -5,7 +5,7 @@ import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
 import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
-import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
+import { say, fill, swap, choices, strongParts, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
 import { formatNdc, formatNdcCode, isNdc11, normalizeNdc, readNdc } from '../core/ndc.js';
@@ -13,12 +13,13 @@ import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { issueUrl } from '../core/report.js';
 import { REPO_URL, SITE_URL } from '../core/config.js';
 import { siteSlugs } from '../core/slug.js';
-import { isoDate, localIsoDate, parsePeriod } from '../core/dates.js';
+import { isoDate, isIsoDate, localIsoDate, parsePeriod } from '../core/dates.js';
 import { sha256Hex } from '../core/sha256.js';
 import { parseHash, hashFor, nameKey, caselessNames, clipText } from '../core/hash.js';
 import { helpView, insulinView, isInsulin, insulinNames, isHelpHost } from '../core/help.js';
 import { siblings, genericOption, SIBLING_LIMIT } from '../core/related.js';
 import { askAtCounter } from '../core/counter.js';
+import { citeNumber, asofView } from '../core/cite.js';
 
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
@@ -43,10 +44,11 @@ const app = {
   today: null, // the UTC date, for ages (decision 29)
   priceDay: null, // the reader's own calendar date, for which negotiated price is in force (decision 81)
   insulinNames: null, // help.js insulinNames(app.products), the first time a card needs it
-  // { product, qty: string, paid: string, paidNote: string|null, ndc, summary }. `paid` is what the
+  // { product, qty: string, paid: string, paidNote: string|null, ndc, asof, asofRaw, summary }. `paid` is what the
   // reader typed as what they were charged: kept in memory and in the address after # only
   // (so the browser's history has it), never saved or sent by OpenBill. `ndc` is linkNdc()'s answer
-  // for the NDC the reader entered, or null.
+  // for the NDC the reader entered, or null. `asof` is a dated link's NADAC file date, kept in the
+  // address; `asofRaw` is the link's &asof= as written, for the notice (asofView), or null.
   current: null,
   cache: new Map(), // product name → summarizeProduct(rows) without a quantity
   priceCache: new Map(), // product name → startingPrice(): the card's opening total and unit prices, for search results
@@ -55,6 +57,8 @@ const app = {
   paidTimer: null, // timer for the "What were you charged?" result while its box is typed in
   paidShown: '', // the paid result's current HTML, so an unchanged one is not written (and read out) again
   panelFor: null, // the summary the panel was last built from; a closed panel is not built
+  citeFor: null, // the summary "Use this number" was last built from; a closed one is not built
+  citeCopy: null, // what its copy buttons copy, by data-copy: { quote, link, footnote, apa, bibtex }
   shown: false, // something other than the static loading state is on the card
   missQuery: null, // the search text a link's unknown name put in #q, until a real card opens
   shownHash: null, // the address the card or message now showing came from
@@ -246,7 +250,7 @@ function paidForHash(text) {
 
 function currentHash() {
   const c = app.current;
-  return hashFor(c.product.name, c.qty === QTY_UNREADABLE ? '' : c.qty, paidForHash(c.paid), c.ndc && c.ndc.ndc);
+  return hashFor(c.product.name, c.qty === QTY_UNREADABLE ? '' : c.qty, paidForHash(c.paid), c.ndc && c.ndc.ndc, c.asof);
 }
 
 function replaceHash(hash) {
@@ -1276,20 +1280,26 @@ function copyByCommand(text) {
   return ok;
 }
 
-async function copyQuestions() {
-  const c = app.current;
-  if (!c || !c.askCopy) return;
-  const text = c.askCopy;
-  let ok = false;
+/**
+ * Every copy button's one path (N2's questions and N8's citations): the Clipboard API, then the
+ * older way when the browser has none or refuses it. Resolves to whether the text was copied.
+ */
+async function copyText(text) {
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(text);
-      ok = true;
+      return true;
     }
   } catch {
-    ok = false;
+    // Refused (no permission, or the page lost focus): the older way may still work.
   }
-  if (!ok) ok = copyByCommand(text);
+  return copyByCommand(text);
+}
+
+async function copyQuestions() {
+  const c = app.current;
+  if (!c || !c.askCopy) return;
+  const ok = await copyText(c.askCopy);
   const box = $('ask-status');
   if (box) box.textContent = say(ok ? 'n2.copied' : 'n2.copy_failed');
 }
@@ -1302,6 +1312,120 @@ async function shareQuestions() {
   } catch {
     // The reader closed the share sheet, or the browser refused: nothing to say.
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Use this number (N8, decision 87): the card's figures as sentences to quote, what they show and
+// do not show, a dated link and three citations, each with a copy button, and plain links to the
+// government's own records. Built by core's citeNumber() when the block opens; the links are only
+// links, and nothing here is requested or sent.
+
+/** data-copy → the cite.copy (and cite.copied) alternative, in the order the block shows them. */
+const CITE_COPY = Object.freeze(['quote', 'link', 'footnote', 'apa', 'bibtex']);
+
+function citeCopyButton(which) {
+  return `<div class="ask-actions"><button type="button" class="ask-button cite-copy" data-copy="${esc(which)}">${esc(say('cite.copy', undefined, CITE_COPY.indexOf(which)))}</button></div>`;
+}
+
+function strongHtml(text) {
+  return strongParts(text)
+    .map((p) => (p.strong ? `<strong>${esc(p.text)}</strong>` : esc(p.text)))
+    .join('');
+}
+
+function citeHtml(x) {
+  const [linkLabel, footLabel, apaLabel, bibLabel] = choices('cite.label');
+  const checks = x.checks
+    .map((c) => {
+      const href = safeHref(c.href);
+      const a = href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(c.text)}</a>` : esc(c.text);
+      return `<li data-check="${esc(c.kind)}">${a}<p class="cite-says">${esc(c.says)}</p></li>`;
+    })
+    .join('');
+  return `<p class="cite-intro">${esc(x.intro)}</p>
+<h3>${esc(say('cite.h.quote'))}</h3>
+<div id="cite-quote" class="cite-quote">${x.quote.lines.map((l) => `<p data-key="${esc(l.key)}">${esc(l.text)}</p>`).join('')}</div>
+${citeCopyButton('quote')}
+<h3>${esc(say('cite.h.can'))}</h3>
+<ul class="cite-list cite-can">${x.can.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}</ul>
+<h3>${esc(say('cite.h.cannot'))}</h3>
+<p>${esc(say('cite.cannot.intro'))}</p>
+<ul class="cite-list cite-cannot">${x.cannot.map((l) => `<li data-key="${esc(l.key)}">${strongHtml(l.text)}</li>`).join('')}</ul>
+<h3>${esc(say('cite.h.cite'))}</h3>
+<h4>${esc(linkLabel)}</h4>
+<p id="cite-link" class="cite-text mono">${esc(x.link.url)}</p>
+<p>${esc(x.link.note)}</p>
+${citeCopyButton('link')}
+<h4>${esc(footLabel)}</h4>
+<p id="cite-footnote" class="cite-text">${esc(x.footnote)}</p>
+${citeCopyButton('footnote')}
+<h4>${esc(apaLabel)}</h4>
+<p id="cite-apa" class="cite-text">${esc(x.apa)}</p>
+${citeCopyButton('apa')}
+<h4>${esc(bibLabel)}</h4>
+<pre id="cite-bibtex" class="cite-text cite-bibtex">${esc(x.bibtex)}</pre>
+${citeCopyButton('bibtex')}
+<p id="cite-status" class="ask-status" role="status"></p>
+<h3>${esc(say('cite.h.check'))}</h3>
+<p>${esc(say('cite.check.intro'))}</p>
+<ul class="cite-list cite-checks">${checks}</ul>
+<p><a href="${esc(siteHref('methodology.html#use-this-number'))}">${esc(say('cite.method'))}</a></p>`;
+}
+
+/** Builds "Use this number" for the current figures, if it does not already show them. */
+function fillCite() {
+  const c = app.current;
+  const body = $('cite-body');
+  if (!c || !c.summary || !body || app.citeFor === c.summary) return;
+  try {
+    const x = citeNumber(c.summary, { build_id: app.build && app.build.build_id, page_url: pageUrl(c.product.name) });
+    body.innerHTML = citeHtml(x);
+    app.citeCopy = { quote: x.quote.text, link: x.link.url, footnote: x.footnote, apa: x.apa, bibtex: x.bibtex };
+  } catch {
+    // A figure core cannot word costs this block only: the card keeps every figure and its sources.
+    body.innerHTML = `<p>${esc(say('cite.fallback'))}</p>`;
+    app.citeCopy = null;
+  }
+  app.citeFor = c.summary;
+}
+
+async function copyCite(which) {
+  const i = CITE_COPY.indexOf(which);
+  const text = app.citeCopy && app.citeCopy[which];
+  if (i < 0 || !text) return;
+  const ok = await copyText(text);
+  const box = $('cite-status');
+  if (box) box.textContent = ok ? say('cite.copied', undefined, i) : say('cite.copy_failed');
+}
+
+/**
+ * A dated link's &asof= (decision 87), above the figures as "Your NDC" is: whether this page holds
+ * the NADAC file it names, and when not, both dates, "We don't know yet what this file said." and
+ * that file's record on data.medicaid.gov. Never an old figure worked out.
+ */
+function asofHtml(s) {
+  const raw = app.current && app.current.asofRaw;
+  if (!raw) return '';
+  let v = null;
+  try {
+    v = asofView(s, raw);
+  } catch {
+    v = null;
+  }
+  if (!v) return '';
+  const href = v.link && safeHref(v.link.href);
+  const link = href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener">${esc(v.link.text)}</a></p>` : '';
+  return `<div id="asof" class="asof" role="note" data-kind="${esc(v.kind)}">${v.lines.map((l) => `<p>${esc(l.text)}</p>`).join('')}${link}</div>`;
+}
+
+/** The reader set a quantity: the dated link's notice spoke of the figures it cited, so it goes. */
+function dropAsof() {
+  const c = app.current;
+  if (!c || (!c.asof && !c.asofRaw)) return;
+  c.asof = null;
+  c.asofRaw = null;
+  const box = $('asof');
+  if (box) box.remove();
 }
 
 /** The reader typed in "What were you charged?": update the result and the address once typing pauses. */
@@ -1533,6 +1657,7 @@ function renderCard({ focus = false, scroll = true } = {}) {
   card.innerHTML = `${headHtml(s)}
 ${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
+${asofHtml(s)}
 <div id="figures" class="figures">${f.html}</div>
 ${qtyControls(s, qty)}
 ${othersHtml(product, s)}
@@ -1542,9 +1667,12 @@ ${askHtml(s, app.current.generic, product)}
 ${helpHtml(product)}
 <div class="card-foot">
 ${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener">Wrong? Tell us</a>
+<details id="cite" class="cite"><summary>${esc(say('cite.summary'))}</summary><div id="cite-body" class="cite-body"></div></details>
 <details id="panel" class="panel"><summary>Sources and method</summary><div id="panel-body" class="panel-body"></div></details>
 </div>`;
   app.panelFor = null;
+  app.citeFor = null;
+  app.citeCopy = null;
   syncQtyField(qty, quantityFault(s, qty));
   markCardShown();
   document.title = `${s.name}: OpenBill`;
@@ -1567,6 +1695,7 @@ function renderFigures() {
   // A closed panel is built when it opens: writing it here cost more than the figures themselves
   // on a product with many NDCs.
   if ($('panel').open) fillPanel();
+  if ($('cite').open) fillCite();
   $('report').setAttribute('href', f.report);
   for (const b of document.querySelectorAll('.qty-chip')) b.setAttribute('aria-pressed', b.dataset.qty === qty ? 'true' : 'false');
   // The quantity's own note and the paid box's hint follow the quantity's words.
@@ -1665,11 +1794,18 @@ function routeHash(focus, scroll) {
   const paid = paidFromHash(h.paid);
   const entered = linkNdc(h.ndc, product);
   const ndc = entered && entered.ndc;
-  // A link's unusable &paid= or &ndc= is dropped from the address as well as the box, and a name or
-  // an NDC spelled another way (or with no drug= before it) is written the way the page writes it.
-  if (paid.note || h.drug !== product.name || h.bare || (typeof h.ndc === 'string' && h.ndc !== ndc)) replaceHash(hashFor(product.name, h.qty, paid.paid, ndc));
+  // A dated link's &asof= (decision 87): a date stays in the address; anything else is dropped, and
+  // the notice says so.
+  const asofRaw = typeof h.asof === 'string' && h.asof.trim() !== '' ? h.asof.trim() : null;
+  const asof = asofRaw && isIsoDate(asofRaw) ? asofRaw : null;
+  // A link's unusable &paid=, &ndc= or &asof= is dropped from the address as well as the box, and a
+  // name or an NDC spelled another way (or with no drug= before it) is written the way the page writes it.
+  if (paid.note || h.drug !== product.name || h.bare || (typeof h.ndc === 'string' && h.ndc !== ndc) || (typeof h.asof === 'string' && h.asof !== (asof || ''))) {
+    replaceHash(hashFor(product.name, h.qty, paid.paid, ndc, asof));
+  }
   const held = app.current && app.current.product === product ? app.current.ndc : null;
-  if (app.current && app.current.product === product && $('qty') && ((held && held.ndc) || null) === (ndc || null) && !(entered && entered.note) && !(held && held.note)) {
+  const sameAsof = app.current && (app.current.asofRaw || null) === asofRaw;
+  if (app.current && app.current.product === product && $('qty') && sameAsof && ((held && held.ndc) || null) === (ndc || null) && !(entered && entered.note) && !(held && held.note)) {
     const input = $('qty');
     const box = $('paid');
     // The boxes follow the address wherever the focus is, so a box never disagrees with the figures
@@ -1692,7 +1828,7 @@ function routeHash(focus, scroll) {
     if (focus && document.activeElement !== input && document.activeElement !== box) focusTitle({ scroll });
     return;
   }
-  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, summary: null, set: false, example: Boolean(h.example) };
+  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, asof, asofRaw, summary: null, set: false, example: Boolean(h.example) };
   renderCard({ focus, scroll });
 }
 
@@ -1738,6 +1874,7 @@ function setQty(qty) {
   app.current.qty = String(qty).trim();
   // Typed or tapped: from now on the card speaks of "the 60 tablets you set" (qty.kicker.reader).
   app.current.set = true;
+  dropAsof();
   if (replaceHash(currentHash())) renderFigures();
 }
 
@@ -2037,12 +2174,16 @@ function bind() {
     }
     if (e.target.closest('button#ask-copy')) copyQuestions();
     if (e.target.closest('button#ask-share')) shareQuestions();
+    if (e.target.closest('#cite > summary')) fillCite();
+    const cite = e.target.closest('button.cite-copy');
+    if (cite) copyCite(cite.dataset.copy);
   });
   // "toggle" does not bubble. This catches the panel opening any other way, as find in page does.
   card.addEventListener(
     'toggle',
     (e) => {
       if (e.target.id === 'panel' && e.target.open) fillPanel();
+      if (e.target.id === 'cite' && e.target.open) fillCite();
     },
     true,
   );
