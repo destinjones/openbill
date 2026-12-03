@@ -46,6 +46,7 @@ import {
   mfpVsPartDText,
   MFP_CYCLES,
   workingUnitPrice,
+  startingPrice,
   isPenUnderPumpCode,
   medicaidFeeMedian,
   medicaidFormula,
@@ -439,6 +440,29 @@ test('workingUnitPrice: the fewest decimals, from 5 (6 for a negotiated price) u
   assert.equal(s.reference.kind, 'part_d');
   assert.equal(formatMoney(s.reference.pack.min.value), '$2,165.76');
   assert.equal(s.reference.arith, '30 × $72.1921665 per tablet, 2024 average');
+});
+
+// FX-12 (J11): a search result showed only NADAC per unit ("NADAC $331.99085 per ML"), which a
+// reader could not set against the card's total ($995.70). It now leads with that total.
+test('startingPrice: a search result leads with the total its card opens with, then unit prices in the card’s words', () => {
+  const metformin = groupProducts(rowsNamed('METFORMIN HCL 500 MG TABLET'))[0];
+  assert.deepEqual({ ...startingPrice(metformin.rows) }, { pack: '$0.44 – $0.48 for 30 tablets', unit: 'NADAC $0.01451 to $0.016 per tablet', state: 'filed' });
+  let packs = 0;
+  for (const p of groupProducts(LINKED)) {
+    const sp = startingPrice(p.rows);
+    const s = summarizeProduct(p.rows, defaultQuantity(p).qty);
+    assert.doesNotMatch(sp.unit, /per (EA|ML|GM)\b/, `${p.name}: ${sp.unit}`);
+    if (s.pack.missing) {
+      assert.equal(sp.pack, null, p.name);
+      continue;
+    }
+    packs += 1;
+    const lo = formatMoney(s.pack.min.value);
+    const hi = formatMoney(s.pack.max.value);
+    assert.equal(sp.pack, `${lo === hi ? lo : `${lo} – ${hi}`} for ${s.quantity.vars.qty_phrase}`, `${p.name}: the card's opening total`);
+  }
+  assert.ok(packs > 10, `${packs} products with a total`);
+  assert.throws(() => startingPrice([]), /at least one row/);
 });
 
 // Decision 82: one table of negotiation cycles (it was two copies, 2026 and 2027 only), and a cycle

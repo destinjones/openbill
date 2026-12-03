@@ -3131,6 +3131,45 @@ function medicareReason(perNdc, ctx) {
  */
 
 /**
+ * What a search result says of a product's price (FX-12, J11): the total the card opens with, for
+ * the quantity it opens at ("$0.44 for 30 tablets"), then the per-unit prices in the card's unit
+ * words ("NADAC $0.01451 per tablet"). The rows read only NADAC per unit in EA, ML or GM, which a
+ * reader could not set against the card's total. The total is summarizeProduct()'s NADAC pack at
+ * defaultQuantity(): the same unitTotal() records, so a result and its card cannot disagree. NDCs
+ * priced per different units have no single total, so `pack` is null and only the prices show.
+ * @param {object[]} rows linked rows of one product
+ * @returns {{ pack: string|null, unit: string, state: string }} pack: result.pack filled, or null;
+ *   unit: result.unit filled; state: the weakest state of what is shown
+ */
+export function startingPrice(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('startingPrice needs at least one row');
+  const sorted = [...rows].sort((a, b) => cmp(a.ndc, b.ndc));
+  const dq = defaultQuantity(sorted);
+  const nadacs = sorted.map((r) => r.nadac);
+  const groups = rangesByUnit(nadacs);
+  const one = groups.length === 1;
+  const words = (g) => (one ? dq.unit_words.word : unitWords(g.unit).word);
+  const unitText = groups
+    .map((g) => {
+      const a = formatUnitPrice(g.range.min.value);
+      const b = formatUnitPrice(g.range.max.value);
+      return `${a === b ? a : `${a} to ${b}`} per ${words(g)}`;
+    })
+    .join('; ');
+  const unit = say('result.unit', { nadac_units: unitText });
+  const nadac = rangeOf(nadacs);
+  if (!one || dq.qty === null || quantityProblem(dq.qty)) return Object.freeze({ pack: null, unit, state: nadac.state });
+  const min = unitTotal(nadac.min, dq.qty);
+  const max = unitTotal(nadac.max, dq.qty);
+  const lo = formatMoney(min.value);
+  const hi = formatMoney(max.value);
+  const vars = qtyWords(dq.start, dq.qty, dq.unit_words, dq.start === 'package' ? dq.inner : null);
+  // The card's pack chip: the totals' state when they agree, else the prices' weakest.
+  const state = min.state === max.state ? min.state : nadac.state;
+  return Object.freeze({ pack: say('result.pack', { nadac_pack: lo === hi ? lo : `${lo} – ${hi}`, qty_phrase: vars.qty_phrase }), unit, state });
+}
+
+/**
  * Everything one product card needs, computed from the linked rows of one product (all rows
  * with the same `name`, e.g. product.rows from groupProducts() in search.js over
  * linkRows(doc)) and the quantity shown. DOM-free and pure; every number in it is a record or

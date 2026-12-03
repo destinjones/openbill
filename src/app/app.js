@@ -4,7 +4,7 @@
 import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, mfpVsPartDText, startingPrice, RULES } from '../core/rules.js';
 import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
@@ -47,7 +47,7 @@ const app = {
   // for the NDC the reader entered, or null.
   current: null,
   cache: new Map(), // product name → summarizeProduct(rows) without a quantity
-  priceCache: new Map(), // product name → NADAC ranges per unit, for search results
+  priceCache: new Map(), // product name → startingPrice(): the card's opening total and unit prices, for search results
   announce: null, // timer for the card's status message and, with it, the paid result
   paidTimer: null, // timer for the "What were you charged?" result while its box is typed in
   paidShown: '', // the paid result's current HTML, so an unchanged one is not written (and read out) again
@@ -161,18 +161,6 @@ function moneyRange(min, max, same) {
   const a = formatMoney(min.value);
   const b = formatMoney(max.value);
   return same || a === b ? a : `${a} – ${b}`;
-}
-
-function unitRange(range) {
-  const a = formatUnitPrice(range.min.value);
-  const b = formatUnitPrice(range.max.value);
-  const per = range.units.length === 1 ? ` per ${range.units[0]}` : '';
-  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-
-/** Per-unit prices with one range per unit: "$0.01817 to $0.02859 per GM; $1.22444 per EA". */
-function unitGroups(groups) {
-  return groups.map((g) => unitRange(g.range)).join('; ');
 }
 
 function uniqueCaseless(list, max) {
@@ -1521,13 +1509,11 @@ function summaryWithoutQty(product) {
   return s;
 }
 
-/** A search result's NADAC prices, one range per unit, and their weakest state. */
+/** A search result's price: the total its card opens with, then the per-unit prices (startingPrice, J11). */
 function resultPrices(product) {
   let p = app.priceCache.get(product.name);
   if (!p) {
-    const groups = rangesByUnit(product.rows.map((r) => r.nadac));
-    const states = groups.map((g) => g.range.state);
-    p = { text: unitGroups(groups), state: states.find((x) => x === 'estimated') || states.find((x) => x === 'derived') || states.find((x) => x === 'published') || states[0] };
+    p = startingPrice(product.rows);
     app.priceCache.set(product.name, p);
   }
   return p;
@@ -1590,7 +1576,7 @@ function resultItem(r, query) {
   const p = resultPrices(r.product);
   return `<li><button type="button" class="result" data-name="${esc(r.product.name)}"${r.entered && !r.guess ? ` data-ndc="${esc(r.entered)}"` : ''}>
 <span class="result-name">${esc(r.product.name)}</span>
-<span class="result-meta"><span class="result-price mono">NADAC ${esc(p.text)}</span> ${chip(p.state)}</span>
+<span class="result-meta">${p.pack ? `<span class="result-pack">${esc(p.pack)}</span> ` : ''}${chip(p.state)} <span class="result-price mono">${esc(p.unit)}</span></span>
 ${resultNote(r, query)}
 </button></li>`;
 }

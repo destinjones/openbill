@@ -285,6 +285,12 @@ pre {
   font-size: 0.875rem;
 }
 
+/* The total the card opens with leads the row (J11); the per-unit prices follow, smaller. */
+.result-pack {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .result-price,
 .result-ndc,
 .result-via {

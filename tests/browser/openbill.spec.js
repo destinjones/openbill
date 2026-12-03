@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
 import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidComparison, parsePaid, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidComparison, parsePaid, startingPrice, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, unitWords } from '../../src/core/words.js';
 import { formatMoney, formatMultiple, formatUnitPrice } from '../../src/core/money.js';
 import { formatNdc } from '../../src/core/ndc.js';
@@ -465,12 +465,20 @@ test('search "metformin" lists results and opens a card', async ({ page }) => {
   await expect(page.locator('#search-status')).toContainText(String(all.length));
   await expect(results.first().locator('.chip')).toBeVisible();
   const target = results.filter({ has: page.locator('.result-name', { hasText: /^METFORMIN HCL 500 MG TABLET$/ }) });
+  // FX-12 (J11): the row leads with the total the card opens with, for its quantity, then the
+  // per-unit price in the card's unit word, never a bare "per EA".
+  const sp = startingPrice(byName.get(METFORMIN).rows);
+  await expect(target.locator('.result-pack')).toHaveText(sp.pack);
+  await expect(target.locator('.result-price')).toHaveText(sp.unit);
+  await expect(target.locator('.result-price')).toContainText('per tablet');
+  for (const t of await results.locator('.result-price').allTextContents()) expect(t).not.toMatch(/per (EA|ML|GM)\b/);
   await target.click();
   await expect(page.locator('#card-title')).toHaveText(METFORMIN);
   const q = summary(byName.get(METFORMIN)).default_quantity.qty;
   await expect(page.locator('#qty')).toHaveValue(String(q));
   const e = expected(METFORMIN, q);
   await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(e.pharmacy);
+  expect(sp.pack.startsWith(`${e.pharmacy} for `), `the result's total ${sp.pack} is the card's ${e.pharmacy}`).toBe(true);
   await expect(page.locator('[data-figure="medicare"]')).toHaveText(e.medicare);
   await expect(page.locator('[data-figure="spread"]')).toHaveText(e.spread);
   await expect(page.locator('[data-figure="f4"]')).toHaveText(e.f4);
@@ -906,6 +914,18 @@ test('a carried-over NADAC is said on the card', async ({ page }) => {
   await expect(page.locator('.notes .carried')).toContainText('carried over from an earlier file (CMS code 4)');
   const d = s.per_ndc.find((x) => x.row.carried_forward).nadac.effective_date;
   await expect(page.locator('.notes .carried')).toContainText(d);
+});
+
+// FX-12 (W22): one package code without the Medicare figure is "the other", in the singular.
+test('a product with one of its two package codes without the Medicare figure says "The other’s reason"', async ({ page }) => {
+  const name = 'ALISKIREN 150 MG TABLET';
+  const s = summary(byName.get(name));
+  expect([s.counts.rows, s.reference.ndcs.length, s.reference.without.length], `${name} still has 2 package codes, 1 with the figure`).toEqual([2, 1, 1]);
+  await open(page, PAGE + hashFor(name));
+  await expect(page.locator('#card-title')).toHaveText(name);
+  const cover = page.locator('.notes p.cover');
+  await expect(cover).toHaveText(say('card.coverage.one.other', { n_with: '1', n_ndc: '2' }));
+  await expect(cover).toContainText("1 of this product's 2 package codes has this Medicare figure. The other's reason is in Sources and method.");
 });
 
 // Review GEN-11: the generic's NADAC is labelled as a different product, with its own date.
