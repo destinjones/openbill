@@ -116,9 +116,40 @@ Data refreshes are listed too, with the source dates they bring in.
   read the pairs it links.
 - `docs/GENERIC-CHECK.md`: thirty linked pairs for a pharmacist to read, drawn by
   `tools/generic_check.mjs` with seed 84. No clinical review has been done (decision 84).
+- "Told a price?" under a card's title jumps to the field, now "What were you quoted or charged?"
+  (decision 85).
+- An amount typed on the card is listed among the card's figures for the same quantity, lowest
+  first, with each figure's state and "your number" on the reader's own. One sentence gives the
+  difference in dollars from this product's average invoice price, and from the generic's on a
+  brand that has one. There is still no multiple (decision 85).
+- "What to ask" on every card: questions for the pharmacy about that product and quantity, with
+  "Copy these questions" and, where the browser can share, "Share these questions". The copied
+  text never includes the amount typed (decision 85).
+- Drug pages list the card's figures lowest first under the card, with "Check a price you were
+  told", a link to the app card at the same quantity, and "What to ask" right after the card
+  (decision 85).
+- "How to read a card" spells out NADAC and NDC once (decision 86).
+- "Other strengths, forms and brands" on the card, closed after the quantity: links to the products
+  that share its generic name, which keep a quantity and an amount you set when they are priced in
+  the same unit (decision 86).
+- methodology.html: "What to ask at the counter" says which question is asked when; each drug
+  page's questions link to it (decision 85).
+- The press kit gives the base rate: of the 1,847 products with a Part D multiple, the middle one is
+  1.3 times; 2% are at or above the showcase's 12.5 times, and 397 are below 0.95 times (decision 86).
+- `tools/fold_sweep.mjs` counts the cards whose figures or "Medicare's price is not your price."
+  end below a 360×780 phone's first screen (decision 86).
 
 ### Changed
 
+- On a quantity we can't read, "We don't know how much one package holds…" is in "How the two
+  compare", not a line above the figures, and only on a card with a Part D or Part B figure, where
+  the amount on the label lets the card compare. "Medicare's price is not your price." now ends on
+  the first screen of every card on a 360×780 phone (decision 86).
+- The quantity's hint says OpenBill never sends or saves the quantity either (decision 85).
+- methodology.html: the what-you-paid rule describes the list of figures, and "What OpenBill shows"
+  adds what to ask at the counter.
+- The press kit no longer says the multiple is "not so large that the two may not measure the same
+  thing" (decision 86).
 - Search results lead with the total the card opens with, for its quantity ("$0.44 for 30 tablets"),
   then NADAC per unit in the card's words ("per tablet", "per mL"), not "per EA" (decision 83).
 - The FDA line on the card says what OpenBill takes from FDA's file: "FDA NDC Directory file of

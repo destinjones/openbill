@@ -25,9 +25,10 @@ Search a drug. The card shows:
 2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit
 3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price
 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price
-5. if you type what you were charged, how many dollars it is above or below the average invoice price for the same amount
-6. the state, source, file, effective date and retrieved date of every number
-7. "Wrong? Tell us", a link that opens a prefilled GitHub issue
+5. if you type what you were quoted or charged, where it sits among those figures for the same amount, lowest first, and how many dollars it is above or below the average invoice price
+6. what to ask at the pharmacy counter about that product and amount, with a button that copies the questions
+7. the state, source, file, effective date and retrieved date of every number
+8. "Wrong? Tell us", a link that opens a prefilled GitHub issue
 
 **NADAC + median Medicaid fee is not a cash price.** No source of cash prices may be reused: the companies and pharmacies that publish them forbid storing or copying them. So OpenBill adds one public figure to NADAC: $10.50, the median professional dispensing fee that state Medicaid programs set (49 states and DC; Texas has no dollar figure), from CMS's table for the quarter ending September 2026. It follows the shape of a Medicaid fee-for-service payment: an ingredient cost, with a fee added for each fill. It copies no price from anyone, and it is not compared with NADAC or with Medicare's figure as a multiple, because it is built from NADAC ([decision 61](docs/DECISIONS.md#61-nadac-plus-the-median-state-medicaid-dispensing-fee-in-place-of-decision-39s-estimate)).
 
@@ -84,7 +85,7 @@ The card's NADAC figure and its Medicare figure each show their state, source, f
 date and retrieved date, always visible. On a brand's card, the generic's figure CMS lists shows
 its state under the name, and its source, file and dates at the top of the notes below the figures.
 A figure OpenBill calculates from them, such as how the two compare or the estimate with a
-dispensing fee, shows its state and each input's own date or period. Search results and the "What were you charged?" line show a state and leave the dates to
+dispensing fee, shows its state and each input's own date or period. Search results and the reader's own row ("your number") show a state and leave the dates to
 the card. The provenance panel adds the reason, the NADAC explanation codes, the NDCs and the
 formula. A blank or unreadable cell in a source file is never shown as zero: the
 card says "We don't know yet" and explains why.

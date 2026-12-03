@@ -46,6 +46,7 @@ build.js           src/ + data/ -> openbill.html, methodology.html, docs/DATA-QU
 | `python tools/reverify_spotchecks.py` | re-verify NADAC and Part D spot checks against the government APIs and rewrite them if every value agrees; the negotiated price and fee checks have no API and are re-read by hand ([DATA_SOURCES.md](DATA_SOURCES.md#re-verifying-the-mfp-and-medicaid_fees-spot-checks-by-hand)) |
 | `node tools/showcase.mjs` | print the showcase's figures for this data, for the refresh pull request |
 | `node --max-old-space-size=6000 tools/sweep_rules.mjs` | count how many products each card rule reaches (FX-01, FX-02, FX-04, FX-05, negotiated prices, FX-11) and every card's comparison form; `--date YYYY-MM-DD`, `--json` |
+| `node tools/fold_sweep.mjs` | open every card at 360×780 in one browser page and count the cards whose hero figure, Medicare figure or "Medicare's price is not your price." ends below the first screen; exit 1 if any does (about four minutes; `--engine=webkit`, `--out=rows.json`; [decision 86](DECISIONS.md#86-every-cards-first-screen-after-the-sweep-f-c-fx-12s-last-items)) |
 | `node tools/mutate_pipeline.mjs` | break each Python rule in turn; exit 1 if the tests still pass (about 40 s, not part of `node --test`) |
 | `node build.js` | write `openbill.html`, `methodology.html`, `docs/DATA-QUALITY.md` |
 | `node build.js --check` | exit 1 if any generated file is out of date |
@@ -351,9 +352,10 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 | `dates.js` | `isIsoDate`, `daysBetween(a, b)`, `isoDate(dateObj)` (UTC), `localIsoDate(dateObj)` (the device's own date, for the negotiated price: [decision 81](DECISIONS.md#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight)) |
 | `sources.js` | `SOURCE_INFO` (label, cadence, `stale_after_days`, `out_of_date_after_days` for NADAC, `age_from`, what it measures), `NADAC_STALE_AFTER_DAYS` (14), `NADAC_OUT_OF_DATE_AFTER_DAYS` (60), `NADAC_EXPLANATION_CODES` |
 | `words.js` | `SLOTS` (every sentence and label the page, methodology.html, the static pages, the press kit and the clip show, by key), `say(key, vars)` (a slot filled; throws on a missing value), `fill`, `choices` (a slot's ` \| ` alternatives), `tableRows`, `strongParts`, `plainText`, `NOT_YOUR_PRICE` ("Medicare's price is not your price."), `PAID_PRIVACY`, `EXTREME_HEADLINE`, `HONESTY` (verbatim wording), `unitWords`, `qtyWords`, `dayWords`, `quarterText` |
-| `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })`, `startingPrice(rows)` and `startingGeneric(rows)` (a search result's lines), `genericOnFile(rows, qty, { vars, words, placeholder })` (the corresponding generic CMS files on a brand's rows), `genericGap(brandRec, genericRec)` |
+| `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `paidLadder(paid, summary, generic, qtyState)` and `LADDER_ORDER` (told a price: the card's figures for its quantity lowest first, with the reader's number among them; [decision 85](DECISIONS.md#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2)), `multipleBaseRate(summaries, card)` and `BASE_RATE_BELOW` (0.95; the press kit's base rate), `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })`, `startingPrice(rows)` and `startingGeneric(rows)` (a search result's lines), `genericOnFile(rows, qty, { vars, words, placeholder })` (the corresponding generic CMS files on a brand's rows), `genericGap(brandRec, genericRec)` |
 | `search.js` | `normalizeQuery`, `groupProducts(rows)`, `searchTables(doc)` (FDA's names and the negotiated-price drugs NADAC has no row for), `buildIndex(products, { aliases, negotiated, nadacAsOf })` (and `buildIndexSteps`, the same as a generator that pauses every 500 items, which the page runs a slice at a time), `search(index, query, { limit })`, `enterChoice(results)` (what Enter may open, or null to stay on the list), `suggest(index, query, { limit })`, `editDistance` |
 | `related.js` | drug pages' links and the card's generic row: `cmpNatural(a, b)`, `epcName`, `epcClasses(product)`, `classIndex(products)`, `nonproprietaryNames(product)`, `siblings(product, products)`, `partDClaims`, `SIBLING_LIMIT` (24), `CLASS_STANDING_MIN` (3), `classStanding(product, classProducts)`, `related(product, products, index, n)`, `exactGenericSiblings(product, siblings)` (the products FDA and NADAC's names make an exact generic of a brand), `genericOption(product, siblings, qty, opts)` (the generic row: `null`, `none`, `filed` or `linked`; [decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1)) |
+| `counter.js` | what to ask at the counter, on the card and the drug pages alike: `counterQuestions(summary, generic, { insulin })` (the questions in their fixed order, each `{ key, text }`), `askAtCounter(summary, generic, { insulin })` (`{ heading, context, questions, not_advice, copy }`; `copy` is the text "Copy these questions" puts on the clipboard, with no argument that could carry the reader's amount), `nadacFileDate(summary)` ([decision 85](DECISIONS.md#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2)) |
 | `hash.js` | `parseHash(hash, { isName })` → `{ kind: 'default' \| 'card' \| 'anchor' \| 'bad', ... }`, the one reader of the address after `#`; `hashFor(name, qty, paid, ndc)`, `HASH_KEYS`, `clipText`, `nameKey`, `caselessNames` |
 | `pack.js` | `packDrugs(doc) → compact` (format `openbill.pack/3`: columns, interned strings, and `TRANSFORMS`, which write once what an item repeats: the package NDC's dashes, a quoted string as a mark, a repeated value as `true`), `unpackDrugs(compact) → doc`, `createUnpacker(compact)`, the same a slice at a time and a chunk at a time (the items are in chunks of `CHUNK_ITEMS`, 2,000), `packedText(compact)` (the JSON text with one chunk a line) and `packedTextReader()` (reads that text as it arrives, a line at a time) — lossless: `unpackDrugs(packDrugs(doc))` deep-equals `doc`; `linkRows(doc) → rows` with `part_d`/`part_b` expanded from the tables |
 | `report.js` | `issueUrl({ template, title, fields })` → prefilled GitHub issue-form URL |
@@ -581,6 +583,9 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   paid line show a chip only; their dates are on the card (FX-12, W18). The provenance panel
   (reason, explanation codes, NDCs, the formula) opens from the card.
 - Every card has "Wrong? Tell us", a prefilled `wrong-price.yml` issue.
+- After the quantity, a closed "Other strengths, forms and brands" lists `siblings()` as links to
+  their cards (`othersHtml()`); a link keeps a quantity and an amount the reader set when the other
+  product is priced in the same unit ([decision 86](DECISIONS.md#86-every-cards-first-screen-after-the-sweep-f-c-fx-12s-last-items)).
 
 ## Issue-form field ids (shared by `.github/ISSUE_TEMPLATE/*.yml` and `src/core/report.js`)
 
@@ -651,17 +656,23 @@ $3.71 + $10.50 = $14.21.
 
 ### "What were you charged?" (the reader's own number)
 
-An optional input on the card. The reader types what they paid, and `paidComparison()` sets it
-beside the average invoice price (NADAC) for the same quantity as a difference in dollars, worked
-out from unrounded totals and labelled "your number": "For 30 tablets, $12.00 is $8.29 more than
-the average invoice price ($3.71)." There is no multiple and no comparison with the fee estimate
-(owner call 6). On an unchanged start of 30 the card asks whether that is how many the reader got;
-on a placeholder quantity the difference is held until the reader sets the amount; and the card
+An optional input on the card, "What were you quoted or charged?", which "Told a price?" under the
+title jumps to. The reader types an amount, and `paidLadder()` lists it among the card's own
+figures for the same quantity, lowest first: the generic's average invoice price on a brand with
+one, this product's, the NADAC + median Medicaid fee estimate and the Medicare figure, each with
+its state, and the amount tagged "your number". One sentence gives its difference in dollars from
+the average invoice price, worked out from unrounded totals: "For 30 tablets, $12.00 is $8.29 more
+than this product's average invoice price." There is no multiple and no difference from the fee
+estimate or a Medicare figure (owner call 6;
+[decision 85](DECISIONS.md#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2)).
+Under it, on every card, "What to ask" lists `askAtCounter()`'s questions with "Copy these
+questions" and, where the browser has it, "Share these questions". On an unchanged start of 30 the card asks whether that is how many the reader got;
+on a placeholder quantity the rows and the difference are held until the reader sets the amount; and the card
 always adds that insurance, coupons and discounts change what people pay, so the difference is a
 question to ask the pharmacy, not proof of a mistake. OpenBill never sends or saves the amount; it
 may ride in the URL hash (`&paid=12.00`) so a reader can share their own card, which also means the
 browser's history keeps it (`PAID_PRIVACY` in `src/core/words.js` says so on the card and on
-methodology.html). `parsePaid()` refuses any text over `PAID_MAX_CHARS` (32) characters, or with
+methodology.html, and `qty.privacy` says the same of the quantity, `&qty=`). `parsePaid()` refuses any text over `PAID_MAX_CHARS` (32) characters, or with
 more than six whole-dollar digits, before any arithmetic; input must be a positive amount up to
 `PAID_MAX_USD` ($100,000), else the card says why.
 
@@ -703,9 +714,11 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
   URL; `og:*` and `twitter:*` tags with its own `og/<slug>.png` (`og:image:type` `image/png`); the
   title, description and preview alt text quote the pack total at the starting quantity; a brand's
   generic row under the `h1`, a plain link for class A ([decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1));
-  the card's figures with state chips and source lines in the HTML; prose generated from its data (what it is, its average
-  invoice price, what Medicare's files show, the NADAC + median Medicaid fee estimate, what to ask
-  at the counter); a table of its other strengths, forms and
+  the card's figures with state chips and source lines in the HTML, then the same figures lowest
+  first without a reader's row, and "Check a price you were told", a link to the app card at the
+  same quantity; "What to ask" right after the card (`askAtCounter()`, the card's list); prose
+  generated from its data (what it is, its average invoice price, what Medicare's files show, the
+  NADAC + median Medicaid fee estimate); a table of its other strengths, forms and
   brands (`siblings()`, up to `SIBLING_LIMIT` rows) with each one's NADAC and Medicare figures per
   unit, states and source lines; where its NADAC price sits in each FDA class (`classStanding()`,
   the middle a real filed record); for more than 6 NDCs, a labeler table and the dates its prices

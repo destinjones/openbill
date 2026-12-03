@@ -3101,3 +3101,295 @@ the generic's highest". `PAGES_REWRITTEN` moves to 2026-12-03. `tests/site.test.
 pages (ADVAIR 250-50 DISKUS and ARMOUR THYROID 30 MG TABLET), so its sample is 62, not 60. A later
 data refresh can change any class; the sweep in `tests/generic.test.js` checks every link against
 the data it is given.
+
+## 85. Told a price: your number among the card's figures, and what to ask at the counter (N2)
+
+**Context.** The card's field "What were you charged?" gave one sentence: the reader's amount as a
+dollar difference from the average invoice price (NADAC) for the same quantity ([decision
+69](#69-the-owners-calls-in-stage-2-the-defaults-and-their-alternatives), call 6). It did not show
+where the amount sits among the other figures on the card, and it said nothing about what to do
+next. The drug pages had questions to ask at the counter in their prose; the card had none (W07,
+J09). The spec (N2) moves the field and the quantity above the figures, which [decision
+70](#70-the-card-shows-the-two-prices-then-how-they-compare-then-the-fee-estimate) does not allow on
+a 360×780 phone.
+
+**Decision.**
+
+*The ladder* (`paidLadder(paid, summary, generic)` in `src/core/rules.js`). For the card's quantity, the
+figures the card has, lowest first:
+
+| Row | Figure | Note under it |
+|---|---|---|
+| generic | the corresponding generic's NADAC total, when `genericOption()` has CMS's figure (decision 84, classes A and B), `filed` | "Generic, a different product: ATORVASTATIN 20 MG TABLET." |
+| nadac | this product's NADAC total, with its state | none |
+| f4 | NADAC + median Medicaid fee, `estimated` | `note.f4.hero`: "Our estimate for one fill. Not a cash price and not a quote." |
+| medicare | the Medicare figure, under its own label: Part D gross cost with its year, a negotiated price, or "Medicare Part B payment limit, Oct 1 to Dec 31, 2026" | what it includes, so it is not built like the other rows (FX-06), and "Medicare's price is not your price." |
+| yours | the amount typed, chip "your number" | none |
+
+Rows sort by their low bound. Equal figures keep the order generic, NADAC, estimate, Medicare,
+yours (`LADDER_ORDER`), so the reader's number comes last among equals. A range across NDCs is
+written "$3.48 – $3.61". Every row looks the same: no colour, rank or word marks a row as high or
+low. A figure the card does not have is listed after the rows as "We don't know yet: <reason>". On
+the file of 2026-12-02, at each product's starting quantity, that is the Medicare figure on 1,922
+cards and the generic on 736: decision 84's class C cards that are not held back (the other 251
+are).
+
+One sentence, in a polite live region, gives the difference in dollars from the average invoice
+price: this product's, and the generic's when the card has one. "For 30 tablets, $587.00 is
+$586.15 more than the generic's average invoice price and $15.25 more than this product's."
+(LIPITOR 20 MG TABLET). Against a range it reads "$x to $y more than", "$x to $y less than", or
+"between $x less and $y more than". The differences are worked out from unrounded totals and shown
+to the cent (decision 17). Decision 69's call 6 stands: no multiple, and no difference from the
+estimate or from a Medicare figure. On the starting number of 30 the card still asks whether that
+is how many the reader got. The ladder and its sources sit outside the live region, so a screen
+reader hears one sentence for each change. On a placeholder quantity, or with no pack total, there
+are no rows and no sentence, only the line that says why (decision 63). That holds back 1,170
+cards. The other 4,780 open with 2 rows (1,822 cards), 3 (2,480) or 4 (478) before the reader's.
+
+The real data, file of 2026-12-02:
+- ARIPIPRAZOLE 10 MG TABLET, 30, $12: NADAC $3.71, yours $12.00, estimate $14.21, Part D 2024
+  $46.50. "$12.00 is $8.29 more than this product's average invoice price."
+- LIPITOR 20 MG TABLET, 30, $587: generic $0.85, Part D 2024 $471.28, NADAC $571.75, estimate
+  $582.25, yours $587.00.
+- AMIODARONE 150 MG/3 ML VIAL, 1 vial (3 mL), $100: NADAC $1.56, Part B limit $1.92 (`derived`),
+  estimate $12.06, yours. "$98.44 more than this product's average invoice price."
+
+*"Told a price?"* A link at the end of the quantity line under the title. It scrolls to the field
+and focuses it.
+
+*What to ask* (`src/core/counter.js`: `counterQuestions()` and `askAtCounter()`, moved from
+`src/build/drugpage.js`; W07, J09). Every card shows it after the field, and every drug page shows
+it right after its card. The two lists are the same. Questions, in this order, with how many cards
+ask each at their starting quantity:
+
+| # | Question | When | Cards |
+|---|---|---|---|
+| 1 | cash price for the quantity (`n2.q.cash`), or for the amount prescribed | always | 4,780 + 1,170 |
+| 2 | the generic by name (`n2.q.generic.linked` + `generic.ask`), or "is this the brand or a generic" | generic row linked, or filed | 452, 232 |
+| 3 | which package (NDC), with the per-unit range | the NDCs' prices differ in one unit | 451 |
+| 4 | "Do you fill part of a prescription, if I ask? If you do, what would part of it cost?" | a counted tablet or capsule at a known quantity | 3,567 |
+| 5 | how much is in the package | priced per mL or gram | 1,213 + 499 |
+| 6 | the shelf price | sold over the counter | 1,192 |
+| 7 | the reader's Part D share (the average is not what you pay), share under a negotiated price for its year, or Part B coverage and share | by the Medicare figure | 3,262, 37, 147 |
+| 8 | the $35 insulin limit | an insulin (`isInsulin()`) | 75 |
+| 9 | the Medicare Prescription Payment Plan, which "does not lower the cost" | Part D or negotiated price | 3,299 |
+
+They are followed by "Insurance, coupons and discounts change what people pay, so this is a
+question to ask your pharmacy, not proof of a mistake." and a line that says they are not medical
+advice. The questions ask. None says a price is wrong, and none says a pharmacy must do anything.
+The partial-fill question asks whether the pharmacy does partial fills at all, because not every
+pharmacy does. "Copy these questions" (44 px) uses `navigator.clipboard.writeText`. Where that is
+missing or refused, it copies a selected off-screen `textarea` with `document.execCommand('copy')`.
+If that fails too, it says "This browser did not let the page copy. Select the questions above and
+copy them." "Share these questions" appears only where `navigator.share` exists, and it shares the
+text without a URL. The copied text is the product's name, the quantity, the NADAC file's date,
+the numbered questions and the not-advice line. `askAtCounter()` takes no amount, so the reader's
+own number can never be in it.
+
+*The quantity's privacy.* The spec keeps `PAID_PRIVACY` and extends it to the quantity. The
+quantity rides in the address after # as the amount does (`&qty=`), so the quantity's hint now
+ends with the same sentence, word for word (`qty.privacy`): "OpenBill never sends or saves it; it
+is kept in this page’s address after the #, so your browser’s history keeps it like any other page
+you visit."
+
+*Methodology.* methodology.html has a section, "What to ask at the counter" (`#what-to-ask`), with
+each question's condition (`method.ask.when`) and what copying and sharing carry. "What OpenBill
+shows" links to it, and each drug page's questions end with "How the questions are chosen", a link
+to it.
+
+*The 2018 laws.* No question cites a law, and no wording says a pharmacist may or must mention a
+lower cash price. The 2018 laws on telling patients about a lower price were not read on
+congress.gov for this stage, so they are not cited.
+
+*Drug pages.* The card on each page has the ladder without the reader's row. A drug page has no
+script, so the reader's number cannot be added there. Under the rows is a link at least 44 px
+tall, "Check a price you were told", to the app card at the same quantity (`appHash(name, qty)`).
+A placeholder page has only the link. "What to ask" comes right after the card, and the old
+section after the fee estimate is gone.
+
+*Where the field goes on a phone* (measured with Playwright, Chromium, 360×780, `isMobile`, light,
+the clock at 2026-11-08 12:00 UTC; the bottom of each part, in px from the top of the page):
+
+| Card | Form | Title | "Told a price?" | Hero | Medicare | Not your price | Compare | Field (top) | What to ask |
+|---|---|---|---|---|---|---|---|---|---|
+| ARIPIPRAZOLE 10 MG TABLET | default | 212 | 245 | 296 | 496 | 593 | 749 | 1,827 | 1,882–2,461 |
+| 12HR NASAL DECONGEST ER 120 MG | no Medicare figure | 237 | 270 | 321 | 520 | – | 642 | 1,510 | 1,565–2,020 |
+| 24H NASAL ALLERGY 55 MCG SPRAY | the same, placeholder | 219 | 252 | 303 | 502 | – | 624 | 1,137 | 1,192–1,646 |
+| ABIRATERONE ACETATE 250 MG TAB | Part D extreme | 237 | 270 | 321 | 521 | 618 | 774 | 1,894 | 1,949–2,528 |
+| ABILIFY 10 MG TABLET | Part D name-wide, generic row | 212 | 329 | 380 | 580 | 676 | 822 | 1,711 | 1,766–2,517 |
+| DAPAGLIFLOZIN-METFORMIN ER 10-1,000 MG TABLET | Part D time gap | 237 | 270 | 321 | 521 | 618 | 764 | 1,578 | 1,633–2,211 |
+| ACETYLCYSTEINE 10% VIAL (NOT FOR INJECTION) | Part D placeholder | 219 | 252 | 303 | 523 | 600 | 746 | 1,282 | 1,337–2,016 |
+| AMIODARONE 150 MG/3 ML VIAL | Part B | 219 | 252 | 303 | 503 | 600 | 826 | 2,036 | 2,091–2,570 |
+| CELLCEPT 250 MG CAPSULE | Part B extreme, generic row | 212 | 329 | 380 | 580 | 676 | 902 | 2,092 | 2,147–2,773 |
+| ABILIFY MAINTENA ER 300 MG SYR | Part B placeholder | 219 | 317 | 368 | 568 | 664 | 880 | 1,465 | 1,520–1,922 |
+| ELIQUIS 2.5 MG TABLET | negotiated price | 212 | 310 | 361 | 561 | 705 | 851 | 1,713 | 1,768–2,322 |
+| ELIQUIS DVT-PE TREATMENT 30-DAY STARTER 5 MG PACK | negotiated price, placeholder | 219 | 317 | 368 | 568 | 712 | 858 | 1,554 | 1,609–2,112 |
+| LIPITOR 20 MG TABLET | linked generic | 212 | 329 | 380 | 580 | 676 | 822 | 1,711 | 1,766–2,517 |
+| GLUCAGON 1 MG EMERGENCY KIT | kit, placeholder | 237 | 270 | 359 | 641 | 763 | 978 | 1,563 | 1,618–2,120 |
+
+ABACAVIR 300 MG TABLET (Part D plain) matches the default card down to the comparison; its
+field starts 62 px higher, as less text comes before it. "Told a price?" adds no height. Its text
+is 12 px so that it fits on the quantity line beside "For 30 capsules, our starting number", and
+its padding makes a 44 px target. On all 5,950 cards it ends at 424 px at
+most (decision 86's sweep). No card scrolls sideways.
+
+**Owner calls.**
+1. Where the field goes. Default: the field stays after the figures and the quantity, and a
+   "Told a price?" link on the quantity line under the title jumps to it. Alternatives: a compact
+   field row under the title, which adds 70 px and moves the comparison on the default card from
+   749 to about 820 px; the spec's order, with the field and the quantity above the figures, which
+   puts the hero below the fold and breaks decision 70.
+2. Sources under a drug page's ladder. Default: one line under the rows, "Each figure's source,
+   state and dates are given with it on the card above.", because every row is a figure the card
+   shows a few lines higher with its full source line (`tests/site.test.js` checks each row's lines
+   are there). Writing them out again under the rows cut the pages' own prose to a median 17.8% (10th
+   percentile 11.7%); with the one line it is 18.3% (12.1%), against floors of 17% and 11% (decision
+   52). Alternative: each row's source lines under the rows.
+3. Sharing. Default: the questions are shared as text with no URL, because the card's address
+   can carry the reader's amount (`&paid=`). Alternative: share the card's address without `paid`.
+4. The generic's difference in the sentence. Default: given when the card has a generic row,
+   because it is still a difference from an average invoice price (call 6). Alternative: this
+   product's average invoice price only, as before.
+
+**Sources.** The NADAC file of 2026-12-02, Part D's 2024 file, the Part B file of October 2026 and
+CMS's negotiated-price file, as in `data/drugs.json`. The counts come from `counterQuestions()` and
+`paidLadder()` run over all 5,950 products at their starting quantity on 2026-12-03.
+
+**Consequences.** New: `src/core/counter.js`; `paidLadder()` and `LADDER_ORDER` in
+`src/core/rules.js`. `paidComparison()` stays, for the methodology example, DATA-QUALITY.md and
+`tools/sweep_rules.mjs`. 45 `n2.*` slots, `qty.privacy` and three `method.ask.*`. The paid
+field's label is now "What were you quoted or charged? Optional." With the questions, a card is
+450 to 750 px taller at 360 px. The browser test that a crafted quantity does not grow the card now
+measures against the same card at 30, not a fixed 2,500 px. methodology.html: the what-you-paid
+rule describes the ladder, "What OpenBill shows" adds what to ask, and `#what-to-ask` is a new
+section, also in the drug pages' `LINKED_ANCHORS`.
+
+## 86. Every card's first screen, after the sweep (F-C); FX-12's last items
+
+**Context.** The stage 2 behaviour review (F-C) found two problems at 360×780. "Medicare's price is
+not your price." ended below the first screen on GLUCAGON 1 MG EMERGENCY KIT. How the two compare
+ended below it on 519 cards. Decision 84's generic row then moved the line below the fold on 17
+placeholder cards. Its owner call 2 left them, because their hero is the NADAC figure. Decision 70
+wants the figures, and the line that qualifies the Medicare one, on the first screen of every
+card. FX-12 still had J10/W08, W06, J17 and OB-14 open; this stage's decision 85 covers W07 and J09.
+
+**Decision.**
+
+*The placeholder line moves.* On a placeholder quantity the card printed "We don't know how much
+one package holds. Enter the amount on your label … to compare." right under the title, above the
+figures. It is now in "How the two compare" (`compareSummary()`), where the comparison it holds
+back is. This saves 48 to 69 px on each of the 1,170 placeholder cards. Because it ends "to
+compare", it is there only where the amount on the label lets the card compare: a Part D or Part B
+figure (583 cards). With no Medicare figure (582 cards) the section says "There is no Medicare
+figure to compare with.", and with a negotiated price (5 cards) it gives the negotiated-price lines,
+which compare no multiple at any amount; under either, "Enter the amount on your label … to
+compare." would promise a comparison no amount brings, so those sections keep their own lines. On
+those cards the kicker still says the quantity is "not a package", the fee estimate says it needs
+the amount on the label, and a typed amount is held with the placeholder line (decision 63).
+
+*The sweep* (`node tools/fold_sweep.mjs`). It opens `openbill.html` from a file and visits all
+5,950 cards in one page by changing the hash, at 360×780 in Chromium. `--engine=webkit` is
+accepted, but on the Windows machine this was built on WebKit had not finished its first 250 cards
+after 15 minutes, so every count here is Chromium's; WebKit's fold is checked by the browser test
+below, on the default card, one card of each form and GLUCAGON. For each card it records where the hero figure, the Medicare figure, "Medicare's price is
+not your price.", the comparison and "Told a price?" end. It exits 1 if any of the first three ends
+below 780 px.
+
+| Below 780 px | Before (with decision 84) | Now | Lowest now |
+|---|---|---|---|
+| Hero figure | 0 | 0 | 500 px, SYSTANE |
+| Medicare figure or its "We don't know yet" | 1 | 0 | 737 px, SYSTANE |
+| "Medicare's price is not your price." | 18 | 0 | 777 px, SPIRIVA HANDIHALER |
+| How the two compare | 1,653 | 1,422 | 981 px, PERFOROMIST |
+| "Told a price?" | – | 0 | 424 px |
+
+This replaces decision 84's owner call 2: none of its 17 cards, and not GLUCAGON, are left. The
+comparison is still lower on 1,422 cards: 1,225 of them have a generic row above the figures;
+123 more are Part B cards without one, so every Part B card is among them; the other 74 are 45
+plain Part D cards with a longer title or figure, 15 whose Part D figure covers the whole name, 12
+placeholder cards, and 2 whose comparison carries a further caution. The hero and the line
+that qualifies the Medicare figure are what decision 70 holds to the first screen, and the
+comparison stays after the two prices it compares. `tests/browser/openbill.spec.js` checks the
+default card, one card of each form and GLUCAGON on a phone.
+
+*J10, W08* (checked on the page as built):
+
+| Item | Before | Now |
+|---|---|---|
+| One sentence on what the page is | `app.intro`, under the card at the top of "How to read a card" (decision 69, call 18) | No change |
+| The default card labelled as an example | the "Example" tag beside the title (`tag.example`) | No change |
+| NDC and NADAC spelled out once | Neither was spelled out on the visible page; NADAC only in the closed Sources and method panel | `app.terms` under `app.intro`: "NADAC is CMS's National Average Drug Acquisition Cost. An NDC, a National Drug Code, is the code a drug package is listed under." It costs the first screen nothing. |
+| Chips explained | "How to read a card", and every chip on the card points at its meaning with `aria-describedby` | No change |
+| One unit word | the card and the search rows say "per tablet" and "per mL" (decision 83, J11) | No change |
+
+*W06, the press kit's base rate.* `multipleBaseRate()` in `src/core/rules.js` works it out from
+the products themselves, and the press page fills `press.base_rate` from it. Nothing is copied by
+hand. Every product whose page shows a Part D multiple counts once, at its starting quantity, by
+the low end of its multiple. On the file of 2026-12-02 that is 1,847 products. The middle one is 1.3
+times. 33 of them (2%, rounded up) are at or above the showcase's 12.5 times, and 397 are below 0.95
+times, where Part D's figure is the lower one. The sentence "not so large that the two may not
+measure the same thing" is gone.
+
+*Part B cards.* The task was to shorten the Part B figure so that its value and "Medicare's price
+is not your price." sit on the first screen. On all 147 Part B cards they already do (765 px at most,
+measured below), so the Part B figure is unchanged. What shortening it would move is the
+comparison, which stays below the first screen on every Part B card (owner call 2).
+
+*J17, other strengths on the card.* Done, cheaply, because `siblings()` is already in the page
+for the generic row (decision 84). A closed `details` right after the quantity, "Other strengths,
+forms and brands (11)" on METFORMIN HCL 500 MG TABLET, lists the products that share an FDA
+nonproprietary name with this one, in the drug pages' order and up to their limit
+(`SIBLING_LIMIT` − 1, 23; past it, as on METHYLPHENIDATE ER(LA) 10 MG CP with 64, "41 more share
+that name; search for them above."). Each is a 44
+px link to its card. A link keeps a quantity and an amount the reader set, and only to a product
+priced in the same NADAC unit; a starting quantity is never carried, since the other card has its
+own. The links follow the quantity and the amount as they change, and the list stays open. It
+shows names only: each figure, with its state and source, is on the other card. 5,298 of the 5,950
+products have at least one; 494 have more than 23.
+
+*OB-14, products priced in more than one unit.* Not done. The 12 such products show their price
+for each unit and say why there is no total, as decisions 23 and 39 record; the audit's own
+verification calls it a feature gap, not a wrong number. A unit picker would add a unit to the
+address, with its own crafted-link checks, and would have to narrow every block built from the
+summary (the figures, the ladder, the questions, the generic row and the panel) to one unit's NDCs.
+That is more than this stage's fold work leaves room for; it is an open item.
+
+*The load budget (decision 78).* Measured on this commit's `openbill.html` from a local server
+that gzips like GitHub Pages, in Playwright's Chromium, median of 5, against N1's page in the same
+run:
+
+| | Bound | N1's page | Now |
+|---|---|---|---|
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 8,019 ms | 8,103 ms |
+| Phone: longest task | 600 ms | 364 ms | 483 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| `openbill.html` gzipped (level 9) | 1,120,660 B | 1,075,029 B | 1,081,548 B |
+
+The stage's first build measured 8,433 ms and a 675 ms task. The cause was `siblings()`, which the
+card now calls for "Other strengths, forms and brands": its index of names read every product's
+classes, strengths and forms too, about 250 ms of the first card's task at 6× CPU. The index now
+reads the names alone (`namesIndex()` in `src/core/related.js`), about 65 ms; the siblings, and
+their order, are the same.
+
+**Owner calls.**
+1. The placeholder line's place. Default: the first line of "How the two compare". Alternatives:
+   under the title, as before, with the 18 cards whose not-your-price line falls below the fold;
+   in the quantity field's message only.
+2. The comparison below the fold on 1,422 cards. Default: leave it there; the two figures and
+   Medicare's line are on the first screen. Alternatives: shorter Medicare notes on Part B cards,
+   or the notes in a closed `details`.
+3. What a link to another strength carries (J17). Default: a quantity and an amount the reader set,
+   to a product priced in the same unit. Alternatives: the quantity only; nothing, so every other
+   card opens at its own start.
+4. The placeholder line on a card with no Medicare figure or a negotiated price. Default: left out
+   of "How the two compare", since no amount brings a comparison there. Alternative: a variant
+   without "to compare" ("Enter the amount on your label to see its total.").
+
+**Sources.** `node tools/fold_sweep.mjs` on this commit's `openbill.html` (Chromium, 360×780, the
+clock at the NADAC file's retrieved date); the NADAC file of 2026-12-02 for the base rate.
+
+**Consequences.** `tools/fold_sweep.mjs` is new (Playwright, about four minutes, not part of
+`npx playwright test`). Run it after any change above the comparison. `.qty-placeholder` is gone
+from the card. Four `others.*` slots; `othersHtml()`, `otherHash()` and `syncOthers()` in app.js.
+`tests/told.test.js` holds every placeholder card's comparison to the rule above, and
+`tests/browser/openbill.spec.js` the other-strengths list on METFORMIN HCL 500 MG TABLET.
