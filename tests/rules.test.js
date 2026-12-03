@@ -45,6 +45,7 @@ import {
   mfpStatus,
   mfpVsPartDText,
   MFP_CYCLES,
+  workingUnitPrice,
   isPenUnderPumpCode,
   medicaidFeeMedian,
   medicaidFormula,
@@ -421,6 +422,23 @@ test('referencePrice: Part D first, Part B as the alternate, both reasons when n
   assert.equal(t.part_d_reason, say('reason.fallback'));
   assert.match(t.reason, /^No Medicare figure\. Part D: .+ Part B: /);
   assert.equal(referencePrice(APAP).missing, true);
+});
+
+// FX-12 (OB-15): the card's working must reproduce its total. Part D's averages carry 10 decimals;
+// at 5, DESCOVY's "30 × $72.19217" came to $2,165.77 beside a total of $2,165.76.
+test('workingUnitPrice: the fewest decimals, from 5 (6 for a negotiated price) up to 10, that reproduce the total', () => {
+  assert.equal(workingUnitPrice('part_d', 72.192166535, 30, 2165.76), '$72.1921665');
+  assert.equal(workingUnitPrice('part_d', 1.5499398, 30, 46.5), '$1.54994', 'the usual 5 when they already agree');
+  assert.equal(workingUnitPrice('mfp', 4.145072, 60, 248.7), '$4.145072', 'a negotiated price keeps its 6');
+  assert.equal(workingUnitPrice('part_d', 0.6561663, 30, 19.68), '$0.656166', 'like ETHAMBUTOL: 30 × $0.65617 is $19.69');
+  assert.equal(workingUnitPrice('part_d', 0.00397, 1, 0.00397), '$0.00397', 'a total under half a cent, as unitTotal() keeps it');
+  // Every end of the working, multiplied out, gives the total shown beside it.
+  const row = clone(METFORMIN);
+  row.part_d = { ...row.part_d, avg_per_unit: { ...row.part_d.avg_per_unit, value: 72.192166535 } };
+  const s = summarizeProduct([row], 30, { set: true });
+  assert.equal(s.reference.kind, 'part_d');
+  assert.equal(formatMoney(s.reference.pack.min.value), '$2,165.76');
+  assert.equal(s.reference.arith, '30 × $72.1921665 per tablet, 2024 average');
 });
 
 // Decision 82: one table of negotiation cycles (it was two copies, 2026 and 2027 only), and a cycle

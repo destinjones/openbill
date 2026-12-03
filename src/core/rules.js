@@ -2730,7 +2730,39 @@ function referencePack(list, kind, pack) {
 
 const MFP_DP = NEGOTIATED_PRICE_DP;
 const priceText = (kind, v) => (kind === 'mfp' ? formatUnitPrice(v, MFP_DP) : formatUnitPrice(v));
-const rangeText = (kind, range) => (range.same ? priceText(kind, range.min.value) : `${priceText(kind, range.min.value)} to ${priceText(kind, range.max.value)}`);
+
+/**
+ * A unit price for the card's working ("30 × $72.1921665 per tablet"), at the fewest decimals that
+ * reproduce the total shown beside it (FX-12, OB-15). Part D's averages carry 10 decimals; shown
+ * at 5, 18 cards' working came to a cent more or less than their total (DESCOVY: 30 × $72.19217
+ * is $2,165.77, the total $2,165.76). It starts at the usual decimals (5; a negotiated price 6)
+ * and adds one at a time, up to 10; the total is always the exact product, rounded once.
+ * @param {string} kind 'mfp', 'part_d' or 'part_b'
+ * @param {number} value the unit price
+ * @param {number|string} qty the quantity
+ * @param {number} total the total shown for it
+ * @returns {string}
+ */
+export function workingUnitPrice(kind, value, qty, total) {
+  const start = kind === 'mfp' ? MFP_DP : 5;
+  const want = formatMoney(total);
+  for (let dp = start; dp <= 10; dp++) {
+    const text = formatUnitPrice(value, dp);
+    const shown = Number(text.replace(/[$,]/g, ''));
+    if (!Number.isFinite(shown)) continue;
+    // As unitTotal() rounds: to the cent, or the exact product when that is under half a cent.
+    const exact = multiplyMoney(shown, qty);
+    const rounded = roundMoney(exact);
+    if (formatMoney(rounded > 0 ? rounded : exact) === want) return text;
+  }
+  return priceText(kind, value);
+}
+
+// The unit price (or range) of a Medicare figure's working, each end held to its own total.
+const workingText = (kind, range, rpack) => {
+  const lo = workingUnitPrice(kind, range.min.value, rpack.qty, rpack.min.value);
+  return range.same ? lo : `${lo} to ${workingUnitPrice(kind, range.max.value, rpack.qty, rpack.max.value)}`;
+};
 
 // The data year of a product's Part D figures, the quarter of its Part B limits, and the NADAC file
 // date, for the spec's sentences; `sources` (data/drugs.json → sources) fills them when no row has one.
@@ -2778,7 +2810,7 @@ function medicareSummary(kind, list, pack, ctx) {
   let arith = null;
   if (kind === 'mfp') {
     notes.push(line('note.mfp.hero', say('note.mfp.hero'))); // facts: mfp-03, mfp-35
-    if (!rpack.missing && qv) arith = say('arith.mfp', { qty: qv.qty, mfp_unit: rangeText(kind, range), unit_word: ctx.unitWord });
+    if (!rpack.missing && qv) arith = say('arith.mfp', { qty: qv.qty, mfp_unit: workingText(kind, range, rpack), unit_word: ctx.unitWord });
   } else if (kind === 'part_d') {
     if (rpack.missing || !unit) labelUnit = say('label.partd.unit', { pd_year: ctx.years.pd_year });
     notes.push(line('note.partd.hero', say('note.partd.hero'))); // facts: pd-01, pd-02, pd-03
@@ -2786,12 +2818,12 @@ function medicareSummary(kind, list, pack, ctx) {
     const name = partDName(pd); // the brand row's own name, not its generic (fact pd-04)
     const full = name ? say('note.partd.full', { partd_name: name }) : '';
     notes.push(line('note.partd.full', full && full.length <= SLOTS['note.partd.full'].max ? full : say('note.partd.full.short'))); // facts: pd-01..04
-    if (!rpack.missing && qv) arith = say('arith.partd', { qty: qv.qty, partd_unit: rangeText(kind, range), unit_word: ctx.unitWord, pd_year: ctx.years.pd_year });
+    if (!rpack.missing && qv) arith = say('arith.partd', { qty: qv.qty, partd_unit: workingText(kind, range, rpack), unit_word: ctx.unitWord, pd_year: ctx.years.pd_year });
   } else {
     const coins = list.map((x) => x.row.part_b.coinsurance_pct).find((r) => usable(r, 'percent'));
     // facts: pb-01, pb-03 (the coinsurance share)
     notes.push(coins && coins.value > 0 ? line('note.partb.hero', say('note.partb.hero', { coins: formatDecimal(coins.value) })) : line('note.partb.hero.zero', say('note.partb.hero.zero')));
-    if (!rpack.missing && qv && ctx.years.quarter) arith = say('arith.partb', { qty: qv.qty, partb_unit: rangeText(kind, range), unit_word: ctx.unitWord, quarter: ctx.years.quarter });
+    if (!rpack.missing && qv && ctx.years.quarter) arith = say('arith.partb', { qty: qv.qty, partb_unit: workingText(kind, range, rpack), unit_word: ctx.unitWord, quarter: ctx.years.quarter });
   }
   notes.push(line('honesty.not_your_price', NOT_YOUR_PRICE));
   return Object.freeze({
