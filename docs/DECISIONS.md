@@ -2125,6 +2125,8 @@ comparison says what it is and what it is not; it never says who kept a differen
 
 ## 60. Medicare negotiated prices, by NDC-9, with no multiple (F3)
 
+*Amended by [decision 80](#80-negotiated-prices-for-2028-from-the-cms-file-of-2026-11-25): CMS's file of 2026-11-25 prices the drugs selected for 2028, and each price after the next is shown the same way, as a future price.*
+
 **Context.** Medicare's negotiated prices (CMS's maximum fair prices) are in force for ten drugs in
 2026 and 21 from January 1, 2027 (fact mfp-08). CMS publishes them as a zip with a 30-day price and a
 per-unit price for each NDC-9 (mfp-01, mfp-02) and tells the supply chain to apply the NDC-9 per-unit
@@ -2630,3 +2632,59 @@ template named the figures with a retired label; it now uses the card's stage 2 
 **Consequences.** `openbill.html` grows by the table and its renderer. The site gains one page and a
 sitemap entry. A change to a program's figures shows as stale until someone reads the pages again;
 the figures are never updated from memory.
+
+## 80. Negotiated prices for 2028, from the CMS file of 2026-11-25
+
+**Context.** Decision 60 read CMS's negotiated price file of 2026-11-02, whose rows for the drugs
+selected for 2028 had no price yet; the card said CMS had until 2026-11-30 to post them, and after
+that date that our file did not have them. CMS posted them in a file of 2026-11-25 (mfp-49). The
+landing page now links it at an address with no date
+(`https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip`), served as
+`cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip`; the CSV
+has 18 columns (three new HCPCS columns) and writes dates without leading zeros. Of the 15 drugs
+selected for 2028, 12 have prices from 2028-01-01, Tradjenta (selected for 2027) has a renegotiated
+2028 price filed under IPAY 2028, and Xeljanz and Xolair were dropped before a price was set: their
+21 rows have no dates and no price (mfp-50). Farxiga, Januvia, Janumet, Ofev and Pomalyst are
+deselected, their prices ending 2027-12-31 (mfp-51). The file prices 28 drugs on 2028-01-01.
+
+**Decision.**
+
+*Data.* `tools/fetch_mfp.py` takes the page's one link to the file, dated or not. A link with no
+date in its address must print one, and the name the server gives the file must be the dated data
+file's name with that same date. It is cached as `selected-drug-list-mfp-data-file-YYYYMMDD.zip`,
+because the served name makes a path longer than Windows allows, and `sources.mfp.served_name`
+keeps the served name. A row with no start date is allowed only with no end date and no price: it
+never applies, and the builder counts it (`counts.mfp_file_undated_rows`,
+`counts.mfp_ndc9_undated_only`) and leaves it out. An NDC-9 filed under two IPAYs (Tradjenta) keeps
+the first as its entry's `ipay`, and each price's reason names its own row's IPAY. The builder
+still decides nothing about which price is in force.
+
+*The card.* A price that starts after the date is a future price, never today's. The first one is
+`note.mfp.next` beside a price in force, or `note.mfp.upcoming` when none is in force yet; each one
+after it is `note.mfp.later`, said the same way: "From 2028-01-01: $4.40044 per tablet, $132.01 for
+30 tablets." (Eliquis 5 mg). `MFP_IPAY2028_DUE` and the two 2028 lines that switched on 2026-11-30
+are gone. A selection with a start date but no price in the file, in any year, says
+`note.mfp.unpriced`, which names no CMS deadline; on 2026-12-02 no row says it. No multiple against
+a negotiated price, as decision 60 has it.
+
+*Counts* (the 2026-12-02 build). 736 file rows, 70 that end before they start, 21 with no start
+date; 200 NDC-9s with a row that applies. 186 NADAC rows in 120 products carry the prices of 117
+NDC-9s (39 of IPAY 2026, 57 of 2027, 21 of 2028); 83 NDC-9s are in `mfp_without_nadac` (44 of drugs
+NADAC does not list, 39 of drugs it lists under another NDC-9). On 2026-12-02, 37 cards lead with a
+negotiated price, 61 products show a 2028 price after their next one, and 24 products of drugs
+selected for 2028 say when theirs starts.
+
+**Sources.** mfp-49, mfp-50, mfp-51 ([the 2026-11-25 file](https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip),
+sha256 `70b90c5daa3e733dc7a906f303dc2e6d7e1cd15ca2b58fafe22d494caa62fced`, 60,269 bytes, read
+2026-12-02 with Python's zipfile and csv: Remarks "Added for IPAY 2028 announcement", "Selected for
+renegotiation in IPAY2028", "MFP not established due to deselection determination", and "NDC
+deselected from negotiation program with end date of 12/31/2027").
+
+**Consequences.** Decision 60's last line is done. `tests/spotchecks.json` pins five 2028 prices
+to the file (Eliquis, Trulicity twice, Rexulti, Tradjenta). The panel and the drug pages show
+`note.mfp.later`; the card's hero shows only `note.mfp.next`. Two things wait for a later file or
+decision: `note.mfp.ends` names only 2026-12-31, so in 2027 the five drugs leaving on 2028-01-01
+get no such line, and from 2028-01-01 their ended price would read as out of date rather than
+ended; and the panel's line on Part D's older figure (`panel.mfp_vs_partd`) takes its cycle from
+`MFP_CYCLES` in the front, which has 2026 and 2027 only, so from 2028-01-01 it is left out for a
+2028 price.

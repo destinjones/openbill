@@ -7,8 +7,8 @@ on the server; `--offline` never touches the network; `--force` downloads again)
 
 The source ids (`nadac`, `fda_ndc`, `partd`, `asp_limits`, `asp_crosswalk`, `mfp`,
 `medicaid_fees`) are the keys of `sources` in `data/drugs.json` and of the manifest. Dates below
-are those of the files in the current build (NADAC as of 2026-11-04), retrieved 2026-11-08
-(`nadac`, `fda_ndc`, `mfp`, `medicaid_fees`) and 2026-10-18 (`partd`, `asp_limits`,
+are those of the files in the current build (NADAC as of 2026-12-02), retrieved 2026-12-03
+(`nadac`, `fda_ndc`, `mfp`), 2026-11-08 (`medicaid_fees`) and 2026-10-18 (`partd`, `asp_limits`,
 `asp_crosswalk`). `retrieved_date` is the UTC date of the download. One source is not read by a
 script at all: the state dispensing fees are transcribed by hand into
 `tools/sources/medicaid_dispensing_fees.csv`, and the PDF is cached only to prove the
@@ -16,23 +16,24 @@ transcription is of that file.
 
 | id | what it is | publisher | current file | as of / period | rows used |
 |---|---|---|---|---|---|
-| `nadac` | NADAC weekly reference prices | CMS, via data.medicaid.gov | `nadac-national-average-drug-acquisition-cost-11-04-2026.csv` (116.5 MB) | as of 2026-11-04 (newest of 44 weekly files) | 30,102 current NDCs |
-| `fda_ndc` | FDA NDC Directory | FDA, CDER | `ndctext.zip` (10.8 MB; `product.txt`, `package.txt`) | Last-Modified 2026-11-06 | 116,594 products, 219,121 packages |
+| `nadac` | NADAC weekly reference prices | CMS, via data.medicaid.gov | `nadac-national-average-drug-acquisition-cost-12-02-2026.csv` (125.6 MB) | as of 2026-12-02 (newest of 48 weekly files) | 30,157 current NDCs |
+| `fda_ndc` | FDA NDC Directory | FDA, CDER | `ndctext.zip` (10.9 MB; `product.txt`, `package.txt`) | Last-Modified 2026-12-02 | 117,103 products, 219,886 packages |
 | `partd` | Medicare Part D Spending by Drug | CMS, Office of Enterprise Data and Analytics | `DSD_PTD_RY26_P04_V10_DY24_BGM.csv` (5.3 MB) | data year 2024 (2024-01-01/2024-12-31); catalog modified 2026-06-25 | 3,625 "Overall" rows |
 | `asp_limits` | Medicare Part B payment limit file | CMS | `october-2026-medicare-part-b-payment-limit-files-final.zip` | quarter 2026-10-01/2026-12-31; posted 2026-09-17 | 918 HCPCS codes |
 | `asp_crosswalk` | ASP NDC-HCPCS crosswalk | CMS | `october-2026-ndc-hcpcs-crosswalk-final.zip` | quarter 2026-10-01/2026-12-31; posted 2026-09-17 | 7,403 NDC lines |
-| `mfp` | Medicare negotiated prices ("maximum fair prices") | CMS, Medicare Drug Price Negotiation Program | `cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip` (44.2 KB) | file of 2026-11-02; prices from 2026-01-01, 2027-01-01 and (unpriced) 2028-01-01 | 556 rows, 210 NDC-9s, 39 selected drugs |
+| `mfp` | Medicare negotiated prices ("maximum fair prices") | CMS, Medicare Drug Price Negotiation Program | `selected-drug-list-mfp-data-file-20261125.zip` (60.3 KB; served as `cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip`) | file of 2026-11-25; prices from 2026-01-01, 2027-01-01 and 2028-01-01 | 736 rows, 200 NDC-9s with a row that applies, 39 selected drugs |
 | `medicaid_fees` | State Medicaid dispensing fees (hand transcription) | CMS, medicaid.gov | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` (536.0 KB, 32 pages) | quarter ending September 2026; posted 2026-10-22 | 53 entries (50 states, DC, Guam, Puerto Rico) |
 
-Join results in the current build: identity 27,105 of 30,102 rows (90.0%); Part D 19,902 rows
-(66.1%) pointing at 1,557 Part D names (19,199 and 1,456 before the join changes of 2026-11);
-Part B 1,421 rows (4.7%) pointing at 138 HCPCS codes, 1,332 of those rows with the package unit
-reconciled to the NADAC unit; negotiated prices on 189 rows (123 descriptions), the prices of 120
-of the file's 210 NDC-9s, with the other 90 listed in `mfp_without_nadac`. `counts` in `data/drugs.json` breaks every null down by reason.
+Join results in the current build: identity 27,178 of 30,157 rows (90.1%); Part D 19,937 rows
+(66.1%) pointing at 1,554 Part D names (19,232 rows before the join changes of 2026-11);
+Part B 1,428 rows (4.7%) pointing at 138 HCPCS codes, 1,343 of those rows with the package unit
+reconciled to the NADAC unit; negotiated prices on 186 rows (120 descriptions), the prices of 117
+of the file's 200 NDC-9s with a row that applies, with the other 83 listed in `mfp_without_nadac`. `counts` in `data/drugs.json` breaks every null down by reason.
 
 Counts inside the `nadac`, `fda_ndc`, `partd`, `asp_limits` and `asp_crosswalk` sections below
 that say "today" or name a build date were measured on the build they name (most on that of
-2026-10-14 to 2026-10-18), and the rules they illustrate are unchanged; the current build's own
+2026-10-14 to 2026-10-18; "today" in the schema section below is the 2026-12-02 build), and the
+rules they illustrate are unchanged; the current build's own
 counts are always the ones in `counts`.
 
 ## How `data/drugs.json` stores the figures (schema `openbill.drugs/4`)
@@ -59,9 +60,9 @@ file to both. In short:
   description prints the NDC inside them) when its join to a name marked `*` depends on a route
   taken from FDA's product record (rule 6 below). There is one entry per Part D "Overall" row
   that at least one
-  NDC joined: 1,557 today (1,456 before the join changes of 2026-11, below). Every NDC that points
-  at an entry is priced by NADAC in the same unit, and `avg_per_unit.per` is that unit (1,154
-  entries per EA, 295 per ML, 108 per GM).
+  NDC joined: 1,554 today (1,456 in the 2026-11-04 build before the join changes of 2026-11,
+  below). Every NDC that points at an entry is priced by NADAC in the same unit, and
+  `avg_per_unit.per` is that unit (1,153 entries per EA, 295 per ML, 106 per GM).
 - **Per HCPCS code, in `part_b_codes`:** CMS publishes one payment limit per code, so it is
   written once per code some row joins (138 today), holding `hcpcs`, `hcpcs_dosage`,
   `short_description` (null for CPT codes), `payment_limit`, `coinsurance_pct` and `labelers`.
@@ -74,29 +75,34 @@ file to both. In short:
 - **Records.** Every number is a record with the fields in the contract's record table and no
   others; optional fields (`as_of_date`, `per`, `period`) are left out rather than written as
   null. `package_size` is kind `quantity`, with `per` set to the package unit only when that unit
-  is reconciled to the NADAC unit (below); the 89 unreconciled sizes have no `per`, because the
-  crosswalk does not state the unit. Every record in the file is `filed` (99,610 records in the
-  2026-11-04 build: each shared table record counted once; 38,562 of them are the `/3` records,
-  642 came with the negotiated prices and fees, 60,204 are the weekly history's lows and highs and
-  202 are the `avg_per_unit` and `claims` of the 101 Part D names the join changes reach).
+  is reconciled to the NADAC unit (below); the 85 unreconciled sizes have no `per`, because the
+  crosswalk does not state the unit. Every record in the file is `filed` (100,132 records in the
+  2026-12-02 build, each shared table record counted once; 60,314 of them are the weekly history's
+  lows and highs, 900 the negotiated prices (616 on rows, 284 in `mfp_without_nadac`) and 104 the
+  state fees. In the 2026-11-04 build, 99,610: 38,562 `/3` records, 642 that came with the
+  negotiated prices and fees, 60,204 history lows and highs and 202 `avg_per_unit` and `claims` records of
+  the 101 Part D names the join changes reach).
 - **Per NDC-9, on the row: `mfp` (new in `/4`).** A row whose NDC-9 (the first 9 digits of its
   NDC-11) is in CMS's negotiated price file carries `mfp = { ndc9, selected_drug, ingredient,
   ipay, ndc11_listed, prices }`: `ndc9` as CMS writes it (`00003-0894`), the selected drug and
   ingredient as CMS spells them, `ipay` (the initial price applicability year: 2026, 2027 or
-  2028), `ndc11_listed` (whether CMS lists the row's own NDC-11, not only its NDC-9), and every
-  price entry of that NDC-9 that does not end before it starts, ordered by start date. Each entry
-  is `{ effective_date, end_date, unit_price?, price_30day? }`; `end_date` is `null` when the file
-  gives none, and an IPAY 2028 entry has neither price, because CMS has not set them yet. The two
-  prices are records of kind `usd`, `per` `unit` and `per` `30-day equivalent supply`, with
-  `effective_date` the entry's start and `as_of_date` the file's date (2026-11-02). These are the
-  only records in the file whose `effective_date` may be later than the source's as-of date: the
-  2027 prices are listed now. Which entry applies on a given day is for `src/core`, not the
-  builder. Details in [`mfp`](#mfp--medicare-negotiated-prices) below.
+  2028; the first, when CMS lists the NDC-9 under two, as it does Tradjenta's for its
+  renegotiated price), `ndc11_listed` (whether CMS lists the row's own NDC-11, not only its NDC-9),
+  and every price entry of that NDC-9 that does not end before it starts, ordered by start date.
+  Each entry is `{ effective_date, end_date, unit_price?, price_30day? }`; `end_date` is `null`
+  when the file gives none. An entry with a start date and neither price would be one CMS has
+  listed before setting the price, and is written so, never as 0; the file of 2026-11-25 has
+  none (every IPAY 2028 drug still in the program has its prices). The two prices are records of
+  kind `usd`, `per` `unit` and `per` `30-day equivalent supply`, with `effective_date` the entry's
+  start and `as_of_date` the file's date (2026-11-25); the per-unit price's reason names the IPAY
+  of its own row. These are the only records in the file whose `effective_date` may be later than
+  the source's as-of date: the 2027 and 2028 prices are listed now. Which entry applies on a given
+  day is for `src/core`, not the builder. Details in [`mfp`](#mfp--medicare-negotiated-prices) below.
 - **Per NDC-9 no NADAC row has, in `mfp_without_nadac` (new in `/4`).** Keyed by the 9 digits
   (`579620007`), holding `ndc9`, `selected_drug`, `ingredient`, `ipay`, `ndc11s` (the NDC-11s CMS
   lists under it), `reason` (one of two texts: the NADAC file has no row with this NDC-9 but has
   rows with another NDC-9 of the same drug, or has no row of this drug at all) and `prices` as on
-  a row. 90 entries today.
+  a row. 83 entries today.
 - **Per jurisdiction, in `medicaid_dispensing_fees` (new in `/4`).** Keyed by the jurisdiction as
   CMS names it (`Ohio`, `District of Columbia`, `Guam`), holding `jurisdiction`, `type` (`state`,
   `DC` or `territory`), `tiered`, `fee_low` and `fee_high` (records of kind `usd`, `per`
@@ -116,23 +122,23 @@ file to both. In short:
 - **Per NDC, on the row: `part_d_unmatched` and `part_b_unmatched` (new in `/4`).** A row with no
   Part D figure carries `part_d_unmatched = { code, name?, units?, start? }`: `code` is one of the
   reason codes in [`partd`](#partd--medicare-part-d-spending-by-drug) below, `name` the Part D
-  `Brnd_Name` the code is about when there is one (5,345 rows), `units` the NADAC unit counts behind
+  `Brnd_Name` the code is about when there is one (5,357 rows), `units` the NADAC unit counts behind
   `mixed_units` (`{"EA": 4, "ML": 1}`), and `start` FDA's start-marketing date behind
   `not_in_data_year`. A row with no Part B figure carries `part_b_unmatched`: `not_in_crosswalk`
-  (28,664 rows) or `ambiguous_crosswalk` (17). `src/core` turns each code into the reader's
+  (28,711 rows) or `ambiguous_crosswalk` (18). `src/core` turns each code into the reader's
   sentence. Before, the rows carried no reason, and the page gave 2,579 of its 2,681 cards with no
   Part D figure one shared 448-character paragraph.
 - **Per Part D name: `makers` and `makers_skipped` (new in `/4`).** CMS's per-manufacturer rows
   under the name, in the file's order, each `[Mftr_Name, Tot_Clms, Avg_Spnd_Per_Dsg_Unt_Wghtd]` for
   the data year, as numbers (`sources.partd.maker_columns` names the columns). A maker row with no
-  claims or no average in the year is left out and counted in `makers_skipped` (0 today). 6,178
-  maker rows over the 1,557 names; 712 names have more than one maker. They are values, not
+  claims or no average in the year is left out and counted in `makers_skipped` (0 today). 6,198
+  maker rows over the 1,554 names; 713 names have more than one maker. They are values, not
   records: they come from the same file and year as the name's `avg_per_unit` record, whose
   provenance they share.
 - **FDA's names, in `fda_names` (new in `/4`).** FDA's proprietary names (upper case, spaces
   folded) → the distinct nonproprietary names FDA lists under each, for the product file's
-  `HUMAN PRESCRIPTION DRUG` records whose proprietary name is not their nonproprietary name: 4,032
-  names, 182 of them with more than one (`OZEMPIC` → `oral semaglutide`, `semaglutide`). Search
+  `HUMAN PRESCRIPTION DRUG` records whose proprietary name is not their nonproprietary name: 4,048
+  names, 181 of them with more than one (`OZEMPIC` → `oral semaglutide`, `semaglutide`). Search
   can then name the generic of a brand, including drugs NADAC has no row for at all (`XTANDI` →
   `enzalutamide`). FDA's own fields only, no other list. OTC records are left out: with them the
   table had 32,482 names and added about 1 MB to the page.
@@ -143,15 +149,18 @@ file to both. In short:
   `counts.nadac_history` (rows with a history, rows and descriptions with the series, rows whose
   own high is 3x their low or more) and `counts.fda_names`; `counts.part_d_unmatched` and
   `counts.part_b_unmatched` tally the rows' codes.
-- **Sources (new fields in `/4`).** `sources.mfp.member` names the CSV member read from the zip;
+- **Sources (new fields in `/4`).** `sources.mfp.member` names the CSV member read from the zip,
+  and `sources.mfp.served_name` the name the server gave the zip when its address carries no date
+  (below);
   `sources.medicaid_fees` adds `quarter_ending`, `effective_date` and `transcription` (the path of
   the CSV the figures come from); `sources.nadac.history` is `{ weeks, series_from, series_columns }`
-  (the 44 As of Dates of the yearly file, 2026-01-07 to 2026-11-04; 3; the series' column names)
+  (the 48 As of Dates of the yearly file, 2026-01-07 to 2026-12-02; 3; the series' column names)
   and `sources.partd.maker_columns` names the columns of `makers`. The top-level keys are, in order,
   `schema`, `sources`, `counts`, `part_d_names`, `part_b_codes`, `mfp_without_nadac`,
   `medicaid_dispensing_fees`, `fda_names`, `rows`.
-- **Size.** 75.5 MB (75,521,015 bytes) for the 2026-11-04 build with the stage 2 data; 38.7 MB
-  (38,653,626 bytes) for the same week before it, and 38.1 MB (38,075,195 bytes) for that week in
+- **Size.** 75.5 MB (75,532,052 bytes) for the 2026-12-02 build. The measurements that follow
+  are of the 2026-11-04 week: 75.5 MB (75,521,015 bytes) with the stage 2 data; 38.7 MB
+  (38,653,626 bytes) before it, and 38.1 MB (38,075,195 bytes) for that week in
   `/3`, without the negotiated prices and fees. Inlined in the page (packed, deflated, base64) the
   data is 1,945,908 bytes, 1,438,056 before the stage 2 data (the page's limit is 5 MiB). Each new
   field, measured by leaving it out: `nadac_history` 226.4 KB (of which `series` 22.3 KB),
@@ -177,7 +186,7 @@ file to both. In short:
   (`https://data.medicaid.gov/api/1/search?fulltext=NADAC...`, newest-year title, its single CSV
   distribution). The file name is not fixed: the 2026-10-14 file was
   `nadac-national-average-drug-acquisition-cost-20261014.csv`, and the current one is
-  `https://download.medicaid.gov/data/nadac-national-average-drug-acquisition-cost-11-04-2026.csv`.
+  `https://download.medicaid.gov/data/nadac-national-average-drug-acquisition-cost-12-02-2026.csv`.
   The fetcher takes whatever URL the API gives and never builds one.
 - **Cadence.** Weekly. The builder warns when the newest week is more than 14 days older than
   the retrieval date.
@@ -204,27 +213,32 @@ file to both. In short:
   2 ("within 2%, carried forward") is from an out-of-date methodology; the 2% rule was removed
   from 2024-04-17 ([decision 76](DECISIONS.md#76-nadac-explanation-code-2-is-shown-as-filed-not-as-carried-forward)).
 - **Known caveats.** Only explanation code 4 means the price was carried forward from the
-  previous file (795 rows in the 2026-11-04 build; `carried_forward: true`). Before decision 76
-  the builder counted code 2 as well (851 rows in that build, 955 in that of 2026-10-14); the 56
-  code-2 rows of the 2026-11-04 file are now shown as filed. NADAC is an acquisition cost, not
+  previous file (815 rows in the 2026-12-02 build, 795 in that of 2026-11-04;
+  `carried_forward: true`). Before decision 76 the builder counted code 2 as well (851 rows in
+  the 2026-11-04 build, 955 in that of 2026-10-14); the 56 code-2 rows of the 2026-11-04 file
+  (19 in that of 2026-12-02) are now shown as filed. NADAC is an acquisition cost, not
   what a patient pays.
-- **Weekly history (`row.nadac_history`).** The cached yearly file holds 44 As of Dates, 2026-01-07
-  to 2026-11-04 (`sources.nadac.history.weeks`). For each row's NDC the builder reads every week
+- **Weekly history (`row.nadac_history`).** The cached yearly file holds 48 As of Dates, 2026-01-07
+  to 2026-12-02 (`sources.nadac.history.weeks`). For each row's NDC the builder reads every week
   in which NADAC prices it in its current unit (within one week the row with the latest Effective
   Date counts, the first in the file on a tie, as for the rows) and keeps the first week, the
   lowest and the highest filed value, each with the week it was filed in and its own Effective
-  Date. A weekly file can list a rate effective a few days after its own As of Date (28 history
-  records, such as rates effective 2026-07-10 in the 2026-07-08 week); they are kept as filed, and
+  Date. A weekly file can list a rate effective a few days after its own As of Date (26 history
+  records in the 2026-12-02 build, 28 in that of 2026-11-04, such as rates effective 2026-07-10 in
+  the 2026-07-08 week); they are kept as filed, and
   `tests/data.test.js` holds history records only to the newest week. Every row has a history
-  (30,102); 27,580 start in the first week; 160 rows' own high is 3x their low or more
+  (30,157 in the 2026-12-02 build); 27,351 start in the first week; 180 rows' own high is 3x their
+  low or more
   (`counts.nadac_history`, TRESIBA FLEXTOUCH 100 UNIT/ML: $32.51903 per mL in the 2026-01-07 week,
   $9.02986 from 2026-05-20).
   The time-gap test also looks at the weekly lower median of a NADAC description's NDCs, which can
   move 3x only when the description has two or more priced NDCs and its highest weekly value is 3x
   its lowest; only the NDCs of those descriptions carry the weekly values themselves (`series`,
-  runs of equal values as `[first week index, last week index, value]`): 798 rows in 76
-  descriptions, 7,681 runs. With them the 34 descriptions of the stage 2 measurement can be
-  reproduced: 31 by one NDC's own low and high, 3 more only by the weekly lower median.
+  runs of equal values as `[first week index, last week index, value]`): 833 rows in 81
+  descriptions, 8,683 runs (798 rows in 76 descriptions, 7,681 runs, in the 2026-11-04 build).
+  With them the 34 descriptions of the stage 2 measurement can be reproduced: 31 by one NDC's own
+  low and high, 3 more only by the weekly lower median. On the 2026-12-02 build the test finds 39
+  descriptions: 36 by one NDC's own low and high, 3 only by the weekly lower median.
 
 ## `fda_ndc` — FDA NDC Directory
 
@@ -277,8 +291,8 @@ file to both. In short:
 - **How it is joined.** Exact NDC-11. FDA writes package NDCs hyphenated 4-4-2, 5-3-2 or 5-4-1;
   the short segment is left-padded with a zero to get 5-4-2, then hyphens are dropped. 4 package
   codes appear twice in `package.txt`; an NDC whose rows give different identities would be left
-  null (none today). 27,105 of 30,102 NADAC rows (90.0%) match in the 2026-11-04 build (27,083 of
-  30,031, 90.2%, in that of 2026-10-14).
+  null (none today). 27,178 of 30,157 NADAC rows (90.1%) match in the 2026-12-02 build (27,105 of
+  30,102, 90.0%, in that of 2026-11-04; 27,083 of 30,031, 90.2%, in that of 2026-10-14).
 - **Known caveats.** Labeler-reported data, not verified by FDA. Discontinued products leave the
   directory, so some NDCs pharmacies still stock have no identity (`identity: null`).
 - **Considered and not used: `ndc_excluded.zip`** (https://www.accessdata.fda.gov/cder/ndc_excluded.zip,
@@ -463,27 +477,28 @@ file to both. In short:
      the rectal gel's claims.
   - `part_d.basis` is `generic` when CMS's brand name is the generic name itself
     (Atorvastatin Calcium), `brand` when it is a trade name (Eliquis). It is a property of the
-    Part D row, so every NDC pointing at one name has the same basis (869 names `brand`, 688
+    Part D row, so every NDC pointing at one name has the same basis (865 names `brand`, 689
     `generic`).
-  - Result (2026-11-04 build, with the join changes of 2026-11 below): 19,902 rows pointing at
-    1,557 names in `part_d_names` (19,199 and 1,456 before the changes); by rate class B
-    1,793/2,250, B-ANDA 62/92, B-BIO 22/36, G 18,025/27,724; OTC 9/2,614. Outlier flag 1 on 67
-    names, which 783 matched rows point at (kept, `outlier: true`); the flag is blank for 1 name
+  - Result (2026-12-02 build, with the join changes of 2026-11 below): 19,937 rows pointing at
+    1,554 names in `part_d_names` (19,232 rows before the changes; in the 2026-11-04 build 19,902
+    rows and 1,557 names, 19,199 and 1,456 before them); by rate class B 1,773/2,225, B-ANDA
+    58/88, B-BIO 23/37, G 18,083/27,807; OTC 9/2,604. Outlier flag 1 on 66 names, which 785
+    matched rows point at (kept, `outlier: true`); the flag is blank for 1 name
     (`Wescaps|B Complex W-C No.20/Folic Acid`, 1 row; `outlier: null`, and its reason says the
-    flag is blank); 2,327 matched rows point at one of the 79 names that carry a `*`, all sharing
-    one FDA route, 160 of them by the route of their product-code record (rule 6).
-    44 names are joined by NDCs in more than one NADAC unit; their `avg_per_unit` reason states
+    flag is blank); 2,367 matched rows point at one of the 82 names that carry a `*`, all sharing
+    one FDA route, 163 of them by the route of their product-code record (rule 6).
+    45 names are joined by NDCs in more than one NADAC unit; their `avg_per_unit` reason states
     the mix, and only the NDCs in the majority unit point at them (rule 5). By join path
-    (`counts.part_d_by_join`): 18,310 by name, 1,418 by generic name, 125 by a release marker and
+    (`counts.part_d_by_join`): 18,354 by name, 1,409 by generic name, 125 by a release marker and
     49 by presentation words.
   - **Reason codes (`row.part_d_unmatched.code`).** Every row without a Part D figure carries
-    one, with `counts.part_d_unmatched` the tally: `mixed_units` 3,329, `no_generic_name` 1,931,
-    `otc_monograph` 1,324, `otc_no_exact_name` 934, `multi_route_minority` 612, `ambiguous_name`
-    502, `generic_name_disagrees` 334, `release_form_conflict` 301, `ambiguous_salt` 194,
-    `otc_generic_name` 168, `no_brand_name` 167, `multi_route_no_identity` 137,
-    `ambiguous_generic` 108, `otc_no_fda_record` 85, `multi_route_tie` 42,
-    `presentation_price_gap` 18, `not_in_data_year` 13, `ambiguous_presentation` 1 (18 codes in
-    use; `no_value` is defined and unused). The text of each code is `PART_D_UNMATCHED` in
+    one, with `counts.part_d_unmatched` the tally (2026-12-02 build): `mixed_units` 3,338,
+    `no_generic_name` 1,943, `otc_monograph` 1,317, `otc_no_exact_name` 931,
+    `multi_route_minority` 612, `ambiguous_name` 507, `generic_name_disagrees` 334,
+    `release_form_conflict` 301, `ambiguous_salt` 191, `otc_generic_name` 170, `no_brand_name`
+    168, `multi_route_no_identity` 149, `ambiguous_generic` 111, `otc_no_fda_record` 83,
+    `multi_route_tie` 32, `presentation_price_gap` 19, `not_in_data_year` 13,
+    `ambiguous_presentation` 1 (18 codes in use; `no_value` is defined and unused). The text of each code is `PART_D_UNMATCHED` in
     `tools/build_drugs.py`; the reader's sentence is `src/core`'s.
   - **Part D join changes (2026-11 review).** `JOIN_CHANGES` in `tools/build_drugs.py`. Every
     build applies all of them and also runs the join with each one alone on the earlier rules,
@@ -550,6 +565,12 @@ file to both. In short:
       OTC monograph check, so it gets `otc_no_fda_record` (BETADINE 5% SPRAY had joined a
       prescription Betadine row at 8.8x).
     - All together: +740 rows (118 names), -37 rows (10 names); 19,199 rows before, 19,902 after.
+      In the 2026-12-02 build (`counts.part_d_join_changes`): +741 rows (120 names), -36 rows
+      (10 names); 19,232 before, 19,937 after. Each change alone, on the same build:
+      `unit_count_in_data_year` +17 (4 names), `rx_forms_by_substance` +133 (2),
+      `exact_generic_name` +405 (33) and -35 (9), `trade_name_release_marker` +125 (36),
+      `trade_name_substance_prefix` +12 (6), `presentation_words` +49 (39),
+      `otc_needs_fda_record` -1 (1). The figures in the headings above are those of the review.
   - **Reviewed exceptions (2026-11-08).** `RELEASE_FORM_EXCEPTIONS`: FDA product records whose
     dosage form leaves out the release form their own label states, read from FDA's label API:
     27241-256 and 60687-767 (pantoprazole for delayed-release suspension, FDA form "FOR
@@ -748,72 +769,110 @@ file to both. In short:
 - **Publisher.** Centers for Medicare & Medicaid Services.
 - **Landing page.** https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices
   (link text "Selected Drug List and Negotiated Prices, also known as Maximum Fair Prices in
-  Statute (ZIP) (November 2, 2026)").
-- **Download URL pattern.** Found on the landing page each run, never built:
+  Statute (ZIP)", followed by its date, "(November 25, 2026)").
+- **Download URL.** Found on the landing page each run, never built. Exactly one link on the
+  page must be this file (the page also links `mfp-explanation-*.zip` files, which are not). Up
+  to the file of 2026-11-02 its address was dated and named the file:
   `https://www.cms.gov/files/zip/cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-YYYYMMDD.zip`.
-  Exactly one link on the page must name a zip of that pattern (the page also links
-  `mfp-explanation-*.zip` files, which are not this file), and the date in the link text, the
-  date in the zip's name and the date in its CSV member's name must agree: that date is the
-  file's as-of date. Today
-  `https://www.cms.gov/files/zip/cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip`
-  (44,196 bytes).
-- **Cadence.** No fixed schedule: CMS posts a new zip, under a new dated name, when the list or a
-  price changes (new selected drugs each year, inflation adjustments for the coming year,
-  deselections, new NDCs). The rows of the 2026-11-02 file carry nine `As of Date`s, from 08/15/2024
-  to 09/21/2026.
+  Since the file of 2026-11-25 it is one address that does not change,
+  `https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip`, and the server names the
+  file it sends in its `Content-Disposition` header:
+  `cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip`,
+  recorded as `served_name` in the manifest and in `sources.mfp`. That name would make the cache
+  path too long for Windows (260 characters), so the file is cached as the address's name with
+  the date added, `selected-drug-list-mfp-data-file-20261125.zip`. The fetcher accepts either
+  kind of address. Either way the date printed with the link, the date in the file's name and the
+  date in its CSV member's name must agree: that date is the file's as-of date. Today 60,269
+  bytes, Last-Modified 2026-11-25.
+- **Cadence.** No fixed schedule: CMS posts a new file when the list or a price changes (new
+  selected drugs each year, inflation adjustments for the coming year, renegotiations,
+  deselections, new NDCs). The rows of the 2026-11-25 file carry six `As of Date`s, from
+  8/15/2024 to 11/23/2026.
 - **Licence and terms.** Neither the page, the CSV nor the Excel copy in the zip states a licence
-  or terms for the file (read 2026-11-08). It is a work of a US federal agency
+  or terms for the file (read 2026-11-08, for the file of 2026-11-02; the CSV of 2026-11-25 is
+  again a header and data rows only). It is a work of a US federal agency
   (https://www.usa.gov/government-copyright: not subject to copyright in the US, no implied
   endorsement, no agency logos without permission), which is what `sources.mfp.license` cites.
 - **File format.** The zip holds the CSV
-  (`CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv`,
-  93,198 bytes) and an Excel copy of it (41,729 bytes), which is not read. The CSV is UTF-8 (no
-  byte-order mark in this file) and is read in memory, never extracted. `fetch_mfp.py` refuses a
-  zip with other than one CSV member, a header other than the 15 columns below, no rows, or a row
-  whose NDC-9, NDC-11, dates, IPAY or prices are not in the file's shape (`00003-0894`,
-  `00003-0894-21`, `MM/DD/YYYY`, `$4.145072`); the old cached zip stays in place.
+  (`CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv`,
+  137,046 bytes) and an Excel copy of it (54,156 bytes), which is not read. The CSV is UTF-8 (no
+  byte-order mark in this file) and is read in memory, never extracted. Since this file the dates
+  are printed without leading zeros (`1/1/2028`). `fetch_mfp.py` refuses a zip with other than one
+  CSV member, a header other than the 18 columns below, no rows, a row whose NDC-9, NDC-11, dates,
+  IPAY or prices are not in the file's shape (`00003-0894`, `00003-0894-21`, `M/D/YYYY`,
+  `$4.145072`), or a row with no start date that has an end date or a price; the old cached zip
+  stays in place.
 - **Columns.** `IPAY`, `Selected Drug Name`, `Active Ingredient Name or Active Moiety Name`,
   `NDC-9`, `NDC-11`, `XREF NDC-11`, `HCPCS Code`, `MFP Effective Date`, `MFP End Date`, `Single MFP
-  per 30 DES`, `NDC-9 MFP per Unit Price`, `HCPCS Code Dosage Price`, `As of Date`, `Type of
-  Update`, `Remarks`. Used: the first five, the two dates and the two prices. Not written:
-  `XREF NDC-11` and `HCPCS Code Dosage Price` (blank on every row), `HCPCS Code` (19 rows: Cimzia J0717, Cosentyx J3247, Entyvio J3380, Orencia J0129 and
-  Xolair J2357), `As of Date`, `Type of Update` and `Remarks` (they explain a row; the dates and
-  prices are what apply).
-- **What is in the 2026-11-02 file.** 556 rows; 39 selected drugs (10 with IPAY 2026, 15 with
-  2027, 14 with 2028); 216 NDC-9s, 210 of them with at least one row that applies. Types of
-  update: New IPAY 229, End Date 109, Deselect 99, Inflation 85, New NDC 20, HCPCS Code Removed 12,
-  Recalc 2.
+  per 30 DES`, `NDC-9 MFP per Unit Price`, `HCPCS Code Dosage`, `HCPCS Code Dosage Price`, `HCPCS
+  MFP Effective Date`, `HCPCS MFP End Date`, `As of Date`, `Type of Update`, `Remarks`. The file of
+  2026-11-25 added `HCPCS Code Dosage`, `HCPCS MFP Effective Date` and `HCPCS MFP End Date` to the
+  15 columns of the earlier files. Used: the first five, the two MFP dates and the two prices. Not
+  written: `XREF NDC-11` (blank on every row); the HCPCS columns, a negotiated price per HCPCS
+  billing unit rather than per NDC (`HCPCS Code` on 19 rows: Cimzia J0717, Cosentyx J3247,
+  Entyvio J3380, Orencia J0129 and Xolair J2357; a dosage such as `1 MG`, a price and a start of
+  1/1/2028 on 10 of them, those of Cimzia, Cosentyx, Entyvio and Orencia; `HCPCS MFP End Date`
+  blank on every row); `As of Date`, `Type of Update` and `Remarks` (they explain a row; the dates
+  and prices are what apply).
+- **What is in the 2026-11-25 file.** 736 rows; 39 selected drugs (10 with IPAY 2026, 15 with
+  2027 and 15 with 2028: Tradjenta, IPAY 2027, is listed again under 2028 for its renegotiated
+  price); 216 NDC-9s, 200 of them with at least one row that applies. Types of update: End Date
+  289, Inflation 176, Deselect 164, New IPAY 74, Deselection Determination 21, New NDC 6,
+  Renegotiation 4, Recalc 2. 144 rows that apply start on 2026-01-01, 2 on 2026-06-01, 245 on
+  2027-01-01 and 254 on 2028-01-01.
   - **Rows that never apply.** 70 rows end before they start: 59 Deselect rows running from
     2027-01-01 to 2026-12-31 (NDCs deselected from the program with an end date of 2026-12-31,
     whose 2027 rows are withdrawn this way, prices still printed) and 11 End Date rows from 2026-01-01 to 2025-12-31
     (NDCs removed from the list or whose package size changed). The builder drops them before
     reading their prices; 6 NDC-9s have only such rows and are not written
     (`counts.mfp_file_void_rows`, `counts.mfp_ndc9_void_only`).
-  - **IPAY 2028.** 95 rows, 59 NDC-9s of 14 drugs, from 2028-01-01 with both prices blank: CMS
-    has not set them. They are written as a price entry with no price records, never as 0. The
-    builder refuses a row with one price blank and the other not.
-  - **Future prices.** 245 rows that apply start on 2027-01-01: 85 inflation adjustments of IPAY
-    2026 prices and 160 first prices of IPAY 2027 drugs (144 rows that apply start on 2026-01-01). Eliquis 5 mg (NDC-9
-    00003-0894): $231.00 per 30-day equivalent supply and $4.145072 per unit from 2026-01-01 to
-    2026-12-31, then $237.25 and $4.257193 from 2027-01-01 with no end date.
+  - **Rows with no date and no price.** 21 rows, 12 of Xeljanz and 9 of Xolair, both selected for
+    2028: `Type of Update` "Deselection Determination", as of 11/23/2026, with start date, end date
+    and both prices blank, and a remark that begins "MFP not established due to deselection
+    determination". They never apply. The builder counts them and leaves them out; their 10
+    NDC-9s have no other row and are not written (`counts.mfp_file_undated_rows`,
+    `counts.mfp_ndc9_undated_only`). A row with no start date but an end date or a price stops
+    the fetch and the build.
+  - **IPAY 2028.** 99 rows of 15 drugs. 74 New IPAY rows give 12 drugs their first prices from
+    2028-01-01 (Anoro Ellipta, Biktarvy, Cimzia, Cosentyx, Entyvio, Erleada, Kisqali, Lenvima,
+    Orencia, Rexulti, Trulicity and Verzenio); 4 Renegotiation rows give Tradjenta (NDC-9
+    00597-0140) a new price from 2028-01-01, $81.00 per 30-day equivalent supply and $2.900133 per
+    unit, after its 2027 price ($78.00 and $2.794808) was end-dated 2027-12-31; the other 21 are
+    the Xeljanz and Xolair rows above. In the file of 2026-11-02 the 95 IPAY 2028 rows (59 NDC-9s
+    of 14 drugs) started on 2028-01-01 with both prices blank, and were written as entries with no
+    price; none is left. The builder still refuses a row with one price blank and the other not.
+  - **Future prices.** The 245 rows that apply from 2027-01-01 are the 2027 prices of IPAY 2026
+    drugs (85) and the first prices of IPAY 2027 drugs (160). The 254 from 2028-01-01 are 176
+    inflation adjustments (49 rows of IPAY 2026 drugs, 127 of IPAY 2027), the 74 first prices of
+    IPAY 2028 drugs and Tradjenta's 4. Every 2027 price now ends on 2027-12-31, and every 2028
+    price has no end date. Eliquis 5 mg (NDC-9 00003-0894): $231.00 per 30-day equivalent supply and
+    $4.145072 per unit from 2026-01-01 to 2026-12-31, $237.25 and $4.257193 from 2027-01-01 to
+    2027-12-31, then $245.23 and $4.400440 (written 4.40044) from 2028-01-01 with no end date.
+  - **Drugs that leave.** Every row that applies of Entresto, NovoLog/Fiasp, Stelara and Xarelto
+    ends on 2026-12-31, and of Farxiga, Januvia, Janumet, Ofev and Pomalyst on 2027-12-31.
   - **Price corrections.** A per-unit price can change while the 30-day price does not: Entresto
     Sprinkle 00078-1231 is $1.229167 per unit from 2026-01-01 to 2026-05-31 ("Imputed price end
     dated to 05/31/2026") and $5.521349 from 2026-06-01 ("Price recalculated based on sufficient
     NDC data"), both at $295.00 for 30 days.
 - **How it is read.** `read_mfp` in `tools/build_drugs.py`: rows of one NDC-9 that differ only in
   the NDC-11 or the unused columns, with the same dates and prices, become one price entry. One
-  NDC-9 must never have two different prices for the same day, nor be listed under two selected
-  drugs, ingredients or IPAYs: the build stops rather than pick one. Every remaining price entry is
-  written, in force or not; `src/core` decides which applies on a date.
+  NDC-9 may be listed under two IPAYs of one drug (Tradjenta's, 2027 and 2028): the entry's
+  `ipay` is the first, and each per-unit price's reason names the IPAY of its own row. One NDC-9
+  must never have two different prices for the same day, nor be listed under two selected drugs
+  or ingredients, nor carry the same price and dates under two IPAYs: the build stops rather than
+  pick one. Every remaining price entry is written, in force or not; `src/core` decides which
+  applies on a date.
 - **How it is joined.** By NDC-9: a NADAC row whose NDC-11 begins with a listed NDC-9 carries that
   NDC-9's `mfp` block. CMS lists NDC-11s too, and `ndc11_listed` says whether the row's own NDC-11
-  is among them: in this build it is on 188 of the 189 rows; the exception is AUSTEDO XR
-  TITR(12-18-24-30 MG), 68546-0477-28, whose NDC-9 CMS lists under other packages. Results: 189
-  NADAC rows (123 descriptions; NADAC prices 148 of them per EA and 41 per ML) carry the prices of
-  120 of the 210 NDC-9s (39 NDC-9s of IPAY 2026, 57 of 2027, 24 of 2028), covering 27 of the 39
-  drugs. The other 90 NDC-9s are in `mfp_without_nadac`: 48 of drugs no NADAC row has at all
-  (Calquence, Entyvio, Erleada, Ibrance, Imbruvica, Lenvima, Ofev, Pomalyst, Verzenio, Xifaxan,
-  Xolair and Xtandi), 42 of drugs NADAC has under another NDC-9 (`counts.mfp_*`).
+  is among them: in this build it is on 185 of the 186 rows; the exception is AUSTEDO XR
+  TITR(12-18-24-30 MG), 68546-0477-28, whose NDC-9 CMS lists under other packages. Results: 186
+  NADAC rows (120 descriptions; NADAC prices 145 of them per EA and 41 per ML) carry the prices of
+  117 of the 200 NDC-9s (39 NDC-9s of IPAY 2026, 57 of 2027, 21 of 2028), covering 26 of the 37
+  drugs with a row that applies; 112 of those rows (82 NDC-9s) have a price from 2028-01-01. The
+  3 rows of Xeljanz that carried a block in the 2026-11-04 build carry none: CMS set no price.
+  The other 83 NDC-9s are in `mfp_without_nadac`: 44 of drugs no NADAC row has at all
+  (Calquence, Entyvio, Erleada, Ibrance, Imbruvica, Lenvima, Ofev, Pomalyst, Verzenio, Xifaxan
+  and Xtandi), 39 of drugs NADAC has under another NDC-9 (`counts.mfp_*`).
 - **Known caveats.**
   - The file does not name the unit of `NDC-9 MFP per Unit Price`; the record's `per` is `unit`
     and its reason says so. Whether it is NADAC's pricing unit for the same NDC is not stated.
@@ -822,8 +881,10 @@ file to both. In short:
     is not a package price.
   - The negotiated price is what the negotiation program sets for Medicare. It is not a cash
     price and not what a patient pays, and OpenBill computes no spread or multiple against it.
-  - A 2026 price stops applying on 2026-12-31; the 2027 entries are already in the file, so a page
-    that shows a negotiated price must say which period it is for.
+  - A price applies for its own period: the 2026 prices stop on 2026-12-31 and the 2027 prices
+    on 2027-12-31, and the 2027 and 2028 entries are already in the file. A page that shows a
+    negotiated price must say which period it is for, and shows a later one as a future price,
+    "From 2028-01-01: ...", never as today's ([decision 80](DECISIONS.md#80-negotiated-prices-for-2028-from-the-cms-file-of-2026-11-25)).
 
 ## `medicaid_fees` — State Medicaid dispensing fees (hand transcription)
 
@@ -904,7 +965,8 @@ pinned to the file `data/drugs.json` was built from (decision 12). For each entr
    Find the rows of the entry's NDC-9 (and NDC-11) for the period the entry names, and check the
    cell (`NDC-9 MFP per Unit Price` or `Single MFP per 30 DES`) against the value at the entry's
    `path` in `data/drugs.json`. `prices.N` counts price entries in order of start date, so check
-   that `N` still points at the same period: a new period in the file moves the later ones.
+   that `N` still points at the same period: a new period in the file moves the later ones. (The
+   file of 2026-11-25 added a period from 2028-01-01 after the others, so no earlier `N` moved.)
 2. **`medicaid_fees` entries** (`fee-*`, `where` `medicaid_dispensing_fees` with a `key`). Only
    after the new quarter has been transcribed. Open the new PDF, read the entry's page (for
    example `pdftotext -raw -enc UTF-8 -f 21 -l 21`), find the jurisdiction's fee cell, and check

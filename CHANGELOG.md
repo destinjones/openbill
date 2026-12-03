@@ -95,6 +95,16 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Changed
 
+- Data refresh: the NADAC file of 2026-12-02 (was 2026-11-04), 30,157 NDCs in 5,950 products (was
+  30,102 in 5,955), the FDA NDC Directory of 2026-12-02 and Medicare's negotiated price file of
+  2026-11-25 (was 2026-11-02), which adds the prices from 2028-01-01. Part D (data year 2024), the
+  Part B limits (October 2026 quarter) and the fee table (quarter ending September 2026) did not
+  change. The showcase now reads: average invoice price $3.71, Medicare Part D gross cost for 2024
+  $46.50, 12.5 times, `estimated`; NADAC + median Medicaid fee $14.21.
+- A card with a negotiated price lists every later price the same way, each from its own start
+  date ("From 2027-01-01: ...", then "From 2028-01-01: ..."), and never as today's price. The
+  line that said CMS had not posted the 2028 prices is gone; Xeljanz and Xolair, dropped before
+  CMS set a price, show none (decision 80).
 - Data refresh: the NADAC file of 2026-11-04 (was 2026-10-14), 30,102 NDCs in 5,955 products (was
   30,031 in 5,936), and the FDA NDC Directory of 2026-11-06. Part D (data year 2024) and the Part B
   limits (October 2026 quarter) did not change. Schema `openbill.drugs/4`; `data/drugs.json` is
