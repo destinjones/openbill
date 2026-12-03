@@ -161,6 +161,15 @@ export function computeBuildId() {
 const IMPORT_RE = /^import \{ ([A-Za-z_$][\w$]*(?:, [A-Za-z_$][\w$]*)*) \} from '(\.\.?\/[^']+\.js)';$/;
 const EXPORT_RE = /^export (async function\*? |function\*? |const |class )([A-Za-z_$][\w$]*)/;
 
+/**
+ * Modules the page carries only in part: the top-level declarations that the names the page
+ * imports from them reach (pruneModule()). src/core/related.js holds the drug pages' class tables
+ * beside the siblings and the generic row the card uses (decision 84); the rest stays out of the page.
+ */
+export const PRUNED = Object.freeze(['src/core/related.js']);
+
+const DECL_RE = /^(?:async function\*? |function\*? |const |let |class )([A-Za-z_$][\w$]*)/;
+
 const REGEX_AFTER_WORDS = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof', 'yield', 'await']);
 
 /**
@@ -331,14 +340,57 @@ export function parseModule(rel, source) {
 }
 
 /**
+ * Keep only the top-level declarations of a parsed module that `roots` reach: a declaration is
+ * kept when a root names it, or when the code of a kept one (its comments aside) mentions its name.
+ * A declaration runs from its first line to the next top-level declaration; the lines before the
+ * first one are kept. One name per declaration: a top-level line that is neither a declaration, a
+ * comment nor a closing bracket throws, since dropping the declaration above it would drop it too.
+ * @param {{ rel: string, exports: string[], body: string }} mod parseModule()'s result
+ * @param {Iterable<string>} roots the names other modules import from it
+ * @returns {{ body: string, exports: string[], dropped: string[] }}
+ */
+export function pruneModule(mod, roots) {
+  const lines = mod.body.split('\n');
+  const code = codeLineStarts(mod.body, mod.rel);
+  const decls = [];
+  lines.forEach((line, i) => {
+    if (!code[i] || !/^\S/.test(line) || /^(\/\/|\/\*|[}\])])/.test(line)) return;
+    const m = DECL_RE.exec(line);
+    if (!m) throw new Error(`${mod.rel}:${i + 1}: cannot prune a module with a top-level statement that is not a declaration: ${line.trim()}`);
+    if (decls.some((d) => d.name === m[1])) throw new Error(`${mod.rel}:${i + 1}: ${m[1]} is declared twice`);
+    decls.push({ name: m[1], start: i });
+  });
+  decls.forEach((d, k) => {
+    d.end = k + 1 < decls.length ? decls[k + 1].start : lines.length;
+    d.code = stripComments(lines.slice(d.start, d.end).join('\n'));
+  });
+  const named = (text, name) => new RegExp(`(^|[^\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(text);
+  const keep = new Set();
+  const todo = [...roots];
+  while (todo.length) {
+    const name = todo.pop();
+    if (keep.has(name)) continue;
+    const d = decls.find((x) => x.name === name);
+    if (!d) throw new Error(`${mod.rel}: ${name} is imported but not declared at the top level`);
+    keep.add(name);
+    for (const o of decls) if (!keep.has(o.name) && o !== d && named(d.code, o.name)) todo.push(o.name);
+  }
+  const out = decls.length ? lines.slice(0, decls[0].start) : lines.slice();
+  for (const d of decls) if (keep.has(d.name)) out.push(...lines.slice(d.start, d.end));
+  return { body: out.join('\n'), exports: mod.exports.filter((n) => keep.has(n)), dropped: decls.filter((d) => !keep.has(d.name)).map((d) => d.name) };
+}
+
+/**
  * Bundle the entry and every module it imports, transitively, into one classic script.
  * Modules are ordered so each comes after its imports (a cycle throws), each runs in its own
  * function scope that returns its exports, and imports are wired by destructuring.
+ * A module in `pruned` keeps only what the modules importing it reach (pruneModule()).
  * @param {string} [entry]
  * @param {(rel: string) => string} [read]
+ * @param {readonly string[]} [pruned]
  * @returns {{ code: string, modules: string[] }}
  */
-export function bundle(entry = ENTRY, read = readText) {
+export function bundle(entry = ENTRY, read = readText, pruned = PRUNED) {
   const mods = new Map();
   const order = [];
   const top = `${entry.split('/')[0]}/`; // src/ for the page
@@ -366,6 +418,15 @@ export function bundle(entry = ENTRY, read = readText) {
     order.push(rel);
   };
   visit(entry, []);
+
+  for (const rel of order) {
+    if (!pruned.includes(rel) || rel === entry) continue;
+    const roots = new Set();
+    for (const m of mods.values()) for (const imp of m.imports) if (imp.from === rel) imp.names.forEach((n) => roots.add(n));
+    const mod = mods.get(rel);
+    const cut = pruneModule(mod, roots);
+    mods.set(rel, { ...mod, body: cut.body, exports: cut.exports });
+  }
 
   const varName = new Map(order.map((rel, i) => [rel, `__m${i}`]));
   const parts = ["(function () {\n'use strict';\n"];

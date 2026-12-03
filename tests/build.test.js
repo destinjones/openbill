@@ -17,6 +17,8 @@ import {
   stripComments,
   pageScript,
   parseModule,
+  pruneModule,
+  PRUNED,
   codeLineStarts,
   cspFor,
   DEFAULT_PRODUCT,
@@ -498,6 +500,66 @@ test('the bundler refuses imports outside the entry folder and a bundle that fai
   assert.throws(() => bundle('a/entry.js', reader({ 'a/entry.js': 'undefinedName();\n' })), /the bundle fails when it runs: .*undefinedName/);
   // The real page bundle runs against an empty page without throwing.
   assert.ok(bundle().code.length > 1000);
+});
+
+// Decision 84: the card uses siblings() and genericOption() from src/core/related.js, which also
+// holds the drug pages' class tables; the page carries only what the card reaches.
+test('a pruned module keeps only the declarations its importers reach', () => {
+  const reader = (map) => (rel) => {
+    if (!(rel in map)) throw new Error('no such file');
+    return map[rel];
+  };
+  const lib = [
+    '// A header comment, kept.',
+    "import { c } from './c.js';",
+    'const TABLE = [1, 2];',
+    '',
+    '/** Used by a(). */',
+    'function helper(x) {',
+    '  return x + TABLE.length + c;',
+    '}',
+    '',
+    'export function a(x) {',
+    '  return helper(x);',
+    '}',
+    '',
+    '// big is named here, in a comment only',
+    'export function unused() {',
+    '  return big.n;',
+    '}',
+    'export const big = Object.freeze({',
+    '  n: 1,',
+    '});',
+    '',
+  ].join('\n');
+  const files = { 'a/entry.js': "import { a } from './lib.js';\nglobalThis.out = a(1);\n", 'a/lib.js': lib, 'a/c.js': 'export const c = 10;\n' };
+  const { code } = bundle('a/entry.js', reader(files), ['a/lib.js']);
+  assert.match(code, /return \{ a \};/);
+  assert.match(code, /function helper\(x\)/);
+  assert.match(code, /const TABLE = /);
+  assert.match(code, /A header comment, kept\./);
+  assert.doesNotMatch(code, /function unused|const big/);
+  const ctx = vm.createContext({});
+  new vm.Script(code).runInContext(ctx);
+  assert.equal(ctx.out, 13, 'the pruned module still runs');
+  assert.match(bundle('a/entry.js', reader(files), []).code, /function unused/, 'a module not listed is kept whole');
+
+  const parsed = parseModule('a/lib.js', lib);
+  assert.deepEqual(pruneModule(parsed, ['unused']).dropped, ['TABLE', 'helper', 'a'], 'unused reaches big, and nothing else');
+  assert.throws(() => pruneModule(parsed, ['nope']), /nope is imported but not declared/);
+  const withStatement = (extra) => () => bundle('a/entry.js', reader({ ...files, 'a/lib.js': lib + extra }), ['a/lib.js']);
+  assert.throws(withStatement('console.log(TABLE);\n'), /not a declaration: console\.log/);
+  assert.throws(withStatement('const { d } = big;\n'), /not a declaration/, 'one name per declaration');
+  assert.throws(withStatement('function a() {}\n'), /a is declared twice/);
+
+  // The page: related.js without the drug pages' class tables.
+  assert.deepEqual(PRUNED, ['src/core/related.js']);
+  const page = bundle().code;
+  const from = page.indexOf('// ---- src/core/related.js');
+  const rel = page.slice(from, page.indexOf('\n// ---- src/', from + 1));
+  for (const kept of ['function siblings(', 'function genericOption(', 'function exactGenericSiblings(', 'function cmpNatural(']) assert.ok(rel.includes(kept), kept);
+  for (const gone of ['function classStanding(', 'function related(', 'function classIndex(', 'function partDClaims(', 'const SIBLING_LIMIT']) assert.ok(!rel.includes(gone), gone);
+  assert.match(rel, /return \{ cmpNatural, epcName, siblings, exactGenericSiblings, genericOption \};/);
 });
 
 // Decision 53: one lookbehind stopped the whole page from parsing in Safari below 16.4, which then
