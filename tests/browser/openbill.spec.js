@@ -2675,7 +2675,8 @@ test('with JavaScript off: a heading, a plain sentence and the plain pages, with
 
 test('with the script blocked or unparseable, the loading line itself has the way out', async ({ page }, info) => {
   const html = readFileSync(path.join(ROOT, 'openbill.html'), 'utf8');
-  const at = html.lastIndexOf('</script>');
+  // The page's script is its one <script> without attributes, before the data block (decision 78).
+  const at = html.indexOf('</script>', html.indexOf('<script>'));
   // One character more, so the script no longer matches its CSP hash: what a filter or an old engine
   // leaves, a page that never starts.
   const file = path.join(mkdtempSync(path.join(os.tmpdir(), `openbill-${info.project.name}-`)), 'blocked.html');

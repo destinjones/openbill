@@ -271,14 +271,39 @@ function aliasGenerics(row) {
  * @param {{ aliases?: Iterable<{ name: string, generics?: string[], generic?: string, source: string, date?: string|null }>, negotiated?: Iterable<{ names: string[], ingredient?: string|null, prices: { effective_date: string|null, end_date: string|null, priced: boolean }[] }>, nadacAsOf?: string|null }} [opts]
  * @returns {{ products: Product[], entries: object[], byNdc: Map<string, number>, byCode: Map<string, number[]>, vocab: Map<string, number>, facts: object[], aliases: Map<string, object>, known: Map<string, object>, extra: Map<string, number>, starts: Set<string>, tokensOf: string[][], nadacAsOf: string|null }}
  */
-export function buildIndex(products, { aliases = [], negotiated = [], nadacAsOf = null } = {}) {
+export function buildIndex(products, opts) {
+  const steps = buildIndexSteps(products, opts);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+// Products, aliases and negotiated rows between two pauses of buildIndexSteps().
+const INDEX_SLICE = 500;
+
+/**
+ * buildIndex() as a generator: it pauses (yields) after every INDEX_SLICE products, aliases or
+ * negotiated rows and between its phases, and returns the same index. The page runs it a slice at
+ * a time so no one task is long (decision 78); buildIndex() runs it straight through.
+ * @param {Product[]} products
+ * @param {object} [opts] as for buildIndex()
+ * @returns {Generator<undefined, ReturnType<typeof buildIndex>, void>}
+ */
+export function buildIndexSteps(products, opts) {
+  return indexSteps(products, opts);
+}
+
+/** The generator behind buildIndexSteps(), which exports it as a plain function (the bundler's conventions). */
+function* indexSteps(products, { aliases = [], negotiated = [], nadacAsOf = null } = {}) {
   const entries = [];
   const byNdc = new Map();
   const byCode = new Map();
   const vocab = new Map();
   const starts = new Set();
   const tokensOf = [];
-  products.forEach((p, i) => {
+  for (let i = 0; i < products.length; i++) {
+    if (i % INDEX_SLICE === INDEX_SLICE - 1) yield;
+    const p = products[i];
     for (const ndc of p.ndcs) {
       byNdc.set(ndc, i);
       const code = ndc.slice(0, 9);
@@ -304,9 +329,15 @@ export function buildIndex(products, { aliases = [], negotiated = [], nadacAsOf 
     }
     tokensOf.push([...all]);
     for (const w of words) vocab.set(w, (vocab.get(w) || 0) + 1);
-  });
-  const facts = products.map(factsOf);
+  }
+  const facts = [];
+  for (let i = 0; i < products.length; i++) {
+    if (i % INDEX_SLICE === INDEX_SLICE - 1) yield;
+    facts.push(factsOf(products[i]));
+  }
+  yield;
   rankProducts(products, facts);
+  yield;
 
   const aliasMap = new Map();
   const known = new Map();
@@ -328,7 +359,9 @@ export function buildIndex(products, { aliases = [], negotiated = [], nadacAsOf 
     if (tokens.length) starts.add(tokens[0]);
     for (const t of tokens) if (t.length >= SUGGEST_MIN_LENGTH && WORD_RE.test(t) && !vocab.has(t)) extra.set(t, 0);
   };
+  let n = 0;
   for (const a of aliases) {
+    if (++n % INDEX_SLICE === 0) yield;
     if (!a || typeof a.name !== 'string') continue;
     const key = normalizeQuery(a.name);
     const generics = aliasGenerics(a);
@@ -340,11 +373,12 @@ export function buildIndex(products, { aliases = [], negotiated = [], nadacAsOf 
     learn(a.name, { alias: row, generics });
     for (const g of generics) learn(g, { generics: [g] });
   }
-  for (const n of negotiated) {
-    if (!n || !Array.isArray(n.names)) continue;
-    const generics = typeof n.ingredient === 'string' && n.ingredient.trim() ? [n.ingredient] : [];
-    for (const name of n.names) if (typeof name === 'string') learn(name, { generics, negotiated: n });
-    for (const g of generics) learn(g, { generics, negotiated: n });
+  for (const row of negotiated) {
+    if (++n % INDEX_SLICE === 0) yield;
+    if (!row || !Array.isArray(row.names)) continue;
+    const generics = typeof row.ingredient === 'string' && row.ingredient.trim() ? [row.ingredient] : [];
+    for (const name of row.names) if (typeof name === 'string') learn(name, { generics, negotiated: row });
+    for (const g of generics) learn(g, { generics, negotiated: row });
   }
   for (const k of known.values()) Object.freeze(k.generics);
   return { products, entries, byNdc, byCode, vocab, facts, aliases: aliasMap, known, extra, starts, tokensOf, nadacAsOf: typeof nadacAsOf === 'string' ? nadacAsOf : null };

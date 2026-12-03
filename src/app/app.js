@@ -2,8 +2,8 @@
 // nothing itself. Every value written into HTML goes through esc().
 
 import { esc, safeHref } from '../core/esc.js';
-import { unpackDrugs, linkRows } from '../core/pack.js';
-import { groupProducts, buildIndex, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
+import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
+import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
 import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, RULES } from '../core/rules.js';
 import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
@@ -1920,9 +1920,7 @@ async function inflate(descriptor) {
     inflater = null;
   }
   if (!inflater) throw new PlainError(CANNOT_UNPACK);
-  const bin = atob(descriptor.data);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const bytes = base64Bytes(descriptor.data);
   const stream = new Blob([bytes]).stream().pipeThrough(inflater);
   const buf = new Uint8Array(await new Response(stream).arrayBuffer());
   if (buf.length !== descriptor.json_bytes) {
@@ -1940,15 +1938,224 @@ function nextTask() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+// The longest stretch of start-up work between two hand-backs, in ms (decision 78: no task at 6x
+// CPU over 600 ms, where unpacking and the search index used to take over a second each).
+const SLICE_MS = 80;
+
+// When the current slice of start-up work began. Work that goes on in promise callbacks stays in
+// one task, so every piece of it counts against the same slice.
+let sliceFrom = 0;
+
+/** Hands the main thread back if the current slice has run SLICE_MS. */
+async function yieldIfDue() {
+  if (performance.now() - sliceFrom < SLICE_MS) return;
+  await nextTask();
+  sliceFrom = performance.now();
+}
+
+/**
+ * Runs step() until it returns true, handing the main thread back whenever SLICE_MS have gone by.
+ * Returns the ms spent in step() itself, the hand-backs left out.
+ */
+async function inSlices(step) {
+  let spent = 0;
+  let from = performance.now();
+  for (;;) {
+    const done = step();
+    const now = performance.now();
+    spent += now - from;
+    if (done) return Math.round(spent);
+    await yieldIfDue();
+    from = performance.now();
+  }
+}
+
+/** The bytes of base64 text: Uint8Array.fromBase64 where the browser has it, else atob. */
+function base64Bytes(text) {
+  if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(text);
+  const bin = atob(text);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+// How often the page looks at the data block while it downloads, in ms.
+const STREAM_POLL_MS = 50;
+
+/**
+ * Starts reading the data block while the page is still downloading it (decision 78). The page's
+ * script comes before the block, and the parser hands the block's text over as it arrives, so the
+ * base64 that has come is inflated, and the chunks of packed JSON it completes are unpacked, while
+ * the rest downloads: on a slow network most of the unpacking is done when the last byte comes.
+ * Nothing read here is shown or used before finishStream() has checked the whole block's length
+ * and sha256. Returns null when there is nothing to gain (the page is already parsed, or the
+ * browser cannot inflate); start() then reads the block the ordinary way.
+ */
+function streamData() {
+  if (document.readyState !== 'loading' || typeof DecompressionStream !== 'function') return null;
+  let inflater;
+  try {
+    inflater = new DecompressionStream('deflate-raw');
+  } catch {
+    return null;
+  }
+  const s = {
+    failed: false,
+    begin: -1, // where the base64 starts in the block's text
+    consumed: 0, // how far into the block's text the base64 has been fed to the inflater
+    sawEnd: false,
+    writer: inflater.writable.getWriter(),
+    parts: [], // the inflated bytes, in order
+    size: 0,
+    header: null,
+    unpacker: null,
+    tail: [],
+    work_ms: 0,
+  };
+  const reader = inflater.readable.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const lines = packedTextReader();
+  const take = (piece) => {
+    if (!s.header) {
+      s.header = piece;
+      s.unpacker = createUnpacker(piece);
+    } else s.unpacker.add(piece);
+  };
+  s.writer.closed.catch(() => {
+    s.failed = true;
+  });
+  // The inflated text a line at a time: the header first, then each chunk, unpacked in slices.
+  // After a failure it goes on reading, so the inflater is never left waiting.
+  s.reading = (async () => {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      s.parts.push(value);
+      s.size += value.length;
+      if (s.failed) continue;
+      try {
+        await yieldIfDue();
+        for (const read of lines.push(decoder.decode(value, { stream: true }))) {
+          take(read());
+          await yieldIfDue();
+        }
+        if (s.unpacker && !s.unpacker.caughtUp()) s.work_ms += await inSlices(() => s.unpacker.step(250) || s.unpacker.caughtUp());
+      } catch {
+        s.failed = true;
+      }
+    }
+  })().catch(() => {
+    s.failed = true;
+  });
+  s.finishText = () => {
+    decoder.decode();
+    for (const fields of lines.end()) {
+      if (!s.header) take(fields);
+      else s.tail.push(fields);
+    }
+  };
+  // Feed the base64 that has arrived, in whole groups of four characters, up to the closing quote.
+  const feed = () => {
+    if (s.failed || s.sawEnd) return;
+    const block = document.getElementById('openbill-data');
+    const node = block && block.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) return;
+    if (s.begin < 0) {
+      const at = node.substringData(0, Math.min(node.length, 2000)).indexOf('"data":"');
+      if (at < 0) return;
+      s.begin = at + 8;
+      s.consumed = s.begin;
+    }
+    let piece = node.substringData(s.consumed, node.length - s.consumed);
+    const quote = piece.indexOf('"');
+    if (quote >= 0) {
+      piece = piece.slice(0, quote);
+      s.sawEnd = true;
+      // The whole block came before the first look: there is no download left to overlap, so it is
+      // read whole, in one go, once the page is parsed.
+      if (s.consumed === s.begin) {
+        s.failed = true;
+        return;
+      }
+    }
+    piece = piece.slice(0, piece.length - (piece.length % 4));
+    if (!piece) return;
+    s.consumed += piece.length;
+    s.writer.write(base64Bytes(piece)).catch(() => {
+      s.failed = true;
+    });
+  };
+  const poll = () => {
+    try {
+      feed();
+    } catch {
+      s.failed = true;
+    }
+    if (document.readyState === 'loading' && !s.failed) setTimeout(poll, STREAM_POLL_MS);
+  };
+  poll();
+  return s;
+}
+
+/**
+ * The doc from a block read by streamData(), once the page is parsed: the base64 not yet fed is fed,
+ * the inflated bytes are checked against the block's json_bytes and sha256, and the last chunks are
+ * unpacked. Returns null if anything is not as the block says, or went wrong on the way; start()
+ * then reads the block again the ordinary way, which says what is wrong in the page's own words.
+ */
+async function finishStream(s, descriptor) {
+  s.sawEnd = true; // a poll still due feeds nothing now: what is left is fed here, or not at all
+  const doc = await finishRead(s, descriptor);
+  if (!doc) s.failed = true; // and the reading loop drops what it still holds
+  return doc;
+}
+
+async function finishRead(s, descriptor) {
+  try {
+    if (s.failed || s.begin < 0 || !descriptor || typeof descriptor.data !== 'string') return null;
+    const text = $('openbill-data').textContent;
+    if (text.indexOf('"data":"') + 8 !== s.begin) return null;
+    const rest = descriptor.data.slice(s.consumed - s.begin);
+    s.consumed += rest.length;
+    if (rest) await s.writer.write(base64Bytes(rest));
+    await s.writer.close();
+    await s.reading;
+    if (s.failed || s.size !== descriptor.json_bytes) return null;
+    const buf = new Uint8Array(s.size);
+    let at = 0;
+    for (const part of s.parts) {
+      buf.set(part, at);
+      at += part.length;
+    }
+    if ((await sha256Of(buf)) !== descriptor.sha256) return null;
+    s.finishText();
+    if (!s.unpacker) return null;
+    s.work_ms += await inSlices(() => s.unpacker.step(250));
+    for (const fields of s.tail) Object.assign(s.header, fields);
+    return s.unpacker.doc();
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves once the parser has reached the end of the page (and so of the data block). */
+function pageParsed() {
+  if (document.readyState !== 'loading') return Promise.resolve();
+  return new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+}
+
 async function start() {
   try {
     pointSavedCopyAtSite();
     bind();
     $('card').setAttribute('aria-busy', 'true');
     app.build = JSON.parse($('openbill-build').textContent);
+    // The script runs before the data block: it reads the block as it arrives, then checks all of it.
+    const stream = streamData();
+    await pageParsed();
     const t0 = performance.now();
-    const text = await inflate(JSON.parse($('openbill-data').textContent));
-    const t1 = performance.now();
+    const descriptor = JSON.parse($('openbill-data').textContent);
+    let doc = stream ? await finishStream(stream, descriptor) : null;
     // Each stage in its own task. Each one is timed by itself, so the timings stay comparable.
     const timings = {};
     const stage = async (name, work) => {
@@ -1958,8 +2165,22 @@ async function start() {
       timings[name] = Math.round(performance.now() - t);
       return out;
     };
-    const packed = await stage('parse_ms', () => JSON.parse(text));
-    app.doc = await stage('unpack_docs_ms', () => unpackDrugs(packed));
+    let t1 = performance.now();
+    timings.streamed = Boolean(doc);
+    if (doc) {
+      // Read as it arrived: the parsing and unpacking were done in slices during the download.
+      timings.parse_ms = 0;
+      timings.unpack_docs_ms = stream.work_ms;
+    } else {
+      const text = await inflate(descriptor);
+      t1 = performance.now();
+      const packed = await stage('parse_ms', () => JSON.parse(text));
+      await nextTask();
+      const unpacker = createUnpacker(packed);
+      timings.unpack_docs_ms = await inSlices(() => unpacker.step(250));
+      doc = unpacker.doc();
+    }
+    app.doc = doc;
     const t2 = performance.now();
     const rows = await stage('link_ms', () => linkRows(app.doc));
     app.partDContext = await stage('context_ms', () => partDNameContext(rows));
@@ -1974,7 +2195,15 @@ async function start() {
     const t3 = performance.now();
     await nextTask();
     const t4 = performance.now();
-    app.index = buildIndex(app.products, searchTables(app.doc));
+    // The index a slice at a time: the page takes input between slices, and typing waits for it as before.
+    const steps = buildIndexSteps(app.products, searchTables(app.doc));
+    let built = null;
+    timings.index_work_ms = await inSlices(() => {
+      const next = steps.next();
+      if (next.done) built = next.value;
+      return next.done;
+    });
+    app.index = built;
     const input = $('q');
     input.removeAttribute('placeholder');
     const inBox = document.activeElement === input;
