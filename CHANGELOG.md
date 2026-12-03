@@ -59,8 +59,8 @@ Data refreshes are listed too, with the source dates they bring in.
   price from any cash-price company or pharmacy site. `medicaidFeeMedian()`, `medicaidFormula()` and the `medicaid-fee-estimate` rule are in
   `src/core/rules.js` (decision 61).
 - "What were you charged?": an optional amount on the card, shown as a difference in dollars from
-  the average invoice price for the stated quantity ("For 30 tablets, $12.00 is $8.44 more than the
-  average invoice price ($3.56).") and labelled as the reader's own number. It is held back on a
+  the average invoice price for the stated quantity ("For 30 tablets, $12.00 is $8.29 more than the
+  average invoice price ($3.71).") and labelled as the reader's own number. It is held back on a
   placeholder quantity. It is never sent or saved by OpenBill; it rides in the URL hash (`&paid=`),
   so the browser's history keeps it, and the card says so. `parsePaid()`, `paidComparison()` and
   the `what-you-paid` rule are in `src/core/rules.js` (decisions 40 and 63).
@@ -88,8 +88,9 @@ Data refreshes are listed too, with the source dates they bring in.
   route links the government page it was read on, on 2026-12-02. It asks nothing and decides nothing
   about who qualifies (decision 79).
 - Insulin cards and drug pages say Medicare limits covered insulin to no more than $35 for a
-  one-month supply of each product, with "Medicare's price is not your price.": 72 products, by
-  FDA class, never a GIP agonist (decision 79).
+  one-month supply of each product, and that other costs may apply, with "Medicare's price is not
+  your price.": 75 products, 72 by FDA class and the 3 Afrezza kits by FDA's name, never a GIP
+  agonist (decisions 79 and 81).
 - The site has a help page, `/help/`, with the same routes. Every drug page and the footer link it,
   and it is in the sitemap (decision 79).
 
@@ -99,10 +100,10 @@ Data refreshes are listed too, with the source dates they bring in.
   30,102 in 5,955), the FDA NDC Directory of 2026-12-02 and Medicare's negotiated price file of
   2026-11-25 (was 2026-11-02), which adds the prices from 2028-01-01. Part D (data year 2024), the
   Part B limits (October 2026 quarter) and the fee table (quarter ending September 2026) did not
-  change. The showcase now reads: average invoice price $3.71, Medicare Part D gross cost for 2024
-  $46.50, 12.5 times, `estimated`; NADAC + median Medicaid fee $14.21.
-- A card with a negotiated price lists every later price the same way, each from its own start
-  date ("From 2027-01-01: ...", then "From 2028-01-01: ..."), and never as today's price. The
+  change.
+- A card with a negotiated price lists every later price beside it, each from its own start
+  date ("From 2027-01-01: ...", then "Medicare's negotiated price from 2028-01-01: ..."), and never
+  as today's price (decision 81). The
   line that said CMS had not posted the 2028 prices is gone; Xeljanz and Xolair, dropped before
   CMS set a price, show none (decision 80).
 - Data refresh: the NADAC file of 2026-11-04 (was 2026-10-14), 30,102 NDCs in 5,955 products (was
@@ -170,8 +171,8 @@ Data refreshes are listed too, with the source dates they bring in.
 - Links into the website itself are checked against this commit's build of it, not the live
   deploy; the CI `links` job builds the pages first (decision 50).
 - The default card, the README and its screenshots show the showcase, ARIPIPRAZOLE 10 MG
-  TABLET at 30: average invoice price $3.56 in the NADAC file of 2026-11-04, Medicare Part D gross
-  cost for 2024 $46.50, 13.1 times, `estimated`; NADAC + median Medicaid fee $14.06 (decisions 45
+  TABLET at 30: average invoice price $3.71 in the NADAC file of 2026-12-02, Medicare Part D gross
+  cost for 2024 $46.50, 12.5 times, `estimated`; NADAC + median Medicaid fee $14.21 (decisions 45
   and 57). They used to show metformin.
 - `data/drugs.json` grew from about 35 MB to about 38 MB with the pharmacologic classes, and to
   about 75.5 MB with schema /4 (decision 57).
@@ -204,6 +205,10 @@ Data refreshes are listed too, with the source dates they bring in.
   over 0.6 s; every card reads exactly as before (decision 78).
 - The archive descriptions in `.zenodo.json` and `CITATION.cff` use the stage 2 wording.
 - The wrong-price issue template names the figures with the card's own labels.
+- A Medicare negotiated price starts at the reader's own midnight: on the evening of 31 December in
+  US time zones the card no longer shows next year's price as today's (decision 81).
+- The README and its screenshots show the 2026-12-02 showcase: average invoice price $3.71, 12.5
+  times, NADAC + median Medicaid fee $14.21.
 
 ### Fixed
 
@@ -299,6 +304,14 @@ Data refreshes are listed too, with the source dates they bring in.
 - Old comments with retired phrases are gone from the page's inline script.
 - The negotiated price's freshness line says new files "come out when CMS adds, changes or ends a
   price"; it said "files come out as CMS updates it".
+- 991 drug pages that show another strength's Medicare figure, but none of their own, now say
+  "Medicare's price is not your price." on the page (decision 81).
+- methodology.html no longer says some negotiated prices are not published yet; it names only the
+  reasons this build has.
+- The help page's description says its programs may help you pay; it said they may lower what you
+  pay, which the Payment Plan does not.
+- The $35 insulin figure's source line no longer says the limit runs only through 2026: the page
+  gives no dates, so it shows the day it was read.
 
 ## [0.1.0] - 2026-10-18
 

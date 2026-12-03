@@ -1,21 +1,21 @@
 # OpenBill: public US drug price figures on one offline page, each with a source, a state and a date
 [![A six-second clip of the OpenBill card: the search box types aripiprazole, the card for ARIPIPRAZOLE 10 MG TABLET resolves, the average invoice price (NADAC) appears, a rule draws, Medicare Part D's 2024 gross cost lands, the comparison between them counts up, and the source lines fade in. It is rendered from the live site's data on every deploy.](https://destinjones.github.io/openbill/press/openbill-reveal.gif)](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30)
 
-**For 30 aripiprazole 10 mg tablets, the average invoice price is $3.56 (CMS NADAC, file of 2026-11-04). Medicare Part D's 2024 gross cost, one average per tablet across all strengths, comes to $46.50 for 30: 13.1 times as much, `estimated`.** The two figures are from different years. Part D's includes the dispensing fee, sales tax and the patient's share, before drug-maker rebates; NADAC leaves out discounts and rebates paid off the invoice. No public file says who keeps the difference. Medicare's price is not your price. [See the card](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30).
+**For 30 aripiprazole 10 mg tablets, the average invoice price is $3.71 (CMS NADAC, file of 2026-12-02). Medicare Part D's 2024 gross cost, one average per tablet across all strengths, comes to $46.50 for 30: 12.5 times as much, `estimated`.** The two figures are from different years. Part D's includes the dispensing fee, sales tax and the patient's share, before drug-maker rebates; NADAC leaves out discounts and rebates paid off the invoice. No public file says who keeps the difference. Medicare's price is not your price. [See the card](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30).
 
 **Open it: [destinjones.github.io/openbill](https://destinjones.github.io/openbill/)** · Writing about it? The [press kit](https://destinjones.github.io/openbill/press/) has the numbers, pictures, this clip and a paragraph to paste.
 
-OpenBill is one offline page that sets CMS's average invoice price for a drug (NADAC) beside Medicare's figures for it. Data as of: NADAC file of 2026-11-04; Medicare Part D data year 2024; Medicare Part B Oct 1 to Dec 31, 2026; Medicare negotiated prices, CMS file of 2026-11-02.
+OpenBill is one offline page that sets CMS's average invoice price for a drug (NADAC) beside Medicare's figures for it. Data as of: NADAC file of 2026-12-02; Medicare Part D data year 2024; Medicare Part B Oct 1 to Dec 31, 2026; Medicare negotiated prices, CMS file of 2026-11-25.
 
 [![CI](https://github.com/destinjones/openbill/actions/workflows/ci.yml/badge.svg)](https://github.com/destinjones/openbill/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Data as of 2026-11-04](https://img.shields.io/badge/data%20as%20of-2026--11--04-informational)](docs/DATA-QUALITY.md)
+[![Data as of 2026-12-02](https://img.shields.io/badge/data%20as%20of-2026--12--02-informational)](docs/DATA-QUALITY.md)
 ![Runtime dependencies: none](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23457871.svg)](https://doi.org/10.5281/zenodo.23457871)
 
 Not medical advice. Not a lead-gen funnel. No account, no ads, no tracking, no paywall.
 
-![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 package codes (NDCs), priced per tablet. Average invoice price (NADAC) $3.56, filed: 30 × $0.11861 per tablet, CMS NADAC, file of 2026-11-04. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” NADAC + median Medicaid fee $14.06, estimated: $3.56 NADAC + $10.50 median Medicaid dispensing fee. How the two compare: 13.1×, estimated.](docs/img/card-360.png)
+![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 package codes (NDCs), priced per tablet. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” NADAC + median Medicaid fee $14.21, estimated: $3.71 NADAC + $10.50 median Medicaid dispensing fee. How the two compare: 12.5×, estimated.](docs/img/card-360.png)
 
 ## What it shows
 

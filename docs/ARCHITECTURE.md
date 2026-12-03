@@ -107,8 +107,9 @@ Every number OpenBill shows is a **record** (here the NADAC of ELIQUIS 5 MG TABL
 | `period` | no | `YYYY-MM-DD/YYYY-MM-DD` for period data |
 
 Optional fields are left out rather than written as `null`. No other fields are allowed on a
-record. All dates are UTC calendar dates, and so is the page's "today": the UTC date of the
-viewer's clock, so a time zone never changes an age. An age that comes out negative is shown as
+record. All dates are UTC calendar dates, and so is the page's "today" for ages: the UTC date of the
+viewer's clock, so a time zone never changes an age. Which negotiated price is in force is the one
+exception: the card judges it on the viewer's own calendar date ([decision 81](DECISIONS.md#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight)). An age that comes out negative is shown as
 0 days. Up to a day below zero is put down to the clock; beyond that the note says the quarter has
 not started, or how far the date is after today ([decision 55](DECISIONS.md#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening)).
 
@@ -189,11 +190,11 @@ gives each field's source and today's counts.
     }
   },
   "mfp_without_nadac": {                   // negotiated-price NDC-9s no NADAC row has, keyed by the 9 digits
-    "502420040": {
-      "ndc9": "50242-0040", "selected_drug": "XOLAIR", "ingredient": "OMALIZUMAB", "ipay": 2028,
-      "ndc11s": ["50242004062"],           // the NDC-11s CMS lists under it
-      "reason": "the NADAC file has no row with any NDC-9 of this selected drug",
-      "prices": [{ "effective_date": "2028-01-01", "end_date": null }]   // as on a row (below); no price set yet
+    "504740700": {
+      "ndc9": "50474-0700", "selected_drug": "CIMZIA", "ingredient": "CERTOLIZUMAB PEGOL", "ipay": 2028,
+      "ndc11s": ["50474070062"],           // the NDC-11s CMS lists under it
+      "reason": "the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug",
+      "prices": [{ "effective_date": "2028-01-01", "end_date": null, ... }]   // as on a row (below): 1400.230428 per unit, 1375 per 30 days
     }
   },
   "medicaid_dispensing_fees": {            // keyed by the jurisdiction as CMS's table names it
@@ -287,7 +288,8 @@ Real example values (ELIQUIS 5 MG TABLET in the 2026-11-04 NADAC file):
         "unit_price": <record usd, per = "unit">,                        // 4.145072
         "price_30day": <record usd, per = "30-day equivalent supply"> }, // 231
       { "effective_date": "2027-01-01", "end_date": null, ... }          // 4.257193 and 237.25
-    ]                                          // an IPAY 2028 entry has neither price: CMS has not set them yet
+    ]                                          // an IPAY 2028 entry has both prices from 2028-01-01 (CMS file of 2026-11-25);
+                                               // a row CMS gave no date and no price (21 Xeljanz and Xolair rows) is left out
   }
 }
 ```
@@ -346,7 +348,7 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 | `provenance.js` | `PRICE_STATES`, `STATE_INFO`, `RECORD_FIELDS`, `KINDS`, `isPriceState`, `validateRecord(rec) → string[]`, `makeRecord(fields)`, `weakestState(states)`, `deriveRecord({ value, kind, per, rule, inputs, comparable, caveats })` |
 | `money.js` | `formatMoney(dollars)` → `$1,234.57`; `formatUnitPrice(dollars)` → source precision, ≥ 2 decimals (`$0.01451`, `$5.52114`); `multiplyMoney(unit, qty)`; `formatMultiple(ratio)` → `4.9×`, `11.5×`, `167×`, `0.92×`; `formatMultipleWithin(ratio, low, high)` (more digits only for a ratio strictly inside the bounds that would otherwise show as a bound or beyond); `formatPercent`, `formatCount` |
 | `ndc.js` | `isNdc11`, `normalizeNdc(input) → ndc11 \| null`, `ndcCandidates(input) → ndc11[]`, `ndcProductCodes(input)`, `readNdc(query)` (a package, its possible readings and whether it is a guess, or a labeler and product code), `formatNdc(ndc11)` → `00378-7185-05`, `formatNdcCode(code)`, `looksLikeNdc(query)` |
-| `dates.js` | `isIsoDate`, `daysBetween(a, b)`, `isoDate(dateObj)` |
+| `dates.js` | `isIsoDate`, `daysBetween(a, b)`, `isoDate(dateObj)` (UTC), `localIsoDate(dateObj)` (the device's own date, for the negotiated price: [decision 81](DECISIONS.md#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight)) |
 | `sources.js` | `SOURCE_INFO` (label, cadence, `stale_after_days`, `out_of_date_after_days` for NADAC, `age_from`, what it measures), `NADAC_STALE_AFTER_DAYS` (14), `NADAC_OUT_OF_DATE_AFTER_DAYS` (60), `NADAC_EXPLANATION_CODES` |
 | `words.js` | `SLOTS` (every sentence and label the page, methodology.html, the static pages, the press kit and the clip show, by key), `say(key, vars)` (a slot filled; throws on a missing value), `fill`, `choices` (a slot's ` \| ` alternatives), `tableRows`, `strongParts`, `plainText`, `NOT_YOUR_PRICE` ("Medicare's price is not your price."), `PAID_PRIVACY`, `EXTREME_HEADLINE`, `HONESTY` (verbatim wording), `unitWords`, `qtyWords`, `dayWords`, `quarterText` |
 | `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })` |
@@ -354,7 +356,7 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 | `hash.js` | `parseHash(hash, { isName })` → `{ kind: 'default' \| 'card' \| 'anchor' \| 'bad', ... }`, the one reader of the address after `#`; `hashFor(name, qty, paid, ndc)`, `HASH_KEYS`, `clipText`, `nameKey`, `caselessNames` |
 | `pack.js` | `packDrugs(doc) → compact` (format `openbill.pack/3`: columns, interned strings, and `TRANSFORMS`, which write once what an item repeats: the package NDC's dashes, a quoted string as a mark, a repeated value as `true`), `unpackDrugs(compact) → doc`, `createUnpacker(compact)`, the same a slice at a time and a chunk at a time (the items are in chunks of `CHUNK_ITEMS`, 2,000), `packedText(compact)` (the JSON text with one chunk a line) and `packedTextReader()` (reads that text as it arrives, a line at a time) — lossless: `unpackDrugs(packDrugs(doc))` deep-equals `doc`; `linkRows(doc) → rows` with `part_d`/`part_b` expanded from the tables |
 | `report.js` | `issueUrl({ template, title, fields })` → prefilled GitHub issue-form URL |
-| `help.js` | `HELP_ROUTES`, `HELP_PAGES`, `HELP_FIGURES` (the help-paying routes: each figure a published price record with the sentence it was read from), `HELP_RETRIEVED`, `HELP_HOSTS`, `isHelpHost(url)`, `isInsulin(product)` (FDA class `Insulin [EPC]` or `Insulin Analog [EPC]`, exactly), `helpView(today)`, `insulinView(today)` ([decision 79](DECISIONS.md#79-help-paying-official-routes-only-read-on-government-pages-n6)) |
+| `help.js` | `HELP_ROUTES`, `HELP_PAGES`, `HELP_FIGURES` (the help-paying routes: each figure a published price record with the sentence it was read from), `HELP_RETRIEVED`, `HELP_HOSTS`, `isHelpHost(url)`, `isInsulin(product, names)` (FDA class `Insulin [EPC]` or `Insulin Analog [EPC]`, exactly; or, with no FDA class, an FDA name in `insulinNames(products)`), `helpView(today)`, `insulinView(today)` ([decision 79](DECISIONS.md#79-help-paying-official-routes-only-read-on-government-pages-n6)) |
 | `esc.js` | `esc(value)` — HTML-escapes `& < > " '` and backtick; everything rendered goes through it |
 | `sha256.js` | `sha256Hex(bytes)` → 64 lowercase hex digits; the page's check of the inline data where `crypto.subtle` is unavailable |
 | `config.js` | `REPO_URL = 'https://github.com/destinjones/openbill'`, `APP_NAME = 'OpenBill'` |
@@ -372,8 +374,8 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   and [60](DECISIONS.md#60-medicare-negotiated-prices-by-ndc-9-with-no-multiple-f3)): for each
   NDC, the first of these that it has:
   1. Medicare's negotiated price, when an entry for the row's own NDC-9 is in force on the day
-     (`mfpStatus()`: the viewer's UTC date on the card, the NADAC file's date on the static
-     pages). An entry applies from its `effective_date` through its `end_date`; with no end date
+     (`mfpStatus()`: the viewer's own calendar date on the card, decision 81, the NADAC file's
+     date on the static pages). An entry applies from its `effective_date` through its `end_date`; with no end date
      it stays open.
   2. Part D's data-year gross cost for the matched name, when its unit equals the row's unit and
      CMS does not flag it as an outlier (a blank flag counts as not flagged, and the reason says
@@ -527,8 +529,8 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   build.js's own deterministic DEFLATE encoder (dynamic Huffman codes, decision 78) compresses it,
   and it is base64-encoded inside `<script type="application/json" id="openbill-data">` as
   `{ format: "openbill.inline/1", encoding, json_bytes, sha256, data }`. The data block comes
-  after the script, so the script starts before the block arrives: where it can (Chromium, over a
-  network), it inflates the base64 that has come and unpacks each chunk it completes while the rest
+  after the script, so the script starts before the block arrives: where it can (over a network,
+  in Chromium and, in the tests, WebKit), it inflates the base64 that has come and unpacks each chunk it completes while the rest
   downloads, and uses none of it until the whole block's length and sha256 check out; otherwise it
   reads the block whole when the page is parsed. Both use the browser's built-in
   `DecompressionStream("deflate-raw")` (Chrome/Edge 103+, Firefox 113+, Safari 16.4+), and the page
@@ -606,8 +608,8 @@ pack     = qty × NADAC per unit, rounded half-up to the cent
 estimate = pack + the median state Medicaid professional dispensing fee, once per fill
 ```
 
-in integer cents, as the card prints it. Aripiprazole 10 mg × 30 on the 2026-11-04 data:
-$3.56 + $10.50 = $14.06.
+in integer cents, as the card prints it. Aripiprazole 10 mg × 30 on the 2026-12-02 data:
+$3.71 + $10.50 = $14.21.
 
 - `medicaidFeeMedian(doc.medicaid_dispensing_fees)`: the median of `fee_low` (each plan's lowest
   standard tier) over the entries whose `type` is in `MEDICAID_FEE_TYPES` (`state`, `DC`) and that
@@ -629,8 +631,8 @@ $3.56 + $10.50 = $14.06.
 
 An optional input on the card. The reader types what they paid, and `paidComparison()` sets it
 beside the average invoice price (NADAC) for the same quantity as a difference in dollars, worked
-out from unrounded totals and labelled "your number": "For 30 tablets, $12.00 is $8.44 more than
-the average invoice price ($3.56)." There is no multiple and no comparison with the fee estimate
+out from unrounded totals and labelled "your number": "For 30 tablets, $12.00 is $8.29 more than
+the average invoice price ($3.71)." There is no multiple and no comparison with the fee estimate
 (owner call 6). On an unchanged start of 30 the card asks whether that is how many the reader got;
 on a placeholder quantity the difference is held until the reader sets the amount; and the card
 always adds that insurance, coupons and discounts change what people pay, so the difference is a
@@ -709,10 +711,10 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
 ### Showcase
 
 The default card, README, screenshots and the site's preview card use
-**ARIPIPRAZOLE 10 MG TABLET at 30**. On the NADAC file of 2026-11-04 the average invoice price
-(NADAC) is $3.56 (30 × $0.11861, eff. 2026-10-21, over 31 NDCs); Medicare Part D gross cost,
+**ARIPIPRAZOLE 10 MG TABLET at 30**. On the NADAC file of 2026-12-02 the average invoice price
+(NADAC) is $3.71 (30 × $0.12366, eff. 2026-11-18, over 31 NDCs); Medicare Part D gross cost,
 2024, is $46.50 (30 × $1.5499353611, the 2024 average for generic aripiprazole); how the two
-compare: 13.1×, `estimated`; NADAC + median Medicaid fee $14.06 ($3.56 + $10.50). Chosen as a
+compare: 12.5×, `estimated`; NADAC + median Medicaid fee $14.21 ($3.71 + $10.50). Chosen as a
 widely used generic with a large, non-extreme gap whose Part D row excludes ODT and injectable
 forms (checked in the raw Part D file); its name passes the name-wide tests and its NADAC did not
 move threefold, so the card shows the multiple. `node tools/showcase.mjs` prints these figures

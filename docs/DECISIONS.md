@@ -636,6 +636,8 @@ per NADAC unit, so they have no Part B spread.
 
 ## 29. Today, for ages on the page, is the UTC date
 
+*Amended by [decision 81](#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight): which negotiated price is in force is judged on the reader's own calendar date; ages stay on the UTC date.*
+
 *Amended by [decision 55](#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening): an age more than a day below zero is no longer put down to the clock; the note says the period has not started, or how far ahead of today it is.*
 
 **Context.** Decision 21 says the page counts ages "against the viewer's own today" and that an
@@ -2548,6 +2550,8 @@ slot's comment names its facts. A change to the spec that covers these cases rep
 
 ## 78. Owner call: a load budget for the page
 
+*Amended by [decision 81](#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight): WebKit reads the block as it arrives too, in these checks; the fallback tests run in every engine that does, and CI also checks the sha256 comparison and the slices.*
+
 **Context.** The stage 2 review (behaviour F-B) measured the page on a phone profile with 6× CPU
 slowdown and slow 4G. The time to the first card went from 8,634 ms at ada6232 to 12,056 ms. The
 page as served grew from 1,267,835 to 1,718,693 bytes, and the longest main-thread task went from
@@ -2594,12 +2598,12 @@ What changed, with what each step did to `openbill.html` gzipped (1,680,639 byte
 | The packed items in chunks of 2,000, one chunk a line | 1,064,817 | +32,401 |
 | The page reads the data block as it arrives, and does its start-up work in slices | 1,067,296 | +2,479 |
 
-The data block now comes after the script. Where it can (Chromium, over a network), the script
+The data block now comes after the script. Where it can (over a network, in Chromium and, in these checks, WebKit), the script
 inflates the base64 that has arrived and unpacks each chunk it completes while the rest downloads,
 so on slow 4G most of the unpacking is done when the last byte comes. Nothing read that way is used
 until the whole block's length and sha256 have been checked; if anything is not as the block says,
 or the whole block was there at the first look, or the browser does not hand the block over as it
-arrives (WebKit, in these checks), the page reads it whole as before. Unpacking and the search index run in slices
+arrives (from file://, for one), the page reads it whole as before. Unpacking and the search index run in slices
 of at most 80 ms, with the index after the first card. Chunks of 2,000 items cost 32 KB against one
 chunk, and buy over a second: with one chunk, read whole, the first card came at 9,817 and 9,881 ms
 in two runs where ada6232's came at 9,283 and 8,926. Chunks of 4,000 and 8,000 items saved 12.5 KB
@@ -2622,6 +2626,8 @@ phone times need throttling that CI cannot hold steady, so they are measured by 
 moves them is measured again against ada6232 and recorded here.
 
 ## 79. Help paying: official routes only, read on government pages (N6)
+
+*Amended by [decision 81](#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight): the $35 insulin figure claims no period, the line keeps the page's "Other costs may apply.", the three Afrezza kits carry it by FDA's name (75 products), the help page's description says "help you pay", and decision 81 lists the quotes behind the figures.*
 
 **Context.** A card says what a drug costs Medicaid and Medicare, but not where a person can get help
 paying for it. Commercial routes (coupons, discount cards, pharmacy and maker programs) are left out
@@ -2692,6 +2698,8 @@ the figures are never updated from memory.
 
 ## 80. Negotiated prices for 2028, from the CMS file of 2026-11-25
 
+*Amended by [decision 81](#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight): every future price is in the Medicare figure, `note.mfp.later` names itself ("Medicare's negotiated price from 2028-01-01: …"), and the card judges the price on the reader's own date.*
+
 **Context.** Decision 60 read CMS's negotiated price file of 2026-11-02, whose rows for the drugs
 selected for 2028 had no price yet; the card said CMS had until 2026-11-30 to post them, and after
 that date that our file did not have them. CMS posted them in a file of 2026-11-25 (mfp-49). The
@@ -2745,3 +2753,105 @@ get no such line, and from 2028-01-01 their ended price would read as out of dat
 ended; and the panel's line on Part D's older figure (`panel.mfp_vs_partd`) takes its cycle from
 `MFP_CYCLES` in the front, which has 2026 and 2027 only, so from 2028-01-01 it is left out for a
 2028 price.
+
+## 81. The final stage 2 review: a negotiated price starts at the reader's midnight
+
+**Context.** Four reviews of 30f5087 (numbers, load time, claims, code and tests) found 18 issues.
+The numbers they checked by hand from the raw files all agreed: the showcase, Eliquis at 60, every
+row of `data/drugs.json`, the 186 negotiated-price rows and the fee median. What they found was where
+a figure is said, and when.
+
+**Decision.**
+
+*The reader's date (NUM-01).* The card took today from `isoDate(new Date())`, the UTC calendar date
+(decision 29), and judged the negotiated price on it. So on the evening of 31 December in every US
+time zone it showed next year's price as today's: Eliquis 5 mg read "Medicare negotiated price,
+2027" at 20:00 in Chicago, and Tradjenta led with a price that had not started. The card now judges
+which negotiated price is in force, and the search line about a negotiated price for a drug NADAC
+lacks, on the reader's own calendar date, `localIsoDate()` in `src/core/dates.js`. Ages stay on the
+UTC date, as decision 29 has it. Not the earlier of the two dates: Medicare covers places from
+UTC−11 (American Samoa) to UTC+10 (Guam, the Northern Mariana Islands), a price that starts on
+1 January starts at each place's midnight, and the earlier date would show a reader in Guam 2026's
+price for the first ten hours of 2027. A device clock or time zone set wrong moves it, as it moves
+an age. The static pages have no clock and keep the NADAC file's date.
+
+*Future prices (NUM-03).* A 2028 price on a card that leads with a negotiated price came after
+NADAC's notes, with no name, and read as a future NADAC figure; on the drug page it followed Part D's
+paragraph. Every future price now sits in the Medicare figure, before its source line: `note.mfp.next`,
+then each `note.mfp.later`. `note.mfp.later` names itself, "Medicare's negotiated price from
+2028-01-01: $4.40044 per tablet, $264.03 for the 60 tablets you set.", so it also reads alone where
+it follows `note.mfp.upcoming` among the notes (Tradjenta, Biktarvy).
+
+*methodology.html (NUM-02).* It said the 110 joined NDCs without a price in force on 2026-12-02 have
+one that "starts later, has ended, or is not published yet". All 110 start later. It now counts them
+by `mfpStatus()` and names only the reasons the build has: "…not in force on that date: it starts
+later."
+
+*The README (NUM-04, C1).* The README, its slots in `src/core/words.js`, its screenshots and
+ARCHITECTURE's showcase still gave the 2026-11-04 figures. They now give the 2026-12-02 ones: $3.71
+(30 × $0.12366), Part D 2024 $46.50, 12.5 times, NADAC + median Medicaid fee $14.21, and the
+negotiated price file of 2026-11-25. `tests/readme.test.js` holds every figure now that the README
+claims this data's file.
+
+*Drug pages (C3).* Drug pages whose own product has no Medicare figure showed a sibling's Part D,
+Part B or negotiated figure in "Other strengths, forms and brands", and said "Medicare's price is not
+your price." only in their `<head>`. The review counted 976 with a pattern for one way of writing a
+unit; the whole site has 991 (a Part D figure on 949, Part B on 114, a negotiated price on 10). The
+table now says it under itself on those pages. A whole-site
+test renders every drug page and fails on any whose body shows a Medicare figure without the line.
+
+*Help paying (C2, C4 to C7).*
+- The help page's description said its programs "may lower what you pay"; the Payment Plan does
+  not. It now says "may help you pay", and a test keeps "lower" and "save" out of its title and
+  descriptions.
+- Medicare.gov's insulin page gives no year or date for the $35 limit, but the figure claimed
+  "eff. 2026-01-01 to 2026-12-31". It now claims no period: its effective and as-of dates are the day
+  it was read, and its reason says the page gives no start or end date. Its year, 2026, only says
+  when the yearly re-read is due.
+- The insulin line keeps the page's qualifier: "Medicare limits covered insulin to no more than $35
+  for a one-month supply of each product. Other costs may apply."
+- The three Afrezza kits FDA lists with no class are "INSULIN HUMAN", and the page says Part D may
+  cover "Insulin that's inhaled". A product with no FDA class at all is an insulin when every FDA
+  name on it is one FDA classes as an insulin elsewhere in the data (`insulinNames()`, derived from
+  the data, no hand list). 75 products carry the line (72 by class, 3 by name); a product with any
+  other class, such as a GIP agonist, never does.
+- The quotes behind the figures, as read on 2026-12-02 (help.js keeps each in its record's reason):
+
+| Figures | Page | Quote |
+|---|---|---|
+| Extra Help 2026: $23,940, $18,090, $32,460, $36,100 | Extra Help | "Income and resource limits in 2026: Individual $23,940 $18,090; Married couple $32,460 $36,100" (the page's table, read row by row) |
+| Part D out-of-pocket limit: $2,100 (2026), $2,400 (2027) | Part D costs | "until your out-of-pocket spending on covered Part D drugs reaches $2,100 in 2026 ($2,400 in 2027)" |
+| Highest Part D deductible: $615 (2026), $700 (2027) | Part D costs | "No Medicare drug plan may have a deductible more than $615 in 2026 ($700 in 2027), and some plans have no deductible." |
+| Insulin: $35 | Insulin | "No more than $35 for a one-month supply of each Part B- and Part D-covered insulin product (other costs may apply)" and "The cost of a one-month supply of each Part B- and Part D-covered insulin product is no more than $35, and you don’t have to pay a deductible for insulin." |
+
+*Load (LT-1).* WebKit also reads the block as it arrives at the tests' pacing (Playwright 1.63's
+WebKit on Windows, 2026-12-02). The fallback tests in `tests/browser/load.spec.js` now run in every
+engine whose plain load reads early, and say why they skip where it does not; Firefox was not
+checked here. They also close the browser contexts they open. A context a test opens itself
+outlives the test, with its page and the whole data unpacked; with three load tests in WebKit,
+eight stayed open in each worker's browser, and later WebKit tests on that worker ran out of time
+(a different one to four tests in each full run, every one passing alone).
+
+*Tests the reviews showed missing (CT-1 to CT-5).*
+- The sha256 comparison is the only check that proves an early read is the block. A new test makes
+  the early read inflate cleanly to bytes of the same length that differ in one digit; the page must
+  set it aside. With the comparison deleted it fails in Chromium and WebKit.
+- Decision 78's slices had no test. At 6× CPU the longest task must be under 0.4 of the unpacking
+  and indexing work (0.16 measured; 0.68 with one slice).
+- The encoder's window test never wrote a distance: its needles sat in noise, which is stored. A new
+  test with compressible filler checks that a match 32,768 bytes back is written and one 32,769 back
+  never is.
+- The card's help routes are pinned (the insulin route only on `/help/`), and a GIP agonist's card
+  is checked for it.
+- `packedTextReader()`'s last check fires only for a tail with a second "chunks" key; its message
+  now says so, and both refusals are tested.
+
+**Sources.** The four review reports; Medicare.gov's insulin page as saved on 2026-12-02 (the lead
+line, the Costs paragraph and "Insulin that's inhaled"); the build of this decision's commit.
+
+**Consequences.** On 31 December and 1 January a reader's card and a reader in another time zone can
+show different negotiated prices for a few hours; each is right for its own place. Drug pages and
+cards with a future price changed (61 cards with a 2028 price). The help page and the insulin cards
+changed. Two items from decision 80 stay open: `note.mfp.ends` names only 2026-12-31, and
+`MFP_CYCLES` has 2026 and 2027 only.
+
