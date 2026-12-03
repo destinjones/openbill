@@ -498,3 +498,11 @@ test('negotiated prices not in force: methodology names only the reasons this bu
     ': 10 start later and 5 are for drugs that have left the negotiation program',
   );
 });
+
+// Decision 76 left code 4 the only carried-forward code, and methodology.html then read "Codes 4
+// mean the price was carried forward" (FX-12, W15). One code is said in the singular.
+test('methodology: the carried-forward explanation code is named in the right number', () => {
+  const text = renderMethodology({ doc: DOC }).bodyHtml.replace(/<[^>]+>/g, '');
+  assert.ok(text.includes('Code 4 means the price was carried forward from an earlier file rather than set by the latest survey'), 'the singular');
+  assert.ok(!/Codes \d+ mean/.test(text), 'no "Codes 4 mean"');
+});

@@ -725,9 +725,9 @@ ${reasonTable(c.part_b_unmatched, PART_B_UNMATCHED_REASONS, n, 'Rows with no Par
 
 function explanationCodes(a) {
   const codes = Object.keys({ ...NADAC_EXPLANATION_CODES, ...a.explanation }).sort((x, y) => Number(x) - Number(y) || (x < y ? -1 : x > y ? 1 : 0));
-  return html`<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Codes ${NADAC_CARRIED_FORWARD_CODES.join(
-    ' and ',
-  )} mean the price was carried forward from an earlier file rather than set by the latest survey; ${APP_NAME} marks those rows and shows every code in the provenance panel.</p>
+  // One code or several (decision 76 left code 4 alone): "Code 4 means", "Codes 2 and 4 mean".
+  const carried = NADAC_CARRIED_FORWARD_CODES.length === 1 ? `Code ${NADAC_CARRIED_FORWARD_CODES[0]} means` : `Codes ${NADAC_CARRIED_FORWARD_CODES.join(' and ')} mean`;
+  return html`<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. ${carried} the price was carried forward from an earlier file rather than set by the latest survey; ${APP_NAME} marks those rows and shows every code in the provenance panel.</p>
 <table class="codes">
 <caption>NADAC explanation codes in this build</caption>
 <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th><th scope="col">Rows</th></tr></thead>
