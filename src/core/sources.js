@@ -98,7 +98,10 @@ export const SOURCE_INFO = Object.freeze({
     id: 'mfp',
     label: say('source.mfp.name'), // facts: mfp-01, mfp-02
     publisher: 'Centers for Medicare & Medicaid Services, on cms.gov',
-    cadence: 'as CMS updates it',
+    // Not a fixed schedule: the same occasion as stale_note below. Worded to follow "New … files
+    // come out" (rules.js) and "New file:" (methodology.js) alike; "as CMS updates it" read
+    // "files come out as CMS updates it".
+    cadence: 'when CMS adds, changes or ends a price',
     // A negotiated price is shown only on the dates its file row covers (method.rule.freshness);
     // the file's own age is shown, and a row that ended before today is out of date
     // (fresh.mfp.ended). 92 days: a quarter and a day.

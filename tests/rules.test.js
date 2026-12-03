@@ -3141,8 +3141,18 @@ test('stage 2 review: Part D names as CMS files them, brand first; source names 
   assert.equal(sourceName(SOURCE_INFO.nadac), 'CMS NADAC');
   const rec = ELIQUIS.mfp.prices[0].unit_price;
   const f = freshness(rec, SOURCE_INFO.mfp, '2026-11-08');
-  assert.equal(f.message, 'CMS Medicare negotiated price file dated 2026-11-02: 6 days old. New CMS Medicare negotiated price files come out as CMS updates it.');
+  // The cadence agrees with "files" (stage 2 leftover): it read "files come out as CMS updates it".
+  assert.equal(f.message, 'CMS Medicare negotiated price file dated 2026-11-02: 6 days old. New CMS Medicare negotiated price files come out when CMS adds, changes or ends a price.');
   assert.doesNotMatch(freshness(rec, SOURCE_INFO.mfp, '2027-03-01').message, /file file|files files/);
+});
+
+test('every source’s plain freshness line agrees in number: no "files … it" (stage 2 leftover)', () => {
+  // The line every source without its own slot gets: an age, then when new files come out.
+  for (const [id, info] of Object.entries(SOURCE_INFO)) {
+    const m = freshness({ as_of_date: '2026-11-02', effective_date: '2026-11-02' }, { ...info, age_from: 'as_of_date', id: `plain-${id}` }, '2026-11-08').message;
+    assert.match(m, /^.+: 6 days old\. New .+ files come out .+\.$/, `${id}: ${m}`);
+    assert.doesNotMatch(m, /files come out\b[^.]*\bit\./, `${id}: ${m}`);
+  }
 });
 
 test('stage 2 review: a negotiated price prints as CMS files it, to 6 decimals (claims F-J, numbers F-A)', () => {

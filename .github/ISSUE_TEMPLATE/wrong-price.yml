@@ -29,7 +29,7 @@ body:
     id: figure
     attributes:
       label: Which figure
-      description: Which number on the card is wrong, e.g. what pharmacies pay, the Medicare reference price, the spread, a pack total.
+      description: Which number on the card is wrong, e.g. the average invoice price (NADAC), the Medicare figure, how the two compare, or NADAC + median Medicaid fee.
     validations:
       required: true
   - type: input
