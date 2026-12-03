@@ -141,10 +141,10 @@ test('the README, when it claims this data’s NADAC week, states this data’s 
     t.diagnostic(`The README describes NADAC week ${c.week}; this data is ${f.asOf}. Update it for this refresh: ${f.pharmacy}, ${f.medicare}, ${f.spread}.`);
   } else assert.deepEqual(c.missing, [], `the README says NADAC week ${c.week} but lacks these figures`);
   // The check itself: a README that claims the week with last week's numbers is caught.
-  const stale = `NADAC week of ${f.asOf}. Average invoice price $0.01. Medicare Part D gross cost $0.02: 2.0×.`;
+  const stale = `NADAC week of ${f.asOf}. Average invoice price $0.01. Medicare Part D gross cost $0.02: 2.0 times.`;
   const bad = readmeCheck(stale, f);
   assert.equal(bad.current, true);
-  assert.deepEqual(bad.missing, [f.pharmacy, f.medicare, f.spread]);
+  assert.deepEqual(bad.missing, [f.pharmacy, f.medicare, f.spreadWords]);
   assert.equal(readmeCheck('NADAC week of 2001-01-01.', f).current, false);
 });
 

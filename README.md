@@ -15,7 +15,7 @@ OpenBill is one offline page that sets CMS's average invoice price for a drug (N
 
 Not medical advice. Not a lead-gen funnel. No account, no ads, no tracking, no paywall.
 
-![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 package codes (NDCs), priced per tablet. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” NADAC + median Medicaid fee $14.21, estimated: $3.71 NADAC + $10.50 median Medicaid dispensing fee. How the two compare: 12.5×, estimated.](docs/img/card-360.png)
+![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 package codes (NDCs), priced per tablet, for 30 tablets. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” How the two compare: 12.5 times, estimated.](docs/img/card-360.png)
 
 ## What it shows
 

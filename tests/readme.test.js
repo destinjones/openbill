@@ -59,6 +59,18 @@ test('the showcase paragraph is the slot, and says the Medicare line', () => {
   assert.ok(README.includes(`with the line “${NOT_YOUR_PRICE}”`), 'the screenshot’s alt text quotes the card’s line');
 });
 
+// Decision 73: alt text describes only what the picture shows. The 360×780 screenshot ends at the
+// comparison's figure, above the fee estimate (decision 70), so its alt text does not name the fee
+// estimate, and gives the multiple in words, as a screen reader should hear it.
+test('the screenshot’s alt text describes only what the 360×780 picture shows', () => {
+  const alt = /!\[([^\]]*)\]\(docs\/img\/card-360\.png\)/.exec(README);
+  assert.ok(alt, 'the README shows docs/img/card-360.png');
+  assert.ok(!/Medicaid|fee/i.test(alt[1]), `the fee estimate is below the picture's edge: ${alt[1]}`);
+  assert.ok(!alt[1].includes('×,') && !/\d×/.test(alt[1]), 'the multiple is in words, not the hero sign');
+  assert.ok(alt[1].endsWith(`How the two compare: ${F.spreadWords}, estimated.`), alt[1]);
+  assert.ok(!/Medicaid|fee/i.test(say('readme.screenshot_alt', { n_ndc: F.ndcs })), 'the slot too');
+});
+
 // The figures. Until a refresh updates the README it describes the file before, which is true of
 // that file (decision 55), so the figures are held only when the README claims this data's file.
 test('the README, when it claims this data’s NADAC file, states this data’s showcase figures from the core', (t) => {
@@ -72,6 +84,7 @@ test('the README, when it claims this data’s NADAC file, states this data’s 
   assert.equal(F.qty, 30, 'the showcase starts at 30 (decision 45)');
   const fee = medicaidFeeMedian(DOC.medicaid_dispensing_fees).text;
   const multipleWords = F.spread.replace('×', ' times');
+  assert.equal(F.spreadWords, multipleWords);
   const must = [
     `the average invoice price is ${F.pharmacy} (CMS NADAC, file of ${F.asOf})`,
     `Medicare Part D's ${F.year} gross cost, one average per tablet across all strengths, comes to ${F.medicare} for ${F.qty}: ${multipleWords} as much, \`estimated\``,
@@ -79,8 +92,7 @@ test('the README, when it claims this data’s NADAC file, states this data’s 
     `${F.ndcs} package codes (NDCs)`,
     `Average invoice price (NADAC) ${F.pharmacy}, filed: ${F.qty} × ${F.nadacUnit} per tablet, CMS NADAC, file of ${F.asOf}`,
     `Medicare Part D gross cost, ${F.year}: ${F.medicare}, filed: ${F.qty} × ${F.medicareUnit} per tablet`,
-    `NADAC + median Medicaid fee ${F.f4}, estimated: ${F.pharmacy} NADAC + ${fee} median Medicaid dispensing fee`,
-    `How the two compare: ${F.spread}, estimated`,
+    `How the two compare: ${multipleWords}, estimated.](docs/img/card-360.png)`,
     `[![Data as of ${F.asOf}](https://img.shields.io/badge/data%20as%20of-${F.asOf.replace(/-/g, '--')}-informational)]`,
   ];
   for (const s of must) assert.ok(README.includes(s), `the README should say: ${s}`);
@@ -96,7 +108,7 @@ test('readmeCheck catches a README that claims this file with other figures', ()
   const stale = `NADAC file of ${F.asOf}. The average invoice price is $0.01. Medicare Part D's figure is $0.02: 2.0 times.`;
   const bad = readmeCheck(stale, F);
   assert.equal(bad.current, true);
-  assert.deepEqual(bad.missing, [F.pharmacy, F.medicare, F.spread]);
+  assert.deepEqual(bad.missing, [F.pharmacy, F.medicare, F.spreadWords]);
   assert.equal(readmeCheck('NADAC file of 2001-01-01.', F).current, false);
   assert.equal(readmeCheck('NADAC week of 2001-01-01.', F).week, '2001-01-01', 'the stage 1 wording is still read');
   assert.equal(formatSpreadMultiple(13.1), '13.1×');
