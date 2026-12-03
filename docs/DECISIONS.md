@@ -3571,3 +3571,195 @@ data.medicaid.gov, data.cms.gov and api.fda.gov, and HEAD requests to the two cm
 `dropAsof()`. `tools/site.mjs` reads `openbill.html` before the drug pages, for the build id. A new
 `PARTD_API_DATASETS` id is needed when Part D's data year moves: `tests/cite.test.js` fails until it
 is added. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03.
+
+## 88. My list: one list, one sheet to bring (N3)
+
+**Context.** Most people who look up one medicine take more than one. A card shows one medicine at a
+time, so a reader going to the pharmacy counter had to open each card again, and had nowhere to
+write down what the counter quoted. OpenBill keeps no account and stores nothing in the browser, so
+a list has to live where a card's own state lives: in the page's address.
+
+**Decision.** One rule in `src/core/list.js`, DOM-free, reads, writes and shows a list:
+`listView(entries, { find, summarize, asOf, today })` gives every row, figure, state, date and line
+the screen and the printed sheet show, and the page renders what it returns. Every word is a slot in
+`words.js` (`list.*`, 45 slots, and `method.list.*` and `method.rule.list*`, 7).
+
+*Where the list lives.* Only in the address, after the #: `#list=<name>*<qty>~<name>*<qty>`. A row
+is keyed by its NADAC name, the product's name on its card, not by an NDC, so a name that leaves
+the NADAC file stays on the list and says so. Names and amounts are percent-encoded as
+`encodeURIComponent()` does, and `* ~ ! ' ( )` too, since `*` and `~` separate the parts
+(`listPart()`); a lone surrogate becomes U+FFFD. A row with no amount of its own is the name alone
+and shows its card's starting amount. The part after # is never sent to a server, and nothing is
+kept in `localStorage`, a cookie or anywhere else. The screen says so, on the screen and not only
+here: "Your list lives only in this page's address. We never see it. Anyone you send the link to
+can read it, and medicine names can say a lot about your health."
+
+*A link is untrusted text.* `parseList()` reads at most 6,000 characters (`LIST_MAX_CHARS`, cut
+back to the last whole row; twenty of the longest names at 9999 fit in 2,000), keeps at most 20
+rows (`LIST_MAX_ROWS`), takes control characters out of a name and cuts it to 200 characters
+(`QUERY_MAX_CHARS`), drops an amount longer than `QTY_MAX_CHARS` (the row keeps its starting
+amount), and keeps a name once. Each thing it leaves out is said above the list: "This link had 7
+more medicines than the 20 a list can hold, so they were left out.", "… could not be read …",
+"… more than once …" and "This link was too long, so only its first part was read." Every part
+the screen shows goes through `esc()`. The address is then rewritten (`replaceState`) to name
+exactly what the screen shows, each name as its card writes it, so a copied link never carries
+what was left out. Every amount is checked by `quantityProblem()`, the card's own quantity guard: a
+row with an amount it refuses shows why, is marked `aria-invalid`, and has no total.
+
+*On the card.* "Add to my list", a 44 px button after "Other strengths, forms and brands" (which
+decision 86 keeps right after the quantity; after the quantity on a card without it), adds the
+card's medicine at the card's amount and opens the list screen as a new history entry: Back returns
+to the card, Forward to the list. A medicine on the list already has its amount set instead
+("ELIQUIS 5 MG TABLET is on your list already; its amount is now 90 tablets."). Once the list holds
+anything, "My list (n)" sits beside the search box, in the flow: it narrows the box, never covers
+the card or moves it down, and is `aria-current="page"` on the list screen. Measured at 360 px: no
+sideways scroll, and the card's top is where it was before the list had anything.
+
+*The list screen.* In the card's place, with the title "My list: OpenBill", never a medicine's name.
+From the top: "My list", the privacy line, what a link left out, an add box with its own search
+(`runListSearch()`: Enter adds the medicine the status line names when the search is sure of one,
+the arrows move through the results, Escape clears them; each result is a button "Add <name>" that
+adds at the card's starting amount), "3 medicines on the list.", then a row per medicine:
+
+| Part | What |
+|---|---|
+| Name | a link to its card at the row's amount, as an `h2` |
+| Amount | a 16 px number box, checked as a card's quantity is; a stand-in amount says so |
+| Average invoice price (NADAC) | the total for the amount, with its chip and "NADAC file of 2026-12-02" |
+| Medicare's figure | its own label ("Medicare Part D gross cost, 2024", "Medicare negotiated price, 2026", "Medicare Part B payment limit, …"), with its chip; or "Medicare figure: We don't know yet" when the card has none, never a zero |
+| Remove | a 44 px button, "Remove <name> from my list" to a screen reader |
+
+A name the file no longer has is a row too: "We don't know yet: OLDDRUG 10 MG TABLET is not in the
+NADAC file of 2026-12-02.", with "Search for it" (which puts the name in the add box) and Remove.
+After the rows, "Medicare's price is not your price." once, when any row has a Medicare figure. Then
+the sum, "Copy link", "Copy text" and "Print", and the sources with their dates, the build id and
+the honesty lines.
+
+*The one sum.* `listTotal()`, rule `list-total` in `RULES`: the average invoice price totals the rows
+show, each for its own amount, added up exactly (`sumDecimal()` in `money.js`), through
+`deriveRecord()`, so its state is the weakest its inputs allow: derived when every total is filed,
+published or derived, estimated otherwise. A row whose NDCs differ in price has a range, so the sum
+is a range: the low ends added up, and the high ends. It is labelled "Your own arithmetic: the
+average invoice prices above, added up for these amounts. 2 of 3 medicines.", then "Left out of the
+sum: names not in this NADAC file, and medicines with no total for their amount." when any were,
+then "Only average invoice prices are added up. Medicare's figures are not: a total of them would
+read like a bill. Nothing here is multiplied out to a year." There is no Medicare total and no
+monthly or yearly figure anywhere on the screen or the sheet.
+
+*What it says.* The status line (`#card-status`) says each change once the screen is up: "Added
+ELIQUIS 5 MG TABLET. 2 medicines on the list.", "Removed …", the amount set, or "Your list holds 20
+medicines, the most a list can. Remove one to add another." Removing a row moves the focus to the
+row that took its place, or the one before it, or the add box when the list is empty. A page that
+opens on a drug page's `#add=` before its search is ready says the addition with "Search is ready."
+in one message, so neither replaces the other. Changes on the list screen replace the address rather
+than add history entries, so Back still leaves the list screen.
+
+*Copy.* "Copy link" copies the list's address on the website (`listLink()`, `SITE_URL` + `#list=…`),
+and its status says "Copied the link. Anyone who opens it sees these medicines." "Copy text" copies
+`listText()`: a heading with the NADAC file's date, a line per medicine with its total and state, and
+the sum with its state. Both go through `copyText()`, decision 87's one copy path; when the browser
+refuses, the status says where the link or the list is instead. No share button.
+
+*On paper.* Printed, the list screen is a letter sheet (`@page list-sheet { size: letter; margin:
+0.5in }`, scoped by `html[data-screen='list']`): the title, a table of the medicines (Medicine,
+Amount, Average invoice price (NADAC) with its chip, Medicare figure with its chip and year) with two
+blank columns, "Cash price they quote" and "My plan's copay", and "Fill in the last two columns at
+the pharmacy. They stay on this paper: OpenBill never asks for them." Then "Medicare's price is not
+your price.", the sum, the sources with their dates, the build line ("OpenBill build <id>. NADAC
+file of 2026-12-02.") and the honesty lines. The search box, the buttons, the privacy line and the
+screen's rows are not printed. Each blank is at least 0.42 in tall. The table's head repeats on a
+second page, and a row is never split. Printed from Chromium (`page.pdf`, letter) with the showcase,
+ELIQUIS, a departed name and then the longest names in the file:
+
+| Rows | Pages |
+|---|---|
+| 8 | 1 |
+| 14 | 2 |
+| 20 | 2 |
+
+*Drug pages.* After "Check a price you were told", a plain link, "Add to my list", to
+`../../#add=<name>&qty=<starting amount>` (`addHash()` in `src/build/drugpage.js`): the app opens with
+that medicine on a list at the page's amount. A static page runs no script and reads no storage, so it
+cannot know a list the reader already has: its link starts a list. After `</main>` and before the
+footer, a print-only sheet (`sheetHtml()`) is the same table with one row and the same blanks, the
+note, "Medicare's price is not your price." when the page has a Medicare figure, and the build line.
+`@media print` in `src/site/site.css` (for a body holding the sheet) shows the title, the sheet and
+the footer's sources and honesty lines, on one letter page (`page.pdf`, the showcase's page). The
+sheet is outside `<main>`, so decision 52's measure does not count it: over all 5,950 pages the
+median unique share is 17.8% and the 10th percentile 13.1% (17.8% and 13.2% in decision 87; the
+link's four words are on every page), against floors of 17% and 11%; page-specific words, median
+300 and 10th percentile 184, as before.
+
+*Methodology.* A section, "My list" (`#my-list`), after "Use this number": where the list lives,
+what a link can hold, what is added up and what is not, the drug pages' link and sheet, and the rule
+"My list's sum" (`#list-total`).
+
+*The load budget (decision 78).* Measured on this commit's `openbill.html` from a local server that
+gzips like GitHub Pages, in Playwright's Chromium, median of 7, against N8's page in the same run:
+
+| | Bound | N8's page | Now |
+|---|---|---|---|
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,465 ms | 7,498 ms |
+| Phone: longest task | 600 ms | 284 ms | 288 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| `openbill.html` gzipped (level 9) | 1,120,660 B | 1,090,668 B | 1,102,059 B |
+
+The page grew 11,391 bytes gzipped (46,895 bytes before gzip): the script, its words and its styles;
+the data block is the same bytes. With 6× CPU and no network slowdown the first card came at 2,512
+ms (N8) and 2,467 ms (now); on a desktop with no slowdown, 328 and 346 ms. Opened from a `#list=`
+link with ARIPIPRAZOLE 10 MG TABLET, ELIQUIS 5 MG TABLET and a departed name, the list screen came
+at 7,589 ms on the phone profile (median of 3), and from a drug page's `#add=` link at 7,175 ms,
+each with CLS 0 and a longest task under 200 ms. The list screen does its work for the medicines on
+it only; the search index is built as before, after the first screen.
+
+**Owner calls.**
+1. Where "My list (n)" goes. Default: beside the search box, in the flow, shown once the list holds
+   anything. Alternatives: a sticky bar at the foot of the screen, which covers content at 360 px
+   and can hide the focused control; a link in the masthead, which moves the hero down (decision 70).
+2. Where the card's button goes. Default: after "Other strengths, forms and brands", which decision
+   86 keeps right after the quantity. Alternatives: inside the quantity group; in the card's foot
+   with "Shareable page".
+3. What the card's button does. Default: adds the medicine and opens the list screen as a new
+   history entry, so the reader sees what was added and Back returns to the card. Alternative: stay
+   on the card and say "Added", with "My list (n)" the way to the list.
+4. Where the add box goes. Default: at the top of the list screen, before the rows. Alternative:
+   after the rows, where a long list pushes it off the first screen.
+5. The amount a search adds at. Default: the card's starting amount, which the row's box then
+   changes. Alternative: ask for an amount before adding.
+6. How many medicines. Default: 20 (`LIST_MAX_ROWS`), and 6,000 characters of a link
+   (`LIST_MAX_CHARS`); 20 rows print on two letter pages. Alternatives: 12, which prints on one; 50,
+   which makes a link too long for some messaging apps.
+7. A link with rows left out. Default: the address is rewritten to what the screen shows, and the
+   screen says what was left out. Alternative: keep the address as it came, so a copied link
+   carries rows the screen never showed.
+8. The sum. Default: the average invoice price totals only, labelled as the reader's own arithmetic,
+   with a derived or estimated state through `deriveRecord()`. Alternatives: no sum at all; a
+   Medicare sum too, which would read like a bill.
+9. The NADAC file's date on the printed sheet. Default: once, in the build line and the sources,
+   not on every row (every row has the same file), so 8 rows fit one page. Alternative: on every
+   row, which takes 8 rows to two pages.
+10. Where "Medicare's price is not your price." goes on the list screen. Default: once, after the
+    rows. Alternative: under each row with a Medicare figure, which repeats it up to 20 times. The
+    line in "How to read this" below the card stays, as on every screen.
+11. The drug pages' link. Default: it starts a list with that medicine; a static page has no script
+    or storage to know the reader's list. Alternative: no link on the drug pages.
+12. A drug page on paper. Default: only the title, the one-medicine sheet and the footer's sources
+    and honesty lines, with the sheet outside `<main>`. Alternative: the whole page printed, with the
+    sheet at its end, which takes several pages.
+13. Where the focus goes after Remove. Default: the row that took its place, or the one before it,
+    or the add box when the list is empty. Alternative: the list's heading.
+14. Sharing. Default: "Copy link" and "Copy text"; no share button. Alternative: the system share
+    sheet, as "Share these questions" has, which hands the medicine names to another app at once.
+
+**Sources.** The NADAC file of 2026-12-02, Part D's 2024 file, the Part B files of October 2026 and
+CMS's negotiated price file of 2026-11-25, as in `data/drugs.json`. No new data.
+
+**Consequences.** New: `src/core/list.js`; `list` and `add` in `HASH_KEYS` and `parseHash()`'s kinds,
+and `QUERY_MAX_CHARS` and `cleanName` exported from `hash.js`; `sumDecimal()` in `money.js`; the rule
+`list-total` in `RULES`; 52 slots. app.js: the list screen (`renderList()`, `renderListBody()`,
+`routeList()`, `routeAdd()`, `addFromCard()`, `setListQty()`, `removeListRow()`, `runListSearch()`,
+`copyList()`), `#my-list` in `index.html`, and `markCardShown(screen)`, which sets
+`data-screen='list'` for the printed sheet. `src/build/drugpage.js`: `addHash()` and `sheetHtml()`.
+Tests: `tests/list.test.js`, `tests/browser/list.spec.js`, and new tests in `tests/site.test.js` and
+`tests/quality.test.js`. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03, the day the link and the
+sheet were added.

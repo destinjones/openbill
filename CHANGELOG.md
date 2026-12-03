@@ -149,6 +149,19 @@ Data refreshes are listed too, with the source dates they bring in.
   (decision 87).
 - methodology.html: "Use this number" (`#use-this-number`) gives its parts and every claim the
   figures do not support, with its reason (decision 87).
+- "Add to my list" on every card, and "My list (n)" beside the search box once the list holds
+  anything (decision 88).
+- The list screen: up to 20 medicines, each with its amount, its average invoice price total and
+  Medicare's figure with their states and dates, and Remove; one sum of the average invoice prices
+  only; "Copy link", "Copy text" and "Print". The list lives only in the page's address (decision 88).
+- A name no longer in the NADAC file stays on the list as "We don't know yet: … is not in the NADAC
+  file of …", with a search link, and is left out of the sum (decision 88).
+- The list prints as one letter sheet with two blank columns to fill in at the pharmacy, "Cash price
+  they quote" and "My plan's copay", then the sources, file dates and build id (decision 88).
+- Drug pages: an "Add to my list" link to the app, and a one-medicine sheet with the same blank
+  columns when printed (decision 88).
+- methodology.html: "My list" (`#my-list`) says where the list lives, what it holds and how its sum
+  is worked out, with the rule "My list's sum" (`#list-total`) (decision 88).
 
 ### Changed
 
