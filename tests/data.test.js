@@ -1,5 +1,7 @@
 // data/drugs.json against the contract: docs/ARCHITECTURE.md, "Price records" and the
-// `data/drugs.json` schema section, and docs/DATA_SOURCES.md. Schema `openbill.drugs/4` is /3
+// `data/drugs.json` schema section, and docs/DATA_SOURCES.md. Schema `openbill.drugs/5` is /4 plus
+// the part_d_totals table (N7, decision 92): what Medicare Part D spent under a brand name, by CMS's
+// exact Brnd_Name. Schema `openbill.drugs/4` is /3
 // plus row.mfp (Medicare negotiated prices, by NDC-9), the mfp_without_nadac table (negotiated-price
 // NDC-9s no NADAC row starts with) and the medicaid_dispensing_fees table (the hand transcription of
 // CMS's state table); and, from the stage 2 data work, row.nadac_history (FX-04), the join's own
@@ -21,14 +23,16 @@ import { isNdc11, normalizeNdc } from '../src/core/ndc.js';
 import { isIsoDate, parsePeriod } from '../src/core/dates.js';
 import { NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES } from '../src/core/sources.js';
 import { MFP_CYCLES } from '../src/core/rules.js';
+import { totalsName } from '../src/core/totals.js';
 
 const DATA_URL = new URL('../data/drugs.json', import.meta.url);
 const MANIFEST_URL = new URL('../tools/cache/manifest.json', import.meta.url);
 const doc = JSON.parse(readFileSync(DATA_URL, 'utf8'));
 
-const SCHEMA = 'openbill.drugs/4';
-// v4 puts its two new tables after the /3 tables and before rows, so every /3 line keeps its place.
-const TOP_KEYS = ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'rows'];
+const SCHEMA = 'openbill.drugs/5';
+// v4 puts its two new tables after the /3 tables and before rows, so every /3 line keeps its place;
+// v5 puts part_d_totals after fda_names, before rows, for the same reason.
+const TOP_KEYS = ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'part_d_totals', 'rows'];
 const REQUIRED_SOURCES = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
 const OPTIONAL_SOURCES = ['openfda_ndc'];
 const PERIOD_SOURCES = ['partd', 'asp_limits', 'asp_crosswalk'];
@@ -69,6 +73,17 @@ const PART_B_ROW_RECORDS = ['bill_units_per_package', 'package_size', 'package_q
 // Medicare negotiated prices (schema /4). One block per NDC-9; prices holds every row of CMS's file
 // for it that does not end before it starts, oldest first. Python decides nothing about which is in
 // force: src/core picks by date. ndc11_listed says whether the row's own NDC-11 is in the file.
+// What Part D spent under a name (schema /5, N7, decision 92), keyed by CMS's Brnd_Name as it writes it.
+// Each record is left out when CMS leaves the cell blank (never 0). years: [data year, Tot_Spndng,
+// Tot_Clms, Tot_Benes] for each data year in the file, oldest first, null where CMS leaves a cell blank.
+const PART_D_TOTAL_FIELDS = ['brand_name', 'generic_name', 'years'];
+const PART_D_TOTAL_RECORDS = Object.freeze({
+  spending: ['usd', null, 'Tot_Spndng'],
+  claims: ['count', 'claim', 'Tot_Clms'],
+  beneficiaries: ['count', 'beneficiary', 'Tot_Benes'],
+  per_claim: ['usd', 'claim', 'Avg_Spnd_Per_Clm'],
+  per_beneficiary: ['usd', 'beneficiary', 'Avg_Spnd_Per_Bene'],
+});
 const MFP_FIELDS = ['ndc9', 'selected_drug', 'ingredient', 'ipay', 'ndc11_listed', 'prices'];
 const MFP_WITHOUT_FIELDS = ['ndc9', 'selected_drug', 'ingredient', 'ipay', 'ndc11s', 'reason', 'prices'];
 const MFP_PRICE_FIELDS = ['effective_date', 'end_date'];
@@ -129,6 +144,7 @@ const partDNames = isObj(doc.part_d_names) ? doc.part_d_names : {};
 const partBCodes = isObj(doc.part_b_codes) ? doc.part_b_codes : {};
 const mfpWithout = isObj(doc.mfp_without_nadac) ? doc.mfp_without_nadac : {};
 const fees = isObj(doc.medicaid_dispensing_fees) ? doc.medicaid_dispensing_fees : {};
+const partDTotals = isObj(doc.part_d_totals) ? doc.part_d_totals : {};
 
 /** The price records of an mfp block (on a row, or in mfp_without_nadac), each with its entry's start. */
 function mfpRecords(m, at) {
@@ -191,6 +207,12 @@ function allRecords() {
     }
   }
   for (const [k, e] of Object.entries(mfpWithout)) out.push(...mfpRecords(e, `mfp_without_nadac[${k}]`));
+  for (const [key, e] of Object.entries(partDTotals)) {
+    if (!isObj(e)) continue;
+    for (const [f, [kind, per]] of Object.entries(PART_D_TOTAL_RECORDS)) {
+      if (hasOwn(e, f)) out.push({ where: `part_d_totals[${key}].${f}`, rec: e[f], source: 'partd', kind, per });
+    }
+  }
   // A fee takes effect on the date CMS's table is for (the end of its quarter), the same for every entry.
   const feeEffective = isObj(sources.medicaid_fees) ? sources.medicaid_fees.effective_date : undefined;
   for (const [j, e] of Object.entries(fees)) {
@@ -207,7 +229,7 @@ const RECORDS = allRecords();
 // ---------------------------------------------------------------------------------------
 // Top level and sources
 
-test('data/drugs.json has schema openbill.drugs/4 and exactly the contract top-level keys, in order', () => {
+test('data/drugs.json has schema openbill.drugs/5 and exactly the contract top-level keys, in order', () => {
   assert.equal(doc.schema, SCHEMA);
   assert.deepEqual(Object.keys(doc), TOP_KEYS);
   assert.ok(isObj(doc.sources), 'sources is an object');
@@ -588,6 +610,54 @@ test('part_b_codes: keyed by HCPCS, contract fields, per = hcpcs_dosage, sorted 
     }
   }
   noProblems(problems, 'part_b_codes');
+});
+
+test('part_d_totals: keyed by CMS\'s exact Brnd_Name, only FDA prescription names, records per the contract, years as filed', () => {
+  const problems = [];
+  const year = Number(sources.partd && sources.partd.data_year);
+  assert.ok(Number.isInteger(year), 'sources.partd.data_year is a year');
+  assert.deepEqual(sources.partd.totals_columns, ['data year', 'Tot_Spndng', 'Tot_Clms', 'Tot_Benes'], 'sources.partd.totals_columns names the columns of years');
+  // The names a total may be under: an FDA proprietary name of a prescription NADAC row, or a name
+  // in fda_names, spacing and case aside. Nothing else: no cut name, no generic name, no * name.
+  const fdaNames = new Set(Object.keys(isObj(doc.fda_names) ? doc.fda_names : {}).map(totalsName));
+  for (const r of rows) if (!r.otc && isObj(r.identity) && nonEmpty(r.identity.proprietary_name)) fdaNames.add(totalsName(r.identity.proprietary_name));
+  const folded = new Map();
+  for (const [key, e] of Object.entries(partDTotals)) {
+    const at = `part_d_totals[${key}]`;
+    if (!isObj(e)) {
+      problems.push(`${at}: not an object`);
+      continue;
+    }
+    problems.push(...keyProblems(e, PART_D_TOTAL_FIELDS.concat(['spending']), Object.keys(PART_D_TOTAL_RECORDS), at));
+    if (e.brand_name !== key) problems.push(`${at}: brand_name ${JSON.stringify(e.brand_name)} is not its key`);
+    if (!nonEmpty(e.generic_name)) problems.push(`${at}: generic_name must be a non-empty string`);
+    if (key.includes('*')) problems.push(`${at}: a name CMS marks with * is no FDA name`);
+    if (!fdaNames.has(totalsName(key))) problems.push(`${at}: not an FDA proprietary name of a prescription row or in fda_names`);
+    if (folded.has(totalsName(key))) problems.push(`${at}: reads the same as ${folded.get(totalsName(key))}`);
+    folded.set(totalsName(key), key);
+    for (const [f, [, , column]] of Object.entries(PART_D_TOTAL_RECORDS)) {
+      if (hasOwn(e, f) && isObj(e[f]) && !String(e[f].reason).includes(`${column}_${year}`)) problems.push(`${at}.${f}: reason does not name ${column}_${year}`);
+    }
+    const y = e.years;
+    if (!Array.isArray(y) || y.length === 0 || y.length > 5) {
+      problems.push(`${at}: years must list one to five data years`);
+      continue;
+    }
+    y.forEach((v, i) => {
+      if (!Array.isArray(v) || v.length !== 4 || !Number.isInteger(v[0])) problems.push(`${at}.years[${i}]: not [year, spending, claims, beneficiaries]`);
+      else if (v.slice(1).some((x) => !(x === null || (typeof x === 'number' && x > 0)))) problems.push(`${at}.years[${i}]: a figure is null or above 0`);
+      if (i > 0 && !(y[i - 1][0] + 1 === v[0])) problems.push(`${at}.years: not consecutive years, oldest first`);
+    });
+    const last = y[y.length - 1];
+    if (last[0] !== year) problems.push(`${at}.years ends at ${last[0]}, not the data year ${year}`);
+    const valueOf = (f) => (isObj(e[f]) ? e[f].value : null);
+    if (last[1] !== valueOf('spending')) problems.push(`${at}: years' ${year} spending ${last[1]} is not spending.value`);
+    if (last[2] !== valueOf('claims')) problems.push(`${at}: years' ${year} claims ${last[2]} is not claims.value`);
+    if (last[3] !== valueOf('beneficiaries')) problems.push(`${at}: years' ${year} beneficiaries ${last[3]} is not beneficiaries.value`);
+  }
+  assert.ok(Object.keys(partDTotals).length > 0, 'part_d_totals has entries');
+  assert.equal(doc.counts.part_d_totals && doc.counts.part_d_totals.names, Object.keys(partDTotals).length, 'counts.part_d_totals.names is the table size');
+  noProblems(problems, 'part_d_totals');
 });
 
 test('every part_d.key and part_b.hcpcs resolves, and no table entry is an orphan', () => {
@@ -1343,6 +1413,7 @@ const PART_D_CODES = Object.freeze([
   'release_form_conflict', 'ambiguous_name', 'generic_name_disagrees', 'otc_no_exact_name', 'otc_monograph', 'otc_generic_name',
   'ambiguous_presentation', 'ambiguous_salt', 'no_brand_name', 'ambiguous_generic', 'no_generic_name', 'no_value', 'mixed_units',
   'multi_route_no_identity', 'multi_route_minority', 'multi_route_tie', 'not_in_data_year', 'presentation_price_gap', 'otc_no_fda_record',
+  'ambiguous_cut_name',
 ]);
 // Codes about one Part D row, which the reason names (CMS's Brnd_Name); codes about several rows,
 // or about none, name none. no_brand_name and no_generic_name name a row only when Part D has the
@@ -1356,7 +1427,7 @@ const PART_B_CODES = Object.freeze(['not_in_crosswalk', 'ambiguous_crosswalk']);
 const MAJORITY_UNIT_SHARE = 0.9; // tools/build_drugs.py
 const JOIN_CHANGES = Object.freeze([
   'unit_count_in_data_year', 'rx_forms_by_substance', 'exact_generic_name', 'trade_name_release_marker',
-  'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record',
+  'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record', 'cut_name',
 ]);
 
 test('part_d_unmatched is on exactly the rows with no Part D figure, with a known code and only the facts that code uses', () => {
@@ -1492,6 +1563,20 @@ test('D08, D09, D10: OxyContin, Biktarvy and Humira(CF) join their trade names',
   joinedTo(t, 'HUMIRA(CF) 40 MG/0.4 ML SYRINGE', 'Humira(Cf)|Adalimumab', { some: true });
   const myrbetriq = byName('MYRBETRIQ ER');
   if (myrbetriq.length) assert.ok(myrbetriq.every((r) => isObj(r.part_d_unmatched) && r.part_d_unmatched.code === 'mixed_units'), 'Myrbetriq stays withheld: its suspension mixes units');
+});
+
+// Decision 91: CMS cuts Brnd_Name and Gnrc_Name at 30 characters (31 with its *). Each join below was
+// checked by hand against the raw CMS file: the cut name is the product's name with its last word
+// shortened, and the NADAC labelers are among the row's makers.
+test('decision 91: a name CMS cut at 30 characters joins the one row it names', (t) => {
+  // Some NDCs have no FDA record, so FDA's name cannot settle the generic join for them (some: true).
+  joinedTo(t, 'TRIAMTERENE-HYDROCHLOROTHIAZIDE', 'Triamterene-Hydrochlorothiazid|Triamterene/Hydrochlorothiazid', { some: true });
+  joinedTo(t, 'TELMISARTAN-HYDROCHLOROTHIAZIDE', 'Telmisartan-Hydrochlorothiazid|Telmisartan/Hydrochlorothiazid', { some: true });
+  joinedTo(t, 'CANDESARTAN-HYDROCHLOROTHIAZIDE', 'Candesartan-Hydrochlorothiazid|Candesartan/Hydrochlorothiazid', { some: true });
+  joinedTo(t, 'BUTALBITAL-ACETAMINOPHEN-CAFFEINE 50-325-40 MG TABLET', 'Butalbital-Acetaminophen-Caffe|Butalb/Acetaminophen/Caffeine', { some: true });
+  // The exact name still wins: a product CMS files under its own full name never takes a cut row.
+  const amlo = byName('TELMISARTAN-AMLODIPINE');
+  if (amlo.length) assert.ok(amlo.every((r) => !isObj(r.part_d) || r.part_d.key !== 'Telmisartan-Hydrochlorothiazid|Telmisartan/Hydrochlorothiazid'));
 });
 
 // ---------------------------------------------------------------------------------------

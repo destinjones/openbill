@@ -938,6 +938,35 @@ out["built_stage2"] = {
     "join_change_keys": list(doc["counts"]["part_d_join_changes"]),
     "top_by_claims": doc["counts"]["part_d_top"]["by_claims"],
 }
+# Stage 4 (decisions 91 and 92): the totals table, and the cut-name test on CMS's own names.
+tot = doc["part_d_totals"]
+el_t = tot.get("Eliquis", {})
+out["built_totals"] = {
+    "keys": list(tot),
+    "eliquis": {k: el_t[k]["value"] for k in ("spending", "claims", "beneficiaries", "per_claim", "per_beneficiary") if k in el_t},
+    "eliquis_per": {k: el_t[k].get("per") for k in ("spending", "claims", "beneficiaries", "per_claim", "per_beneficiary") if k in el_t},
+    "eliquis_years": el_t.get("years"),
+    "eliquis_record": el_t.get("spending"),
+    "columns": doc["sources"]["partd"].get("totals_columns"),
+    "count": doc["counts"].get("part_d_totals"),
+}
+out["cut"] = {
+    "names": [build_drugs.cut_names({"Brnd_Name": b, "Gnrc_Name": g}) for b, g in (
+        ("Triamterene-Hydrochlorothiazid", "Triamterene/Hydrochlorothiazid"),
+        ("Pantoprazole Sodium*", "Pantoprazole Sodium"),
+        ("Amoxicillin-Clavulanate Potas*", "Amoxicillin/Potassium Clav"),
+        ("Eliquis", "Apixaban"))],
+    "prefix": [build_drugs.cut_prefix(c, f) for c, f in (
+        ("Triamterene-Hydrochlorothiazid", "TRIAMTERENE-HYDROCHLOROTHIAZIDE"),
+        ("Amoxicillin-Clavulanate Potass", "Amoxicillin and Clavulanate Potassium"),
+        ("Drospirenone-Ethinyl Estradiol", "Drospirenone/Ethinyl Estradiol/Levomefolate Calcium"),
+        ("Telmisartan-Hydrochlorothiazid", "TELMISARTAN-AMLODIPINE"),
+        ("Bismuth/Metronid/Tetracycline", "bismuth subcitrate potassium, metronidazole, and tetracycline hydrochloride"),
+        ("Triamterene-Hydrochlorothiazid", "TRIAMTERENE"),
+        ("Triamterene", ""))],
+    "nadac_words": [build_drugs.nadac_words(n) for n in (
+        "TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", "BUTALBITAL-ACETAMINOPHEN-CAFFEINE 50-325-40 MG TABLET", "AMOXICILLIN-CLAV ER 1,000-62.5 TAB")],
+}
 price = lambda p: [p["effective_date"], p["end_date"], p.get("unit_price", {}).get("value"), p.get("price_30day", {}).get("value")]  # noqa: E731
 el = by["00003089421"]["mfp"]
 out["built_mfp"] = {

@@ -125,9 +125,10 @@ pipelineTest('build_drugs: explanation code 4 is carried forward, and only it', 
 pipelineTest('build_drugs: records carry full provenance; figures come from the right file, column and join', () => {
   assert.deepEqual(o.build_ok_exit.code, 0, o.build_ok_exit.err);
   // Schema /4 (decision 57): /3 plus row.mfp, mfp_without_nadac and medicaid_dispensing_fees; the
-  // stage 2 data work, in the same bump, adds the fda_names table before the rows (FX-09).
-  assert.equal(o.built.schema, 'openbill.drugs/4');
-  assert.deepEqual(o.built.keys, ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'rows']);
+  // stage 2 data work, in the same bump, adds the fda_names table before the rows (FX-09). Schema /5
+  // (decision 92) adds part_d_totals after it, before the rows.
+  assert.equal(o.built.schema, 'openbill.drugs/5');
+  assert.deepEqual(o.built.keys, ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'part_d_totals', 'rows']);
   assert.equal(o.built.rows, 7);
   assert.equal(o.built.weeks, 2);
   assert.equal(o.built.eliquis_state, 'filed');
@@ -179,7 +180,7 @@ pipelineTest('build_drugs: the weekly history, the join\'s own reasons, the make
   // one (Metformin Hydrochloride and Ondansetron do not; Humulin R is an OTC record).
   assert.deepEqual(s.fda_names, { ELIQUIS: ['apixaban'] });
   assert.deepEqual(s.join_change_keys, ['unit_count_in_data_year', 'rx_forms_by_substance', 'exact_generic_name', 'trade_name_release_marker',
-    'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record', 'all']);
+    'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record', 'cut_name', 'all']);
   assert.deepEqual(s.join_changes, { gained: 0, gained_names: 0, lost: 0, lost_names: 0, rows_before: 3, rows_after: 3 });
   // D18: partd.csv's Overall rows by 2024 claims, each joined by one fixture row.
   assert.deepEqual(s.top_by_claims, [
@@ -187,6 +188,33 @@ pipelineTest('build_drugs: the weekly history, the join\'s own reasons, the make
     ['Metformin HCl|Metformin HCl', 23000000, 190000000, 1, {}],
     ['Humulin R|Insulin Regular, Human', 207421, 50000000, 1, {}],
   ]);
+});
+
+pipelineTest('build_drugs: part_d_totals holds the exact FDA prescription names, as filed, with five years at most (decision 92)', () => {
+  const t = o.built_totals;
+  // partd.csv's Overall rows: Eliquis is FDA's ELIQUIS; Metformin HCl is not FDA's 'Metformin
+  // Hydrochloride' letter for letter; Humulin R is an OTC record. Only Eliquis has a total.
+  assert.deepEqual(t.keys, ['Eliquis']);
+  assert.deepEqual(t.eliquis, { spending: 21000000000, claims: 23500000, beneficiaries: 4200000, per_claim: 893.6, per_beneficiary: 5000 });
+  assert.deepEqual(t.eliquis_per, { spending: null, claims: 'claim', beneficiaries: 'beneficiary', per_claim: 'claim', per_beneficiary: 'beneficiary' });
+  assert.deepEqual(t.eliquis_years, [[2023, 18273451967, 21195452, 3927848], [2024, 21000000000, 23500000, 4200000]], 'every data year in the file, oldest first');
+  assert.equal(t.eliquis_record.state, 'filed');
+  assert.equal(t.eliquis_record.period, '2024-01-01/2024-12-31');
+  assert.match(t.eliquis_record.reason, /Tot_Spndng_2024/);
+  assert.deepEqual(t.columns, ['data year', 'Tot_Spndng', 'Tot_Clms', 'Tot_Benes']);
+  assert.deepEqual(t.count, { names: 1 });
+});
+
+pipelineTest('build_drugs: a name CMS cut at 30 characters is the full name with its last word shortened, word for word (decision 91)', () => {
+  const c = o.cut;
+  assert.deepEqual(c.names, [
+    [['brand', 'Triamterene-Hydrochlorothiazid'], ['generic', 'Triamterene/Hydrochlorothiazid']],
+    [],
+    [['brand', 'Amoxicillin-Clavulanate Potas*']],
+    [],
+  ], '30 characters, or 31 ending in *; a shorter name is whole');
+  assert.deepEqual(c.prefix, [true, true, false, false, false, false, false], 'a whole word left out, another word, another substance count, or no name at all is not a cut');
+  assert.deepEqual(c.nadac_words, ['TRIAMTERENE-HYDROCHLOROTHIAZIDE', 'BUTALBITAL-ACETAMINOPHEN-CAFFEINE', 'AMOXICILLIN-CLAV']);
 });
 
 pipelineTest('build_drugs stops, and writes nothing, when the manifest, the quarters, the hashes or the reject share are wrong', () => {

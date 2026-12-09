@@ -126,6 +126,12 @@ const MUTANTS = [
   ['F09-user-agent-last', 'cachelib.py', 'headers={**(headers or {}), "User-Agent": USER_AGENT}', 'headers={"User-Agent": USER_AGENT, **(headers or {})}'],
   ['F10-refused-hint-only', 'cachelib.py', 'hint = REFUSED_HINTS.get(key) if re.match(r"HTTP 40[13] ", str(e)) else None', 'hint = REFUSED_HINTS.get(key)'],
   ['F11-pdf-accept', 'cachelib.py', '"medicaid_fees": "application/pdf,*/*;q=0.8",', ''],
+  // Stage 4: the cut-name join (decision 91) and the totals table (decision 92).
+  ['T01-cut-length', 'build_drugs.py', 'CUT_NAME_LEN = 30', 'CUT_NAME_LEN = 29'],
+  ['T02-cut-last-word', 'build_drugs.py', 'and c[:-1] == f[:-1] and f[-1].startswith(c[-1])', 'and c[:-1] == f[:-1]'],
+  ['T03-cut-word-count', 'build_drugs.py', 'return bool(c) and len(c) == len(f) and', 'return bool(c) and'],
+  ['T04-totals-no-otc', 'build_drugs.py', 'if idn and idn.get("proprietary_name") and not r["otc"]:', 'if idn and idn.get("proprietary_name"):'],
+  ['T05-totals-exact-name', 'build_drugs.py', '        if k not in wanted:\n            continue\n', ''],
 ];
 
 const only = process.argv.slice(2);

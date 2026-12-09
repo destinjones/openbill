@@ -62,6 +62,9 @@ PARTD_MAX_PAGES = 20
 # Entry path -> the API's field for it.
 NADAC_FIELDS = {"nadac.value": "nadac_per_unit", "nadac.effective_date": "effective_date", "nadac.per": "pricing_unit"}
 PARTD_FIELDS = {"avg_per_unit.value": "Avg_Spnd_Per_Dsg_Unt_Wghtd_{y}", "claims.value": "Tot_Clms_{y}"}
+# part_d_totals (N7, decision 92), keyed by Brnd_Name alone: the entry's generic_name finds the row.
+PARTD_TOTAL_FIELDS = {"spending.value": "Tot_Spndng_{y}", "claims.value": "Tot_Clms_{y}", "beneficiaries.value": "Tot_Benes_{y}",
+                      "per_claim.value": "Avg_Spnd_Per_Clm_{y}", "per_beneficiary.value": "Avg_Spnd_Per_Bene_{y}"}
 
 
 def read_api(url: str, timeout: int = 120):
@@ -79,7 +82,7 @@ def read_api(url: str, timeout: int = 120):
 
 def source_of(e: dict) -> str:
     """Which source in data/drugs.json an entry's fact comes from."""
-    if e["where"] == "part_d_names" or e["path"].startswith("part_d."):
+    if e["where"] in ("part_d_names", "part_d_totals") or e["path"].startswith("part_d."):
         return "partd"
     if e["where"] == "mfp_without_nadac" or e["path"].startswith("mfp."):
         return "mfp"
@@ -189,12 +192,19 @@ class PartD:
             self.table = table
         return self.table
 
-    def read(self, e: dict) -> dict | None:
-        hit = self.overall_rows().get(e["key"])
+    def read(self, e: dict, doc: dict | None = None) -> dict | None:
+        key, fields = e["key"], PARTD_FIELDS
+        if e["where"] == "part_d_totals":
+            # The table is keyed by Brnd_Name; the row is "Brnd_Name|Gnrc_Name" as the entry writes it.
+            entry = ((doc or {}).get("part_d_totals") or {}).get(key)
+            if not entry:
+                return None
+            key, fields = f'{entry["brand_name"]}|{entry["generic_name"]}', PARTD_TOTAL_FIELDS
+        hit = self.overall_rows().get(key)
         if hit is None:
             return None
         r, url = hit
-        field = PARTD_FIELDS[e["path"]].format(y=self.year)
+        field = fields[e["path"]].format(y=self.year)
         return {
             "value": r[field],
             "via": f'curl -g "{url}" -> row Brnd_Name "{r["Brnd_Name"]}", Gnrc_Name "{r["Gnrc_Name"]}", Mftr_Name "Overall": {field} "{r[field]}"',
@@ -214,12 +224,13 @@ def reverify(doc: dict, checks: list[dict], today: str, every: bool = False) -> 
         if e["source_file"] == current and not every:
             out.append(e)
             continue
-        fields = NADAC_FIELDS if src == "nadac" else PARTD_FIELDS if src == "partd" and e["where"] == "part_d_names" else None
+        fields = (NADAC_FIELDS if src == "nadac" else PARTD_FIELDS if src == "partd" and e["where"] == "part_d_names"
+                  else PARTD_TOTAL_FIELDS if src == "partd" and e["where"] == "part_d_totals" else None)
         if fields is None or e["path"] not in fields:
             by_hand.append(e["id"])
             out.append(e)
             continue
-        got = readers[src].read(e)
+        got = readers[src].read(e, doc) if src == "partd" else readers[src].read(e)
         if got is None:
             gone.append(e["id"])
             out.append(e)

@@ -22,7 +22,7 @@ const checks = JSON.parse(readFileSync(new URL('./spotchecks.json', import.meta.
 const MIN_APPLYING = 10;
 // A total alone passed with no NADAC check at all, on the source that moves every week (INFRA-06).
 const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3 });
-const WHERE = ['row', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees'];
+const WHERE = ['row', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'part_d_totals'];
 const FIELDS = ['id', 'where', 'ndc', 'key', 'path', 'value', 'source_file', 'verified_via', 'verified_on', 'note'];
 
 const hasOwn = (o, k) => o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
