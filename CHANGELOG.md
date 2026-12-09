@@ -10,6 +10,11 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Added
 
+- On the website, a browser that has opened the page once keeps a copy of it and opens that copy
+  when there is no network. With a network it always loads the newest page. Only the page is kept,
+  never anything you type, and a page opened from a file keeps nothing (decision 90).
+- The website names the page in a web app manifest, so a browser can add it to a home screen
+  (decision 90).
 - Medicare negotiated prices (CMS's maximum fair prices) on the card, from CMS's file of 2026-11-02,
   joined through each NADAC row's own NDC-9: per unit to six decimals as CMS files it, and times the
   quantity. A card leads with the price in force only when every NDC on it has one (37 cards on
@@ -165,6 +170,13 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Changed
 
+- A card opened from an NDC (`&ndc=`) says "Your NDC" after the figures, not above them, so the
+  figures and "Medicare's price is not your price." stay on a phone's first screen (decision 90).
+- My list: an amount you type is yours, even a 1 for a medicine whose card starts at a stand-in
+  amount. It is added to the sum and printed without the stand-in words, and its link opens the card
+  at your amount (decision 90).
+- On a brand card, "Ask your pharmacist or prescriber; do not switch on your own." moves to where
+  it fits when you turn the phone or change the window's width (decision 90).
 - "Other strengths, forms and brands" carries a quantity you set to the other card, never the amount
   you typed, and that card keeps the quantity as yours (decision 89).
 - On a brand card whose generic row links to the generic's card, "Ask your pharmacist or prescriber;

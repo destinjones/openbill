@@ -100,7 +100,10 @@ in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 Visit [https://destinjones.github.io/openbill/](https://destinjones.github.io/openbill/), or download
 [openbill.html](openbill.html) and open it in a browser. It works from a `file://` URL, offline,
-and makes no network requests. Its data is inlined compressed, unpacked by the browser's
+and makes no network requests. On the website, a browser that has opened the page once keeps a copy
+of it and opens that copy when there is no network; with a network it always loads what the website
+serves, so you get the newest data. The copy shows its own file dates, like any copy. Only the page is
+kept, never anything you type ([decision 90](docs/DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)). Its data is inlined compressed, unpacked by the browser's
 own `DecompressionStream` and checked against the sha256 the build recorded, so it needs Chrome or Edge 103+, Firefox 113+ or Safari 16.4+; an
 older browser gets a plain message saying it cannot unpack the data, and no figures.
 

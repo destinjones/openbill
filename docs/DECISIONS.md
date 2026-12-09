@@ -4022,3 +4022,177 @@ generic)` loses its fourth argument. `rules.js` exports `unitWordFor()`, `unitRa
 `app.setNext` and `app.listEnterWaiting`. `tools/fold_sweep.mjs` takes `--suffix` and opens a fresh
 page every 150 cards. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03. Firefox is not run on
 this Windows machine; CI runs it on Linux.
+
+## 90. Stage 3's open issues, and a copy of the page for offline use
+
+**Context.** Stage 3 ended with three open issues. (1) A link with `&ndc=` put its "Your NDC" note
+above the figures, which pushed "Medicare's price is not your price." to 805 px on the showcase at
+360×780. (2) In My list, a 1 typed for a product whose card starts at a stand-in amount still read
+as the stand-in. (3) `placeGenericAsk()` ran only when a card was drawn, so turning a phone kept
+the place chosen for the old width. The audit plan's FX-14 (a slow first load and missing failure
+states) listed fourteen findings. Each was checked against the code on da89001 before any change:
+all but J21 had already been fixed, as the table below says. J21 asked for a web app manifest and a
+service worker on the website only. Each change a reader sees has a test that fails on da89001 and
+passes now.
+
+**Decision.**
+
+*"Your NDC" after the figures.* A card opened with `&ndc=` (from the panel's NDC list, a search by
+NDC, or a shared link) says which package the link named, or that it is not a package of this drug.
+That note sat above the figures, as the dated link's note did until decision 89 moved it. It now
+comes right after the figures, before the dated link's note. Its words do not change. `tools/fold_sweep.mjs --ndc`
+opens every card with its own first NDC, and `--ndc=foreign` with another product's, so the note
+is on all 5,950 cards. On da89001 the note pushed the first screen's figures down on most cards:
+
+| Sweep, 360×780 (5,950 cards) | First figure below | Medicare below | Not-your-price below (lowest) | Comparison below |
+|---|---|---|---|---|
+| da89001, its own `&ndc=` | 1 | 1,070 | 3,121 (1,134 px) | 5,910 |
+| da89001, another product's `&ndc=` | 2 | 47 | 133 (1,064 px) | 3,759 |
+| Now, no `&ndc=` | 0 | 0 | 0 (777 px) | 1,425 |
+| Now, its own `&ndc=` | 0 | 0 | 0 (777 px) | 1,425 |
+| Now, another product's `&ndc=` | 0 | 0 | 0 (777 px) | 1,425 |
+| Now, WebKit, its own `&ndc=` | 0 | 0 | 0 (778 px) | 1,425 |
+
+No card was left unshown or scrolled sideways in any sweep. On the showcase with its own NDC the
+not-your-price line ends at 593 px (805 before), the same as with no `&ndc=`.
+
+*An amount on My list is the reader's own.* Decision 89 leaves a stand-in amount out of the list's
+sum and labels it on paper. The list decided "stand-in" by comparing the row's amount with the
+product's starting amount, so it could not tell a 1 the reader typed for their one inhaler from the
+card's stand-in 1. Now an amount in a row means the reader gave it: typed in the row, or kept in
+the link. Such an amount, 1 included, is added to the sum, and no stand-in words are printed beside it.
+Only a row with no amount is a stand-in. So whatever puts a stand-in on a list writes no amount:
+the card's "Add to my list" on a card at its stand-in start, a drug page's `#add=` link (`addHash()`)
+and the drug page's printed sheet. Emptying the row's box gives the stand-in back. A row's link to
+its card carries "set", as "Other strengths" does (decision 89). So the card opened from a row
+with 1 keeps 1 as the reader's amount and shows its figures, where a stand-in start holds them
+back. `listView()` asks `summarize(product, qty, own)` with that flag. A list link from stage 3
+that holds `NAME*1` for a stand-in product now reads as the reader's 1 (owner call 1). The drug pages'
+`PAGES_REWRITTEN` stays 2026-12-03: what they say is unchanged. Only the "Add to my list" link on the
+1,170 stand-in pages loses its `&qty=1`.
+
+*The do-not-switch line when the screen turns.* `watchAskPlace()` runs `placeGenericAsk()` again
+when the window's width changes, and when the orientation changes. A change of height alone does not
+move it: a phone's toolbar sliding away, or its keyboard opening, changes only the height. Then the
+line would jump while the reader scrolls or types. Turning a phone fires both events. The second
+finds the size the line was placed for and does nothing, so the line moves at most once per turn.
+The rule is decision 89's: the line is in the row unless that pushes the not-your-price line below
+the first screen and moving it to the notes brings that line back. The browser test turns SPIRIVA
+HANDIHALER 18 MCG CAP between 1280×800, 360×780 and 780×360, and changes the height alone. The line
+is placed for each size, and moves once per change of size. In Chromium the page records no layout
+shift that the resize did not cause.
+
+*A copy of the page for offline use, on the website only (J21).* Once the card is ready, at the
+browser's next idle moment (5 s at most), the page registers `sw.js` (`keepForOffline()`). Then it
+names `manifest.webmanifest` with a `<link rel="manifest">`. It does this only where the page is
+not a file, the context is secure (https, or a server on this machine) and the browser has service
+workers. From `file://` it registers nothing, names no manifest and asks for nothing. The browser
+test checks that, and that the page asks for `sw.js` once, after it is ready.
+
+`sw.js` (`src/site/sw.js`, copied as it is by `tools/site.mjs`) is network-first for a navigation to
+the page's three addresses: the site's root, `index.html` and `openbill.html`.
+- With a network, the reader gets what the website serves, every time, and the worker keeps that copy
+  in place of the last. So a new deploy is picked up on the next visit, and the worker needs no
+  version of its own.
+- With no network, the worker gives back the copy it kept. The copy is a whole build, so it shows its
+  own NADAC file date and build id, as a saved copy does. With no copy, the browser shows its own
+  offline page, as it would with no worker.
+- A 404, a 500, a redirect or another site's answer is passed on and never kept.
+- It keeps one copy, under one key, in one cache (`openbill-page-1`). On install, it fetches the page
+  the reader has open (without the part after `#`, which never leaves the browser), so the first
+  visit is already kept. On activate, it drops any older `openbill-` cache and takes the open page.
+- It answers nothing else. The drug pages, `methodology.html`, `data/drugs.json`, the stylesheet and
+  the fonts go to the network as they would with no worker. Where the browser has static routes
+  (Chrome), install sends those folders straight to the network, so the worker is not even started
+  for them.
+- The page registers it with `updateViaCache: 'none'`, so the browser checks `sw.js` itself against
+  the website, not its HTTP cache.
+
+The manifest gives the page's name, its description (`app.meta`, with "Medicare's price is not your
+price."), `start_url` and `scope` of `./`, `display: "browser"` and the light scheme's paper as its
+colours. It has no icons (owner calls 4 and 5).
+
+`openbill.html`'s CSP adds `worker-src 'self'; manifest-src 'self'`: the website's own files and
+nothing else. Every other directive is as before, `methodology.html`'s CSP is unchanged, and no page
+has `unsafe-inline`. `tests/build.test.js` pins the directives page by page, and `SECURITY.md` gives
+both strings. The deploy refuses a site without `sw.js` or `manifest.webmanifest`, which the page
+asks for. The README's "Run it" says what the browser keeps.
+`method.list.parts` said "OpenBill keeps no account and stores nothing in the browser", which a copy
+of the page would make false. It now says "stores nothing you type in the browser".
+
+`tests/offline.test.js` runs `sw.js` in a stand-in worker scope. `tests/browser/offline.spec.js` serves the
+site's root files from a local server. After one visit, it drops every connection and opens the page,
+by each of its three addresses and in a new tab, and searches and opens a card. Then it comes back
+online with a new build id, and checks that the next visit shows the new build and that the copy is
+then the new build.
+
+*FX-14, checked against da89001.*
+
+| Finding | What it found | Already fixed by | Its test |
+|---|---|---|---|
+| A5, J22 | The search box was disabled until the data unpacked, up to 33 s on a slow phone, and text typed meanwhile was lost | Decision 53: the box is live from the start, "Search starts when the data loads" is its placeholder, and early text runs when the index is ready; an early Enter acts then (decisions 54, 56) | `openbill.spec.js`: "typing before the page has loaded keeps the text, and shows results when it has"; "Enter pressed while the data is unpacking opens an exact name once it has" |
+| A4 | `setOwn()` defined every key as a property, which made unpacking slow | Decision 53: `setOwn()` assigns directly except for `__proto__` (`src/core/pack.js`), and `start()` yields between its stages | `pack.test.js`: a `__proto__` key is kept as data; the load budget (decision 78) |
+| A8, SITE-05 | The card's arrival moved the page by a CLS of 0.63 | Decision 53: `.card-pending` reserves the card's height; CLS 0 since (decision 78's table) | `openbill.spec.js`: "the card arriving does not move the page: layout shift under 0.1, at 6× CPU on slow 4G"; `load.spec.js` |
+| A3, SITE-15, A6 | With no script, or when the data failed, the page linked a relative A–Z page, kept dead controls and showed the engine's text | Decision 53: absolute links to the website's A–Z index, search and Try hidden, `PlainError` for a reader's sentence | `openbill.spec.js`: "with JavaScript off: a heading, a plain sentence and the plain pages, with no dead controls"; "when the data cannot load: a plain sentence, announced, no dead controls, and a way to the plain pages"; `money.test.js`: "an engine error while reading a quantity becomes a plain sentence" |
+| A2 | A lookbehind in `report.js` stopped the script from parsing in Safari below 16.4 | Decision 53: `report.js` uses the replacement FX-14 gives; `bundle()` and the page check refuse `(?<=` and `(?<!` | `build.test.js`: "the bundle refuses a regular expression lookbehind" |
+| A15 | The closed panel was rewritten on every change | Decision 53: the panel is built when it opens, and kept current only while open | `openbill.spec.js`: "the panel is built when it opens, kept current while open, and left alone while closed" |
+| A16 | The stamp reloaded the 1.8 MB page | Decision 53: the stamp is `#` on the page itself (`stampHtml()`) | `build.test.js`: "the stamp stays on the page from the page, and goes to it from anywhere else"; `openbill.spec.js`: "the stamp returns to the default card without loading the page again" |
+| A20 | A saved copy had 11 relative links to files not beside it | Decision 53: from `file:`, links to `methodology.html` and `data/` go to the website | `openbill.spec.js`: "a saved copy, alone in a folder, has no link that needs a file beside it" |
+| A23 | Blocks with their own Huffman codes would save about 188 KB | Decision 78: `deflateRaw()` in `build.js` | `pack.test.js` and `build.test.js` |
+| J21 | No manifest and no service worker | This decision | `offline.test.js`, `offline.spec.js` |
+
+*The load budget (decision 78).* Measured on this commit's `openbill.html` and da89001's, from a
+local server that gzips like GitHub Pages, in Playwright's Chromium, median of 5, in the same run:
+
+| | Bound | da89001 | Now |
+|---|---|---|---|
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,433 ms | 7,434 ms |
+| Phone: longest task | 600 ms | 275 ms | 279 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| `openbill.html` gzipped (level 9) | 1,120,660 B | 1,103,324 B | 1,104,059 B |
+
+The changes add 735 bytes gzipped (2,110 before gzip), all script. The worker registers after the
+first card, at an idle moment, so it adds nothing before it. With 6× CPU and no network slowdown the
+first card came at 2,576 ms (da89001) and 2,326 ms (now); on a desktop with no slowdown, 336 and
+340 ms. CLS was 0 in every run.
+
+**Owner calls.**
+1. What an amount on My list means. Default: any amount in a row is the reader's, 1 included. Only a
+   row with no amount is a stand-in, so whatever puts a stand-in on a list writes no amount.
+   Alternatives: a 1 equal to the stand-in stays a stand-in, which is stage 3's bug; a mark in the
+   link for an amount the reader typed, which keeps stage 3's links as they read but adds syntax to
+   every list link.
+2. Where "Your NDC" goes. Default: right after the figures, as the dated link's note (decision 89).
+   Alternatives: one short line above the figures and the rest after them, which still pushes the
+   not-your-price line past 780 px on some cards; in Sources and method only, where a reader who
+   followed an NDC link would not see that it was read.
+3. When the do-not-switch line is placed again. Default: when the width or the orientation changes,
+   not on a change of height alone. Alternatives: on every resize, so the line jumps as a phone's
+   toolbar slides; never, as before.
+4. The manifest's `display`. Default: `"browser"`, since the reader's card lives in the address and a
+   browser window keeps it visible, shareable and Back-able. Alternatives: `"standalone"` or
+   `"minimal-ui"`, app-like windows that hide or shrink the address bar.
+5. The manifest's icons. Default: none, as the page has none (its favicon is empty), so a home-screen
+   shortcut shows the browser's own. Alternatives: an SVG of the stamp; PNGs rendered like the press
+   kit's wordmark, which add files and a step to the site build.
+6. Where the page registers its worker. Default: any secure context that is not a file, which is the
+   website, and a server on this machine as the tests use. Alternatives: the website's origin only,
+   which no test could reach; never on a server that is not the website, which leaves a local
+   server's copy without one. A file cannot have a service worker in any browser.
+7. What the worker keeps. Default: the page only, network-first. Alternatives: also `methodology.html`
+   and the drug pages, which makes a stale copy of each likelier and the cache far larger;
+   cache-first with an update in the background, which shows a reader an old build on a visit with a
+   network.
+
+**Sources.** No new data: the NADAC file of 2026-12-02, Part D's 2024 file, the Part B files of
+October 2026 and CMS's negotiated price file of 2026-11-25, as in `data/drugs.json`. FX-14 is the
+audit plan's finding list. The sweeps above ran on this commit's `openbill.html` and on da89001's.
+
+**Consequences.** `cspFor(scripts, styles, { offline })` in `build.js`. `src/site/sw.js` is new, and
+`tools/site.mjs` writes it and `webManifest()`. `src/core/config.js` exports `OFFLINE_WORKER` and
+`MANIFEST_FILE`. app.js: `keepForOffline()` and `watchAskPlace()`. `listSummary()` and the
+`summarize` that `listView()` calls take a third argument, the reader's own amount. One slot changed: `method.list.parts`.
+`tools/fold_sweep.mjs` takes `--ndc` and `--ndc=foreign`. `.github/workflows/pages.yml` checks for
+`sw.js` and `manifest.webmanifest`. Firefox is not run on this Windows machine. CI runs it on Linux,
+where `offline.spec.js` checks only where the page registers its worker, and the offline round trip
+is left to Chromium and WebKit (open issue).

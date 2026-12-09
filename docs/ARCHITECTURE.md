@@ -571,11 +571,15 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 
 - `index.html` (shell with placeholders), `styles.css`, `app.js` (the only DOM code),
   `fonts/` (IBM Plex Sans + IBM Plex Mono, OFL, latin subset).
-- Works from `file://`, offline, with zero network requests.
+- Works from `file://`, offline, with zero network requests. On the website (https, or a local
+  server), once the card is ready, `keepForOffline()` registers `sw.js` (`src/site/sw.js`) and then
+  names `manifest.webmanifest`. The worker is network-first for the page's three addresses (the
+  site's root, `index.html`, `openbill.html`) and keeps one copy of the page, used only when the
+  network fails; it touches nothing else ([decision 90](DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)).
 - Phone-first: 44px minimum controls, 16px minimum input text, no horizontal scroll from
   360px up, light and dark via `prefers-color-scheme`.
 - State lives in the URL hash (`#drug=<name>&qty=<n>`, with `&paid=` and `&ndc=` when the reader
-  has them, and `&asof=<NADAC file date>` on a dated link from "Use this number", whose note comes after the figures, [decision 87](DECISIONS.md#87-use-this-number-a-quote-that-survives-scrutiny-n8), [decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where)), so a card is a shareable link.
+  has them, and `&asof=<NADAC file date>` on a dated link from "Use this number", whose note comes after the figures, [decision 87](DECISIONS.md#87-use-this-number-a-quote-that-survives-scrutiny-n8), [decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where); "Your NDC", the note for `&ndc=`, comes after them too, [decision 90](DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)), so a card is a shareable link.
   "My list" is `#list=<name>*<qty>~<name>*<qty>` and a drug page's "Add to my list" is
   `#add=<name>&qty=<n>`, which becomes a `#list=` address ([decision 88](DECISIONS.md#88-my-list-one-list-one-sheet-to-bring-n3)): no account, no
   storage, and the list screen's title is "My list: OpenBill", never a medicine's name. `src/core/hash.js` reads it: names match in any case,
@@ -587,7 +591,8 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   its provenance line at the top of the notes (`genericNotesHtml`, decision 84). On a class A row (a
   link to the generic's card) the do-not-switch line is in the row, under the link; `placeGenericAsk()`
   moves it to the top of the notes on a card where it would push "Medicare's price is not your
-  price." below the first screen ([decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where)). A calculated
+  price." below the first screen ([decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where)), and again when the width or the
+  orientation changes (`watchAskPlace()`, [decision 90](DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)). A calculated
   figure (the comparison, the F4 estimate, the generic multiple) shows its chip and each
   input's own date or period (`calcText`, `f4SourceText` in app.js). A search result and the
   paid line show a chip only; their dates are on the card (FX-12, W18). The provenance panel
@@ -598,7 +603,8 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   priced in the same unit, never the amount typed, and the card it opens keeps that quantity as the
   reader's own ([decision 86](DECISIONS.md#86-every-cards-first-screen-after-the-sweep-f-c-fx-12s-last-items), [decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where)).
 - "My list" ([decision 88](DECISIONS.md#88-my-list-one-list-one-sheet-to-bring-n3)): after "Other strengths", a 44 px "Add to my list"
-  (`addFromCard()`) opens the list screen with the card's medicine at the card's amount, as a new
+  (`addFromCard()`) opens the list screen with the card's medicine at the card's amount (no amount
+  for a stand-in; an amount in a row, typed or in the link, is the reader's own, [decision 90](DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)), as a new
   history entry, so Back returns to the card. "My list (n)" (`#my-list`) sits beside the search
   box, in the flow, while the list holds anything. The list screen (`renderList()`, from
   `listView()`) has an add box with its own search (`runListSearch()`), a row per medicine (its
@@ -624,7 +630,7 @@ GitHub prefills issue forms from the URL only for text fields, so every id below
 
 ## Tests (`node --test`)
 
-`tests/*.test.js`: core units; `data.test.js` (schema and provenance shape on every record,
+`tests/*.test.js`: core units; `offline.test.js` (`src/site/sw.js` in a stand-in worker scope, and the manifest); `data.test.js` (schema and provenance shape on every record,
 NDC join); `spotchecks.test.js` driven by `tests/spotchecks.json` (each entry names the
 source file and how it was independently verified; at least ten must apply to the current
 data, and a floor per source: 5 NADAC, 5 Part D, 3 Part B limits, 2 crosswalk, 3 negotiated
@@ -717,6 +723,7 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
 | `press/*.png`, `press/*.gif` | its pictures: the wordmark, the three card screenshots, the reveal clips and a still; skipped by `--no-og` |
 | `help/index.html` | help paying for a drug: the official routes of `src/core/help.js` with their figures, states and sources (`src/build/helppage.js`; [decision 79](DECISIONS.md#79-help-paying-official-routes-only-read-on-government-pages-n6)) |
 | `assets/site.css`, `assets/fonts/*.woff2` | shared by the static pages (same origin) |
+| `sw.js`, `manifest.webmanifest` | the page's offline helper (`src/site/sw.js`, as it is) and its web app manifest (`webManifest()`), which the page registers and names on the website only ([decision 90](DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)) |
 | `sitemap.xml` | every page; `lastmod` from the data's last commit and `PAGES_REWRITTEN` ([decision 55](DECISIONS.md#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening)) |
 
 - `slugify(name)` in `src/core/slug.js`: lowercase ASCII, `&` → `and`, any other run of
