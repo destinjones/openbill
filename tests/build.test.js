@@ -108,7 +108,14 @@ test('every page has a CSP meta whose hashes match its own inline script and sty
     assert.ok(csp, `${rel} has a CSP meta tag`);
     assert.ok(html.indexOf('http-equiv="Content-Security-Policy"') < html.indexOf('<style'), `${rel}: the CSP comes before the style`);
     const d = directives(csp);
-    assert.deepEqual(Object.keys(d), ['default-src', 'script-src', 'style-src', 'font-src', 'img-src', 'base-uri', 'form-action']);
+    // openbill.html also names the website's service worker and manifest, its own files only (decision 90).
+    const app = rel === 'openbill.html';
+    assert.deepEqual(Object.keys(d), ['default-src', 'script-src', 'style-src', 'font-src', 'img-src', ...(app ? ['worker-src', 'manifest-src'] : []), 'base-uri', 'form-action']);
+    if (app) {
+      assert.deepEqual(d['worker-src'], ["'self'"]);
+      assert.deepEqual(d['manifest-src'], ["'self'"]);
+    }
+    assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(csp), `${rel}: no unsafe-inline, unsafe-eval or wildcard`);
     assert.deepEqual(d['default-src'], ["'none'"]);
     assert.deepEqual(d['font-src'], ['data:']);
     assert.deepEqual(d['img-src'], ['data:']);
@@ -119,7 +126,7 @@ test('every page has a CSP meta whose hashes match its own inline script and sty
     assert.equal(styles.length, 1, `${rel} has one inline style`);
     assert.deepEqual(d['style-src'], styles.map(hash), `${rel}: style-src hash matches the inline style`);
     assert.deepEqual(d['script-src'], scripts.length ? scripts.map(hash) : ["'none'"], `${rel}: script-src matches the inline scripts`);
-    assert.equal(csp, cspFor(scripts, styles));
+    assert.equal(csp, cspFor(scripts, styles, { offline: app }));
   }
   assert.equal(inlineScripts(built.files['openbill.html']).length, 1, 'openbill.html runs one inline script');
   assert.equal(inlineScripts(built.files['methodology.html']).length, 0, 'methodology.html runs no script');

@@ -198,6 +198,13 @@ test('one Action is pinned to one commit, under one version, in every workflow',
   assert.ok(pins.size >= 5, `${pins.size} Actions`);
 });
 
+// The page registers sw.js and names manifest.webmanifest on the website (decision 90): a site
+// without them would leave it asking for files that are not there.
+test('the deploy refuses a site without the page’s offline helper or its manifest', () => {
+  const build = job(pages, 'build');
+  assert.match(build, /for f in sw\.js manifest\.webmanifest; do\n\s+test -s "_site\/\$\{f\}" \|\| \{ echo "[^"]*" >&2; exit 1; \}\n\s+done\n/);
+});
+
 test('the deploy refuses a site over the 900 MB guard', () => {
   const build = job(pages, 'build');
   assert.match(build, /bytes=\$\(du -sb _site \| cut -f1\)/);
@@ -208,8 +215,11 @@ test('the deploy refuses a site over the 900 MB guard', () => {
 test('SECURITY.md states the CSP of both kinds of page, as the builders write them', () => {
   const doc = read('SECURITY.md').replace(/\s+/g, ' ');
   assert.ok(doc.includes(`\`${SITE_CSP}\``), 'the static pages: SITE_CSP, exactly');
-  const app = cspFor(['script'], ['style']).replace(/'sha256-[^']*'/g, "'sha256-…'");
-  assert.ok(doc.includes(`\`${app}\``), `the app pages: ${app}`);
+  // openbill.html with the website's own worker and manifest (decision 90); methodology.html without.
+  const app = cspFor(['script'], ['style'], { offline: true }).replace(/'sha256-[^']*'/g, "'sha256-…'");
+  assert.ok(doc.includes(`\`${app}\``), `the app page: ${app}`);
+  const method = cspFor([], ['style']).replace(/'sha256-[^']*'/g, "'sha256-…'");
+  assert.ok(doc.includes(`\`${method}\``), `methodology.html: ${method}`);
   assert.match(cspFor([], ['style']), /script-src 'none'/);
   assert.ok(doc.includes("`script-src 'none'` on `methodology.html`"));
   assert.doesNotMatch(doc, /Every generated page carries a CSP meta tag built from/, 'the sentence that was false for the static pages');

@@ -1238,13 +1238,18 @@ function sha256Base64(text) {
 
 /**
  * The CSP for a page with these inline scripts and styles: each allowed by its own sha256 hash.
+ * With `offline` (openbill.html only, decision 90), the page may also register the website's own
+ * service worker and name its manifest: `worker-src 'self'; manifest-src 'self'`, files of the same
+ * site and nothing else. No other directive changes, and no page gets 'unsafe-inline'.
  * @param {string[]} scripts
  * @param {string[]} styles
+ * @param {{ offline?: boolean }} [opts]
  * @returns {string}
  */
-export function cspFor(scripts, styles) {
+export function cspFor(scripts, styles, { offline = false } = {}) {
   const list = (xs) => (xs.length ? xs.map((x) => `'sha256-${sha256Base64(x)}'`).join(' ') : "'none'");
-  return `default-src 'none'; script-src ${list(scripts)}; style-src ${list(styles)}; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`;
+  const own = offline ? "; worker-src 'self'; manifest-src 'self'" : '';
+  return `default-src 'none'; script-src ${list(scripts)}; style-src ${list(styles)}; font-src data:; img-src data:${own}; base-uri 'none'; form-action 'none'`;
 }
 
 function jsonForScript(value) {
@@ -1570,7 +1575,7 @@ export function buildAll() {
   const page = fill(
     template,
     {
-      CSP: esc(cspFor([code], [css])),
+      CSP: esc(cspFor([code], [css], { offline: true })),
       STYLE: css,
       TITLE: esc(pageTitle),
       DESCRIPTION: esc(say('app.meta')),

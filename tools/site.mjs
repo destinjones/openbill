@@ -14,6 +14,10 @@
 //   help/index.html               help paying for a drug: official routes only
 //                                 (src/build/helppage.js, decision 79)
 //   assets/site.css, assets/fonts/  shared by the static pages
+//   sw.js                         the page's offline helper (src/site/sw.js), registered by the
+//                                 page on the website only (J21, decision 90)
+//   manifest.webmanifest          the web app manifest (webManifest()), named by the page once
+//                                 sw.js is registered
 //   sitemap.xml                   every page, lastmod from git
 //
 // Static pages are built on deploy and never committed. The output is deterministic: the same
@@ -47,6 +51,8 @@ import { buildModel, renderDrugPage, renderClassPage, renderLetterPage, renderNo
 import { renderPressPage, renderWordmarkHtml, citationDois, PRESS_PATH, PRESS_SHOTS, PRESS_WORDMARKS, WORDMARK } from '../src/build/presspage.js';
 import { renderHelpPage } from '../src/build/helppage.js';
 import { slugify, siteSlugs } from '../src/core/slug.js';
+import { APP_NAME, OFFLINE_WORKER, MANIFEST_FILE } from '../src/core/config.js';
+import { say } from '../src/core/words.js';
 import { quantizePng } from './png.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -74,6 +80,31 @@ const LFS_POINTER = 'version https://git-lfs.github.com/spec/';
 // The latin subset's unicode-range, as build.js writes it for these files.
 const LATIN_RANGE =
   'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
+
+/**
+ * The web app manifest (J21, decision 90): the page's name and words (app.meta, which carries
+ * "Medicare's price is not your price."), opened at the site's root. `display` is "browser" (owner
+ * call): the reader's card lives in the address, after the #, and a browser window keeps the address
+ * bar, its sharing and its Back. No icon: the page has none (its favicon is empty), so a home-screen
+ * shortcut shows the browser's own. The light scheme's paper is the background. Deterministic.
+ * @returns {string} JSON text
+ */
+export function webManifest() {
+  const manifest = {
+    name: APP_NAME,
+    short_name: APP_NAME,
+    description: say('app.meta'),
+    lang: 'en',
+    dir: 'ltr',
+    start_url: './',
+    scope: './',
+    display: 'browser',
+    background_color: '#fbfaf6',
+    theme_color: '#fbfaf6',
+  };
+  return `${JSON.stringify(manifest, null, 2)}
+`;
+}
 
 // ---------------------------------------------------------------- inputs
 
@@ -422,6 +453,9 @@ export async function buildSite(opts) {
   ];
   writeFile(dir, 'index.html', app);
   writeFile(dir, 'openbill.html', app);
+  // The page's offline helper and its manifest, at the site's root, where the page asks for them.
+  writeFile(dir, OFFLINE_WORKER, fs.readFileSync(path.join(ROOT, 'src/site/sw.js')));
+  writeFile(dir, MANIFEST_FILE, webManifest());
   writeFile(dir, 'methodology.html', methodology);
   writeFile(dir, 'data/drugs.json', dataBytes);
   writeFile(dir, 'assets/site.css', fs.readFileSync(path.join(ROOT, 'src/site/site.css')));

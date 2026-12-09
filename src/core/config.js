@@ -18,3 +18,10 @@ export const CITATION = Object.freeze({
   released: '2026-10-18',
   doi: '10.5281/zenodo.23457871',
 });
+
+/**
+ * The website's offline helper and its web app manifest (J21, decision 90): files at the site's root
+ * that tools/site.mjs writes and the page asks for on the website only, never from a file.
+ */
+export const OFFLINE_WORKER = 'sw.js';
+export const MANIFEST_FILE = 'manifest.webmanifest';
