@@ -403,6 +403,12 @@ export function citeNumber(s, opts = {}) {
   else if (s.reference && typeof s.reference.reason === 'string' && s.reference.reason) quote.push(line('reference.reason', s.reference.reason));
   const cq = compareQuote(s);
   if (cq) quote.push(cq);
+  // N7 (decision 92): the name's Part D total, as a sentence with its state and the line that it is
+  // not your price; never an amount for the quantity, never in a multiple.
+  const t = s.partd_total;
+  if (t && t.record && isIsoDate(t.record.as_of_date)) {
+    quote.push(line('cite.quote.partd_total', say('cite.quote.partd_total', { pd_year: t.pd_year, name: t.name, amount: t.amount, state: t.record.state, pd_asof: t.record.as_of_date })));
+  }
 
   const can = [line('cite.can.nadac', say('cite.can.nadac', { nadac_asof: nf.asOf, name: s.name, unit_amount: nf.unitAmount })), line('note.nadac.full', say('note.nadac.full'))];
   if (m) can.push(medicareCan(m, s));

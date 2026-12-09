@@ -61,6 +61,8 @@ export const SLOTS = Object.freeze({
   "label.partd": slot("Medicare Part D gross cost, {pd_year}", 34),
   // FX-06; facts: pd-14, pd-20
   "label.partd.unit": slot("Part D gross cost per unit, {pd_year}", 34),
+  // N7 (decision 92): the name's Part D total for the data year; facts: pd-01, pd-02, pd-03, pd-15
+  "label.partd.total": slot("Medicare Part D total cost, {pd_year}", 34),
   // FX-06; facts: pb-01, pb-11, pb-12, pb-16, pb-17
   "label.partb": slot("Medicare Part B payment limit", 34),
   // F3; facts: mfp-02, mfp-33, mfp-35, mfp-28, mfp-38
@@ -129,6 +131,8 @@ export const SLOTS = Object.freeze({
   "note.partd.full": slot("Part D's figure is gross cost: plan and patient payments together, with the dispensing fee and sales tax, before drug-maker rebates. It is one claims-weighted average for every strength, form and route sold as {partd_name}, so it is not this product's own price.", 300),
   // variant: note.partd.full when the filled text is over 300 characters; facts: pd-01, pd-02, pd-03, pd-04, pd-14, pd-17, pd-20
   "note.partd.full.short": slot("Part D's figure is gross cost: plan and patient payments together, with the dispensing fee and sales tax, before drug-maker rebates. It is one claims-weighted average for every strength, form and route sold under this name, so it is not this product's own price.", 300),
+  // N7 (decision 92), the judged spec's sentence; facts: pd-01, pd-02, pd-03, pd-04, pd-15
+  "note.partd.total": slot("All strengths and forms under the name {name}. Gross, before rebates. Includes what patients paid.", 160),
   // FX-06; facts: pb-17
   "arith.partb": slot("{qty} × {partb_unit} per {unit_word}, {quarter}", 60),
   // FX-06; facts: pb-11, pb-12, pb-16, pb-06, pb-21
@@ -475,6 +479,12 @@ export const SLOTS = Object.freeze({
   "search.absent.report": slot("Tell us it is missing (needs a free GitHub account)", 60),
   // FX-09, F3; facts: mfp-33
   "search.mfp_no_nadac": slot("{name} has a Medicare negotiated price for {mfp_year}, but the NADAC file has no average invoice price to set beside it.", 140),
+  // N7 (decision 92): under search.absent, the total of the FDA name searched for; facts: pd-01, pd-02, pd-03, pd-15
+  "search.total": slot("Medicare Part D total cost in {pd_year}, under the name {name}: {amount} ({state}). Medicare's price is not your price.", 160, M),
+  // N7 (decision 92), the judged spec's sentence; facts: pd-01, pd-02, pd-03, pd-04, pd-15
+  "search.total.note": slot("All strengths and forms under the name {name}. Gross, before rebates. Includes what patients paid.", 160),
+  // N7 (decision 92): the total's provenance; facts: pd-20
+  "search.total.source": slot("CMS Medicare Part D Spending by Drug, {file}, data year {pd_year}, published {pd_asof}.", 160),
   // FX-09; facts: none (no factual claim)
   "search.suggest.different": slot("{suggestion}: spelled like “{query}”, a different medicine", 80),
   // FX-09; facts: none (no factual claim)
@@ -600,6 +610,22 @@ export const SLOTS = Object.freeze({
   "static.th.nadac": slot("Average invoice price per unit", 34),
   // FX-06; facts: none (no factual claim)
   "static.th.medicare": slot("Medicare figure per unit", 34),
+  // N7 (decision 92): the name's totals by data year, static pages only; facts: pd-15, pd-20
+  "static.total.caption": slot("Medicare Part D total cost under the name {name}, by year, as CMS files it", 120),
+  // N7; facts: none (no factual claim)
+  "static.th.year": slot("Year", 34),
+  // N7; facts: pd-01, pd-15
+  "static.th.total": slot("Total cost", 34),
+  // N7; facts: pd-15
+  "static.th.claims": slot("Claims", 34),
+  // N7; facts: pd-15
+  "static.th.benes": slot("People with a claim", 34),
+  // N7: a cell CMS leaves blank; facts: none (no factual claim)
+  "static.td.blank": slot("not filed", 34),
+  // N7 (decision 92): what the table is and is not; facts: pd-01, pd-02, pd-03, pd-15, pd-20
+  "static.total.note": slot("Every strength, form, maker and route under the name, each year, gross, before rebates, with what patients paid. A year's total moves with how many people took the drug, not only with its price, so it is not a price trend. Since January 1, 2024, CMS defines the negotiated price on a Part D claim as the lowest possible payment to the pharmacy, so 2024 and earlier years are not on the same footing. Medicare's price is not your price.", null, M),
+  // N7: the table's one source file; facts: pd-20
+  "static.total.source": slot("Every year in the table is from one file: CMS Medicare Part D Spending by Drug, {file}, published {pd_asof}, retrieved {retrieved}.", 200),
   // F1; facts: none (no factual claim)
   "class.h2.list": slot("The products, with their average invoice price per unit", 70),
   // F1; facts: nadac-25
@@ -738,6 +764,8 @@ export const SLOTS = Object.freeze({
   "method.source.partd": slot("Medicare Part D Spending by Drug gives, for each brand and generic name, the year's total spending and an average spending per dosage unit, the smallest amount dispensed, such as a tablet, gram or milliliter. Spending is gross drug cost: the ingredient cost, the dispensing fee and sales tax, counting plan and patient payments together. It is before drug-maker rebates and other price concessions, which CMS is not allowed to publish. The per-unit average is worked out strength by strength, weighted by each one's share of claims, and given as one figure for every strength, form and route under the name; a '*' on the name means routes with different unit prices are mixed. Over-the-counter drugs and drugs with fewer than 11 claims are not in the file. The file does not say whether Extra Help amounts count as patient payments, so we don't know. Because it adds the plan's and the patient's payments together, it is neither one's share alone. Since January 1, 2024, CMS defines the negotiated price on a Part D claim as the lowest possible payment to the pharmacy, so Part D figures before and after 2024 are not on the same footing.", null),
   // FX-06; facts: pd-01, pd-02, pd-03, pd-04, pd-20
   "method.source.partd.measures": slot("Medicare Part D's gross cost per dosage unit for one calendar year: plan and patient payments with the dispensing fee and tax, before rebates, averaged across every strength and form under one name.", 200),
+  // N7 (decision 92); facts: pd-01, pd-02, pd-03, pd-04, pd-05, pd-15, pd-20
+  "method.partd_total": slot("Part D Spending by Drug also gives each name's total spending for the year, every strength, form, maker and route together. A card shows it as Medicare Part D total cost, after its own figures, whether or not it has a Medicare figure of its own, and only when the FDA brand name of every NDC on the card is, letter for letter, a name CMS files on one row of its own, no NDC on the card is sold without a prescription, and every NDC joined to a Part D figure is joined to that same name. A search for a brand name that NADAC does not list shows the same total. It is a figure for the name, never for the product, a pack or a unit, so it is never divided, never compared with an invoice price and never added up in My list. It is gross, before rebates, and includes what patients paid. Medicare's price is not your price.", null, M),
   // FX-06; facts: pb-01, pb-02, pb-05, pb-07, pb-08, pb-11, pb-12, pb-13, pb-14, pb-15, pb-16, pb-19, pb-20, pb-21
   "method.source.partb": slot("For most drugs it covers, Medicare Part B's payment limit is 106% of the average sales price (ASP) the makers report, per billing unit, set each quarter. ASP is net of many price concessions, such as discounts, so it is on a different basis from NADAC's invoice prices. The limit is the full allowed amount: it includes the patient's coinsurance, up to 20% after the deductible in most cases and lower for some drugs. CMS applies any 2% sequestration cut to Medicare's share only, after coinsurance; whether that cut applies to 2026 dates of service, we don't know yet. The October 2026 limits are built on sales data from the second quarter of 2026. Being in the file does not mean Medicare covers a product. Part B covers insulin only when it is used with a pump covered as medical equipment; insulin taken with a pen is a Part D drug, if the plan covers it.", null),
   // FX-06; facts: pb-01, pb-06, pb-16
@@ -953,6 +981,8 @@ export const SLOTS = Object.freeze({
   "cite.quote.mfp": slot("Medicare's negotiated price for {name} in {mfp_year} is {amount} ({state}; CMS negotiated price file of {mfp_asof}, in force from {mfp_eff}). Medicare's price is not your price.", 400, M),
   // N8, FX-06; facts: pb-01, pb-16, pb-17
   "cite.quote.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, converted to its NADAC unit, is {amount} ({state}; CMS Part B payment limit file published {pb_asof}). Medicare's price is not your price.", 400, M),
+  // N8, N7 (decision 92): the name's total, never a figure for the product; facts: pd-01, pd-02, pd-03, pd-04, pd-15, pd-20
+  "cite.quote.partd_total": slot("Medicare Part D's total cost in {pd_year} under the name {name} was {amount} ({state}; CMS Part D Spending by Drug, published {pd_asof}). All strengths and forms under the name {name}. Gross, before rebates. Includes what patients paid. It is not a cost of this product or of any one fill. Medicare's price is not your price.", 400, M),
   // N8, FX-06: the card's own comparison sentence, which a plain comparison alone has; facts: none (no factual claim)
   "cite.quote.compare": slot("{compare_line} That comparison is OpenBill's estimate from two files, not a figure either file gives.", 300),
   // N8, FX-04: an extreme comparison gives its headline and no multiple; facts: none (no factual claim)

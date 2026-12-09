@@ -1520,5 +1520,47 @@
  "method.rule.list.formula": {},
  "method.rule.list": {},
  "list.qty.placeholder": {},
- "list.qty.standin": {}
+ "list.qty.standin": {},
+ "label.partd.total": {
+  "pd_year": "2024"
+ },
+ "note.partd.total": {
+  "name": "Dexamethasone Sodium Phosphate"
+ },
+ "search.total": {
+  "pd_year": "2024",
+  "name": "Dexamethasone Sodium Phosphate",
+  "amount": "$12,970,296,347.30",
+  "state": "filed"
+ },
+ "search.total.note": {
+  "name": "Dexamethasone Sodium Phosphate"
+ },
+ "search.total.source": {
+  "file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+  "pd_year": "2024",
+  "pd_asof": "2026-06-25"
+ },
+ "static.total.caption": {
+  "name": "Dexamethasone Sodium Phosphate"
+ },
+ "static.th.year": {},
+ "static.th.total": {},
+ "static.th.claims": {},
+ "static.th.benes": {},
+ "static.td.blank": {},
+ "static.total.note": {},
+ "static.total.source": {
+  "file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+  "pd_asof": "2026-06-25",
+  "retrieved": "2026-10-18"
+ },
+ "method.partd_total": {},
+ "cite.quote.partd_total": {
+  "pd_year": "2024",
+  "name": "Dexamethasone Sodium Phosphate",
+  "amount": "$12,970,296,347.30",
+  "state": "filed",
+  "pd_asof": "2026-06-25"
+ }
 }

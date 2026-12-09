@@ -13,6 +13,8 @@ import { looksLikeNdc, readNdc } from './ndc.js';
 import { clipText } from './hash.js';
 import { issueUrl } from './report.js';
 import { SLOTS } from './words.js';
+import { totalsName, totalUnderName } from './totals.js';
+import { formatFiledTotal } from './money.js';
 
 /**
  * Abbreviations folded together, so "metformin hydrochloride" finds "METFORMIN HCL".
@@ -268,8 +270,9 @@ function aliasGenerics(row) {
  * Every name in them is `known`: searchScreen() can say that NADAC does not have it.
  *
  * @param {Product[]} products
- * @param {{ aliases?: Iterable<{ name: string, generics?: string[], generic?: string, source: string, date?: string|null }>, negotiated?: Iterable<{ names: string[], ingredient?: string|null, prices: { effective_date: string|null, end_date: string|null, priced: boolean }[] }>, nadacAsOf?: string|null }} [opts]
- * @returns {{ products: Product[], entries: object[], byNdc: Map<string, number>, byCode: Map<string, number[]>, vocab: Map<string, number>, facts: object[], aliases: Map<string, object>, known: Map<string, object>, extra: Map<string, number>, starts: Set<string>, tokensOf: string[][], nadacAsOf: string|null }}
+ * - `totals`: doc.part_d_totals (N7), read only by searchScreen() for a name NADAC does not have.
+ * @param {{ aliases?: Iterable<{ name: string, generics?: string[], generic?: string, source: string, date?: string|null }>, negotiated?: Iterable<{ names: string[], ingredient?: string|null, prices: { effective_date: string|null, end_date: string|null, priced: boolean }[] }>, nadacAsOf?: string|null, totals?: object|null }} [opts]
+ * @returns {{ products: Product[], entries: object[], byNdc: Map<string, number>, byCode: Map<string, number[]>, vocab: Map<string, number>, facts: object[], aliases: Map<string, object>, known: Map<string, object>, extra: Map<string, number>, starts: Set<string>, tokensOf: string[][], nadacAsOf: string|null, totals: object|null }}
  */
 export function buildIndex(products, opts) {
   const steps = buildIndexSteps(products, opts);
@@ -294,7 +297,7 @@ export function buildIndexSteps(products, opts) {
 }
 
 /** The generator behind buildIndexSteps(), which exports it as a plain function (the bundler's conventions). */
-function* indexSteps(products, { aliases = [], negotiated = [], nadacAsOf = null } = {}) {
+function* indexSteps(products, { aliases = [], negotiated = [], nadacAsOf = null, totals = null } = {}) {
   const entries = [];
   const byNdc = new Map();
   const byCode = new Map();
@@ -381,7 +384,8 @@ function* indexSteps(products, { aliases = [], negotiated = [], nadacAsOf = null
     for (const g of generics) learn(g, { generics, negotiated: row });
   }
   for (const k of known.values()) Object.freeze(k.generics);
-  return { products, entries, byNdc, byCode, vocab, facts, aliases: aliasMap, known, extra, starts, tokensOf, nadacAsOf: typeof nadacAsOf === 'string' ? nadacAsOf : null };
+  const plainTotals = totals !== null && typeof totals === 'object' && !Array.isArray(totals) ? totals : null;
+  return { products, entries, byNdc, byCode, vocab, facts, aliases: aliasMap, known, extra, starts, tokensOf, nadacAsOf: typeof nadacAsOf === 'string' ? nadacAsOf : null, totals: plainTotals };
 }
 
 function readQuery(text) {
@@ -860,7 +864,7 @@ export const ALIAS_SOURCES = Object.freeze({
 });
 
 /**
- * The tables buildIndex() reads, from a drugs doc (schema openbill.drugs/4):
+ * The tables buildIndex() reads, from a drugs doc (schema openbill.drugs/5):
  * - aliases: one row per entry of doc.fda_names, { name, generics, source: 'fda_ndc', date }:
  *   FDA's proprietary name, upper case, and the nonproprietary names its NDC Directory lists under
  *   it, from the file of sources.fda_ndc.as_of_date. Prescription records only (the builder's
@@ -869,9 +873,10 @@ export const ALIAS_SOURCES = Object.freeze({
  *   names CMS's negotiated-price file gives the drug ("ELIQUIS; ELIQUIS SPRINKLE" is two), its
  *   ingredient, and each price row's dates, and whether it has a price (IPAY 2028 rows have none).
  * - nadacAsOf: sources.nadac.as_of_date.
+ * - totals: doc.part_d_totals as it is (N7, decision 92), or null.
  * Anything missing or malformed gives an empty table, never an invented row.
  * @param {object} doc
- * @returns {{ aliases: object[], negotiated: object[], nadacAsOf: string|null }}
+ * @returns {{ aliases: object[], negotiated: object[], nadacAsOf: string|null, totals: object|null }}
  */
 export function searchTables(doc) {
   const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -906,7 +911,7 @@ export function searchTables(doc) {
     const d = byDrug.get(k);
     return Object.freeze({ names: Object.freeze(d.names), ingredient: d.ingredient, prices: Object.freeze(d.prices) });
   });
-  return { aliases, negotiated, nadacAsOf: dateOf(sources.nadac) };
+  return { aliases, negotiated, nadacAsOf: dateOf(sources.nadac), totals: doc && plain(doc.part_d_totals) ? doc.part_d_totals : null };
 }
 
 /**
@@ -937,6 +942,9 @@ const SEARCH_KEYS = Object.freeze([
   'search.absent.scope',
   'search.absent.report',
   'search.mfp_no_nadac',
+  'search.total',
+  'search.total.note',
+  'search.total.source',
   'search.suggest.different',
   'search.suggest.close',
   'search.no_match',
@@ -1006,6 +1014,28 @@ function genericWords(g) {
   return g.trim().replace(/\s+/g, ' ').replace(/[A-Za-z]+/g, (w) => (KEEP_CASE.test(w) ? w : w.toLowerCase()));
 }
 
+/**
+ * The Part D total (N7, decision 92) a missing name's screen shows, or null: only for a name that
+ * is an FDA proprietary name (a row of doc.fda_names, which lists prescription records only) and,
+ * letter for letter (totalsName), a CMS brand name in part_d_totals with a spending record. A
+ * generic name the alias table taught the index is not one: no total is found through it.
+ */
+function missingTotal(index, gone) {
+  if (!index.totals || !gone.alias || totalsName(gone.alias.name) !== totalsName(gone.name)) return null;
+  const hit = totalUnderName(index.totals, gone.name);
+  const rec = hit && hit.entry.spending;
+  if (!rec || rec.kind !== 'usd' || typeof rec.value !== 'number' || !(rec.value > 0) || typeof rec.state !== 'string') return null;
+  const p = parsePeriodYear(rec.period);
+  if (!p) return null;
+  return Object.freeze({ key: hit.key, name: hit.key.trim(), record: rec, pd_year: p, amount: formatFiledTotal(rec.value) });
+}
+
+/** The year a YYYY-MM-DD/YYYY-MM-DD period ends in, or null. */
+function parsePeriodYear(period) {
+  const m = typeof period === 'string' ? /^\d{4}-\d{2}-\d{2}\/(\d{4})-\d{2}-\d{2}$/.exec(period) : null;
+  return m ? m[1] : null;
+}
+
 /** "a", "a or b", "a, b or c". */
 function orList(list) {
   return list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}`;
@@ -1070,11 +1100,17 @@ export function searchScreen(index, query, { limit = 20, today = null } = {}) {
     const lines = [line('search.absent', { name: gone.name, nadac_asof: index.nadacAsOf })];
     const year = negotiatedYear(gone, today);
     if (year) lines.push(line('search.mfp_no_nadac', { name: gone.name, mfp_year: year }));
+    const total = missingTotal(index, gone);
+    if (total) {
+      const t = { key: 'search.total', text: searchText('search.total', { pd_year: total.pd_year, name: total.name, amount: total.amount, state: total.record.state }), record: total.record, amount: total.amount };
+      lines.push(t, line('search.total.note', { name: total.name }));
+      if (total.record.source_file && total.record.as_of_date) lines.push(line('search.total.source', { file: total.record.source_file, pd_year: total.pd_year, pd_asof: total.record.as_of_date }));
+    }
     lines.push(line('search.absent.scope', {}));
     const report = line('search.absent.report', {});
     report.href = issueUrl({ template: 'missing-drug.yml', title: `Missing drug: ${clipText(gone.name)}`, fields: { drug_name: clipText(said) } });
     lines.push(report);
-    return { kind: 'missing', results, lines, suggestions };
+    return { kind: 'missing', results, lines, suggestions, total };
   }
   const lines = suggestions.length ? [] : [line('search.no_match', { query: said })];
   lines.push(line('search.hint', {}));

@@ -99,13 +99,15 @@ function records(v, out = []) {
   return out;
 }
 
-test('the fixture is schema v4, every record in it is valid, and it is marked as fixture data', () => {
+test('the fixture is schema v5, every record in it is valid, and it is marked as fixture data', () => {
   // Schema /4 since stage 2: the ELIQUIS row carries negotiated prices, and the doc the state fee table.
-  assert.equal(FIXTURE.schema, 'openbill.drugs/4');
+  // Schema /5 since stage 4 (decision 92): made-up Part D totals under the names Eliquis and Fixtulin.
+  assert.equal(FIXTURE.schema, 'openbill.drugs/5');
   assert.ok(FIXTURE.rows.some((r) => r.mfp), 'a row with negotiated prices');
   assert.ok(Object.keys(FIXTURE.medicaid_dispensing_fees).length > 50, 'the state fee table');
+  assert.deepEqual(Object.keys(FIXTURE.part_d_totals), ['Eliquis', 'Fixtulin'], 'the Part D totals table');
   assert.match(FIXTURE.fixture, /not real data/);
-  const all = records({ rows: FIXTURE.rows, d: FIXTURE.part_d_names, b: FIXTURE.part_b_codes });
+  const all = records({ rows: FIXTURE.rows, d: FIXTURE.part_d_names, b: FIXTURE.part_b_codes, t: FIXTURE.part_d_totals });
   assert.ok(all.length >= 45, `${all.length} records`);
   for (const r of all) {
     assert.deepEqual(validateRecord(r), [], JSON.stringify(r));
@@ -1359,7 +1361,7 @@ test('spreadForRow: the Part D caveat names a brand equal to its generic once', 
 // a banned phrase.
 const BANNED_RE = /pharmacies pay|pharmacy pays|part d paid|medicare paid|medicare pays|cost-plus|cost plus|\$5\.00 fee|this week['’]s|typical cash price|goodrx/i;
 let REAL = null;
-/** data/drugs.json at schema openbill.drugs/4, linked and grouped once for the tests that read it; else null (skipped). */
+/** data/drugs.json at schema openbill.drugs/5 (decision 92), linked and grouped once for the tests that read it; else null (skipped). */
 function realProducts(t) {
   if (REAL) return REAL;
   const path = new URL('../data/drugs.json', import.meta.url);
@@ -1374,14 +1376,14 @@ function realProducts(t) {
     t.skip(`data/drugs.json is not readable JSON right now (${e.message}); it may be mid-write`);
     return null;
   }
-  if (doc.schema !== 'openbill.drugs/4') {
-    t.skip(`data/drugs.json is schema ${JSON.stringify(doc.schema)}, not openbill.drugs/4`);
+  if (doc.schema !== 'openbill.drugs/5') {
+    t.skip(`data/drugs.json is schema ${JSON.stringify(doc.schema)}, not openbill.drugs/5`);
     return null;
   }
   REAL = { doc, products: groupProducts(linkRows(doc)) };
   return REAL;
 }
-test('summarizeProduct over every product in data/drugs.json (schema openbill.drugs/4)', (t) => {
+test('summarizeProduct over every product in data/drugs.json (schema openbill.drugs/5)', (t) => {
   const real = realProducts(t);
   if (!real) return;
   const { doc, products } = real;
@@ -2666,13 +2668,15 @@ test('sweep_rules: the stage 2 rules over every product of the real data, as mea
   for (const name of ['TRESIBA FLEXTOUCH 100 UNIT/ML', 'DAPAGLIFLOZIN-METFORMIN ER 10-1,000 MG TABLET']) assert.ok(s.fx04.list.includes(`${name}: part_d:time_gap`), name);
   assert.ok(s.fx04.list.includes('BIMATOPROST 0.03% EYE DROPS: part_d:name_wide'));
   // FX-05 today (see above for the measured 255 / 985 / 7,248 / 918, and 267 / 1,052 / 7,500 / 978 on 2026-11-04).
-  assert.deepEqual([s.fx05.names_flagged, s.fx05.products_flagged, s.fx05.rows_flagged, s.fx05.cards_name_wide_set], [269, 1057, 7442, 978]);
+  // 269 / 1,057 / 7,442 / 978 before decision 91: the names CMS cut at 30 characters join, and one is flagged.
+  assert.deepEqual([s.fx05.names_flagged, s.fx05.products_flagged, s.fx05.rows_flagged, s.fx05.cards_name_wide_set], [270, 1060, 7475, 981]);
   assert.ok(s.fx05.maker_only.includes('Carbinoxamine Maleate'));
   // MFP: 76 NDCs in force on the NADAC file's date, 39 products with one on some NDC, 37 with one
   // on every NDC (the two dapagliflozin products have NDCs outside the negotiated price).
   assert.deepEqual([s.mfp.rows_live, s.mfp.products_some_ndc_live, s.mfp.cards_negotiated], [76, 39, 37]);
-  // FX-11: every card with no Medicare figure says a specific reason; none falls back.
-  assert.equal(s.fx11.cards_without_medicare, 2504);
+  // FX-11: every card with no Medicare figure says a specific reason; none falls back. 2,504 before
+  // decision 91: 13 cards gain a Part D figure through a cut name, and the clotrimazole cream loses one.
+  assert.equal(s.fx11.cards_without_medicare, 2492);
   assert.deepEqual(s.fx11.fallback, []);
   // The named cards.
   real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
@@ -3528,9 +3532,16 @@ test('stage 2 review on the real data: the named cards (claims F-B, F-C, F-D, F-
   // F-C: Abilify's Part D figure is CMS's Abilify row, and the note says so.
   const abilify = at('ABILIFY 10 MG TABLET', 30, false).reference.notes.find((n) => n.key === 'note.partd.full');
   assert.match(abilify.text, /every strength, form and route sold as Abilify, so it is not this product's own price\.$/);
-  // F-B: a name CMS files cut at 30 characters; the line does not say the drug is OTC or rare.
+  // F-B: a name CMS files cut at 30 characters. Since decision 91 it is matched by its cut name, and
+  // the line gives the real reason, the unit mix of CMS's one average; it never says OTC or rare.
   const amox = at('AMOX-CLAV 875-125 MG TABLET', 20, true).medicare_reason;
-  assert.deepEqual([amox.key, amox.text], ['reason.partd.no_row', "We found no row under this name in Medicare Part D's 2024 file. CMS shortens some long names, and leaves out drugs with under 11 claims."]);
+  assert.deepEqual([amox.key, amox.text], ['reason.partd.mixed_units', "Products under Part D's name Amoxicillin-Clavulanate Potass mix units, and tablet is not the clear majority, so we do not use it."]);
+  assert.doesNotMatch(amox.text, /prescription|11 claims/);
+  // Decision 91: a combination CMS cut at 30 characters now has its Part D figure.
+  const tri = at('TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB', 30, false);
+  assert.deepEqual([tri.reference.kind, tri.reference.range.records.map((r) => [r.value, r.per])], ['part_d', [[0.1220538304, 'EA']]]);
+  assert.match(tri.reference.range.records[0].reason, /Triamterene-Hydrochlorothiazid \/ Triamterene\/Hydrochlorothiazid/);
+  assert.ok(tri.per_ndc.every((x) => !x.reference.missing), 'all 12 NDCs join the cut name');
   // F-D: the Prasco dapagliflozin NDCs: a Part D card whose negotiated-price alternate is a ceiling.
   for (const name of ['DAPAGLIFLOZIN 10 MG TABLET', 'DAPAGLIFLOZIN 5 MG TABLET']) {
     const s = at(name, 30, false);
