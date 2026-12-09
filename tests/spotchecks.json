@@ -552,13 +552,13 @@
   {
     "id": "nadac-omeprazole-dr-20-cap",
     "where": "row",
-    "ndc": "00781286810",
+    "ndc": "00781286892",
     "path": "nadac.value",
-    "value": 0.03045,
-    "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286810&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03045\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"",
-    "verified_on": "2026-11-08",
-    "note": "OMEPRAZOLE DR 20 MG CAPSULE. Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-11-04, the week nadac-national-average-drug-acquisition-cost-11-04-2026.csv is built from."
+    "value": 0.03116,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286892&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03116\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"; and curl -g \"https://api.fda.gov/drug/ndc.json?search=packaging.package_ndc:%220781-2868-92%22&limit=5\" -> results[0]: product_ndc \"0781-2868\", generic_name \"Omeprazole\", labeler_name \"Sandoz Inc\", dosage_form \"CAPSULE, DELAYED RELEASE\", product_type \"HUMAN PRESCRIPTION DRUG\", OMEPRAZOLE 20 mg/1, package \"90 CAPSULE, DELAYED RELEASE in 1 BOTTLE (0781-2868-92)\"",
+    "verified_on": "2026-12-03",
+    "note": "OMEPRAZOLE DR 20 MG CAPSULE (Sandoz, 90 capsules). Read from the data.medicaid.gov datastore API for dataset fbb83258-11c7-47f5-8b18-5f8e79f7e704 (NADAC (National Average Drug Acquisition Cost) 2026), As of Date 2026-12-02, the week nadac-national-average-drug-acquisition-cost-12-02-2026.csv is built from. It replaces NDC 00781286810, which left the NADAC file, so this check skipped."
   },
   {
     "id": "nadac-oxycontin-er-10-tab",
@@ -660,15 +660,15 @@
     "note": "Join change unit_count_in_data_year (D05): Ozempic's pens are priced per ML; its tablets (0169-1704, FDA marketing start 2026-04-27) are priced per EA but were not on the market in data year 2024, so they no longer make the name's units mixed."
   },
   {
-    "id": "join-omeprazole-dr-00781286810",
+    "id": "join-omeprazole-dr-00781286892",
     "where": "row",
-    "ndc": "00781286810",
+    "ndc": "00781286892",
     "path": "part_d.key",
     "value": "Omeprazole|Omeprazole",
     "source_file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
-    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286810&conditions[1][property]=as_of_date&conditions[1][value]=2026-11-04&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03045\", pricing_unit \"EA\", effective_date \"2026-10-21\", explanation_code \"1\", as_of_date \"2026-11-04\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=5000\" -> row Brnd_Name \"Omeprazole\", Gnrc_Name \"Omeprazole\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.1715680411\"",
-    "verified_on": "2026-11-08",
-    "note": "Join change rx_forms_by_substance (D06): a delayed-release omeprazole capsule joins CMS's 'Omeprazole' row. That is the one release FDA's prescription omeprazole records carry: all are delayed release, so the DR marker does not set it apart."
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00781286892&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"OMEPRAZOLE DR 20 MG CAPSULE\", nadac_per_unit \"0.03116\", pricing_unit \"EA\", effective_date \"2026-11-18\", explanation_code \"1\", as_of_date \"2026-12-02\"; curl -g \"https://api.fda.gov/drug/ndc.json?search=packaging.package_ndc:%220781-2868-92%22&limit=5\" -> product_ndc \"0781-2868\", generic_name \"Omeprazole\", dosage_form \"CAPSULE, DELAYED RELEASE\", product_type \"HUMAN PRESCRIPTION DRUG\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?filter[Brnd_Name]=Omeprazole&size=50\" -> row Brnd_Name \"Omeprazole\", Gnrc_Name \"Omeprazole\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.1715680411\", Tot_Clms_2024 \"28883231\"",
+    "verified_on": "2026-12-03",
+    "note": "Join change rx_forms_by_substance (D06): a delayed-release omeprazole capsule joins CMS's 'Omeprazole' row. That is the one release FDA's prescription omeprazole records carry: all are delayed release, so the DR marker does not set it apart (openFDA, 2026-12-03: generic_name.exact \"Omeprazole\" with product type HUMAN PRESCRIPTION DRUG, counted by dosage_form.exact, gives one form, CAPSULE, DELAYED RELEASE, on 160 records). NDC 00781286892 replaces 00781286810, which left the NADAC file, so this check skipped."
   },
   {
     "id": "join-oxycontin-59011041010",

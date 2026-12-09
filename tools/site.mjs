@@ -301,6 +301,15 @@ export function appDefault(appHtml) {
   return d;
 }
 
+/** openbill.html's build id, which each drug page's citations name ("Use this number", decision 87). */
+export function appBuildId(appHtml) {
+  const m = /<script type="application\/json" id="openbill-build">([\s\S]*?)<\/script>/.exec(String(appHtml));
+  if (!m) throw new Error('openbill.html has no openbill-build block');
+  const id = JSON.parse(m[1]).build_id;
+  if (typeof id !== 'string' || !/^[0-9a-f]{12}$/.test(id)) throw new Error('openbill.html names no build id');
+  return id;
+}
+
 /**
  * The press kit's pictures, into press/: the wordmark in both inks (transparent PNG), the three
  * screenshots of the app's default card (tools/shots.mjs, clock fixed to the NADAC retrieved date)
@@ -377,7 +386,9 @@ export async function buildSite(opts) {
   };
   const dates = siteDates(lastmod);
 
-  const model = buildModel(doc, { dataDate: dates.data });
+  // The app first: the drug pages' citations name its build.
+  const app = readPage(pagesDir, 'openbill.html');
+  const model = buildModel(doc, { dataDate: dates.data, buildId: appBuildId(app) });
   const tModel = performance.now();
 
   let chosen;
@@ -397,7 +408,6 @@ export async function buildSite(opts) {
   if (!chosen.includes(showcase)) chosen = [...chosen, showcase];
   chosen = [...new Set(chosen)];
 
-  const app = readPage(pagesDir, 'openbill.html');
   const methodology = readPage(pagesDir, 'methodology.html');
   const missing = missingAnchors(methodology);
   if (checkAnchors && missing.length) {

@@ -4,8 +4,8 @@
 import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, multipleWords, paidComparison, parsePaid, RULES } from '../core/rules.js';
-import { say, fill, swap, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, unitRangeWords, unitGroupsWords, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
+import { say, fill, swap, choices, strongParts, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
 import { formatNdc, formatNdcCode, isNdc11, normalizeNdc, readNdc } from '../core/ndc.js';
@@ -13,10 +13,14 @@ import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { issueUrl } from '../core/report.js';
 import { REPO_URL, SITE_URL } from '../core/config.js';
 import { siteSlugs } from '../core/slug.js';
-import { isoDate, localIsoDate, parsePeriod } from '../core/dates.js';
+import { isoDate, isIsoDate, localIsoDate, parsePeriod } from '../core/dates.js';
 import { sha256Hex } from '../core/sha256.js';
-import { parseHash, hashFor, nameKey, caselessNames, clipText } from '../core/hash.js';
+import { parseHash, hashFor, nameKey, caselessNames, clipText, QUERY_MAX_CHARS } from '../core/hash.js';
 import { helpView, insulinView, isInsulin, insulinNames, isHelpHost } from '../core/help.js';
+import { siblings, genericOption, SIBLING_LIMIT } from '../core/related.js';
+import { askAtCounter } from '../core/counter.js';
+import { citeNumber, asofView } from '../core/cite.js';
+import { LIST_MAX_ROWS, listHash, listLink, parseList, listNotes, resolveList, addToList, removeFromList, listView, listText, listCount } from '../core/list.js';
 
 const SCRIPT_START = performance.now();
 const RESULT_LIMIT = 20;
@@ -41,28 +45,43 @@ const app = {
   today: null, // the UTC date, for ages (decision 29)
   priceDay: null, // the reader's own calendar date, for which negotiated price is in force (decision 81)
   insulinNames: null, // help.js insulinNames(app.products), the first time a card needs it
-  // { product, qty: string, paid: string, paidNote: string|null, ndc, summary }. `paid` is what the
+  // { product, qty: string, paid: string, paidNote: string|null, ndc, asof, asofRaw, summary }. `paid` is what the
   // reader typed as what they were charged: kept in memory and in the address after # only
   // (so the browser's history has it), never saved or sent by OpenBill. `ndc` is linkNdc()'s answer
-  // for the NDC the reader entered, or null.
+  // for the NDC the reader entered, or null. `asof` is a dated link's NADAC file date, kept in the
+  // address; `asofRaw` is the link's &asof= as written, for the notice (asofView), or null.
   current: null,
   cache: new Map(), // product name → summarizeProduct(rows) without a quantity
-  priceCache: new Map(), // product name → NADAC ranges per unit, for search results
+  priceCache: new Map(), // product name → startingPrice(): the card's opening total and unit prices, for search results
+  genericCache: new Map(), // product name → startingGeneric(): a brand result's second line, or null
   announce: null, // timer for the card's status message and, with it, the paid result
   paidTimer: null, // timer for the "What were you charged?" result while its box is typed in
   paidShown: '', // the paid result's current HTML, so an unchanged one is not written (and read out) again
   panelFor: null, // the summary the panel was last built from; a closed panel is not built
+  citeFor: null, // the summary "Use this number" was last built from; a closed one is not built
+  citeCopy: null, // what its copy buttons copy, by data-copy: { quote, link, footnote, apa, bibtex }
   shown: false, // something other than the static loading state is on the card
   missQuery: null, // the search text a link's unknown name put in #q, until a real card opens
   shownHash: null, // the address the card or message now showing came from
   stampPressed: false, // the stamp was clicked, so the browser is already going to the page's top
   enterWaiting: false, // Enter was pressed in #q before the search index was ready
+  listEnterWaiting: false, // Enter was pressed in #list-q before the search index was ready (BLL-5)
+  setNext: null, // { name, qty }: a quantity carried by an "Other strengths" link, still the reader's
   searchEscaped: false, // Escape was pressed in #q before the search index was ready
   allResults: [], // everything the current search found, not only the rows shown
   pickedQuery: null, // the text in #q when a result was opened from it; typing clears it
   searchTimer: null, // the pause after a keystroke before searching
   printOpened: [], // closed details in the panel that printing opened
   slugs: null, // product name → its website slug (siteSlugs, as tools/site.mjs builds the pages)
+  // My list (N3, decision 88): [{ name, qty|null }] as the address last named it, kept in memory
+  // only, so "My list (n)" leads back to it from a card. Never stored, never sent.
+  list: Object.freeze([]),
+  listView: null, // listView() of the list screen showing now; null on any other screen
+  listSay: null, // what the list screen says once it shows, after the card's "Add to my list"
+  listPending: null, // what it says when the page opened on #add=, held until the search is ready
+  listCache: new Map(), // product name and amount → summarizeProduct(), for the list's rows
+  listResults: [], // everything the list's own search found
+  listTimer: null, // the pause after a keystroke in the list's search box
 };
 
 const $ = (id) => document.getElementById(id);
@@ -163,18 +182,6 @@ function moneyRange(min, max, same) {
   return same || a === b ? a : `${a} – ${b}`;
 }
 
-function unitRange(range) {
-  const a = formatUnitPrice(range.min.value);
-  const b = formatUnitPrice(range.max.value);
-  const per = range.units.length === 1 ? ` per ${range.units[0]}` : '';
-  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-
-/** Per-unit prices with one range per unit: "$0.01817 to $0.02859 per GM; $1.22444 per EA". */
-function unitGroups(groups) {
-  return groups.map((g) => unitRange(g.range)).join('; ');
-}
-
 function uniqueCaseless(list, max) {
   const out = [];
   const seen = new Set();
@@ -239,9 +246,9 @@ function safeParsePaid(text) {
   }
 }
 
-function safePaidComparison(paid, summary) {
+function safePaidLadder(paid, summary, generic) {
   try {
-    return paidComparison(paid, summary);
+    return paidLadder(paid, summary, generic);
   } catch {
     return { valid: false, problem: PAID_UNREADABLE };
   }
@@ -255,7 +262,7 @@ function paidForHash(text) {
 
 function currentHash() {
   const c = app.current;
-  return hashFor(c.product.name, c.qty === QTY_UNREADABLE ? '' : c.qty, paidForHash(c.paid), c.ndc && c.ndc.ndc);
+  return hashFor(c.product.name, c.qty === QTY_UNREADABLE ? '' : c.qty, paidForHash(c.paid), c.ndc && c.ndc.ndc, c.asof);
 }
 
 function replaceHash(hash) {
@@ -315,24 +322,6 @@ function freshHtml(list) {
 /** "Medicare's price is not your price.", beside every Medicare figure (house rule). */
 function notYoursHtml() {
   return `<p class="not-yours"><strong>${esc(NOT_YOUR_PRICE)}</strong></p>`;
-}
-
-/** The card's word for a unit: its own unit word for its own unit, else core's word for that unit. */
-function unitWordFor(s, unit) {
-  if (unit === 'unit' || (unit && unit === s.unit)) return s.unit_words.word;
-  return unitWords(unit).word;
-}
-
-/** Per-unit prices as the card writes them: "$0.11861 per tablet"; a negotiated price keeps 6 places. */
-function unitRangeWords(s, range, dp = 5) {
-  const a = formatUnitPrice(range.min.value, dp);
-  const b = formatUnitPrice(range.max.value, dp);
-  const per = range.units.length === 1 ? ` per ${unitWordFor(s, range.units[0])}` : '';
-  return a === b ? `${a}${per}` : `${a} to ${b}${per}`;
-}
-
-function unitGroupsWords(s, groups) {
-  return groups.map((g) => unitRangeWords(s, g.range)).join('; ');
 }
 
 /**
@@ -481,11 +470,76 @@ function datesWords(dates) {
   return andList([...new Set(dates)].sort());
 }
 
+/**
+ * The generic row under a brand's name (N1, decision 84): genericOption() for the card's quantity,
+ * or null for a generic or a biologic. The siblings are looked up only when CMS files a figure.
+ */
+function genericFor(product, s, qty) {
+  return genericOption(product, () => siblings(product, app.products), qty === '' ? undefined : qty, {
+    vars: s.quantity.vars,
+    words: s.unit_words,
+    placeholder: s.quantity.placeholder,
+  });
+}
+
+/**
+ * The row itself, kept short so the figures stay on a phone's first screen (decision 70): class A
+ * is one link to the generic's card at the same quantity, with the do-not-switch line right after
+ * it, outside the link, so a reader who follows the link has passed it (decision 89, H7); class B
+ * the same figure, unlinked, and why; class C one line. The brand-lower line stays in the row, by
+ * the figure it qualifies. Class B's do-not-switch line, the figure's source line and the multiple
+ * wait at the top of the notes below the figures (genericNotesHtml): in the row they pushed
+ * "Medicare's price is not your price." past a 360×780 screen on cards that kept it there before
+ * (decision 84).
+ */
+function genericHtml(g, qty) {
+  if (!g) return '<div id="generic" hidden></div>';
+  if (g.kind === 'none') return `<div id="generic" class="generic generic-none" data-generic="none"><p>${esc(g.text)}</p></div>`;
+  const figure = `<span class="generic-figure">${esc(g.figure)}</span> ${chip(g.state)}`;
+  const lower = g.lower_line ? `<p class="generic-lower">${esc(g.lower_line)}</p>` : '';
+  if (g.kind === 'linked') {
+    const href = hashFor(g.sibling.name, qty === QTY_UNREADABLE ? '' : qty);
+    return `<div id="generic" class="generic generic-linked" data-generic="linked"><a class="generic-link" href="${esc(href)}"><span class="generic-lead">${esc(g.lead)}</span> ${figure}</a>${lower}<p class="generic-ask">${esc(g.ask)}</p></div>`;
+  }
+  return `<div id="generic" class="generic generic-filed" data-generic="filed"><p><span class="generic-lead">${esc(g.lead)}</span> ${figure}</p><p class="generic-why">${esc(g.why)}</p>${lower}</div>`;
+}
+
+/**
+ * The class A row's do-not-switch line (decision 89, H7): it stays in the row, after the link, unless
+ * there it would push "Medicare's price is not your price." below the first screen (decisions 70
+ * and 86); then it goes first in the notes, where decision 84 put it. Run once the card is in the
+ * page and before it is painted, so nothing moves on screen. At 360×780 that is 2 of 452 class A
+ * cards (SPIRIVA HANDIHALER 18 MCG CAP, TRUVADA 200 MG-300 MG TABLET).
+ */
+function placeGenericAsk() {
+  const ask = document.querySelector('#generic .generic-ask');
+  const line = document.querySelector('.fig-medicare .not-yours');
+  const notes = document.querySelector('#after .generic-source');
+  if (!ask || !line || !notes) return;
+  if (line.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight) return;
+  notes.prepend(ask);
+}
+
+/**
+ * First in the notes below the figures: class B's do-not-switch line (class A has it in the row),
+ * where the generic's figure comes from (with the source line), and the generic-gap multiple with
+ * its own.
+ */
+function genericNotesHtml(g) {
+  if (!g || g.kind === 'none') return '';
+  const gap = g.gap ? `\n<p class="generic-gap">${esc(g.gap_line)} ${chip(g.gap.state)}</p>\n${provLines([g.gap], g.gap_inputs)}` : '';
+  const ask = g.kind === 'linked' ? '' : `<p class="generic-ask">${esc(g.ask)}</p>`;
+  return `<div class="generic-source" data-generic-notes="${esc(g.kind)}">${ask}
+<p class="about">${esc(say('generic.source'))}</p>
+${provLines(g.range.records)}${gap}</div>`;
+}
+
 /** Notes about the figures, after them: what they are, ages, carried-over prices, coverage, the FDA source. */
 function notesHtml(s) {
   const out = [];
   const why = (text, cls = 'why') => `<p class="${cls}">${esc(text)}</p>`;
   const ref = s.reference;
+  out.push(genericNotesHtml(app.current && app.current.summary === s ? app.current.generic : null));
   // What NADAC is, then (fold fallback) the hero notes that left the hero.
   if (!isMissing(s.pack)) {
     for (const n of s.pack.notes) if (n.key !== 'note.nadac.hero' || !HERO_NOTES) out.push(why(n.text, 'about'));
@@ -499,7 +553,9 @@ function notesHtml(s) {
     }
     if (ref.without.length > 0) {
       const v = { n_with: formatCount(ref.ndcs.length), n_ndc: formatCount(s.counts.rows) };
-      out.push(why(say(ref.ndcs.length === 1 ? 'card.coverage.one' : 'card.coverage', v), 'cover'));
+      // "The other's reason is" when one package code is without (W22), "The others' reasons are" otherwise.
+      const key = `card.coverage${ref.ndcs.length === 1 ? '.one' : ''}${ref.without.length === 1 ? '.other' : ''}`;
+      out.push(why(say(key, v), 'cover'));
     }
     for (const note of ref.setting_notes) out.push(why(note));
   }
@@ -590,11 +646,15 @@ function showsMedicare(s) {
   return !isMissing(s.reference) || Boolean(s.coinsurance);
 }
 
-/** "For 30 tablets, our starting number" (qty.kicker.*), over the figures; on a placeholder, why too. */
+/**
+ * "For 30 tablets, our starting number" (qty.kicker.*), over the figures, and beside it "Told a
+ * price?", a link to the field under the figures (decision 85): on a phone the field stays below
+ * the hero (decision 70), and the link costs no line. On a placeholder, why there is no
+ * comparison is in "How the two compare" (decision 86), not here, where it pushed the hero down.
+ */
 function kickerHtml(s) {
   const q = s.quantity;
-  if (!q.kicker) return '';
-  return `<p class="qty-kicker" id="qty-kicker">${esc(q.kicker)}</p>${q.placeholder ? `\n<p class="why qty-placeholder">${esc(q.placeholder_line)}</p>` : ''}`;
+  return `<div class="kicker-row">${q.kicker ? `<p class="qty-kicker" id="qty-kicker">${esc(q.kicker)}</p> ` : ''}<a id="told" class="told" href="#paid">${esc(say('n2.told'))}</a></div>`;
 }
 
 /**
@@ -751,6 +811,8 @@ function rulesApplied(s) {
     if (!isMissing(x.reference) && (x.reference.kind === 'part_b' || x.reference.alternate)) used.add('part-b-per-nadac-unit');
     if (!isMissing(x.coinsurance)) used.add('part-b-coinsurance');
   }
+  const g = app.current && app.current.summary === s ? app.current.generic : null;
+  if (g) used.add('generic-gap');
   return RULES.filter((r) => used.has(r.id));
 }
 
@@ -830,11 +892,6 @@ function dataYear(range) {
 // for any other, the sentence that needs it is left out rather than guessed.
 const ASP_DATA_QUARTER = Object.freeze({ '2026-10-01': 'the second quarter of 2026' });
 
-// Each negotiation cycle's count of prices and CMS's estimate of their effect on net spending, for
-// panel.mfp_vs_partd. facts: mfp-05 (the ten 2026 prices, 22% lower net spending), mfp-12 (the 15
-// second-cycle prices, 44%).
-const MFP_CYCLES = Object.freeze({ 2026: { n_cycle: 'ten', cms_net: '22' }, 2027: { n_cycle: 'fifteen', cms_net: '44' } });
-
 /** panel.partb, filled from the card's Part B rows and the limit file's dates. */
 function partBAbout(s, ref) {
   const r = ref.range.min;
@@ -883,10 +940,9 @@ function medicareRecords(s, m, inputsOf) {
 function mfpVsPartD(s, alt) {
   const year = dataYear(alt.range);
   const live = s.per_ndc.map((x) => x.mfp).filter((m) => m && m.status === 'live');
-  const cycle = live.length ? MFP_CYCLES[live[0].mfp.ipay] : null;
-  if (!year || isMissing(alt.pack) || !cycle || !s.quantity.vars) return '';
+  if (!year || isMissing(alt.pack) || !live.length || !s.quantity.vars) return '';
   const start = live.map((m) => m.price.effective_date).sort()[0];
-  return aboutHtml(say('panel.mfp_vs_partd', { pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start, mfp_year: String(live[0].mfp.ipay), ...cycle }));
+  return aboutHtml(mfpVsPartDText({ pd_year: year, partd_pack: moneyRange(alt.pack.min, alt.pack.max, alt.pack.same), qty_phrase: s.quantity.vars.qty_phrase, mfp_start: start }, live[0].mfp.ipay));
 }
 
 function panelHtml(s, refPack) {
@@ -912,6 +968,8 @@ function panelHtml(s, refPack) {
     parts.push(...m.panel.map((l) => aboutHtml(l.text)));
   }
   if (s.generic_nadac) parts.push(recordGroup(say('panel.group.generic'), s.generic_nadac.records));
+  const gen = app.current && app.current.summary === s ? app.current.generic : null;
+  if (gen && gen.gap) parts.push(recordGroup(say('panel.group.generic_gap'), [gen.gap], () => gen.gap_inputs));
 
   const ref = s.reference;
   if (isMissing(ref)) {
@@ -1031,11 +1089,15 @@ function syncQtyField(qty, fault) {
   else input.removeAttribute('aria-invalid');
 }
 
-/** The quantity note (qty.reason.*, while the starting amount is unchanged) and the chips' hint. */
+/**
+ * The quantity note (qty.reason.*, while the starting amount is unchanged), the chips' hint, and
+ * PAID_PRIVACY for the quantity (qty.privacy), which the address keeps after # as it keeps the
+ * amount (decision 85).
+ */
 function qtyNoteHtml(s) {
   const q = s.quantity;
   const note = q.note && !q.placeholder ? `<p class="why qty-note">${esc(q.note.text)}</p>` : '';
-  return `<p class="qty-hint">${esc(say('qty.chips.hint'))}</p>${note}`;
+  return `<p class="qty-hint">${esc(say('qty.chips.hint'))} <span class="qty-privacy">${esc(say('qty.privacy'))}</span></p>${note}`;
 }
 
 /** A chip's label: the number, or for FDA's own package reading "1 (FDA package)" (qty.chip.fda). */
@@ -1063,9 +1125,10 @@ ${chips}<label class="qty-field${isChip ? ' qty-field-quiet' : ''}"><span class=
 </div>`;
 }
 
-// "What were you charged?" (docs/ARCHITECTURE.md): the reader's own number, compared in this
-// page by paidComparison(). It is kept in app.current and in the address after # only: never
-// saved or sent by OpenBill, and never put in the "Wrong? Tell us" link or the page link.
+// "What were you quoted or charged?" (docs/ARCHITECTURE.md): the reader's own number, set among the
+// card's figures by paidLadder() (decision 85). It is kept in app.current and in the address after
+// # only: never saved or sent by OpenBill, never put in the "Wrong? Tell us" link, the page link
+// or the copied questions.
 
 /** paid.hint: what the box is for, for the amount on the card, and PAID_PRIVACY verbatim. */
 function paidHint(s) {
@@ -1075,19 +1138,42 @@ function paidHint(s) {
 }
 
 /**
- * The reader's number beside the average invoice price for the same amount, as a dollar
- * difference (paidComparison() in rules.js): no multiple (owner call 6), and none on a placeholder
- * quantity (paid.held).
+ * The paid box's two parts: `result`, the live region's words (the ladder's one sentence and the
+ * starting-number check, or why there is none: an unreadable amount, or FX-01's line on a
+ * placeholder quantity), and `ladder`, the rows themselves, which are not read out on each change.
  */
-function paidResultHtml(s) {
+function paidParts(s) {
   const c = app.current;
   const note = c.paidNote ? `<p class="paid-problem">${esc(c.paidNote)}</p>` : '';
-  if (!c.paid || !c.paid.trim()) return note;
-  const r = safePaidComparison(c.paid, s);
-  if (!r.valid) return `${note}<p class="paid-problem">${esc(r.problem)}</p>`;
-  const lines = r.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : l.key === 'paid.context' ? 'paid-context' : 'paid-line'}" data-line="${esc(l.key)}">${i === 0 && !r.held ? '<span class="chip chip-yours" aria-describedby="legend-yours">your number</span> ' : ''}${esc(l.text)}</p>`);
-  const how = r.how ? `<p class="prov mono">${esc(r.how)}</p>` : '';
-  return `${note}${lines.join('')}${how}`;
+  if (!c.paid || !c.paid.trim()) return { result: note, ladder: '' };
+  const L = safePaidLadder(c.paid, s, c.generic);
+  if (!L.valid) return { result: `${note}<p class="paid-problem">${esc(L.problem)}</p>`, ladder: '' };
+  if (L.held) return { result: `${note}<p class="paid-sentence paid-held" data-line="${esc(L.held_line.key)}">${esc(L.held_line.text)}</p>`, ladder: '' };
+  const result = L.lines.map((l, i) => `<p class="${i === 0 ? 'paid-sentence' : 'paid-line'}" data-line="${esc(l.key)}">${esc(l.text)}</p>`).join('');
+  return { result: `${note}${result}`, ladder: ladderHtml(L) };
+}
+
+/**
+ * The ladder (paidLadder() in rules.js): the card's figures for its quantity, lowest first, with the
+ * reader's number among them as "your number", the line on insurance and coupons right under the
+ * rows (n2.context: a ladder must not read as a verdict, decision 89), each figure's source keyed
+ * under them, and what we don't know yet last. No row is coloured or ranked by its place. The
+ * ladder is outside the live region, so the context line is not read out on each change.
+ */
+function ladderHtml(L) {
+  const rows = L.rows.map((r) => {
+    const tag = r.chip === 'yours' ? '<span class="chip chip-yours" aria-describedby="legend-yours">your number</span>' : chip(r.state);
+    const note = r.note ? `<span class="ladder-note" data-note="${esc(r.note.key)}">${esc(r.note.text)}</span>` : '';
+    return `<li class="ladder-row${r.chip === 'yours' ? ' ladder-yours' : ''}" data-row="${esc(r.id)}"><span class="ladder-label">${esc(r.label)}</span> <span class="ladder-value">${esc(r.text)}</span> ${tag}${note}</li>`;
+  });
+  const sources = L.rows
+    .filter((r) => r.records.length)
+    .map((r) => `<div class="ladder-src" data-src="${esc(r.id)}"><p class="ladder-src-label">${esc(r.label)}</p>${provLines(r.records, r.inputs || [])}</div>`);
+  const missing = L.missing.map((m) => `<li data-missing="${esc(m.id)}"><span class="ladder-label">${esc(m.label)}</span> ${esc(m.text)}</li>`);
+  return `<h3 class="ladder-title">${esc(L.title.text)}</h3>
+<ol class="ladder-rows">${rows.join('')}</ol>
+<p class="paid-context" data-line="${esc(L.context.key)}">${esc(L.context.text)}</p>
+<div class="ladder-prov">${sources.join('')}</div>${missing.length ? `\n<ul class="ladder-missing">${missing.join('')}</ul>` : ''}`;
 }
 
 function paidInvalid(text) {
@@ -1096,12 +1182,14 @@ function paidInvalid(text) {
 
 function paidControls(s) {
   const c = app.current;
-  app.paidShown = paidResultHtml(s);
+  const parts = paidParts(s);
+  app.paidShown = parts.result;
   return `<section class="paid" aria-labelledby="paid-label">
-<label id="paid-label" class="paid-label" for="paid">${esc(say('paid.label'))}</label>
+<label id="paid-label" class="paid-label" for="paid">${esc(say('n2.field_label'))}</label>
 <p id="paid-hint" class="paid-hint">${esc(paidHint(s))}</p>
 <div class="paid-field"><span class="paid-cur" aria-hidden="true">$</span><input id="paid" class="paid-input" type="text" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="24" aria-describedby="paid-hint paid-result" aria-invalid="${paidInvalid(c.paid) ? 'true' : 'false'}" value="${esc(c.paid || '')}"></div>
 <div id="paid-result" class="paid-result" aria-live="polite" aria-atomic="true">${app.paidShown}</div>
+<div id="ladder" class="ladder">${parts.ladder}</div>
 </section>`;
 }
 
@@ -1109,15 +1197,255 @@ function renderPaid() {
   const c = app.current;
   const box = $('paid-result');
   if (!c || !box || !c.summary) return;
-  const html = paidResultHtml(c.summary);
+  const parts = paidParts(c.summary);
   box.removeAttribute('aria-busy');
   // A live region: writing the same words again would read them out again.
-  if (html !== app.paidShown) {
-    box.innerHTML = html;
-    app.paidShown = html;
+  if (parts.result !== app.paidShown) {
+    box.innerHTML = parts.result;
+    app.paidShown = parts.result;
   }
+  const ladder = $('ladder');
+  if (ladder && ladder.innerHTML !== parts.ladder) ladder.innerHTML = parts.ladder;
+  syncOthers();
   const input = $('paid');
   if (input) input.setAttribute('aria-invalid', paidInvalid(c.paid) ? 'true' : 'false');
+}
+
+// ---- Other strengths, forms and brands (J17, decision 86): siblings() of the product, the list the
+// drug pages give, as links to their cards. Closed after the quantity, so the figures keep the
+// first screen. Up to SIBLING_LIMIT - 1, in siblings() order, as on the drug pages.
+
+/** A product's one NADAC unit, or null when its NDCs are priced in more than one. */
+function oneUnit(product) {
+  const u = product.rows.length ? product.rows[0].unit : null;
+  return u && product.rows.every((r) => r.unit === u) ? u : null;
+}
+
+/**
+ * Where a link to another strength goes: its card at the quantity the reader set, when it is priced
+ * in the same unit as this card; otherwise its card at its own start. A starting quantity is not
+ * carried: the other card has its own (decision 86). An amount the reader typed is never carried:
+ * it was quoted for this product, not that one (decision 89, owner call 86.3 changed).
+ */
+function otherHash(other, s) {
+  const c = app.current;
+  const keep = s.quantity.start === 'reader' && s.unit !== null && oneUnit(other) === s.unit;
+  return keep ? hashFor(other.name, c.qty) : hashFor(other.name);
+}
+
+function othersHtml(product, s) {
+  const all = siblings(product, app.products);
+  if (!all.length) return '';
+  const shown = all.slice(0, SIBLING_LIMIT - 1);
+  const more = all.length - shown.length;
+  const keeps = s.unit ? ` ${say('others.keeps', { unit_word: s.unit_words.word })}` : '';
+  return `<details id="others" class="others"><summary>${esc(say('others.summary', { n: formatCount(all.length) }))}</summary>
+<p class="others-intro">${esc(say('others.intro'))}${esc(keeps)}</p>
+<ul class="others-list">${shown.map((o) => `<li><a href="${esc(otherHash(o, s))}" data-other="${esc(o.name)}">${esc(o.name)}</a></li>`).join('')}</ul>${
+    more > 0 ? `
+<p class="others-more">${esc(say('others.more', { n: formatCount(more) }))}</p>` : ''
+  }
+</details>`;
+}
+
+/** The links follow the quantity as it changes, without closing the list. */
+function syncOthers() {
+  const s = app.current && app.current.summary;
+  if (!s) return;
+  for (const a of document.querySelectorAll('#others a[data-other]')) {
+    const other = app.byName.get(a.dataset.other);
+    if (other) a.setAttribute('href', otherHash(other, s));
+  }
+}
+
+// ---- What to ask (askAtCounter() in src/core/counter.js, decision 85): on every card, with or
+// without an amount. The copied or shared text names the drug, the quantity and the NADAC file's
+// date; it never carries the reader's amount or the page's address, which may hold it.
+
+function askHtml(s, g, product) {
+  if (!app.insulinNames) app.insulinNames = insulinNames(app.products);
+  const a = askAtCounter(s, g, { insulin: isInsulin(product, app.insulinNames) });
+  app.current.askCopy = a.copy;
+  const share = typeof navigator.share === 'function' ? `<button type="button" id="ask-share" class="ask-button">${esc(say('n2.share'))}</button>` : '';
+  return `<section id="ask" class="ask" aria-labelledby="ask-h">
+<h2 id="ask-h" class="ask-title">${esc(a.heading)}</h2>
+<p class="ask-context">${esc(a.context.text)}</p>
+<ol class="ask-list">${a.questions.map((q) => `<li data-q="${esc(q.key)}">${esc(q.text)}</li>`).join('')}</ol>
+<p class="ask-note">${esc(a.not_advice.text)}</p>
+<div class="ask-actions"><button type="button" id="ask-copy" class="ask-button">${esc(say('n2.copy'))}</button>${share}</div>
+<p id="ask-status" class="ask-status" role="status"></p>
+</section>`;
+}
+
+/** The older way to copy, for a browser with no navigator.clipboard or one that refuses it. */
+function copyByCommand(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.setAttribute('aria-hidden', 'true');
+  area.className = 'copy-buffer';
+  const back = document.activeElement;
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy') === true;
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
+  return ok;
+}
+
+/**
+ * Every copy button's one path (N2's questions and N8's citations): the Clipboard API, then the
+ * older way when the browser has none or refuses it. Resolves to whether the text was copied.
+ */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Refused (no permission, or the page lost focus): the older way may still work.
+  }
+  return copyByCommand(text);
+}
+
+async function copyQuestions() {
+  const c = app.current;
+  if (!c || !c.askCopy) return;
+  const ok = await copyText(c.askCopy);
+  const box = $('ask-status');
+  if (box) box.textContent = say(ok ? 'n2.copied' : 'n2.copy_failed');
+}
+
+async function shareQuestions() {
+  const c = app.current;
+  if (!c || !c.askCopy || typeof navigator.share !== 'function') return;
+  try {
+    await navigator.share({ title: say('n2.heading'), text: c.askCopy });
+  } catch {
+    // The reader closed the share sheet, or the browser refused: nothing to say.
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Use this number (N8, decision 87): the card's figures as sentences to quote, what they show and
+// do not show, a dated link and three citations, each with a copy button, and plain links to the
+// government's own records. Built by core's citeNumber() when the block opens; the links are only
+// links, and nothing here is requested or sent.
+
+/** data-copy → the cite.copy (and cite.copied) alternative, in the order the block shows them. */
+const CITE_COPY = Object.freeze(['quote', 'link', 'footnote', 'apa', 'bibtex']);
+
+function citeCopyButton(which) {
+  return `<div class="ask-actions"><button type="button" class="ask-button cite-copy" data-copy="${esc(which)}">${esc(say('cite.copy', undefined, CITE_COPY.indexOf(which)))}</button></div>`;
+}
+
+function strongHtml(text) {
+  return strongParts(text)
+    .map((p) => (p.strong ? `<strong>${esc(p.text)}</strong>` : esc(p.text)))
+    .join('');
+}
+
+function citeHtml(x) {
+  const [linkLabel, footLabel, apaLabel, bibLabel] = choices('cite.label');
+  const checks = x.checks
+    .map((c) => {
+      const href = safeHref(c.href);
+      const a = href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(c.text)}</a>` : esc(c.text);
+      return `<li data-check="${esc(c.kind)}">${a}<p class="cite-says">${esc(c.says)}</p></li>`;
+    })
+    .join('');
+  return `<p class="cite-intro">${esc(x.intro)}</p>
+<h3>${esc(say('cite.h.quote'))}</h3>
+<div id="cite-quote" class="cite-quote">${x.quote.lines.map((l) => `<p data-key="${esc(l.key)}">${esc(l.text)}</p>`).join('')}</div>
+${citeCopyButton('quote')}
+<h3>${esc(say('cite.h.can'))}</h3>
+<ul class="cite-list cite-can">${x.can.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}</ul>
+<h3>${esc(say('cite.h.cannot'))}</h3>
+<p>${esc(say('cite.cannot.intro'))}</p>
+<ul class="cite-list cite-cannot">${x.cannot.map((l) => `<li data-key="${esc(l.key)}">${strongHtml(l.text)}</li>`).join('')}</ul>
+<h3>${esc(say('cite.h.cite'))}</h3>
+<h4>${esc(linkLabel)}</h4>
+<p id="cite-link" class="cite-text mono">${esc(x.link.url)}</p>
+<p>${esc(x.link.note)}</p>
+${citeCopyButton('link')}
+<h4>${esc(footLabel)}</h4>
+<p id="cite-footnote" class="cite-text">${esc(x.footnote)}</p>
+${citeCopyButton('footnote')}
+<h4>${esc(apaLabel)}</h4>
+<p id="cite-apa" class="cite-text">${esc(x.apa)}</p>
+${citeCopyButton('apa')}
+<h4>${esc(bibLabel)}</h4>
+<pre id="cite-bibtex" class="cite-text cite-bibtex">${esc(x.bibtex)}</pre>
+${citeCopyButton('bibtex')}
+<p id="cite-status" class="ask-status" role="status"></p>
+<h3>${esc(say('cite.h.check'))}</h3>
+<p>${esc(say('cite.check.intro'))}</p>
+<ul class="cite-list cite-checks">${checks}</ul>
+<p><a href="${esc(siteHref('methodology.html#use-this-number'))}">${esc(say('cite.method'))}</a></p>`;
+}
+
+/** Builds "Use this number" for the current figures, if it does not already show them. */
+function fillCite() {
+  const c = app.current;
+  const body = $('cite-body');
+  if (!c || !c.summary || !body || app.citeFor === c.summary) return;
+  try {
+    const x = citeNumber(c.summary, { build_id: app.build && app.build.build_id, page_url: pageUrl(c.product.name) });
+    body.innerHTML = citeHtml(x);
+    app.citeCopy = { quote: x.quote.text, link: x.link.url, footnote: x.footnote, apa: x.apa, bibtex: x.bibtex };
+  } catch {
+    // A figure core cannot word costs this block only: the card keeps every figure and its sources.
+    body.innerHTML = `<p>${esc(say('cite.fallback'))}</p>`;
+    app.citeCopy = null;
+  }
+  app.citeFor = c.summary;
+}
+
+async function copyCite(which) {
+  const i = CITE_COPY.indexOf(which);
+  const text = app.citeCopy && app.citeCopy[which];
+  if (i < 0 || !text) return;
+  const ok = await copyText(text);
+  const box = $('cite-status');
+  if (box) box.textContent = ok ? say('cite.copied', undefined, i) : say('cite.copy_failed');
+}
+
+/**
+ * A dated link's &asof= (decision 87), right after the figures, so the first figure, the Medicare
+ * figure and "Medicare's price is not your price." keep the first screen (decision 89, BLL-2;
+ * cite.asof.* say "the figures above"): whether this page holds
+ * the NADAC file it names, and when not, both dates, "We don't know yet what this file said." and
+ * that file's record on data.medicaid.gov. Never an old figure worked out.
+ */
+function asofHtml(s) {
+  const raw = app.current && app.current.asofRaw;
+  if (!raw) return '';
+  let v = null;
+  try {
+    v = asofView(s, raw);
+  } catch {
+    v = null;
+  }
+  if (!v) return '';
+  const href = v.link && safeHref(v.link.href);
+  const link = href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener">${esc(v.link.text)}</a></p>` : '';
+  return `<div id="asof" class="asof" role="note" data-kind="${esc(v.kind)}">${v.lines.map((l) => `<p>${esc(l.text)}</p>`).join('')}${link}</div>`;
+}
+
+/** The reader set a quantity: the dated link's notice spoke of the figures it cited, so it goes. */
+function dropAsof() {
+  const c = app.current;
+  if (!c || (!c.asof && !c.asofRaw)) return;
+  c.asof = null;
+  c.asofRaw = null;
+  const box = $('asof');
+  if (box) box.remove();
 }
 
 /** The reader typed in "What were you charged?": update the result and the address once typing pauses. */
@@ -1192,14 +1520,21 @@ function writeStatus(text) {
 function dropAnnouncements() {
   clearTimeout(app.announce);
   clearTimeout(app.paidTimer);
+  app.listPending = null;
   writeStatus('');
 }
 
-function markCardShown() {
+/** The card shows something now: a card, a message, or (screen 'list') the list screen, which print styles by. */
+function markCardShown(screen = null) {
   const card = $('card');
   card.classList.remove('card-pending');
   card.setAttribute('aria-busy', 'false');
   app.shown = true;
+  const root = document.documentElement;
+  if (screen) root.dataset.screen = screen;
+  else delete root.dataset.screen;
+  if (screen !== 'list') app.listView = null;
+  syncListLink();
 }
 
 /** Builds the panel for the current figures, if it does not already show them. */
@@ -1342,22 +1677,32 @@ function renderCard({ focus = false, scroll = true } = {}) {
   const { product, qty } = app.current;
   const s = summaryFor(product, qty, app.current.set);
   app.current.summary = s;
+  app.current.generic = genericFor(product, s, qty);
   const f = figuresHtml(s);
   const share = pageUrl(product.name);
   dropAnnouncements();
   card.innerHTML = `${headHtml(s)}
+${genericHtml(app.current.generic, qty)}
 ${yourNdcHtml(app.current.ndc)}
 <div id="figures" class="figures">${f.html}</div>
+${asofHtml(s)}
 ${qtyControls(s, qty)}
+${othersHtml(product, s)}
+<p class="list-add-card"><button type="button" id="list-add-card" class="ask-button">${esc(say('list.add'))}</button></p>
 ${paidControls(s)}
+${askHtml(s, app.current.generic, product)}
 <div id="after" class="after">${f.after}</div>
 ${helpHtml(product)}
 <div class="card-foot">
 ${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener">Wrong? Tell us</a>
+<details id="cite" class="cite"><summary>${esc(say('cite.summary'))}</summary><div id="cite-body" class="cite-body"></div></details>
 <details id="panel" class="panel"><summary>Sources and method</summary><div id="panel-body" class="panel-body"></div></details>
 </div>`;
   app.panelFor = null;
+  app.citeFor = null;
+  app.citeCopy = null;
   syncQtyField(qty, quantityFault(s, qty));
+  placeGenericAsk();
   markCardShown();
   document.title = `${s.name}: OpenBill`;
   if (focus) focusTitle({ scroll });
@@ -1368,13 +1713,19 @@ function renderFigures() {
   const { product, qty } = app.current;
   const s = summaryFor(product, qty, app.current.set);
   app.current.summary = s;
+  app.current.generic = genericFor(product, s, qty);
   const f = figuresHtml(s);
   const fault = quantityFault(s, qty);
+  $('generic').outerHTML = genericHtml(app.current.generic, qty);
   $('figures').innerHTML = f.html;
+  $('ask').outerHTML = askHtml(s, app.current.generic, product);
   $('after').innerHTML = f.after;
+  placeGenericAsk();
+  syncOthers();
   // A closed panel is built when it opens: writing it here cost more than the figures themselves
   // on a product with many NDCs.
   if ($('panel').open) fillPanel();
+  if ($('cite').open) fillCite();
   $('report').setAttribute('href', f.report);
   for (const b of document.querySelectorAll('.qty-chip')) b.setAttribute('aria-pressed', b.dataset.qty === qty ? 'true' : 'false');
   // The quantity's own note and the paid box's hint follow the quantity's words.
@@ -1388,7 +1739,7 @@ function renderFigures() {
   // Say what changed, once typing pauses (WCAG 4.1.3: status messages). The paid result is a live
   // region too, so it waits for the same pause; until then it is marked as out of date.
   const paidBox = $('paid-result');
-  if (paidBox && paidResultHtml(s) !== app.paidShown) paidBox.setAttribute('aria-busy', 'true');
+  if (paidBox && paidParts(s).result !== app.paidShown) paidBox.setAttribute('aria-busy', 'true');
   clearTimeout(app.announce);
   const text = statusText(s, f.refPack, fault);
   app.announce = setTimeout(() => {
@@ -1445,6 +1796,14 @@ function routeHash(focus, scroll) {
     if (skipTarget && document.activeElement === document.body) focus = true;
   }
   app.shownHash = location.hash;
+  if (h.kind === 'list') {
+    routeList(h, focus, scroll);
+    return;
+  }
+  if (h.kind === 'add') {
+    routeAdd(h, focus, scroll);
+    return;
+  }
   if (h.kind === 'bad') {
     app.current = null;
     renderMessage('That link does not name a drug', `<p>${esc(h.problem)}</p><p>${defaultCardLink('Open')} or search above.</p>`);
@@ -1473,11 +1832,18 @@ function routeHash(focus, scroll) {
   const paid = paidFromHash(h.paid);
   const entered = linkNdc(h.ndc, product);
   const ndc = entered && entered.ndc;
-  // A link's unusable &paid= or &ndc= is dropped from the address as well as the box, and a name or
-  // an NDC spelled another way (or with no drug= before it) is written the way the page writes it.
-  if (paid.note || h.drug !== product.name || h.bare || (typeof h.ndc === 'string' && h.ndc !== ndc)) replaceHash(hashFor(product.name, h.qty, paid.paid, ndc));
+  // A dated link's &asof= (decision 87): a date stays in the address; anything else is dropped, and
+  // the notice says so.
+  const asofRaw = typeof h.asof === 'string' && h.asof.trim() !== '' ? h.asof.trim() : null;
+  const asof = asofRaw && isIsoDate(asofRaw) ? asofRaw : null;
+  // A link's unusable &paid=, &ndc= or &asof= is dropped from the address as well as the box, and a
+  // name or an NDC spelled another way (or with no drug= before it) is written the way the page writes it.
+  if (paid.note || h.drug !== product.name || h.bare || (typeof h.ndc === 'string' && h.ndc !== ndc) || (typeof h.asof === 'string' && h.asof !== (asof || ''))) {
+    replaceHash(hashFor(product.name, h.qty, paid.paid, ndc, asof));
+  }
   const held = app.current && app.current.product === product ? app.current.ndc : null;
-  if (app.current && app.current.product === product && $('qty') && ((held && held.ndc) || null) === (ndc || null) && !(entered && entered.note) && !(held && held.note)) {
+  const sameAsof = app.current && (app.current.asofRaw || null) === asofRaw;
+  if (app.current && app.current.product === product && $('qty') && sameAsof && ((held && held.ndc) || null) === (ndc || null) && !(entered && entered.note) && !(held && held.note)) {
     const input = $('qty');
     const box = $('paid');
     // The boxes follow the address wherever the focus is, so a box never disagrees with the figures
@@ -1500,7 +1866,10 @@ function routeHash(focus, scroll) {
     if (focus && document.activeElement !== input && document.activeElement !== box) focusTitle({ scroll });
     return;
   }
-  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, summary: null, set: false, example: Boolean(h.example) };
+  // A quantity carried from another strength's card (J17) is one the reader set there: once.
+  const carried = Boolean(app.setNext && app.setNext.name === product.name && app.setNext.qty === qty && h.qty !== null);
+  app.setNext = null;
+  app.current = { product, qty, paid: paid.paid, paidNote: paid.note, ndc: entered, asof, asofRaw, summary: null, set: carried, example: Boolean(h.example) };
   renderCard({ focus, scroll });
 }
 
@@ -1525,13 +1894,17 @@ function summaryWithoutQty(product) {
   return s;
 }
 
-/** A search result's NADAC prices, one range per unit, and their weakest state. */
+/** A brand result's second line (N1): its card's generic figure at the quantity the card opens with, or null. */
+function resultGeneric(product) {
+  if (!app.genericCache.has(product.name)) app.genericCache.set(product.name, startingGeneric(product.rows));
+  return app.genericCache.get(product.name);
+}
+
+/** A search result's price: the total its card opens with, then the per-unit prices (startingPrice, J11). */
 function resultPrices(product) {
   let p = app.priceCache.get(product.name);
   if (!p) {
-    const groups = rangesByUnit(product.rows.map((r) => r.nadac));
-    const states = groups.map((g) => g.range.state);
-    p = { text: unitGroups(groups), state: states.find((x) => x === 'estimated') || states.find((x) => x === 'derived') || states.find((x) => x === 'published') || states[0] };
+    p = startingPrice(product.rows);
     app.priceCache.set(product.name, p);
   }
   return p;
@@ -1542,6 +1915,7 @@ function setQty(qty) {
   app.current.qty = String(qty).trim();
   // Typed or tapped: from now on the card speaks of "the 60 tablets you set" (qty.kicker.reader).
   app.current.set = true;
+  dropAsof();
   if (replaceHash(currentHash())) renderFigures();
 }
 
@@ -1557,6 +1931,438 @@ function openProduct(name, { qty, ndc } = {}) {
   } else {
     location.hash = hash;
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// My list (N3, decision 88): the reader's medicines on one screen and one printed sheet. The list
+// lives only in the page's address (#list=…, src/core/list.js); app.list holds what the address
+// last named, so "My list (n)" can lead back to it from a card. Nothing is stored or sent, and the
+// amounts are the cards' quantities: every one goes through quantityProblem() in summarizeProduct().
+
+/** A row's amount as the address keeps it: what was typed, or null for the card's starting amount. */
+function listQty(qty) {
+  const q = qty === null || qty === undefined ? '' : String(qty).trim();
+  return q === '' || q === QTY_UNREADABLE || q.length > QTY_MAX_CHARS ? null : q;
+}
+
+function listEntries(entries) {
+  return entries.map((e) => ({ name: e.name, qty: listQty(e.qty) }));
+}
+
+/** Names the list in the address without a new history entry, so Back still leaves the list screen. */
+function setListAddress(entries) {
+  const hash = listHash(listEntries(entries));
+  if (location.hash !== hash) replaceHash(hash);
+  app.shownHash = hash;
+}
+
+/** A row's figures at an amount: as its card computes them, kept for the screen's next change. */
+function listSummary(product, qty) {
+  if (qty === undefined) return summaryWithoutQty(product);
+  const key = `${product.name}\u0000${qty}`;
+  let s = app.listCache.get(key);
+  if (!s) {
+    s = summarizeProduct(product.rows, qty, cardOpts(false));
+    if (app.listCache.size >= 200) app.listCache.clear();
+    app.listCache.set(key, s);
+  }
+  return s;
+}
+
+function makeListView(entries) {
+  return listView(entries, {
+    find: (name) => findProduct(name) || null,
+    summarize: listSummary,
+    asOf: app.doc.sources.nadac.as_of_date,
+    today: app.today,
+    buildId: app.build.build_id,
+  });
+}
+
+function stateLabel(state) {
+  return STATE_INFO[state] ? STATE_INFO[state].label : String(state);
+}
+
+/** An amount box whose amount cannot be used: invalid, with the reason beside its figure. */
+function listQtyFault(r) {
+  return r.kind === 'drug' && !r.nadac.total && r.qty !== null && Boolean(quantityProblem(r.qty_text));
+}
+
+/** A row's two figures: the average invoice price with its chip and file date, Medicare's with its chip and year. */
+function listFigsHtml(r) {
+  const n = r.nadac;
+  const m = r.medicare;
+  const fresh = (f) => (f ? ` ${freshChip(f)}` : '');
+  const nadac = `<p class="list-fig"><span class="list-fig-label">${esc(n.label)}</span> <span class="list-amount mono">${esc(n.text)}</span> ${chip(n.state)}${fresh(n.fresh)} <span class="list-when mono">${esc(n.when)}</span></p>${n.reason ? `<p class="why">${esc(n.reason)}</p>` : ''}`;
+  const medicare = m.unknown
+    ? `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount">${esc(m.text)}</span></p>`
+    : `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount mono">${esc(m.text)}</span> ${chip(m.state)}${fresh(m.fresh)}</p>`;
+  const placeholder = r.standin ? `<p class="why">${esc(say('list.qty.placeholder'))}</p>` : '';
+  return nadac + medicare + placeholder;
+}
+
+function listRowHtml(r) {
+  if (r.kind === 'gone') {
+    const name = clipText(r.name);
+    return `<li id="list-row-${r.i}" class="list-row list-row-gone">
+<h2 class="list-name">${esc(name)}</h2>
+<p class="list-gone">${esc(r.line.text)}</p>
+<div class="list-row-actions"><button type="button" class="ask-button list-search" data-i="${r.i}" aria-label="${esc(say('list.gone.search.aria', { name }))}">${esc(say('list.gone.search'))}</button><button type="button" class="ask-button list-remove" data-i="${r.i}" aria-label="${esc(say('list.remove.aria', { name }))}">${esc(say('list.remove'))}</button></div>
+</li>`;
+  }
+  const invalid = listQtyFault(r) ? ' aria-invalid="true"' : '';
+  return `<li id="list-row-${r.i}" class="list-row">
+<h2 class="list-name"><a id="list-link-${r.i}" href="${esc(r.href)}">${esc(r.name)}</a></h2>
+<div class="list-qty"><label class="list-qty-label" for="list-qty-${r.i}">${esc(say('list.qty.label'))}</label><input id="list-qty-${r.i}" class="qty-input list-qty-input" type="number" inputmode="decimal" min="0.001" max="9999" step="any" data-i="${r.i}" value="${esc(qtyBoxValue(r.qty_text))}" aria-label="${esc(say('list.qty.aria', { name: r.name, unit_plural: r.unit_plural }))}"${invalid}><span class="qty-unit">${esc(r.unit_plural)}</span></div>
+<div id="list-fig-${r.i}" class="list-figs">${listFigsHtml(r)}</div>
+<div class="list-row-actions"><button type="button" class="ask-button list-remove" data-i="${r.i}" aria-label="${esc(say('list.remove.aria', { name: r.name }))}">${esc(say('list.remove'))}</button></div>
+</li>`;
+}
+
+/**
+ * The printed sheet (styles.css shows it only on paper): one table row per medicine with its amount,
+ * both figures with their chips and dates, and two blank columns, "Cash price they quote" and "My
+ * plan's copay", for the reader's pen. The page never asks for either.
+ */
+function listSheetHtml(v) {
+  const cols = choices('list.sheet.cols');
+  const blanks = '<td class="list-blank"></td><td class="list-blank"></td>';
+  const rows = v.rows.map((r) => {
+    if (r.kind === 'gone') return `<tr><th scope="row">${esc(clipText(r.name))}</th><td colspan="3">${esc(r.line.text)}</td>${blanks}</tr>`;
+    const n = r.nadac;
+    const m = r.medicare;
+    // A stand-in amount says so on paper too, as the row on screen does (decision 89).
+    const amount = `${esc(r.qty_phrase || `${r.qty_text} ${r.unit_plural}`)}${r.standin ? `<br><span class="why">${esc(r.standin.text)}</span>` : ''}`;
+    // The file's date is the sheet's, in its sources and build line, not repeated on every row.
+    const nadac = `<span class="mono">${esc(n.text)}</span> ${chip(n.state)}${n.reason ? `<br><span class="why">${esc(n.reason)}</span>` : ''}`;
+    const medicare = m.unknown ? `${esc(m.label)}: ${esc(m.text)}` : `${esc(m.label)}: <span class="mono">${esc(m.text)}</span> ${chip(m.state)}`;
+    return `<tr><th scope="row">${esc(r.name)}</th><td>${amount}</td><td>${nadac}</td><td>${medicare}</td>${blanks}</tr>`;
+  });
+  return `<div class="list-sheet"><table class="list-table"><thead><tr>${cols.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>
+<p class="list-sheet-note">${esc(say('list.sheet.note'))}</p></div>`;
+}
+
+/** The one sum: average invoice prices only, with its chip, its label ("N of M medicines") and provenance. */
+function listSumHtml(v) {
+  const s = v.sum;
+  const total = s.missing
+    ? `<p class="why">${esc(s.text)}</p>`
+    : `<p class="list-total"><span class="list-total-amount mono">${esc(s.text)}</span> ${chip(s.state)}</p>
+<p class="list-sum-label">${esc(s.label)}</p>${s.left ? `\n<p class="why">${esc(s.left)}</p>` : ''}
+${provLines(s.min === s.max ? [s.min] : [s.min, s.max], s.inputs)}`;
+  return `<section class="list-sum" aria-labelledby="list-sum-h">
+<h2 id="list-sum-h" class="list-sum-h">${esc(say('list.sum.h'))}</h2>
+${total}
+<p class="why">${esc(say('list.sum.only'))}</p>
+</section>`;
+}
+
+function listFootHtml(v) {
+  return `<section class="list-foot" aria-labelledby="list-sources-h">
+<h2 id="list-sources-h" class="list-foot-h">${esc(say('list.sources.h'))}</h2>
+<ul class="list-sources">${v.sources.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>
+${v.build ? `<p class="mono list-build">${esc(v.build)}</p>\n` : ''}<p class="list-honesty">${honestyLine('range')}</p>
+</section>`;
+}
+
+/**
+ * Below the rows, rebuilt with every change of amount: the sheet, "Medicare's price is not your
+ * price." once when a Medicare figure is shown, the sum, the three actions and the sources.
+ */
+function listAfterHtml(v) {
+  if (!v.m) return '';
+  return `${listSheetHtml(v)}
+${v.medicare ? notYoursHtml() : ''}
+${listSumHtml(v)}
+<div class="ask-actions list-actions"><button type="button" id="list-copy-link" class="ask-button">${esc(say('list.copy_link'))}</button><button type="button" id="list-copy-text" class="ask-button">${esc(say('list.copy_text'))}</button><button type="button" id="list-print" class="ask-button">${esc(say('list.print'))}</button></div>
+<p id="list-copy-status" class="ask-status" role="status"></p>
+${listFootHtml(v)}`;
+}
+
+function listBodyHtml(v) {
+  const rows = v.m ? `<ol class="list-rows">${v.rows.map(listRowHtml).join('\n')}</ol>` : `<p class="list-empty">${esc(say('list.empty'))}</p>`;
+  return `<p id="list-count" class="list-count">${esc(v.count)}</p>
+${rows}
+<div id="list-after" class="list-after">${listAfterHtml(v)}</div>`;
+}
+
+/** The list's own search box: each result adds its drug at its card's starting amount. */
+function listAddHtml() {
+  return `<div class="list-add">
+<label id="list-q-label" class="search-label" for="list-q">${esc(say('list.add.label'))}</label>
+<input id="list-q" class="search-input" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="${QUERY_MAX_CHARS}" aria-describedby="list-add-hint list-add-status" aria-controls="list-results">
+<p id="list-add-hint" class="hint list-add-hint">${esc(say('list.add.hint'))}</p>
+<p id="list-add-status" class="search-status" aria-live="polite"></p>
+<div id="list-add-help" class="search-help"></div>
+<ul id="list-results" class="results" aria-labelledby="list-q-label"></ul>
+</div>`;
+}
+
+/** "My list (n)" beside the search box: shown while the list has a medicine, current on the list screen. */
+function syncListLink() {
+  const a = $('my-list');
+  if (!a) return;
+  const n = app.list.length;
+  a.hidden = n === 0;
+  if (n === 0) return;
+  const text = say('list.link', { n: formatCount(n) });
+  if (a.textContent !== text) a.textContent = text;
+  a.setAttribute('href', listHash(listEntries(app.list)));
+  if (app.listView) a.setAttribute('aria-current', 'page');
+  else a.removeAttribute('aria-current');
+}
+
+/** The list screen, in the card's place. Its title is "My list: OpenBill" and never names a drug. */
+function renderList(entries, notes, { focus = false, scroll = true } = {}) {
+  const card = $('card');
+  dropAnnouncements();
+  app.current = null;
+  app.list = entries;
+  const v = makeListView(entries);
+  app.listView = v;
+  card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">${esc(say('list.h1'))}</h1></header>
+<p class="list-privacy">${esc(say('list.privacy'))}</p>
+${notes.map((l) => `<p class="why list-note">${esc(l.text)}</p>`).join('\n')}
+${listAddHtml()}
+<div id="list-body" class="list-body">${listBodyHtml(v)}</div>`;
+  markCardShown('list');
+  document.title = `${say('list.h1')}: OpenBill`;
+  if (focus) focusTitle({ scroll });
+}
+
+/** After an addition or a removal: the rows, the sum and the sheet again; the search box stays as it is. */
+function renderListBody() {
+  const v = makeListView(app.list);
+  app.listView = v;
+  $('list-body').innerHTML = listBodyHtml(v);
+  syncListLink();
+}
+
+/** What an addition says: added, already there (with its amount), or the list is full. */
+function listChangeText(change) {
+  if (change.full) return say('list.full', { max: formatCount(LIST_MAX_ROWS) });
+  const name = clipText(change.name);
+  const count = listCount(app.list.length);
+  if (!change.updated) return say('list.added', { name, count });
+  const r = app.listView && app.listView.rows.find((x) => nameKey(x.name) === nameKey(change.name));
+  const phrase = r && r.kind === 'drug' ? r.qty_phrase || `${r.qty_text} ${r.unit_plural}` : null;
+  return phrase ? say('list.updated', { name, qty_phrase: phrase }) : count;
+}
+
+/**
+ * Said once the screen is up, after its heading. On a page that opened on #add=, start() says it
+ * with "Search is ready.", which would otherwise replace it.
+ */
+function sayListChange(change) {
+  clearTimeout(app.announce);
+  const text = listChangeText(change);
+  if (!app.index) {
+    app.listPending = text;
+    return;
+  }
+  app.announce = setTimeout(() => writeStatus(text), 300);
+}
+
+function routeList(h, focus, scroll) {
+  const parsed = parseList(h.list);
+  const resolved = resolveList(parsed.entries, (name) => findProduct(name) || null);
+  const notes = listNotes({ cut: parsed.cut, over: parsed.over, unreadable: parsed.unreadable, repeated: parsed.repeated + resolved.repeated });
+  // The address names what the screen shows: each name as its card writes it, and nothing left out.
+  setListAddress(resolved.entries);
+  renderList(resolved.entries, notes, { focus, scroll });
+  const change = app.listSay;
+  app.listSay = null;
+  if (change) sayListChange(change);
+}
+
+/** A drug page's "Add to my list" (#add=<name>&qty=<n>): the drug added to the list, which is then shown. */
+function routeAdd(h, focus, scroll) {
+  const product = findProduct(h.add);
+  const name = product ? product.name : h.add;
+  const r = addToList(app.list, name, listQty(h.qty));
+  setListAddress(r.entries);
+  renderList(r.entries, [], { focus, scroll });
+  sayListChange({ name, full: r.full, updated: r.updated });
+}
+
+/** The card's "Add to my list": to the list screen, with this drug at the card's amount. Back returns to the card. */
+function addFromCard() {
+  const c = app.current;
+  if (!c) return;
+  const r = addToList(app.list, c.product.name, listQty(c.qty));
+  app.listSay = { name: c.product.name, full: r.full, updated: r.updated };
+  const hash = listHash(listEntries(r.entries));
+  if (location.hash === hash) renderFromHash({ focus: true });
+  else location.hash = hash;
+}
+
+/** A typed amount: the row's figures, the sum and the sheet follow; the box keeps its caret. */
+function setListQty(i, value) {
+  const e = app.list[i];
+  if (!e || !app.listView) return;
+  const typed = String(value).trim();
+  const next = app.list.slice();
+  next[i] = Object.freeze({ name: e.name, qty: typed === '' ? null : typed });
+  app.list = Object.freeze(next);
+  setListAddress(app.list);
+  const v = makeListView(app.list);
+  app.listView = v;
+  const r = v.rows[i];
+  if (r && r.kind === 'drug') {
+    const figs = $(`list-fig-${i}`);
+    if (figs) figs.innerHTML = listFigsHtml(r);
+    const a = $(`list-link-${i}`);
+    if (a) a.setAttribute('href', r.href);
+    const box = $(`list-qty-${i}`);
+    if (box && listQtyFault(r)) box.setAttribute('aria-invalid', 'true');
+    else if (box) box.removeAttribute('aria-invalid');
+  }
+  $('list-after').innerHTML = listAfterHtml(v);
+  syncListLink();
+  // Said once typing pauses (WCAG 4.1.3), as the card's figures are.
+  clearTimeout(app.announce);
+  if (r && r.kind === 'drug') {
+    const n = r.nadac;
+    const phrase = n.total ? r.qty_phrase : null;
+    const head = `${say('list.text.nadac', { name: r.name, qty_phrase: phrase, amount: n.text, state: stateLabel(n.state) }, phrase ? 0 : 1)}.`;
+    const why = n.reason ? ` ${n.reason}` : '';
+    const sum = v.sum && !v.sum.missing ? ` ${say('list.text.sum', { amount: v.sum.text, state: stateLabel(v.sum.state) })}` : '';
+    app.announce = setTimeout(() => writeStatus(`${head}${why}${sum}`), 500);
+  }
+}
+
+function removeListRow(i) {
+  const e = app.list[i];
+  if (!e || !app.listView) return;
+  app.list = removeFromList(app.list, i);
+  setListAddress(app.list);
+  renderListBody();
+  // The focus goes to the row that took this one's place, or the one before it, or the search box.
+  const row = $(`list-row-${Math.min(i, app.list.length - 1)}`);
+  const target = row ? row.querySelector('a, button') : $('list-q');
+  if (target) target.focus();
+  clearTimeout(app.announce);
+  writeStatus(say('list.removed', { name: clipText(e.name), count: listCount(app.list.length) }));
+}
+
+function clearListResults() {
+  const results = $('list-results');
+  if (results) results.innerHTML = '';
+  const help = $('list-add-help');
+  if (help) help.innerHTML = '';
+  const status = $('list-add-status');
+  if (status) status.textContent = '';
+  app.listResults = [];
+  clearTimeout(app.listTimer);
+  app.listTimer = null;
+}
+
+/** What the list search's status says: how many, and what Enter adds (list.add.found). */
+function listFound(all, said, choice) {
+  const n = all.length;
+  if (n >= COUNT_LIMIT) return say('list.add.found', { n: formatCount(COUNT_LIMIT), query: said }, 3);
+  if (choice && n === 1) return say('list.add.found', { query: said }, 1);
+  if (choice) return say('list.add.found', { n: formatCount(n), query: said, name: choice.product.name }, 2);
+  return say('list.add.found', { n: formatCount(n), query: said }, 0);
+}
+
+function listResultItem(r, query) {
+  return `<li><button type="button" class="result list-result" data-name="${esc(r.product.name)}"><span class="list-result-line"><span class="list-result-add">${esc(say('list.add.result'))}</span> <span class="result-name">${esc(r.product.name)}</span></span>${resultNote(r, query)}</button></li>`;
+}
+
+/** The list's own search, from the same index and screen (searchScreen()) as the search box above. */
+function runListSearch(query) {
+  const status = $('list-add-status');
+  if (!status) return;
+  const q = String(query || '');
+  if (!app.index) {
+    if (status.textContent !== SEARCH_WAIT) status.textContent = SEARCH_WAIT;
+    return;
+  }
+  if (!q.trim()) {
+    clearListResults();
+    return;
+  }
+  clearTimeout(app.listTimer);
+  app.listTimer = null;
+  const said = clipText(q.trim());
+  const screen = searchScreen(app.index, q, { limit: COUNT_LIMIT, today: app.priceDay });
+  const all = screen.results;
+  app.listResults = all;
+  $('list-results').innerHTML = all.slice(0, RESULT_LIMIT).map((r) => listResultItem(r, q)).join('');
+  const help = $('list-add-help');
+  const line = (l) => (l.href ? `<p><a href="${esc(safeHref(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a></p>` : `<p>${esc(l.text)}</p>`);
+  const ideas = (list) => list.map((i) => `<p><button type="button" class="suggest" data-query="${esc(i.query)}">${esc(i.text)}</button></p>`).join('');
+  if (all.length) {
+    const found = listFound(all, said, enterChoice(all));
+    status.textContent = screen.kind === 'alias' ? `${screen.lines[0].text} ${found}` : found;
+    help.innerHTML = screen.kind === 'alias' ? screen.lines.slice(1).map(line).join('') : '';
+    return;
+  }
+  if (screen.kind === 'missing') {
+    status.textContent = screen.lines[0].text;
+    help.innerHTML = screen.lines.slice(1).map(line).join('') + ideas(screen.suggestions);
+    return;
+  }
+  status.textContent = (screen.suggestions.length ? screen.suggestions.map((i) => i.text) : [screen.lines[0].text]).join(' ');
+  help.innerHTML = `${ideas(screen.suggestions)}<p class="hint">${esc(screen.lines.at(-1).text)}</p>`;
+}
+
+/** Adds a drug from the list's search at its card's starting amount; the focus stays in the search box. */
+function addFromSearch(name) {
+  const r = addToList(app.list, name, null);
+  if (!r.full) {
+    app.list = r.entries;
+    setListAddress(app.list);
+    renderListBody();
+  }
+  clearListResults();
+  const input = $('list-q');
+  if (input) {
+    if (!r.full) input.value = '';
+    input.focus();
+  }
+  clearTimeout(app.announce);
+  const said = listChangeText({ name, full: r.full, updated: r.updated });
+  writeStatus(said);
+  return said;
+}
+
+/**
+ * Enter in the list's search: adds only what enterChoice() allows, as Enter in the search box above
+ * opens it. Returns what it said about an addition, or null.
+ */
+function enterInListSearch() {
+  const input = $('list-q');
+  if (!input) return null;
+  runListSearch(input.value);
+  if (!app.index) return null;
+  const choice = enterChoice(app.listResults);
+  if (choice) return addFromSearch(choice.product.name);
+  const top = app.listResults[0];
+  if (!top || top.match === 'partial' || top.match === 'ndc-package' || top.guess || (top.match === 'ndc' && top.ambiguous)) return;
+  const b = $('list-results').querySelector('button.list-result');
+  if (b) b.focus();
+  return null;
+}
+
+/** "Search for it" on a name no longer in the file: the name goes in the list's search box. */
+function searchFromRow(i) {
+  const e = app.list[i];
+  const input = $('list-q');
+  if (!e || !input) return;
+  input.value = e.name.slice(0, QUERY_MAX_CHARS);
+  runListSearch(input.value);
+  input.focus();
+}
+
+async function copyList(which) {
+  const v = app.listView;
+  if (!v) return;
+  const alt = which === 'link' ? 0 : 1;
+  const ok = await copyText(which === 'link' ? listLink(listEntries(app.list)) : listText(v));
+  const box = $('list-copy-status');
+  if (box) box.textContent = say(ok ? 'list.copied' : 'list.copy_failed', undefined, alt);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1592,10 +2398,11 @@ function resultNote(r, query) {
 
 function resultItem(r, query) {
   const p = resultPrices(r.product);
+  const g = resultGeneric(r.product);
   return `<li><button type="button" class="result" data-name="${esc(r.product.name)}"${r.entered && !r.guess ? ` data-ndc="${esc(r.entered)}"` : ''}>
 <span class="result-name">${esc(r.product.name)}</span>
-<span class="result-meta"><span class="result-price mono">NADAC ${esc(p.text)}</span> ${chip(p.state)}</span>
-${resultNote(r, query)}
+<span class="result-meta">${p.pack ? `<span class="result-pack">${esc(p.pack)}</span> ` : ''}${chip(p.state)} <span class="result-price mono">${esc(p.unit)}</span></span>
+${g ? `<span class="result-generic">${esc(g.text)} ${chip(g.state)}</span>\n` : ''}${resultNote(r, query)}
 </button></li>`;
 }
 
@@ -1829,12 +2636,93 @@ function bind() {
     if (e.target.closest('#panel > summary')) fillPanel();
     const more = e.target.closest('button.your-ndc-more');
     if (more) revealNdc(more.dataset.ndc);
+    // "Told a price?": to the field, without changing the address (decision 85).
+    if (e.target.closest('a#told')) {
+      e.preventDefault();
+      const box = $('paid');
+      if (box) {
+        box.scrollIntoView({ block: 'center' });
+        box.focus({ preventScroll: true });
+      }
+    }
+    // J17: a quantity carried to another strength stays the reader's there (decision 89).
+    const other = e.target.closest('#others a[data-other]');
+    if (other && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      const q = new URLSearchParams((other.getAttribute('href') || '').replace(/^#/, '')).get('qty');
+      app.setNext = q === null ? null : { name: other.dataset.other, qty: q.trim() };
+    }
+    if (e.target.closest('button#ask-copy')) copyQuestions();
+    if (e.target.closest('button#ask-share')) shareQuestions();
+    if (e.target.closest('#cite > summary')) fillCite();
+    const cite = e.target.closest('button.cite-copy');
+    if (cite) copyCite(cite.dataset.copy);
+    // My list (N3)
+    if (e.target.closest('button#list-add-card')) addFromCard();
+    const remove = e.target.closest('button.list-remove');
+    if (remove) removeListRow(Number(remove.dataset.i));
+    const again = e.target.closest('button.list-search');
+    if (again) searchFromRow(Number(again.dataset.i));
+    const result = e.target.closest('button.list-result');
+    if (result) addFromSearch(result.dataset.name);
+    const idea = e.target.closest('#list-add-help button.suggest');
+    if (idea && $('list-q')) {
+      $('list-q').value = idea.dataset.query;
+      runListSearch(idea.dataset.query);
+      $('list-q').focus();
+    }
+    if (e.target.closest('button#list-copy-link')) copyList('link');
+    if (e.target.closest('button#list-copy-text')) copyList('text');
+    if (e.target.closest('button#list-print')) window.print();
+  });
+  card.addEventListener('focusin', (e) => {
+    if (e.target.id === 'list-q' && !app.index) runListSearch('');
+  });
+  card.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t.id === 'list-q') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(app.listTimer);
+        // Before the index is ready, an Enter on words the reader typed is kept, as the main box
+        // keeps one (app.enterWaiting), and acted on once the index is built (decision 89, BLL-5).
+        if (!app.index) app.listEnterWaiting = t.value.trim() !== '';
+        enterInListSearch();
+      } else if (e.key === 'Escape') {
+        app.listEnterWaiting = false;
+        clearListResults();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const buttons = $('list-results').querySelectorAll('button.list-result');
+        if (!buttons.length) return;
+        e.preventDefault();
+        buttons[e.key === 'ArrowDown' ? 0 : buttons.length - 1].focus();
+      }
+      return;
+    }
+    const b = t.closest && t.closest('button.list-result');
+    if (!b) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const li = b.parentElement;
+      const next = e.key === 'ArrowDown' ? li.nextElementSibling : li.previousElementSibling;
+      if (next) next.firstElementChild.focus();
+      else if (e.key === 'ArrowUp') $('list-q').focus();
+    } else if (e.key === 'Escape') {
+      $('list-q').focus();
+      clearListResults();
+    }
+  });
+  // "My list (n)" on the list screen itself: to its heading, as the skip link does.
+  $('my-list').addEventListener('click', (e) => {
+    if (location.hash !== $('my-list').getAttribute('href')) return;
+    e.preventDefault();
+    focusTitle();
   });
   // "toggle" does not bubble. This catches the panel opening any other way, as find in page does.
   card.addEventListener(
     'toggle',
     (e) => {
       if (e.target.id === 'panel' && e.target.open) fillPanel();
+      if (e.target.id === 'cite' && e.target.open) fillCite();
     },
     true,
   );
@@ -1860,6 +2748,14 @@ function bind() {
     // A number box holding "1e" reports its value as "", which would read as nothing entered.
     if (e.target && e.target.id === 'qty') setQty(e.target.validity.badInput ? QTY_UNREADABLE : e.target.value);
     else if (e.target && e.target.id === 'paid') setPaid(e.target.value);
+    else if (e.target && e.target.classList.contains('list-qty-input')) setListQty(Number(e.target.dataset.i), e.target.validity.badInput ? QTY_UNREADABLE : e.target.value);
+    else if (e.target && e.target.id === 'list-q') {
+      // More typing takes back an Enter pressed before the index was ready.
+      app.listEnterWaiting = false;
+      clearTimeout(app.listTimer);
+      const wait = e.target.value.trim().length <= 2 ? 200 : 60;
+      app.listTimer = setTimeout(() => runListSearch($('list-q') ? $('list-q').value : ''), wait);
+    }
   });
   window.addEventListener('hashchange', () => {
     const stamped = app.stampPressed;
@@ -2230,8 +3126,21 @@ async function start() {
     }
     app.enterWaiting = false;
     app.searchEscaped = false;
-    // WCAG 4.1.3: the wait is over, and said once, not again in the search status.
-    writeStatus(`${$('card-title').textContent}. ${SEARCH_READY}`);
+    // The list screen's own search box, typed in while the index was built: an Enter pressed in it
+    // meanwhile adds what Enter would have added, if the reader is still there.
+    const listBox = $('list-q');
+    let added = null;
+    if (listBox && listBox.value.trim()) {
+      if (app.listEnterWaiting && document.activeElement === listBox) added = enterInListSearch();
+      else runListSearch(listBox.value);
+    } else if ($('list-add-status')) $('list-add-status').textContent = '';
+    app.listEnterWaiting = false;
+    // WCAG 4.1.3: the wait is over, and said once, not again in the search status. A list opened
+    // from a drug page's "Add to my list", or added to by an Enter that waited, says what was added
+    // first.
+    const pending = app.listPending || added;
+    app.listPending = null;
+    writeStatus(pending ? `${pending} ${SEARCH_READY}` : `${$('card-title').textContent}. ${SEARCH_READY}`);
     const t5 = performance.now();
     const root = document.documentElement;
     root.dataset.startupMs = String(Math.round(t3 - SCRIPT_START));

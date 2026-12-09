@@ -314,6 +314,20 @@ export function subtractDecimal(a, b) {
 }
 
 /**
+ * The exact sum of numbers or decimal strings, as a plain decimal string: sumDecimal([0.1, 0.2]) →
+ * "0.3", where 0.1 + 0.2 is 0.30000000000000004. An empty list sums to "0".
+ * @param {(number|string)[]} values
+ * @returns {string}
+ */
+export function sumDecimal(values) {
+  const ds = values.map((v) => toDecimal(v));
+  const scale = ds.reduce((m, d) => Math.max(m, d.scale), 0);
+  const int = ds.reduce((s, d) => s + d.int * 10n ** BigInt(scale - d.scale), 0n);
+  const r = render(trimDecimal({ int, scale }), { grouped: false });
+  return (r.neg ? '-' : '') + r.body;
+}
+
+/**
  * a ÷ b computed exactly and rounded half-up to `dp` decimals (default 10), as a number.
  * Throws when b is 0.
  * @param {number|string} a

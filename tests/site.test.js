@@ -11,16 +11,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, ROOT, MARKER } from '../tools/site.mjs';
-import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts } from '../src/build/drugpage.js';
+import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, appBuildId, ROOT, MARKER } from '../tools/site.mjs';
+import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts, appHash, addHash } from '../src/build/drugpage.js';
 import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple } from '../src/core/rules.js';
-import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say } from '../src/core/words.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, paidLadder } from '../src/core/rules.js';
+import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, strongParts } from '../src/core/words.js';
+import { citeNumber } from '../src/core/cite.js';
+import { listView } from '../src/core/list.js';
+import { parseHash } from '../src/core/hash.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
-import { siblings, classStanding, SIBLING_LIMIT } from '../src/core/related.js';
+import { siblings, classStanding, SIBLING_LIMIT, genericOption } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
 import { SITE_URL } from '../src/core/config.js';
 import { isInsulin, insulinView, INSULIN_LINE } from '../src/core/help.js';
@@ -69,7 +72,8 @@ const CASES = [
   ['brand with a generic sibling', (p, s) => s.rate_classes.includes('B') && siblings(p, products).some((q) => q.rows.some((r) => r.rate_class === 'G'))],
   ['generic NADAC on a brand row', (p, s) => s.generic_nadac !== null, 1],
   ['no FDA identity', (p, s) => s.counts.with_identity === 0],
-  ['some NDCs without the Medicare figure', (p, s) => !miss(s.reference) && s.reference.without.length > 0, 1],
+  // One NDC without it, so the singular of W22 ("the other does not") is on a page in the sample.
+  ['some NDCs without the Medicare figure', (p, s) => !miss(s.reference) && s.reference.without.length === 1, 1],
   ['name with characters to escape', (p) => /[&'"()%/]/.test(p.name), 1],
 ];
 
@@ -113,10 +117,15 @@ const PINNED = {
   'AMOXICILLIN 500 MG CAPSULE': 'H2: Part D has a row with its name',
   'AVONEX 30 MCG/0.5 ML SYRINGE KIT (4 PACK)': 'H8/SEO-4: a kit priced per EA',
   'BUPRENORPHINE 8 MG TABLET SL': 'decision 49: a sublingual tablet starts at 30, and the page says why',
-  'TACLONEX 0.005%-0.064% SUSPENSION': 'decision 49: a shipping case starts at one inner unit',
+  // TACLONEX 0.005%-0.064% SUSPENSION held this case until it left NADAC; its check then ran on nothing.
+  'ESTRACE 0.01% CREAM': 'decision 49: a shipping case starts at one inner unit',
   'ALL DAY RELIEF 220 MG CAPLET': 'SEO-7: the NADAC name lacks the generic name',
   'PNV-SELECT TABLET': 'SEO-7: a twenty-ingredient generic name stays out of the title',
   'MOUNJARO 5 MG/0.5 ML PEN': 'decision 79: a GIP agonist is not an insulin and has no insulin line',
+  // Decision 84: the generic row's class B, and a class C page whose sibling FDA's names match is
+  // not named. ABILIFY and GRALISE above hold class A, ELIQUIS and BASAGLAR class C.
+  'ADVAIR 250-50 DISKUS': 'decision 84: class B, CMS’s figure for a generic with no link',
+  'ARMOUR THYROID 30 MG TABLET': 'decision 84: class C; a sibling FDA’s names match is not named',
 };
 for (const [n, why] of Object.entries(PINNED)) add(n, why);
 const collisions = slugCollisions(products.map((p) => p.name));
@@ -277,7 +286,8 @@ function checkLink(fromRel, href) {
 
 test('the sample covers every case', () => {
   assert.deepEqual(uncovered, [], `no product in data/drugs.json for: ${uncovered.join(', ')}`);
-  assert.ok(sample.size >= 35 && sample.size <= 60, `sample has ${sample.size} products`);
+  // 62 since decision 84 pinned two pages for the generic row (60 before).
+  assert.ok(sample.size >= 35 && sample.size <= 62, `sample has ${sample.size} products`);
   assert.equal(site.pages.drug, sample.size);
 });
 
@@ -459,6 +469,62 @@ test('every figure: the number core computes, its state chip, and a source line 
   }
 });
 
+// N1 (decision 84): a brand's page opens its card with the generic row, as the interactive card does,
+// with a plain link to the generic's page and no script; the questions name a generic only when the
+// row links it; the generic-gap multiple sits with the pharmacy prose, derived, with its source line.
+test('the generic row: the first thing in a brand’s card, core’s figure and words, a plain link, no script', () => {
+  const seen = { linked: 0, filed: 0, none: 0, none_row: 0 };
+  for (const [name, { rel, html }] of pages) {
+    const p = site.model.byName.get(name);
+    const f = site.model.facts.get(name);
+    const g = genericOption(p, siblings(p, site.model.products), f.qty, { vars: f.s.quantity.vars, words: f.s.unit_words, placeholder: f.placeholder });
+    const card = html.slice(html.indexOf('<section class="card"'));
+    const at = card.indexOf('data-generic=');
+    const ask = sectionText(html, 'h-ask');
+    if (!g) {
+      seen.none_row += 1;
+      assert.equal(at, -1, `${rel}: a generic or a biologic has no generic row`);
+      assert.doesNotMatch(ask, /Is a generic version available/, rel);
+      continue;
+    }
+    seen[g.kind] += 1;
+    assert.ok(at > 0 && at < card.indexOf('class="card-kicker"'), `${rel}: the row comes first in the card, under the title`);
+    if (g.kind === 'none') {
+      assert.ok(card.includes(`<p class="generic generic-none" data-generic="none">${esc(g.text)}</p>`), `${rel}: class C`);
+      assert.match(g.text, /^The NADAC file of \d{4}-\d{2}-\d{2} lists no corresponding generic for this product\. That does not prove none exists\.$/);
+      assert.doesNotMatch(ask, /Is a generic version available/, `${rel}: no sibling named without CMS's figure`);
+      continue;
+    }
+    const row = new RegExp(`<div class="generic generic-${g.kind}" data-generic="${g.kind}">([\\s\\S]*?)</div>`).exec(card);
+    assert.ok(row, `${rel}: the row`);
+    const body = row[1];
+    assert.ok(body.includes(`<span class="generic-figure">${esc(g.figure)}</span> <span class="chip chip-${g.state}">`), `${rel}: core's figure and its chip`);
+    assert.ok(body.includes(`<p class="generic-ask">${esc(say('generic.ask'))}</p>`), `${rel}: do not switch on your own`);
+    assert.match(body, /data-prov="generic">CMS NADAC · nadac-[^<]+\.csv · eff\. /, `${rel}: the figure's source line`);
+    if (g.lower_line) assert.ok(body.includes(esc(g.lower_line)), `${rel}: the brand is lower`);
+    assert.doesNotMatch(body, /<script|\son[a-z]+=/i, rel);
+    const plain = textOf(body).toLowerCase();
+    for (const w of ['same medicine', 'equivalent', 'interchangeable', 'switch to', 'cheaper option']) assert.ok(!plain.includes(w), `${rel}: ${w}`);
+    assert.doesNotMatch(plain, /\bsave\b/, rel);
+    if (g.kind === 'linked') {
+      const href = `../../drug/${site.model.slugs.get(g.sibling.name)}/`;
+      assert.ok(body.includes(`<a href="${href}" class="generic-link"><span class="generic-lead">${esc(g.lead)}</span>`), `${rel}: one plain link to ${g.sibling.name}'s page`);
+      assert.ok(ask.includes(`by FDA: ${g.sibling.name}.`), `${rel}: the questions name the linked generic`);
+    } else {
+      assert.doesNotMatch(body, /<a\b/, `${rel}: class B links nothing`);
+      assert.ok(body.includes(esc(g.why)), `${rel}: why there is no link`);
+      assert.doesNotMatch(ask, /Is a generic version available/, rel);
+    }
+    const pharmacy = html.slice(html.indexOf('id="h-pharmacy"'), html.indexOf('id="h-medicare"'));
+    if (g.gap) {
+      assert.ok(pharmacy.includes(`<p class="generic-gap">${esc(g.gap_line)} <span class="chip chip-derived">`), `${rel}: the generic-gap multiple, derived`);
+      assert.match(pharmacy, /data-prov="generic-gap">OpenBill calculation · nadac-[^<]+ · NADAC eff\. [^<]+ · Corresponding generic NADAC eff\. /, `${rel}: its source line, each input's own date`);
+    } else assert.doesNotMatch(pharmacy, /data-prov="generic-gap"/, rel);
+    assert.ok(pharmacy.includes('methodology.html#generic-gap'), `${rel}: how the row is chosen`);
+  }
+  for (const k of ['linked', 'filed', 'none', 'none_row']) assert.ok(seen[k] > 0, `the sample has a page with ${k}`);
+});
+
 test('the pharmacy arithmetic says "the NDCs differ" once at most: core writes it, the page does not add it again', () => {
   let ranged = 0;
   for (const [name, { rel, html }] of pages) {
@@ -475,17 +541,160 @@ test('the pharmacy arithmetic says "the NDCs differ" once at most: core writes i
 });
 
 // Stage 2 review S2C-06: the questions to ask come from the n2.q.* slots, not the page's own copies
-// (one had drifted to "through my insurance" on every page).
+// (one had drifted to "through my insurance" on every page). N2 (decision 85): they are core's
+// askAtCounter(), the interactive card's own list, numbered, right after the card.
 test('every drug page asks the questions in the spec’s words', () => {
   const cash = say('n2.q.cash', { qty_phrase: '\u0000' }).split('\u0000');
-  for (const [, { rel, html }] of pages) {
-    const ask = html.slice(html.indexOf('<ul class="ask">'), html.indexOf('</ul>', html.indexOf('<ul class="ask">')));
+  const medicareQ = [say('n2.q.partd.average'), say('n2.q.partb'), say('n2.q.partd')].map(esc);
+  for (const [name, { rel, html }] of pages) {
+    const ask = html.slice(html.indexOf('<ol class="ask">'), html.indexOf('</ol>', html.indexOf('<ol class="ask">')));
     assert.ok(ask.length > 0, `${rel}: the questions`);
     const first = ask.match(/<li>([^]*?)<\/li>/)[1];
     assert.ok(first === esc(say('n2.q.cash.placeholder')) || (first.startsWith(esc(cash[0])) && first.endsWith(esc(cash[1]))), `${rel}: ${first}`);
     assert.doesNotMatch(ask, /through my insurance/, rel);
-    assert.ok(ask.includes(esc(say('n2.q.partd'))) || ask.includes(esc(say('n2.q.partb'))) || !/Medicare/.test(ask), `${rel}: the Medicare question`);
+    const s = site.model.facts.get(name).s;
+    const kind = miss(s.reference) ? null : s.reference.kind;
+    if (kind === 'mfp') assert.match(ask, /This drug has a Medicare negotiated price for \d{4}\. If you have Medicare Part D, is my cost sharing based on it\?/, rel);
+    else if (kind) assert.ok(medicareQ.some((q) => ask.includes(q)), `${rel}: the Medicare question`);
+    // Without a Medicare figure, only an insulin's $35 question names Medicare (help.js isInsulin).
+    else assert.doesNotMatch(ask.replace(esc(say('n2.q.insulin')), ''), /Medicare/, `${rel}: no Medicare question without a Medicare figure`);
+    // Directly after the card, in the counter's own words; no button, since the page runs no script.
+    const cardEnd = html.indexOf('</section>', html.indexOf('<p class="card-cta">'));
+    const next = html.slice(cardEnd + '</section>'.length).trimStart();
+    assert.ok(next.startsWith('<section class="prose ask-section" aria-labelledby="h-ask">'), `${rel}: the questions follow the card`);
+    assert.doesNotMatch(ask, /<button/, rel);
+    // How the questions are chosen: methodology.html#what-to-ask (decision 85).
+    assert.ok(next.slice(0, next.indexOf('</section>')).includes('methodology.html#what-to-ask">How the questions are chosen</a>'), `${rel}: the rule's link`);
   }
+});
+
+// N8 (decision 87): "Use this number", closed after the questions: citeNumber()'s sentences, claims,
+// citations and "Check it yourself" links as plain text and links, naming openbill.html's build.
+// No button and nothing that runs. What every page would say alike is a link (decision 52): the
+// claims "You cannot say" without their reasons, and no NADAC definition.
+test('every drug page: "Use this number" is core’s citeNumber() as plain text and links, closed, with no button or script', () => {
+  const build = appBuildId(fs.readFileSync(path.join(site.out, 'openbill.html'), 'utf8'));
+  assert.equal(site.model.buildId, build, 'the build of the app the site carries');
+  let medicare = 0;
+  let checks = 0;
+  for (const [name, { rel, html }] of pages) {
+    const f = site.model.facts.get(name);
+    const x = citeNumber(f.s, { build_id: build, page_url: `${SITE_URL}${f.path}` });
+    const at = html.indexOf('<details class="cite" id="use-this-number">');
+    assert.ok(at > html.indexOf('id="h-ask"') && html.indexOf('id="h-ask"') > 0, `${rel}: closed, after the questions`);
+    const block = html.slice(at, html.indexOf('</details>', at) + '</details>'.length);
+    const text = textOf(block);
+    assert.doesNotMatch(block, /<button|<script|<form|<input|<textarea|\son[a-z]+\s*=|\sopen[\s>]/i, `${rel}: nothing to press and nothing that runs`);
+    assert.ok(block.includes(`<summary><h2 id="h-cite">${esc(say('cite.summary'))}</h2></summary>`), `${rel}: its heading`);
+    for (const l of x.quote.lines) assert.ok(block.includes(`<p>${esc(l.text)}</p>`), `${rel}: ${l.key}`);
+    for (const l of x.can) assert.equal(block.includes(`<li>${esc(l.text)}</li>`), l.key !== 'note.nadac.full', `${rel}: ${l.key}`);
+    for (const l of x.cannot) {
+      const parts = strongParts(l.text);
+      assert.ok(block.includes(`<li><strong>${esc(parts[0].text)}</strong></li>`), `${rel}: the claim ${l.key}`);
+      assert.ok(!text.includes(parts[1].text.trim()), `${rel}: ${l.key}'s reason is a link`);
+    }
+    assert.ok(block.includes('<a href="../../methodology.html#use-this-number">Why each of these cannot be said</a>'), `${rel}: the reasons`);
+    for (const part of [x.link.url, x.link.note, x.footnote, x.apa]) assert.ok(block.includes(`>${esc(part)}</p>`), `${rel}: ${part.slice(0, 40)}`);
+    assert.ok(block.includes(`<pre class="cite-text cite-bibtex">${esc(x.bibtex)}</pre>`), `${rel}: BibTeX`);
+    assert.ok(x.footnote.includes(`build ${build}`) && x.bibtex.includes(`url          = {${SITE_URL}${f.path}}`), `${rel}: the build and the page`);
+    for (const c of x.checks) {
+      assert.ok(block.includes(`<li><a href="${esc(c.href)}" rel="noopener">${esc(c.text)}</a> <span class="cite-says">${esc(c.says)}</span></li>`), `${rel}: ${c.kind}`);
+      checkLink(rel, c.href);
+      checks += 1;
+    }
+    if (!miss(f.s.reference)) {
+      medicare += 1;
+      assert.ok(text.includes(NOT_YOUR_PRICE), `${rel}: a Medicare figure, and Medicare's price is not your price`);
+    }
+    assert.deepEqual(bannedIn(text), [], rel);
+  }
+  assert.ok(medicare > 0 && checks > pages.size, `${medicare} with a Medicare figure, ${checks} links`);
+});
+
+// N3 (decision 88): a plain 44px "Add to my list" link to the app with #add=<name>&qty=<n>, and the
+// page on paper: a one-medicine sheet outside <main>, the row the list prints, with the two blank
+// columns. The page runs no script for either.
+test('every drug page: "Add to my list" links to the app with the page’s drug and amount, and prints a sheet with blank columns', () => {
+  let medicare = 0;
+  const cols = ['Medicine', 'Amount', 'Average invoice price (NADAC)', 'Medicare figure', 'Cash price they quote', "My plan's copay"];
+  for (const [name, { rel, html }] of pages) {
+    const f = site.model.facts.get(name);
+    const href = `../../${addHash(name, f.qty)}`;
+    assert.ok(html.includes(`<p class="card-cta card-add"><a href="${esc(href)}" class="button">${esc(say('list.add'))}</a></p>`), `${rel}: the link`);
+    // The app reads it as this drug at this amount.
+    const h = parseHash(href.slice('../../'.length));
+    assert.deepEqual({ ...h }, { kind: 'add', add: name, qty: String(f.qty) }, rel);
+    const end = html.indexOf('</main>');
+    const at = html.indexOf('<div class="print-sheet">');
+    assert.ok(end > 0 && at > end && at < html.indexOf('<footer class="site-footer">'), `${rel}: the sheet, after <main>`);
+    const sheet = html.slice(at, html.indexOf('</div>', at));
+    assert.doesNotMatch(sheet, /<script|<form|<input|\son[a-z]+\s*=/i, rel);
+    assert.deepEqual([...sheet.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]), cols.map((c) => esc(c)), `${rel}: the columns`);
+    assert.equal((sheet.match(/<td class="list-blank"><\/td>/g) || []).length, 2, `${rel}: two blank columns`);
+    const v = listView([{ name, qty: String(f.qty) }], { find: () => f.product, summarize: () => f.s, asOf: doc.sources.nadac.as_of_date, buildId: site.model.buildId });
+    const r = v.rows[0];
+    assert.ok(sheet.includes(`<th scope="row">${esc(name)}</th>`), rel);
+    assert.ok(sheet.includes(`<span class="mono">${esc(r.nadac.text)}</span> <span class="chip chip-${r.nadac.state}">`), `${rel}: the average invoice price`);
+    assert.ok(sheet.includes(esc(r.medicare.label)) && sheet.includes(esc(r.medicare.text)), `${rel}: Medicare's figure`);
+    assert.ok(sheet.includes(esc(say('list.sheet.note'))), rel);
+    assert.ok(sheet.includes(esc(v.build)), `${rel}: the build`);
+    assert.equal(sheet.includes(NOT_YOUR_PRICE.replace("'", '&#39;')), !miss(f.s.reference), `${rel}: Medicare's price is not your price, with a Medicare figure`);
+    if (!miss(f.s.reference)) medicare += 1;
+    assert.deepEqual(bannedIn(textOf(sheet)), [], rel);
+  }
+  assert.ok(medicare > 0, `${medicare} sheets with a Medicare figure`);
+  // On paper only: hidden on screen, shown in print in place of the page's prose.
+  const css = fs.readFileSync(path.join(site.out, 'assets', 'site.css'), 'utf8');
+  assert.match(css, /\.print-sheet \{\s*display: none;/);
+  const print = css.slice(css.indexOf('@media print'));
+  assert.match(print, /\.print-sheet \{\s*display: block;/);
+  assert.match(print, /main > :not\(\.page-title\)/);
+  assert.match(print, /@page list-sheet \{\s*size: letter;/);
+});
+
+// N2 (decision 85): the card's ladder without the reader's row, core's rows in core's order, and a
+// 44px link to the interactive card at the same quantity, where the reader's number joins them. On
+// a placeholder there are no rows (FX-01), only the link. The page runs no script for any of it.
+test('every drug page: the ladder without the reader’s row, and "Check a price you were told" to the card', () => {
+  const seen = { ladder: 0, held: 0, generic: 0, medicare: 0 };
+  for (const [name, { rel, html }] of pages) {
+    const p = site.model.byName.get(name);
+    const f = site.model.facts.get(name);
+    const g = genericOption(p, siblings(p, site.model.products), f.qty, { vars: f.s.quantity.vars, words: f.s.unit_words, placeholder: f.placeholder });
+    const L = paidLadder(null, f.s, g);
+    const card = html.slice(html.indexOf('<section class="card"'), html.indexOf('<p class="card-cta">'));
+    const href = esc(`../../${appHash(name, f.qty)}`);
+    assert.ok(card.includes(`<p class="ladder-cta"><a href="${href}" class="button">${esc(say('n2.static_link'))}</a></p>`), `${rel}: the link to check a price`);
+    assert.doesNotMatch(card, /your number|chip-yours|paid=/, `${rel}: no reader's row, no amount`);
+    assert.doesNotMatch(card, /<script|\son[a-z]+=/i, rel);
+    if (L.held) {
+      seen.held += 1;
+      assert.doesNotMatch(card, /class="ladder"/, `${rel}: no rows on a placeholder`);
+      continue;
+    }
+    seen.ladder += 1;
+    const ladder = card.slice(card.indexOf('<section class="ladder"'));
+    assert.ok(ladder.includes(`<h2 id="h-ladder" class="fig-label">${esc(L.title.text)}</h2>`), rel);
+    assert.deepEqual([...ladder.matchAll(/<li class="ladder-row" data-row="(\w+)">/g)].map((m) => m[1]), L.rows.map((r) => r.id), rel);
+    for (const r of L.rows) assert.ok(ladder.includes(`<span class="ladder-label">${esc(r.label)}</span> <span class="ladder-value">${esc(r.text)}</span> <span class="chip chip-${r.state}">`), `${rel}: ${r.id}`);
+    for (const m of L.missing) assert.ok(ladder.includes(esc(m.text)), `${rel}: ${m.id} missing`);
+    if (L.rows.some((r) => r.id === 'generic')) seen.generic += 1;
+    if (L.rows.some((r) => r.id === 'medicare')) {
+      seen.medicare += 1;
+      assert.ok(ladder.includes(esc(NOT_YOUR_PRICE)), `${rel}: the Medicare row says it is not your price`);
+    }
+    // Each row is a figure the card gives above with its source line; the key says so (decision 85).
+    assert.ok(ladder.includes(`<p class="prov ladder-prov">${esc(say('n2.static.sources'))}</p>`), `${rel}: the sources, keyed to the card`);
+    const above = card.slice(0, card.indexOf('<section class="ladder"'));
+    const PROV_KEY = { generic: 'generic', nadac: 'pharmacy', f4: 'f4', medicare: 'medicare' };
+    for (const r of L.rows) {
+      assert.ok(r.records.length > 0, `${rel}: ${r.id} has a source`);
+      // The F4 row names the fee table among its inputs; the card gives that table on a line of its own.
+      if (r.id === 'f4') assert.ok(above.includes(`<p class="prov mono" data-prov="f4-fees">${esc(say('fresh.fees'))}</p>`), `${rel}: the fee table`);
+      for (const line of provTexts(r.records, r.id === 'f4' ? f.f4.inputs : r.inputs || [])) assert.ok(above.includes(`<p class="prov mono" data-prov="${PROV_KEY[r.id]}">${esc(line)}</p>`), `${rel}: ${r.id}: ${line}`);
+    }
+  }
+  assert.ok(seen.ladder > 0 && seen.held > 0 && seen.generic > 0 && seen.medicare > 0, JSON.stringify(seen));
 });
 
 test('every drug page: prose generated from its data; shared explanations are links, not paragraphs (decision 52)', () => {
@@ -504,7 +713,7 @@ test('every drug page: prose generated from its data; shared explanations are li
     assert.ok(sentences(ask) >= 2, `${rel}: what to ask`);
     assert.ok(what.includes(name), `${rel}: what it is names the product`);
     assert.ok(ask.includes('not medical advice'), `${rel}: the counter questions say they are not medical advice`);
-    assert.ok(ask.includes('None of these figures is your price'), `${rel}: the counter section says no figure is your price`);
+    assert.ok(ask.includes(say('n2.context')), `${rel}: the counter section says a price is a question for the pharmacy, not proof of a mistake (N2)`);
     if (s.counts.carried_forward) assert.match(pharmacy, /carried over from an earlier file/, `${rel}: carried-over note`);
     // static.nadac_sentence, or static.nadac_sentence.range: "{nadac_lo} to {nadac_hi}, depending on the NDC".
     if (!miss(s.pack)) assert.ok(pharmacy.includes(rangeText(s.pack.min, s.pack.max, s.pack.same, formatMoney).replace(' – ', ' to ')), `${rel}: the pack total in prose`);
@@ -753,6 +962,26 @@ test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPa
   }
 });
 
+// FX-12 (W20, SITE-17): every page says who runs OpenBill, that it is not a government site, and
+// that it has no account, ads, tracking or paywall and sells no leads, in its footer.
+test('every static page’s footer says who runs OpenBill (W20, SITE-17)', () => {
+  const all = [];
+  for (const { rel, html } of pages.values()) all.push([rel, html]);
+  for (const dir of ['class', 'drugs']) {
+    for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
+  }
+  for (const rel of ['help/index.html', 'press/index.html']) {
+    if (fs.existsSync(path.join(site.out, rel))) all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
+  }
+  const who = esc(say('footer.who'));
+  assert.ok(who.includes('an independent open-source project by Destin Jones, not a government site'));
+  for (const [rel, html] of all) {
+    const foot = html.slice(html.indexOf('<footer'));
+    assert.ok(foot.includes(`<p class="footer-who">${who}</p>`), `${rel}: the footer says who runs OpenBill`);
+  }
+  assert.ok(all.length > 50, `${all.length} pages`);
+});
+
 test('every link on every page resolves in the built site or is a well-formed link to a page of the full site', () => {
   const all = [];
   for (const { rel, html } of pages.values()) all.push([rel, html]);
@@ -834,7 +1063,7 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
 test('"Data changed" and lastmod follow the data and PAGES_REWRITTEN, never a code commit', () => {
   const asked = [];
   const code = '2099-01-01';
-  // A data commit later than PAGES_REWRITTEN (2026-12-02 since decision 79), so the data date leads.
+  // A data commit later than PAGES_REWRITTEN (2026-12-03 since decision 84), so the data date leads.
   const at = { 'data/drugs.json': '2026-12-16', 'CITATION.cff': '2026-01-01' };
   const dates = siteDates((rel) => {
     asked.push(rel);
@@ -1009,7 +1238,9 @@ test('phase 2 review regressions: honest counter questions, Part D wording, quan
   assert.ok(avonexS.quantity.placeholder, 'a kit with no package count starts at a placeholder 1');
   assert.ok(avonexTitle.startsWith(say('static.title.unit', { name: avonexName, nadac_unit: formatUnitPrice(avonexS.nadac.min.value), unit_word: avonexS.unit_words.word })), `the title gives the price per unit: ${avonexTitle}`);
   assert.ok(avonex.html.includes(`<p class="card-kicker">${esc(say('qty.kicker.placeholder', { unit_word: avonexS.unit_words.word }))}</p>`));
-  assert.ok(avonex.html.includes(`<p class="why qty-placeholder">${esc(say('qty.placeholder.count'))}</p>`), 'the placeholder line beside the kicker');
+  // FX-01's line is in "How the two compare" on every placeholder card (decision 86), not over the figures.
+  assert.doesNotMatch(avonex.html, /qty-placeholder/);
+  assert.match(avonex.html, new RegExp(`<p class="(spread-sentence|caveat)" data-line="qty\.placeholder\.count">${esc(say('qty.placeholder.count')).replace(/[.?]/g, '\$&')}</p>`), 'the placeholder line in the comparison');
   assert.equal(figure(avonex.html, 'pharmacy'), avonexPack, 'the card shows the 1-unit total');
   assert.equal(figure(avonex.html, 'spread'), 'Not compared');
   assert.equal(figure(avonex.html, 'f4'), UNKNOWN);
@@ -1061,11 +1292,33 @@ test('decision 49: a sublingual tablet starts at 30 and its page gives the reaso
     assert.match(why, /as a tablet taken under the tongue \(dosage form “TABLET”, route “SUBLINGUAL”\)/);
     assert.match(why, /OpenBill counts a tablet or film taken under the tongue or against the cheek as an oral solid/);
   }
-  if (!stillHere(t, 'TACLONEX 0.005%-0.064% SUSPENSION')) return;
-  const tac = pages.get('TACLONEX 0.005%-0.064% SUSPENSION').html;
-  const tacPack = formatMoney(sum(site.model.byName.get('TACLONEX 0.005%-0.064% SUSPENSION')).pack.min.value);
-  assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(tac)[1]).includes(`: ${tacPack} average invoice price for 60 grams`), 'the title quotes the pack, from the core');
-  assert.match(sectionText(tac, 'h-faq'), /is a shipping case of 40 cartons, 2,400 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it\. So the card starts at one carton: 60 GM\./);
+  // A shipping case of 36 cartons of one 42.5 g tube each (NDC 00430-3754-14 in FDA's NDC Directory).
+  if (!stillHere(t, 'ESTRACE 0.01% CREAM')) return;
+  const est = pages.get('ESTRACE 0.01% CREAM').html;
+  const estSum = sum(site.model.byName.get('ESTRACE 0.01% CREAM'));
+  assert.equal(estSum.quantity.qty, 42.5, 'one carton, not the case');
+  const estPack = formatMoney(estSum.pack.min.value);
+  assert.ok(unesc(/<title>([^<]*)<\/title>/.exec(est)[1]).includes(`: ${estPack} average invoice price for 42.5 grams`), 'the title quotes the pack, from the core');
+  assert.match(sectionText(est, 'h-faq'), /is a shipping case of 36 cartons, 1,530 g in all: a wholesale pack of identical units, so OpenBill counts one carton of it\. So the card starts at one carton: 42\.5 GM\./);
+});
+
+// W22: one NDC without the Medicare figure is "the other", in the singular, never "the other 1 do
+// not"; and one NDC with it "has" the figure.
+test('W22: the Medicare section counts the NDCs with and without the figure in the right number', () => {
+  let one = 0;
+  for (const [name, { rel, html }] of pages) {
+    const ref = sum(site.model.byName.get(name)).reference;
+    if (miss(ref) || !ref.without.length) continue;
+    const text = sectionText(html, 'h-medicare');
+    assert.ok(!/the other 1 do not|\b1 of the product’s [\d,]+ NDCs have\b/.test(text), `${rel}: ${text}`);
+    if (ref.without.length === 1) {
+      one += 1;
+      assert.match(text, /NDCs (has|have) this Medicare figure; the other does not, and the interactive card says why\./, rel);
+    } else {
+      assert.match(text, /; the other [\d,]+ do not, and the interactive card says why for each\./, rel);
+    }
+  }
+  assert.ok(one >= 1, 'the sample has a product with one NDC without the figure');
 });
 
 test('decision 79: every drug page links the help page; an insulin page carries Medicare’s insulin line, no other page does', (t) => {

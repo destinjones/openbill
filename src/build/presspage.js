@@ -11,7 +11,7 @@
 import { html, joinHtml, link, chip, honestyLine, honestyList, provTexts, sourceList, headHtml, masthead, footer, crumbs, page, quantityKicker, appHash, ogImagePath, drugFacts } from './drugpage.js';
 import { revealFacts, revealQuery, REVEAL_LAYOUTS, REVEAL_DURATION_CS } from './reveal.js';
 import { formatCount, formatUnitPrice } from '../core/money.js';
-import { formatSpreadMultiple } from '../core/rules.js';
+import { multipleBaseRate, multipleWords } from '../core/rules.js';
 import { say, fill, swap, SLOTS, NOT_YOUR_PRICE } from '../core/words.js';
 import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
 
@@ -87,9 +87,10 @@ export function citationDois(cff) {
  * counts of the whole build. Counting the products with a Medicare figure reads every product's
  * facts; tools/site.mjs renders the page after the class and A–Z pages, which have worked them out.
  *
- * The base rate (press.base_rate, W06) is computed from the same facts: every product whose drug
- * page shows a Part D multiple, each counted once at its starting quantity by the lower end of its
- * multiple (a range across NDCs is rare), their median, and how high the showcase ranks. The
+ * The base rate (press.base_rate, W06) is multipleBaseRate() in rules.js over the same facts: every
+ * product whose drug page shows a Part D multiple, each counted once at its starting quantity by
+ * the lower end of its multiple (a range across NDCs is rare), their median, the share at or above
+ * the showcase's own, and how many are below 0.95 times (decision 86). The
  * negotiated-price example (press.mfp_example) is ELIQUIS 5 MG TABLET, the spec's example, when
  * its page shows a negotiated price, else the first such product by name.
  * @param {object} model buildModel()
@@ -100,24 +101,7 @@ export function pressFacts(model, product) {
   const ndcs = new Set(model.rows.map((r) => r.ndc)).size;
   const all = model.products.map((p) => drugFacts(model, p));
   const withMedicare = all.filter((x) => !x.medicare.missing).length;
-  return { f, products: model.products.length, ndcs, withMedicare, baseRate: baseRate(all, f), mfp: mfpExample(model, all) };
-}
-
-/** The middle of a list of numbers. */
-function median(xs) {
-  const s = [...xs].sort((a, b) => a - b);
-  const n = s.length;
-  return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
-}
-
-/** press.base_rate's three figures, or null when the showcase has no Part D multiple. */
-function baseRate(all, f) {
-  const shown = all.filter((x) => x.compare.shown && x.compare.kind === 'part_d');
-  const mine = f.compare.shown && f.compare.kind === 'part_d' ? f.compare.multiple.min.value : null;
-  if (!shown.length || mine === null) return null;
-  const values = shown.map((x) => x.compare.multiple.min.value);
-  const rank = values.filter((v) => v > mine).length + 1;
-  return { n: shown.length, median: formatSpreadMultiple(median(values)), topPct: Math.ceil((100 * rank) / shown.length) };
+  return { f, products: model.products.length, ndcs, withMedicare, baseRate: multipleBaseRate(all.map((x) => x.s), f.s), mfp: mfpExample(model, all) };
 }
 
 /** How many selected drugs have a negotiated price starting in a year, from the data (rows, and selected drugs NADAC lacks). */
@@ -187,7 +171,13 @@ export function pressParagraph(model, pf, dois) {
 export function pressBaseRate(pf) {
   const b = pf.baseRate;
   if (!b) return null;
-  return say('press.base_rate', { n_partd: formatCount(b.n), median_multiple: b.median, top_pct: `${b.topPct}%` });
+  return say('press.base_rate', {
+    n_partd: formatCount(b.n),
+    median_multiple: multipleWords(b.median),
+    at_or_above_pct: `${b.at_or_above_pct}%`,
+    showcase_multiple: multipleWords(b.mine),
+    n_below: formatCount(b.below),
+  });
 }
 
 /** press.mfp_example, the second paragraph, or null. */
@@ -393,7 +383,7 @@ ${crumbs(crumbList)}
 <p class="lede">${say('press.lede')} This page has what you need to write about it. Every number on it is computed from the data in this build of the site, by the same code as the drug pages.</p>
 <section class="prose" aria-labelledby="h-numbers">
 <h2 id="h-numbers">The headline numbers</h2>
-<p>The example ${APP_NAME} leads with is ${f.name}, ${f.qtyText}: ${drugKind(f)} whose gap between the two figures is large, but not so large that the two may not measure the same thing.</p>
+<p>The example ${APP_NAME} leads with is ${f.name}, ${f.qtyText}: ${drugKind(f)}. Where its multiple stands among every card that shows one is under the paragraph to paste.</p>
 ${headline(f)}
 <h3>In this build</h3>
 <ul class="press-facts">

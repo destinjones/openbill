@@ -78,14 +78,15 @@
       "publisher": "Centers for Medicare & Medicaid Services (CMS)",
       "license": "https://www.usa.gov/government-copyright",
       "source_url": "https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices",
-      "download_url": "https://www.cms.gov/files/zip/cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip",
-      "source_file": "cms-negotiation-program-selected-drug-list-maximum-fair-price-data-file-20261102.zip",
+      "download_url": "https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip",
+      "source_file": "selected-drug-list-mfp-data-file-20261102.zip",
       "sha256": "49fbb15dbf066c4e41d0593e7525dac7dd2633a2d342b6c5c01bdbcceeff3601",
       "bytes": 44196,
       "period": null,
       "as_of_date": "2026-11-02",
       "retrieved_date": "2026-11-08",
-      "member": "CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv"
+      "member": "CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261102.csv",
+      "served_name": "cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261102.zip"
     },
     "medicaid_fees": {
       "name": "CMS state Medicaid reimbursement table",

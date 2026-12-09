@@ -85,6 +85,10 @@ export const SLOTS = Object.freeze({
   "card.coverage": slot("{n_with} of this product's {n_ndc} package codes have this Medicare figure. The others' reasons are in Sources and method.", 140),
   // variant: card.coverage when n_with is 1; facts: none (no factual claim)
   "card.coverage.one": slot("{n_with} of this product's {n_ndc} package codes has this Medicare figure. The others' reasons are in Sources and method.", 140),
+  // variant: card.coverage when one package code is without (W22); facts: none (no factual claim)
+  "card.coverage.other": slot("{n_with} of this product's {n_ndc} package codes have this Medicare figure. The other's reason is in Sources and method.", 140),
+  // variant: card.coverage.one when one package code is without (1 of 2; W22); facts: none (no factual claim)
+  "card.coverage.one.other": slot("{n_with} of this product's {n_ndc} package codes has this Medicare figure. The other's reason is in Sources and method.", 140),
   // FX-12; facts: none (no factual claim)
   "chip.filed": slot("Filed: copied from a government file.", 80),
   // FX-12; facts: none (no factual claim)
@@ -201,12 +205,14 @@ export const SLOTS = Object.freeze({
   "arith.mfp": slot("{qty} × {mfp_unit} per {unit_word}", 60),
   // F3; facts: mfp-15
   "note.mfp.hero": slot("A Part D plan's price cannot be more than this, plus any dispensing fee.", 76),
-  // F3; facts: mfp-07, mfp-36
-  "note.mfp.next": slot("From {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 88),
+  // F3: the first future price, said as note.mfp.later says each one after it, so a 2027 line and a 2028 line read alike (decision 82); facts: mfp-07, mfp-36
+  "note.mfp.next": slot("Medicare's negotiated price from {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 116),
   // variant: each future price after note.mfp.next's (a 2028 price after the 2027 one), said the same way; facts: mfp-07, mfp-49
   "note.mfp.later": slot("Medicare's negotiated price from {next_start}: {next_unit} per {unit_word}, {next_pack} for {qty_phrase}.", 116),
-  // F3; facts: mfp-09, mfp-28
-  "note.mfp.ends": slot("This drug leaves Medicare's negotiation program on 2027-01-01, so this price applies only through 2026-12-31.", 140),
+  // F3: the drug's last price ends on a 31 December with none after it, in any year (decision 82); facts: mfp-09, mfp-28, mfp-51, mfp-52
+  "note.mfp.ends": slot("This drug leaves Medicare's negotiation program on {mfp_leave}, so this price applies only through {mfp_end}.", 140),
+  // F3: the drug left the program (its last price ended on a 31 December with none after it): not out of date, no chip (decision 82); facts: mfp-09, mfp-51, mfp-52
+  "note.mfp.left": slot("This drug left Medicare's negotiation program on {mfp_leave}. Its negotiated price applied through {mfp_end}.", 140),
   // F3; facts: mfp-25, mfp-33
   "note.mfp.partial": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price, so the card shows Part D's figure.", 140),
   // variant: note.mfp.partial when k > 1; facts: mfp-25, mfp-33
@@ -215,6 +221,10 @@ export const SLOTS = Object.freeze({
   "note.mfp.partial.none": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price. The others have none.", 140),
   // variant: note.mfp.partial without a Part D figure, k > 1; facts: mfp-25, mfp-33
   "note.mfp.partial.none.many": slot("Only {k} of this product's {n} NDCs have a Medicare negotiated price. The others have none.", 140),
+  // variant: note.mfp.partial.none when one NDC is left without (W22); facts: mfp-25, mfp-33
+  "note.mfp.partial.none.other": slot("Only {k} of this product's {n} NDCs has a Medicare negotiated price. The other has none.", 140),
+  // variant: note.mfp.partial.none.many when one NDC is left without (W22); facts: mfp-25, mfp-33
+  "note.mfp.partial.none.many.other": slot("Only {k} of this product's {n} NDCs have a Medicare negotiated price. The other has none.", 140),
   // F3; facts: mfp-35, pd-15
   "note.mfp.partd_moved": slot("Part D's {pd_year} figure is in Sources and method. It is from before this negotiated price began on {mfp_start}.", 140),
   // F3; facts: mfp-08, mfp-10, mfp-11
@@ -299,6 +309,9 @@ export const SLOTS = Object.freeze({
   "qty.chip.fda.inner.aria": slot("{amount} {unit_plural}, one {inner_word} of an FDA pack", 60),
   // FX-01; facts: none (no factual claim)
   "qty.chips.hint": slot("Tap a number, or type your own.", 60),
+  // N2 (decision 85): PAID_PRIVACY, verbatim, for the quantity the reader sets, which rides in the
+  // address after # (&qty=) as the amount does; facts: none (no factual claim)
+  "qty.privacy": slot("OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 160),
   // FX-01; facts: none (no factual claim)
   "qty.tiny": slot("This total is under 1 cent. Compare the price for 1 {unit_word} instead: {nadac_unit}.", 140),
 
@@ -306,7 +319,7 @@ export const SLOTS = Object.freeze({
   // FX-01; facts: none (no factual claim)
   "paid.label": slot("What were you charged?", 40),
   // FX-01; facts: none (no factual claim)
-  "paid.hint": slot("Optional: what you were charged for {qty_phrase}, in dollars. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 220),
+  "paid.hint": slot("In dollars, for {qty_phrase}. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 220),
   // FX-01, F4; facts: nadac-25
   "paid.more": slot("For {qty_phrase}, {paid} is {diff} more than the average invoice price ({nadac_pack}).", 140),
   // FX-01; facts: nadac-25, nadac-20
@@ -392,6 +405,16 @@ export const SLOTS = Object.freeze({
   "fresh.masthead": slot("NADAC file of {nadac_asof}", 40),
   // FX-03; facts: nadac-26
   "fresh.loading": slot("Loading the NADAC file of {nadac_asof}…", 60),
+  // FX-12 (J11): a search result leads with the total its card opens with, for that quantity; facts: nadac-25
+  "result.pack": slot("{nadac_pack} for {qty_phrase}", 80),
+  // FX-12 (J11): then the per-unit prices, in the card's unit words; facts: nadac-25
+  "result.unit": slot("NADAC {nadac_units}", 120),
+  // N1: a brand result's second line, the card's generic figure at the quantity it opens with; facts: nadac-25
+  "result.generic": slot("Generic, a different product: {generic_pack} for {qty_phrase}", 100),
+  // variant: result.generic per unit, when the card has no total; facts: nadac-25
+  "result.generic.unit": slot("Generic, a different product: NADAC {generic_unit}", 100),
+  // FX-12 (W20, SITE-17): who runs OpenBill, in every page's footer; naming the owner is owner call 1 of decision 83; facts: none (about OpenBill itself: CITATION.cff, GOVERNANCE.md)
+  "footer.who": slot("OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.", 200),
   // FX-03; facts: nadac-14, nadac-31
   "fresh.nadac.ok": slot("NADAC file of {nadac_asof}: {age} days old. CMS posts a new file every week.", 140),
   // variant: fresh.nadac.ok's singular, age 1; facts: nadac-14, nadac-31
@@ -404,6 +427,10 @@ export const SLOTS = Object.freeze({
   "fresh.partd": slot("{pd_year} is the newest data year in CMS's Part D Spending by Drug file of {partd_file_date}.", 140),
   // variant: fresh.partd after 913 days: fresh.nadac.stale's shape with 'Part D file' (wording ours, keeps the meaning); facts: pd-01, od-05
   "fresh.partd.stale": slot("The Part D file of {partd_file_date} is {age} days old. CMS posts a new data year once a year, so this figure may have changed.", 140),
+  // FX-12 (W23): the FDA file's age, with what OpenBill takes from it, so a few days' age does not read as overdue; facts: none (the age is counted, and the use is OpenBill's own)
+  "fresh.fda": slot("FDA NDC Directory file of {fda_asof}: {age} days old. OpenBill takes only names, forms and package sizes from it.", 140),
+  // variant: fresh.fda's singular, age 1; facts: none (the age is counted, and the use is OpenBill's own)
+  "fresh.fda.one": slot("FDA NDC Directory file of {fda_asof}: 1 day old. OpenBill takes only names, forms and package sizes from it.", 140),
   // FX-03; facts: pb-17
   "fresh.partb": slot("Part B limits are set for one quarter. These are for {quarter}.", 140),
   // FX-03; facts: pb-17
@@ -420,6 +447,8 @@ export const SLOTS = Object.freeze({
   "app.meta": slot("CMS's average pharmacy invoice price (NADAC) for US drugs, beside Medicare's figures, each with its source and date. Medicare's price is not your price.", 160, M),
   // FX-12; facts: none (no factual claim)
   "app.intro": slot("OpenBill sets public US drug price figures side by side, each with its source and date. None is a quote. Medicare's price is not your price.", 160, M),
+  // J10/W08: the two names the card abbreviates, spelled out once, under app.intro (decision 86); facts: nadac-01 (NDC: FDA NDC Directory, the name of the code it lists)
+  "app.terms": slot("NADAC is CMS's National Average Drug Acquisition Cost. An NDC, a National Drug Code, is the code a drug package is listed under.", 160),
   // FX-07, FX-06; facts: none (no factual claim)
   "status.text": slot("{name}. For {qty_phrase}: average invoice price {nadac_pack}; {medicare_label}, {medicare_pack}; Medicare's price is not your price; NADAC + median Medicaid fee {f4_total}, estimated; compared, {multiple_words}, estimated.", null, M),
   // variant: status.text's Medicare clause without a Medicare figure; facts: none (no factual claim)
@@ -491,6 +520,32 @@ export const SLOTS = Object.freeze({
   "panel.group.f4": slot("NADAC + median Medicaid fee: total", 60),
   // N1; facts: none (no factual claim)
   "panel.group.generic": slot("Corresponding generic's NADAC per unit (a different product)", 70),
+  // N1: the generic-gap multiple's record in the panel (RULES generic-gap); facts: none (no factual claim)
+  "panel.group.generic_gap": slot("The brand's lowest NADAC over the generic's highest", 70),
+
+  // Card: the generic row under a brand's name (N1, decision 84). None of these may say "same
+  // medicine", "equivalent", "interchangeable", "switch to", "save" or "cheaper option"
+  // (tests/generic.test.js, GENERIC_BANNED).
+  // N1, class A: a product in the file matches; facts: none (no factual claim)
+  "generic.lead": slot("Generic, a different product: {generic_name}.", 120),
+  // N1, class B: CMS files a value, and no one product matches; facts: none (no factual claim)
+  "generic.lead.filed": slot("Generic, a different product.", 40),
+  // N1, F1: the figure under F1's label, for the card's quantity; facts: nadac-25
+  "generic.figure": slot("{nadac_label} {generic_pack} for {qty_phrase}", 120),
+  // variant: generic.figure per unit, when there is no total; facts: nadac-25
+  "generic.figure.unit": slot("{nadac_label} {generic_unit}", 120),
+  // N1, class B; facts: nadac-25
+  "generic.filed.why": slot("CMS lists a corresponding generic on this product's row. We could not match it to one product in the file.", 140),
+  // N1, class C; facts: nadac-25
+  "generic.none": slot("The NADAC file of {nadac_asof} lists no corresponding generic for this product. That does not prove none exists.", 140),
+  // N1: on every row with a figure; facts: none (no factual claim)
+  "generic.ask": slot("Ask your pharmacist or prescriber; do not switch on your own.", 70),
+  // N1: the brand's highest NADAC is under the generic's lowest; facts: nadac-25
+  "generic.brand_lower": slot("In this file the brand's average invoice price is lower than the generic's.", 100),
+  // N1: the generic-gap multiple (RULES generic-gap), a bare number before " times"; facts: nadac-25
+  "generic.gap": slot("In this file the brand's lowest average invoice price is {multiple} times the generic's highest.", 120),
+  // N1: where the row's figure comes from, with its source line, below the figures; facts: nadac-25
+  "generic.source": slot("The generic's figure under the name is CMS's: the NADAC file lists it on this brand's own row, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date.", 200),
   // FX-06; facts: none (no factual claim)
   "panel.group.compare": slot("How the two compare", 34),
   // FX-12; facts: nadac-17, nadac-18, nadac-19
@@ -603,10 +658,18 @@ export const SLOTS = Object.freeze({
   "method.rule.name_wide": slot("When one Part D average does not fit every product under its name. Part D gives one claims-weighted average for every strength and form under a name. The card shows no multiple for a product when the name's products read in opposite directions against it, when their middle invoice prices are three or more times apart, or when the average is 1.5 or more times the average of the maker at the middle of the name's claims. It shows both figures and says which test applied.", null),
   // FX-04; facts: nadac-28, nadac-14, nadac-12
   "method.rule.time_gap": slot("When NADAC moved a lot. A Part D figure is a past year's. When any NDC of a product, or the product's weekly middle NADAC, moved threefold or more across the weekly files of the current NADAC year, the card shows both figures and no multiple, with the lowest and highest weekly values and their dates. It never says why a price moved. This test sees only the current year's files, so every Part D sentence also names both years.", null),
-  // FX-01; facts: nadac-25
-  "method.rule.paid.summary": slot("What you were charged. The amount you type, set beside the average invoice price (NADAC) for the same amount as a dollar difference; withheld while the quantity is a placeholder.", null),
-  // FX-01, F4; facts: none (no factual claim)
-  "method.rule.paid": slot("Type the amount, and the card sets it against the average invoice price for the same quantity, as a difference in dollars worked out from unrounded totals. It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, and no comparison with the NADAC + median Medicaid fee estimate. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.", null),
+  // FX-01, N2 (decision 85); facts: nadac-25
+  "method.rule.paid.summary": slot("What you were quoted or charged. The amount you type, set among the card's figures for the same amount, lowest first, with one sentence giving its difference in dollars from the average invoice price (NADAC); withheld while the quantity is a placeholder.", null),
+  // FX-01, FX-06, F4, N2 (decision 85); facts: nadac-25, pd-02, pb-03, mfp-15
+  "method.rule.paid": slot("Type the amount, and the card lists it among its own figures for the same quantity, lowest first: the generic's average invoice price where CMS files one on a brand's rows, this product's average invoice price, the NADAC + median Medicaid fee estimate, and the Medicare figure. Equal figures keep that order, and yours comes last among equals. Each figure keeps its state and its source, and a figure the card does not have is listed last as one we don't know yet. The rows are not built alike: Part D's figure includes the dispensing fee and the patient's share, Part B's limit includes the patient's coinsurance, and a negotiated price is the most a Part D plan's price can be, plus any dispensing fee. One sentence gives the difference in dollars between your amount and the average invoice price, this product's and the generic's, worked out from unrounded totals; a range across NDCs reads \"$x to $y more\". It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, no difference from the estimate or from a Medicare figure, and no row is marked by its place. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.", null),
+  // N1 (decision 84); facts: none (no factual claim)
+  "method.rule.generic.title": slot("A brand's generic on file", 60),
+  // N1 (decision 84); facts: nadac-25
+  "method.rule.generic.summary": slot("A brand's lowest average invoice price (NADAC) per unit divided by the highest NADAC that CMS lists for its corresponding generic on the brand's own rows; both are filed in the same NADAC file, per the same unit, so the multiple is derived.", null),
+  // N1 (decision 84); facts: nadac-25
+  "method.rule.generic.formula": slot("multiple = the brand's lowest NADAC per unit ÷ the highest Corresponding Generic Drug NADAC Per Unit on its rows, in the same unit; shown only when the brand's lowest is above it, and never on a placeholder quantity", null),
+  // N1 (decision 84); facts: nadac-25
+  "method.rule.generic": slot("On many brand rows, the NADAC file also lists the average invoice price of a corresponding generic, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date. A brand's card shows that figure in a row under its name, as a different product, for the card's quantity, with its own chip and source line, and with the line “Ask your pharmacist or prescriber; do not switch on your own.” The row links to a generic's card only when one product in the file fits exactly: NADAC classes all its package codes generic; FDA lists the same dosage forms, routes and strengths for it as for the brand; its name marks the same release (such as extended or delayed) and device (pen, vial, cartridge or syringe) and carries every number in the brand's name; it is priced per the same unit; and its own NADAC prices span every value CMS lists on the brand's rows. When several fit, the one with the most package codes is linked. When none fits, the row gives CMS's figure without a link and says so. A product that only shares FDA's generic name with the brand, with no value from CMS, is never named as its generic. When no row of the brand carries a value, the row says the NADAC file lists no corresponding generic, which does not prove none exists. A product NADAC classes generic gets no row, and neither does a biologic. When the brand's lowest average invoice price is above the generic's highest, the card says how many times; when the brand's highest is below the generic's lowest, it says the brand is lower in this file. No pharmacist has yet read the pairs this rule links.", null),
   // FX-03; facts: nadac-14, nadac-31, pb-17, mfp-35, mfp-37
   "method.rule.freshness": slot("A NADAC figure is stale after 14 days, because CMS posts a new file every week, and out of date after 60 days, when the card says not to rely on it. Part B limits are stale 100 days after their quarter starts; a Part D data year is stale 913 days after it ends. A negotiated price is shown only on the dates its file row covers.", null),
   // FX-01, FX-02; facts: none (no factual claim)
@@ -629,8 +692,16 @@ export const SLOTS = Object.freeze({
   "method.shows.compare": slot("<strong>How the two compare.</strong> The Medicare figure divided by the average invoice price, as a multiple in one plain sentence, always estimated, or the reason none is shown.", null),
   // F4; facts: mcd-20, mcd-25
   "method.shows.f4": slot("<strong>NADAC + median Medicaid fee.</strong> The NADAC total for the amount shown plus $10.50, the median state Medicaid dispensing fee, once per fill. It is always estimated, and it is not a cash price (the rule).", null),
-  // FX-01; facts: none (no factual claim)
-  "method.shows.paid": slot("<strong>What you were charged, if you type it.</strong> Your own amount, as a dollar difference from the average invoice price for the same amount. It stays in your browser (the rule).", null),
+  // FX-01, N2 (decision 85); facts: none (no factual claim)
+  "method.shows.paid": slot("<strong>What you were told or charged, if you type it.</strong> Your own amount, listed among the card's figures for the same amount, lowest first, with its difference in dollars from the average invoice price. It stays in your browser (the rule).", null),
+  // N2 (decision 85); facts: none (no factual claim)
+  "method.shows.ask": slot("<strong>What to ask at the counter.</strong> A few questions for that product and amount, such as the cash price, the generic CMS lists for a brand, a partial fill, and what you would pay under your Medicare plan. They ask; they never say a price is wrong. Copying them copies the product's name, the amount, the questions and the NADAC file's date, never your own amount. Each drug page lists the same questions (which ones, and when).", null),
+  // N2 (decision 85): methodology.html#what-to-ask; facts: none (no factual claim)
+  "method.ask.intro": slot("Every card lists a few questions to ask the pharmacy about that product and quantity, under “What to ask”, and every drug page lists the same ones right after its card. They come from one rule, in src/core/counter.js. They ask: none says a price is wrong, and none says a pharmacy must do something. They come in this order, each only when its condition holds:", null),
+  // N2 (decision 85): when each question is asked; facts: pb-05, pb-08 (Part B), mfp-16, help-10 (the insulin limit), help-06 (the payment plan)
+  "method.ask.when": slot("The cash price | always: for the quantity on the card, or, while the card does not know how much one package holds, for the amount prescribed || The generic | on a brand whose rows carry the corresponding generic CMS files: by name when the card links that generic, otherwise whether this is the brand or a generic || Which package (NDC) | when this product's NDCs have different average invoice prices in one unit, with that range || A partial fill | for a tablet or capsule at a known quantity, asked as whether the pharmacy does one at all, because not every pharmacy does || How much is in the package | for a product priced per mL or per gram || The shelf price | for a product sold without a prescription || Your Medicare share | by the card's Medicare figure: your Part D plan's copay or coinsurance (the Part D average is not what you pay); whether your Part D cost sharing is based on a negotiated price for its year; or Part B coverage in your setting and your share || The insulin limit | for an insulin: under Medicare, covered insulin costs no more than $35 for a one-month supply || The Medicare Prescription Payment Plan | with a Part D figure or a negotiated price: it can spread the cost over the year, and it does not lower the cost", null),
+  // N2 (decision 85); facts: none (no factual claim)
+  "method.ask.after": slot("After them the card says “{context}”, and that the questions are about price, not medical advice. “Copy these questions” copies the product's name, the quantity, the questions and the NADAC file's date, never an amount you typed. Where the browser can share, “Share these questions” shares the same text without the page's address, which can hold your amount. No question cites a law.", null),
   // F1, FX-06; facts: nadac-25, pd-20, pb-16, mfp-16
   "method.notshown.your_price": slot("<strong>Your price.</strong> NADAC is an average of retail pharmacies' invoice prices, not what a pharmacy charges you. Medicare's figures are reference figures from CMS files: Part D's gross cost per unit for a past year, Part B's payment limit for the current quarter, and the negotiated price for drugs in Medicare's negotiation program. None of them is what a patient pays. What you pay depends on your pharmacy, your insurance, your deductible and the quantity you are given. Medicare's price is not your price.", null, M),
   // F4; facts: none (no factual claim)
@@ -691,10 +762,10 @@ export const SLOTS = Object.freeze({
   "readme.showcase": slot("**For 30 aripiprazole 10 mg tablets, the average invoice price is $3.71 (CMS NADAC, file of 2026-12-02). Medicare Part D's 2024 gross cost, one average per tablet across all strengths, comes to $46.50 for 30: 12.5 times as much, `estimated`.** The two figures are from different years. Part D's includes the dispensing fee, sales tax and the patient's share, before drug-maker rebates; NADAC leaves out discounts and rebates paid off the invoice. No public file says who keeps the difference. Medicare's price is not your price. [See the card](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30).", null, M),
   // F1, FX-06; facts: nadac-26, pd-15, pb-17, mfp-30
   "readme.what": slot("OpenBill is one offline page that sets CMS's average invoice price for a drug (NADAC) beside Medicare's figures for it. Data as of: NADAC file of 2026-12-02; Medicare Part D data year 2024; Medicare Part B Oct 1 to Dec 31, 2026; Medicare negotiated prices, CMS file of 2026-11-25.", null),
-  // F1, F4, FX-06; facts: nadac-25, pd-20, mcd-25
-  "readme.screenshot_alt": slot("The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, {n_ndc} package codes (NDCs), priced per tablet. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” NADAC + median Medicaid fee $14.21, estimated: $3.71 NADAC + $10.50 median Medicaid dispensing fee. How the two compare: 12.5×, estimated.", null, M),
-  // F1, F3, F4, FX-06, FX-01; facts: nadac-04, nadac-25, pd-20, mfp-33, pb-11, mcd-25
-  "readme.list": slot("1. the average invoice price: CMS NADAC, a survey average of retail pharmacies' invoice prices, without discounts and rebates paid off the invoice | 2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit | 3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price | 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price | 5. if you type what you were charged, how many dollars it is above or below the average invoice price for the same amount", null),
+  // F1, FX-06; what the 360×780 picture shows, no more: it ends at the comparison, above the fee estimate, and gives the multiple in words (decision 73); facts: nadac-25, pd-20
+  "readme.screenshot_alt": slot("The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, {n_ndc} package codes (NDCs), priced per tablet, for 30 tablets. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” How the two compare: 12.5 times, estimated.", null, M),
+  // F1, F3, F4, FX-06, FX-01, N2; facts: nadac-04, nadac-25, pd-20, mfp-33, pb-11, mcd-25
+  "readme.list": slot("1. the average invoice price: CMS NADAC, a survey average of retail pharmacies' invoice prices, without discounts and rebates paid off the invoice | 2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit | 3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price | 4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price | 5. if you type what you were quoted or charged, where it sits among those figures for the same amount, lowest first, and how many dollars it is above or below the average invoice price", null),
   // F4; facts: mcd-10, mcd-16, mcd-17, mcd-20, mcd-25
   "readme.f4": slot("**NADAC + median Medicaid fee is not a cash price.** No source of cash prices may be reused: the companies and pharmacies that publish them forbid storing or copying them. So OpenBill adds one public figure to NADAC: $10.50, the median professional dispensing fee that state Medicaid programs set (49 states and DC; Texas has no dollar figure), from CMS's table for the quarter ending September 2026. It follows the shape of a Medicaid fee-for-service payment: an ingredient cost, with a fee added for each fill. It copies no price from anyone, and it is not compared with NADAC or with Medicare's figure as a multiple, because it is built from NADAC ({decision_link}).", null),
   // FX-06; facts: none (no factual claim)
@@ -703,8 +774,8 @@ export const SLOTS = Object.freeze({
   "press.lede": slot("OpenBill sets the average pharmacy invoice price for a US drug (CMS NADAC) beside Medicare's figures for it, with the source and date on every number.", null),
   // F1, F2, F4, FX-06, FX-13; facts: nadac-04, nadac-05, nadac-25, pd-01, pd-02, pd-03, pd-04, pd-11, mcd-20, mcd-25
   "press.paragraph": slot("OpenBill ({site}) is a free, open-source web page that sets public US drug price figures side by side, with the source file, a state (filed, derived or estimated) and the dates on every number. It covers {products} drug products ({ndcs} National Drug Codes) in the CMS National Average Drug Acquisition Cost (NADAC) file of {nadac_asof}. NADAC is a CMS survey average of retail pharmacies' invoice prices; it leaves out discounts and rebates paid off the invoice. Take {showcase_name}: for {qty_phrase}, the average invoice price is {nadac_pack}. Medicare Part D's {pd_year} gross cost per {unit_word}, one average across all strengths that includes the dispensing fee and the patient's share and is before drug-maker rebates, comes to {partd_pack} for {qty_phrase}, {multiple_words} the average invoice price, a comparison OpenBill labels estimated. The two figures are from different years. No public file says who keeps the difference. Adding the median state Medicaid dispensing fee of {fee} to NADAC gives {f4_total}, an estimate, not a cash price. Medicare's price is not your price. OpenBill has no ads, accounts or tracking; its code is MIT licensed, and each release is archived on Zenodo (DOI {doi}).", null, M),
-  // FX-13; facts: none (no factual claim)
-  "press.base_rate": slot("Across the {n_partd} products where OpenBill shows a Part D multiple, the middle multiple is {median_multiple}. This example is in the top {top_pct}.", null),
+  // FX-13, W06 (decision 86: every figure from multipleBaseRate() in rules.js); facts: none (counts of this build's cards)
+  "press.base_rate": slot("Across the {n_partd} products where OpenBill shows a Part D multiple, the middle one is {median_multiple} the average invoice price. {at_or_above_pct} of them are at or above this example's {showcase_multiple}, and {n_below} are below 0.95 times, where Part D's figure is the lower of the two.", null),
   // F3; facts: mfp-08, mfp-35, mfp-06, nadac-27, mfp-18, mfp-20, nadac-04, mfp-26
   "press.mfp_example": slot("{mfp_name} is one of {n_mfp} drugs with a Medicare negotiated price in {mfp_year}: {mfp_unit} per {unit_word}, or {mfp_pack} for {qty}. The average invoice price for {qty} is {nadac_pack}. The maker must make the negotiated price available to the pharmacy, either up front or as a refund after the fill, and NADAC does not count a refund paid off the invoice. So a lower negotiated price does not show a loss, and OpenBill shows no multiple against a negotiated price. Medicare's price is not your price.", null, M),
   // F1; facts: nadac-26
@@ -751,12 +822,60 @@ export const SLOTS = Object.freeze({
   "n2.ladder": slot("For {qty_phrase}, {paid} is {d_generic} the generic's average invoice price and {d_own} this product's.", 200),
   // N2; facts: nadac-25
   "n2.ladder.own": slot("For {qty_phrase}, {paid} is {d_own} this product's average invoice price.", 160),
-  // N2; facts: pd-01, pd-02, pd-20
-  "n2.medicare_note.partd": slot("Medicare's Part D figure includes the dispensing fee and the patient's share, so it is not built like the rows above. Medicare's price is not your price.", 160, M),
-  // N2; facts: mfp-15
-  "n2.medicare_note.mfp": slot("A negotiated price is a ceiling on a Part D plan's price, before any dispensing fee. Medicare's price is not your price.", 160, M),
-  // N2; facts: pb-16
-  "n2.medicare_note.partb": slot("A Part B payment limit includes the patient's coinsurance. Medicare's price is not your price.", 160, M),
+  // N2, FX-06 (the ladder's rows are not built alike: decision 85); facts: pd-01, pd-02, pd-03, pd-20
+  "n2.medicare_note.partd": slot("Includes the dispensing fee, tax and the patient's share, so it is not built like the other rows. Medicare's price is not your price.", 160, M),
+  // N2, F3 (decision 85: "the most a plan's price can be", as note.mfp.hero); facts: mfp-15, mfp-35
+  "n2.medicare_note.mfp": slot("The most a Part D plan's price can be, plus any dispensing fee. Medicare's price is not your price.", 160, M),
+  // N2, FX-06; facts: pb-01, pb-03, pb-16
+  "n2.medicare_note.partb": slot("The most Medicare allows for the code, including the patient's coinsurance, so it is not built like the other rows. Medicare's price is not your price.", 160, M),
+  // N2: the ladder's row for the generic CMS files on a brand's rows (N1's figure); facts: nadac-25
+  "n2.row.generic": slot("The generic's average invoice price (NADAC)", 60),
+  // N2: the ladder's row for the card's own NADAC total; facts: nadac-25
+  "n2.row.nadac": slot("This product's average invoice price (NADAC)", 60),
+  // N2: the Part B row names its quarter, as label.partd and label.mfp name their year; facts: pb-01
+  "n2.row.partb": slot("Medicare Part B payment limit, {quarter}", 60),
+  // N2: the ladder's row for the reader's own number (decision 40); facts: none (no factual claim)
+  "n2.row.yours": slot("What you were quoted or charged", 60),
+  // N2: the ladder's heading; facts: none (no factual claim)
+  "n2.ladder.title": slot("For {qty_phrase}, lowest first", 60),
+  // N2: a difference in n2.ladder and n2.ladder.own, from unrounded totals (decision 17); facts: none (no factual claim)
+  "n2.d.more": slot("{diff} more than", 40),
+  // variant: n2.d.more when the reader's number is lower; facts: none (no factual claim)
+  "n2.d.less": slot("{diff} less than", 40),
+  // variant: n2.d.more when the two agree to the cent; facts: none (no factual claim)
+  "n2.d.same": slot("the same, to the cent, as", 40),
+  // variant: n2.d.same when the reader's number is the low end of a range by NDC, as the ladder shows it (decision 89); facts: none (no factual claim)
+  "n2.d.same.low": slot("the same, to the cent, as the low end of", 50),
+  // variant: n2.d.same when the reader's number is the high end of a range by NDC, as the ladder shows it (decision 89); facts: none (no factual claim)
+  "n2.d.same.high": slot("the same, to the cent, as the high end of", 50),
+  // variant: n2.d.more when the figure is a range by NDC and the reader's number is above it; facts: none (no factual claim)
+  "n2.d.range": slot("{diff_lo} to {diff_hi} more than", 60),
+  // variant: n2.d.range when the reader's number is below the range; facts: none (no factual claim)
+  "n2.d.range.less": slot("{diff_lo} to {diff_hi} less than", 60),
+  // variant: n2.d.range when the reader's number is inside the range; facts: none (no factual claim)
+  "n2.d.span": slot("between {diff_less} less and {diff_more} more than", 80),
+  // N2: the link under the card's title to the field (decision 85); facts: none (no factual claim)
+  "n2.told": slot("Told a price?", 20),
+  // N2: the questions as copied or shared: the drug, the quantity and the file date, never the reader's amount; facts: none (no factual claim)
+  "n2.copy.head": slot("Questions to ask about {name}, {qty_phrase} (OpenBill, NADAC file of {nadac_asof}):", 200),
+  // variant: n2.copy.head with no usable quantity; facts: none (no factual claim)
+  "n2.copy.head.noqty": slot("Questions to ask about {name} (OpenBill, NADAC file of {nadac_asof}):", 200),
+  // N2; facts: none (no factual claim)
+  "n2.share": slot("Share these questions", 34),
+  // N2: said once in the block's status after a copy; facts: none (no factual claim)
+  "n2.copied": slot("Copied. Paste the questions into a note or a message.", 80),
+  // N2: said when neither way of copying worked; facts: none (no factual claim)
+  "n2.copy_failed": slot("This browser did not let the page copy. Select the questions above and copy them.", 100),
+  // N2, N1: the generic question names the generic only when the card's row links it (decision 84); facts: nadac-25
+  "n2.q.generic.linked": slot("Is a generic version available, and would it suit me? NADAC lists a generic with the same ingredient, strength and dosage form by FDA: {generic_name}.", 240),
+  // N2: an over-the-counter product; facts: none (no factual claim)
+  "n2.q.otc": slot("It is sold over the counter, so shelf prices vary from store to store: what does it cost per unit here?", 140),
+  // N2: a product priced per mL or gram; facts: none (no factual claim)
+  "n2.q.amount.qty": slot("How much is in the package I am getting? These figures are for {qty_phrase}; your package may hold a different amount.", 160),
+  // N2: a Part D card; facts: pd-02
+  "n2.q.partd.average": slot("If you have Medicare Part D: what is my plan's copay or coinsurance for this? The Part D average here is not what you pay.", 160),
+  // N2: a partial fill, asked so that it does not say every pharmacy offers one (decision 85); facts: none (no factual claim)
+  "n2.q.partial": slot("Do you fill part of a prescription, if I ask? If you do, what would part of it cost?", 120),
   // N2; facts: none (no factual claim)
   "n2.missing_row": slot("We don't know yet: {reason}", 160),
   // N2; facts: none (no factual claim)
@@ -767,8 +886,6 @@ export const SLOTS = Object.freeze({
   "n2.q.cash.placeholder": slot("What is your cash price for the amount I was prescribed? Is it lower than what I would pay with my insurance?", 140),
   // N2; facts: none (no factual claim)
   "n2.q.generic": slot("Is this the brand or a generic? If it is the brand, is there a generic my prescriber could approve?", 140),
-  // N2; facts: none (no factual claim)
-  "n2.q.quantity": slot("Is the price per {unit_word} different for another amount, such as {alt_qty} {unit_plural}?", 120),
   // N2; facts: nadac-20, nadac-25
   "n2.q.ndc": slot("Which package (NDC) is this? The average invoice price for this product runs {nadac_unit_lo} to {nadac_unit_hi} per {unit_word}, depending on the NDC.", 160),
   // N2; facts: none (no factual claim)
@@ -791,6 +908,276 @@ export const SLOTS = Object.freeze({
   "n2.copy": slot("Copy these questions", 34),
   // N2; facts: none (no factual claim)
   "n2.static_link": slot("Check a price you were told", 34),
+  // N2: under a drug page ladder, whose rows are figures the card gives above with their sources (decision 85); facts: none (no factual claim)
+  "n2.static.sources": slot("Each figure's source, state and dates are given with it on the card above.", 100),
+
+  // J17 (decision 86): the card's other strengths, forms and brands, siblings() in src/core/related.js
+  // J17; facts: none (no factual claim)
+  "others.summary": slot("Other strengths, forms and brands ({n})", 48),
+  // J17: siblings() share an FDA nonproprietary name (the generic name on the label); facts: none (no factual claim)
+  "others.intro": slot("Products that share a generic name with this one in FDA's NDC Directory. Each opens its own card.", 120),
+  // J17: a link keeps the quantity only within one NADAC unit, and never the amount typed (decision 89); facts: none (no factual claim)
+  "others.keeps": slot("One priced per {unit_word}, like this one, keeps a quantity you set.", 120),
+  // J17: past the drug pages' SIBLING_LIMIT; facts: none (no factual claim)
+  "others.more": slot("{n} more share that name; search for them above.", 80),
+  // N8 (decision 87): "Use this number", in src/core/cite.js. The card's control and the drug pages'
+  // block. Every figure in it is a record the card shows, with its state and dates; "You can say"
+  // and "You cannot say" state what the data is, not what any law allows.
+  // N8; facts: none (no factual claim)
+  "cite.summary": slot("Use this number", 34),
+  // N8; facts: none (no factual claim)
+  "cite.intro": slot("To quote or cite this card: its figures in sentences, what they show and do not show, ready-made citations and links to the government's own records.", 180),
+  // N8; facts: none (no factual claim)
+  "cite.h.quote": slot("The figures, in words", 34),
+  // N8; facts: none (no factual claim)
+  "cite.h.can": slot("You can say", 34),
+  // N8; facts: none (no factual claim)
+  "cite.h.cannot": slot("You cannot say", 34),
+  // N8: what the data is, not what is lawful; facts: none (no factual claim)
+  "cite.cannot.intro": slot("Not because a rule forbids it: these figures do not show it.", 80),
+  // N8; facts: none (no factual claim)
+  "cite.h.cite": slot("Cite it", 34),
+  // N8; facts: none (no factual claim)
+  "cite.h.check": slot("Check it yourself", 34),
+  // N8: the two ends of a range of figures; facts: none (no factual claim)
+  "cite.range": slot("{lo} to {hi}", 60),
+  // N8: two dates; facts: none (no factual claim)
+  "cite.and": slot("{a} and {b}", 40),
+  // N8: a figure per unit, with the total for a known quantity; the last two when the NDCs differ; facts: none (no factual claim)
+  "cite.amount": slot("{unit_price} per {unit_word}, {total} for {qty_text} | {unit_price} per {unit_word} | {unit_price} per {unit_word}, {total} for {qty_text}, depending on the NDC | {unit_price} per {unit_word}, depending on the NDC", 160),
+  // N8, F1; facts: nadac-25, nadac-01, nadac-04
+  "cite.quote.nadac": slot("The average invoice price (NADAC) of {name} is {amount} ({state}; CMS NADAC file of {nadac_asof}, effective {nadac_eff}).", 320),
+  // N8, FX-06; facts: pd-01, pd-02, pd-03, pd-14, pd-20
+  "cite.quote.partd": slot("Medicare Part D's gross cost for {partd_name} in {pd_year}, one average over every strength and form, was {amount} ({state}; CMS Part D Spending by Drug, published {pd_asof}). Medicare's price is not your price.", 400, M),
+  // N8, F3; facts: mfp-02, mfp-15, mfp-16
+  "cite.quote.mfp": slot("Medicare's negotiated price for {name} in {mfp_year} is {amount} ({state}; CMS negotiated price file of {mfp_asof}, in force from {mfp_eff}). Medicare's price is not your price.", 400, M),
+  // N8, FX-06; facts: pb-01, pb-16, pb-17
+  "cite.quote.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, converted to its NADAC unit, is {amount} ({state}; CMS Part B payment limit file published {pb_asof}). Medicare's price is not your price.", 400, M),
+  // N8, FX-06: the card's own comparison sentence, which a plain comparison alone has; facts: none (no factual claim)
+  "cite.quote.compare": slot("{compare_line} That comparison is OpenBill's estimate from two files, not a figure either file gives.", 300),
+  // N8, FX-04: an extreme comparison gives its headline and no multiple; facts: none (no factual claim)
+  "cite.quote.extreme": slot("{headline}. So OpenBill gives no multiple of one over the other to cite.", 140),
+  // N8, FX-01, FX-05, F3: never a multiple of a negotiated price or of an estimate; facts: none (no factual claim)
+  "cite.quote.not_compared": slot("Not compared: {why}", 400),
+  // N8, F1; facts: nadac-25, nadac-04
+  "cite.can.nadac": slot("In CMS's NADAC file of {nadac_asof}, the average invoice price of {name} was {unit_amount}.", 260),
+  // N8, FX-06; facts: pd-01, pd-02, pd-14, pd-20
+  "cite.can.partd": slot("Medicare Part D's {pd_year} gross cost for {partd_name}, all strengths and forms together, averaged {unit_price} per {unit_word}, before rebates. Medicare's price is not your price.", 300, M),
+  // N8, F3; facts: mfp-02, mfp-15
+  "cite.can.mfp": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 300, M),
+  // variant: cite.can.mfp when the file gives the price an end date, so the sentence never outlives it (decision 89); facts: mfp-02, mfp-15, mfp-09, mfp-52
+  "cite.can.mfp.through": slot("Medicare's negotiated price for {name} is {unit_price} per {unit_word} from {mfp_eff} through {mfp_end}. A Part D plan's price cannot be more than this, plus any dispensing fee. Medicare's price is not your price.", 320, M),
+  // N8, FX-06; facts: pb-01, pb-16
+  "cite.can.partb": slot("Medicare Part B's payment limit for {name}, {quarter}, is {unit_price} per {unit_word} once converted to its NADAC unit. Medicare's price is not your price.", 300, M),
+  // N8, FX-06: only a comparison the card shows as a multiple; facts: none (no factual claim)
+  "cite.can.compare": slot("By OpenBill's estimate from these two files, Medicare's figure is {compare_words} the average invoice price.", 200),
+  // N8; facts: nadac-25
+  "cite.cannot.pay": slot("<strong>“This is what you will pay.”</strong> It is an average of pharmacies' invoice prices. What you pay depends on your pharmacy, your insurance and your plan.", 200),
+  // N8, F2; facts: pd-03, pd-10, pd-11, pd-12
+  "cite.cannot.keep": slot("<strong>“Pharmacies keep the difference.”</strong> No public file says who keeps it: the pharmacy, the plan or its pharmacy benefit manager (PBM).", 200),
+  // N8, F4: a claim about OpenBill's own files only, not every government's (decision 89); facts: nadac-25, pd-01, mfp-02, pb-01, mcd-20
+  "cite.cannot.cash": slot("<strong>“This is a cash price.”</strong> None of these figures is one: none of the files OpenBill uses publishes cash prices.", 160),
+  // N8: "spent on your fill", in place of a retired wording; no placeholder, so methodology.html can list it as written; facts: pd-01, pd-02, pd-03
+  "cite.cannot.fill.partd": slot("<strong>“This is what Medicare spent on your fill.”</strong> Part D's figure is one year's average over every claim for the name, before rebates.", 200),
+  // N8, F3; facts: mfp-15, mfp-16
+  "cite.cannot.fill.mfp": slot("<strong>“This is what Medicare spent on your fill.”</strong> The negotiated price is the most a Part D plan's price can be, plus any dispensing fee. Your share depends on your plan.", 220),
+  // N8, FX-06; facts: pb-01, pb-03, pb-16
+  "cite.cannot.fill.partb": slot("<strong>“This is what Medicare spent on your dose.”</strong> The payment limit is the most Medicare allows for the code, and it includes the patient's coinsurance.", 220),
+  // N8, FX-05; no placeholder, so methodology.html can list it as written; facts: pd-04, pd-14
+  "cite.cannot.strength": slot("<strong>“This is Medicare's figure for this strength.”</strong> Part D's figure averages every strength, form and maker sold under its name.", 220),
+  // N8, FX-04, FX-05, F3; facts: none (no factual claim)
+  "cite.cannot.multiple": slot("<strong>“Medicare's figure is so many times this price.”</strong> OpenBill gives no multiple for this product.", 160),
+  // N8, F3; facts: mfp-18, mfp-20, nadac-04
+  "cite.cannot.loss": slot("<strong>“The pharmacy loses money on it.”</strong> NADAC leaves out the refund the maker must give the pharmacy, so a negotiated price below it does not show a loss.", 220),
+  // N8, F4; facts: mcd-20, mcd-25
+  "cite.cannot.f4": slot("<strong>“NADAC + median Medicaid fee is a price.”</strong> It is OpenBill's estimate for one fill, not a cash price and not a quote.", 200),
+  // N8: the cited work's title, with and without a Medicare figure; facts: none (no factual claim)
+  "cite.title": slot("{name}: average invoice price (NADAC) and Medicare figure | {name}: average invoice price (NADAC)", 260),
+  // N8; facts: none (no factual claim)
+  "cite.source.nadac": slot("CMS, NADAC file of {nadac_asof} ({file}), effective {nadac_eff}, retrieved {retrieved}", 260),
+  // N8; facts: pd-04
+  "cite.source.partd": slot("CMS, Medicare Part D Spending by Drug, data year {pd_year} ({file}), published {asof}, retrieved {retrieved}", 260),
+  // N8; facts: mfp-02
+  "cite.source.mfp": slot("CMS, Medicare negotiated price file of {asof} ({file}), in force from {eff}, retrieved {retrieved}", 260),
+  // N8; facts: pb-06
+  "cite.source.partb": slot("CMS, Medicare Part B payment limit files for {quarter} ({file}), published {asof}, retrieved {retrieved}", 320),
+  // N8: a footnote, note style; facts: none (no factual claim)
+  "cite.footnote": slot("{author}, “{title},” OpenBill version {version}, build {build_id}, {link}. Data: {sources}. doi:{doi}.", null),
+  // N8: an APA 7 reference for a data set; facts: none (no factual claim)
+  "cite.apa": slot("{author} ({year}). {title} [Data set]. OpenBill (Version {version}, build {build_id}). {link}. https://doi.org/{doi}. Data: {sources}.", null),
+  // N8: the BibTeX entry's howpublished and note fields, escaped by bibtexEscape(); facts: none (no factual claim)
+  "cite.bibtex.how": slot("OpenBill, version {version}, build {build_id}", 80),
+  // N8; facts: none (no factual claim)
+  "cite.bibtex.note": slot("Data: {sources}. Dated link: {link}", null),
+  // N8: a page built without its app's build id; facts: none (no factual claim)
+  "cite.build.none": slot("not recorded", 20),
+  // N8: the four forms, in the order shown; facts: none (no factual claim)
+  "cite.label": slot("Dated link | Footnote | APA | BibTeX", 34),
+  // N8: each copy button's words, for the sentences then the cite.label forms; facts: none (no factual claim)
+  "cite.copy": slot("Copy the sentences | Copy the dated link | Copy the footnote | Copy the APA reference | Copy the BibTeX entry", 34),
+  // N8: under the dated link, with and without a quantity; facts: none (no factual claim)
+  "cite.link.note": slot("It opens this card at {qty_text} and names the NADAC file of {nadac_asof}, so whoever follows it later can tell whether the figure has changed. | It opens this card and names the NADAC file of {nadac_asof}, so whoever follows it later can tell whether the figure has changed.", 200),
+  // N8: the status after each copy button, in cite.copy's order, so a second copy is read out too; facts: none (no factual claim)
+  "cite.copied": slot("Copied the sentences. | Copied the dated link. | Copied the footnote. | Copied the APA reference. | Copied the BibTeX entry.", 34),
+  // N8; facts: none (no factual claim)
+  "cite.copy_failed": slot("This browser did not let the page copy. Select the text and copy it.", 100),
+  // N8: the links make no request until one is opened; facts: none (no factual claim)
+  "cite.check.intro": slot("Each link opens the government's own record, live, in a new tab. This page contacts none of them itself.", 140),
+  // N8; facts: nadac-25
+  "cite.check.nadac": slot("NADAC for NDC {ndc}, file of {nadac_asof} (data.medicaid.gov)", 100),
+  // N8: the datastore's own field names; facts: none (no factual claim)
+  "cite.check.nadac.says": slot("Look for nadac_per_unit {value}, pricing_unit {unit} and effective_date {eff}.", 140),
+  // N8; facts: none (no factual claim)
+  "cite.check.fda": slot("FDA NDC Directory, package {package_ndc} (api.fda.gov)", 100),
+  // N8: the API's own field names; facts: none (no factual claim)
+  "cite.check.fda.says": slot("Look for brand_name {brand}, labeler_name {labeler} and, under packaging, package_ndc {package_ndc}.", 260),
+  // N8; facts: pd-04
+  "cite.check.partd": slot("Medicare Part D {pd_year}, {partd_name}, all makers (data.cms.gov)", 160),
+  // N8: the API's own field name; facts: pd-04
+  "cite.check.partd.says": slot("Look for Avg_Spnd_Per_Dsg_Unt_Wghtd_{pd_year} {value}. Medicare's price is not your price.", 140, M),
+  // N8; facts: mfp-02
+  "cite.check.mfp": slot("Medicare negotiated price file of {mfp_asof} (cms.gov)", 100),
+  // N8: the file's own column names and date format; facts: mfp-02
+  "cite.check.mfp.says": slot("In the ZIP file's CSV, find NDC-9 {ndc9} with MFP Effective Date {eff_file}: NDC-9 MFP per Unit Price ${value}. Medicare's price is not your price.", 220, M),
+  // N8; facts: pb-06
+  "cite.check.partb": slot("Medicare Part B payment limit files (cms.gov)", 100),
+  // N8: the file's own column names; facts: pb-06
+  "cite.check.partb.says": slot("In {file}, find HCPCS {hcpcs}: Payment Limit {value} per {dosage}. Medicare's price is not your price.", 260, M),
+  // N8: a dated link (&asof=) to the file this page holds, said after the figures (decision 89); facts: none (no factual claim)
+  "cite.asof.same": slot("This link names the NADAC file of {asof}, the file this page holds, so the figures above are the ones it cites.", 160),
+  // N8: a dated link to another file; facts: none (no factual claim)
+  "cite.asof.differs": slot("This link names the NADAC file of {asof}. This page holds the file of {held}, and the figures above are from that one.", 160),
+  // N8; facts: none (no factual claim)
+  "cite.asof.unknown": slot("We don't know yet what this file said.", 60),
+  // N8; facts: none (no factual claim)
+  "cite.asof.link": slot("NDC {ndc} in the NADAC file of {asof} (data.medicaid.gov)", 100),
+  // N8: a year with no dataset in NADAC_DATASETS; facts: none (no factual claim)
+  "cite.asof.link.none": slot("NADAC on data.medicaid.gov", 60),
+  // N8: an &asof= that is not a date; facts: none (no factual claim)
+  "cite.asof.bad": slot("This link's date, “{asof}”, is not a date, so it is left out. The figures above are from the NADAC file of {held}.", 200),
+  // N8; facts: none (no factual claim)
+  "cite.fallback": slot("This part could not be built. Each figure above still gives its source and dates, and Sources and method has the rest.", 160),
+  // N8: the link to methodology.html#use-this-number; facts: none (no factual claim)
+  "cite.method": slot("How these are written", 34),
+  // N8: on a drug page, the link after the claims, to their reasons in methodology.html#use-this-number (decision 52); facts: none (no factual claim)
+  "cite.cannot.why": slot("Why each of these cannot be said", 40),
+  // N8 (decision 87): methodology.html#use-this-number; facts: none (no factual claim)
+  "method.cite.intro": slot("Every card has a “Use this number” control beside “Wrong? Tell us”, and every drug page has the same block, as plain text and links. It is built by one rule, in src/core/cite.js, from the records the card shows, and has these parts:", null),
+  // N8 (decision 87): the parts; facts: mfp-15, pd-14
+  "method.cite.parts": slot("The figures, in words | the average invoice price with its state, its NADAC file's date and its effective date; Medicare's figure with its year, state and file, and “Medicare's price is not your price.”; and the card's comparison, as a multiple only when the card shows one. An extreme comparison gives its headline and no multiple, and nothing is a multiple of a negotiated price or of the NADAC + median Medicaid fee estimate || You can say, You cannot say | what the figures are, and what they are not: what you will pay, a cash price, what Medicare spent on your fill, or who keeps a difference. They describe the data, not what any law allows || Cite it | a dated link, a footnote, an APA reference and a BibTeX entry. Each names the source files with their effective, as-of and retrieved dates, the page's build and OpenBill's DOI from CITATION.cff. The BibTeX entry escapes TeX's special characters || Check it yourself | plain links to the government's own records: the data.medicaid.gov NADAC datastore for one NDC in one file, the data.cms.gov Part D row for the name with every maker together (Overall), the FDA NDC Directory's record of the package, and the CMS page with the negotiated price file, each with the field and value to look for", null),
+  // N8 (decision 87): before every "You cannot say" line, in full; facts: none (no factual claim)
+  "method.cite.cannot": slot("“You cannot say” lists the claims that do not fit the card's figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:", null),
+  // N8 (decision 87): the dated link; facts: none (no factual claim)
+  "method.cite.after": slot("A dated link ends in &asof= and the NADAC file's date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don't know yet what this file said.”, and links that file's record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.", null),
+  // N3 (decision 88): "My list", in src/core/list.js. The list lives only in the page's address,
+  // after #; OpenBill never stores it or sends it. Its one sum adds average invoice prices only.
+  // N3; facts: none (no factual claim)
+  "list.h1": slot("My list", 34),
+  // N3: beside the search box while the list holds medicines; facts: none (no factual claim)
+  "list.link": slot("My list ({n})", 20),
+  // N3: the card's button and the drug pages' link; facts: none (no factual claim)
+  "list.add": slot("Add to my list", 34),
+  // N3: on the list screen, always, as the spec words it; facts: none (no factual claim)
+  "list.privacy": slot("Your list lives only in this page's address. We never see it. Anyone you send the link to can read it, and medicine names can say a lot about your health.", 170),
+  // N3; facts: none (no factual claim)
+  "list.empty": slot("Your list is empty. Add a medicine with the box above, or with “Add to my list” on any card.", 120),
+  // N3; facts: none (no factual claim)
+  "list.add.label": slot("Add a medicine", 34),
+  // N3; facts: none (no factual claim)
+  "list.add.hint": slot("Type a name or the NDC on the label. Each one you choose is added at its card's starting amount, which you can change.", 140),
+  // N3: the tag on each result of the list's own search; facts: none (no factual claim)
+  "list.add.result": slot("Add", 10),
+  // N3: the list search's status: several, one (Enter adds it), several with one Enter adds, and the
+  // search's cap reached; facts: none (no factual claim)
+  "list.add.found": slot("{n} drugs match “{query}”. Choose one to add it. | 1 drug matches “{query}”. Press Enter to add it, or choose it. | {n} drugs match “{query}”. Press Enter to add {name}, or choose another. | At least {n} drugs match “{query}”. Choose one to add it, or type more.", 320),
+  // N3: the status after an addition; {count} is list.count; facts: none (no factual claim)
+  "list.added": slot("Added {name}. {count}", 300),
+  // N3; facts: none (no factual claim)
+  "list.updated": slot("{name} is on your list already; its amount is now {qty_phrase}.", 300),
+  // N3; facts: none (no factual claim)
+  "list.removed": slot("Removed {name}. {count}", 300),
+  // N3: many, one, none; facts: none (no factual claim)
+  "list.count": slot("{n} medicines on the list. | 1 medicine on the list. | No medicines on the list.", 40),
+  // N3: the cap (LIST_MAX_ROWS); facts: none (no factual claim)
+  "list.full": slot("Your list holds {max} medicines, the most a list can. Remove one to add another.", 120),
+  // N3: a link with more than the cap; many, then one, then a link cut before all of it was read, whose count is not known (decision 89); facts: none (no factual claim)
+  "list.over": slot("This link had {n} more medicines than the {max} a list can hold, so they were left out. | This link had 1 more medicine than the {max} a list can hold, so it was left out. | This link had more medicines than the {max} a list can hold, so the rest were left out.", 140),
+  // N3: names whose escapes could not be read; many, then one; facts: none (no factual claim)
+  "list.unreadable": slot("{n} names in this link could not be read, so they were left out. | 1 name in this link could not be read, so it was left out.", 120),
+  // N3: many, then one; facts: none (no factual claim)
+  "list.repeated": slot("{n} medicines were in this link more than once; each is listed once. | 1 medicine was in this link more than once; it is listed once.", 120),
+  // N3: a link longer than LIST_MAX_CHARS; facts: none (no factual claim)
+  "list.cut": slot("This link was too long, so only its first part was read.", 80),
+  // N3; facts: none (no factual claim)
+  "list.qty.label": slot("Amount", 20),
+  // N3; facts: none (no factual claim)
+  "list.qty.aria": slot("Amount of {name}, in {unit_plural}", 300),
+  // N3, FX-01: a row at a placeholder amount (a 1 nothing backs); facts: none (no factual claim)
+  "list.qty.placeholder": slot("A stand-in amount, not read from a package: enter the amount on your label.", 100),
+  // N3, FX-01: the same, after the amount on the printed sheet and in copied text (decision 89); facts: none (no factual claim)
+  "list.qty.standin": slot("a stand-in amount, not read from a package", 60),
+  // N3; facts: none (no factual claim)
+  "list.remove": slot("Remove", 20),
+  // N3; facts: none (no factual claim)
+  "list.remove.aria": slot("Remove {name} from my list", 260),
+  // N3, FX-11: a name the NADAC file this page holds does not have; facts: none (no factual claim)
+  "list.gone": slot("We don't know yet: {name} is not in the NADAC file of {nadac_asof}.", 160),
+  // N3; facts: none (no factual claim)
+  "list.gone.search": slot("Search for it", 34),
+  // N3; facts: none (no factual claim)
+  "list.gone.search.aria": slot("Search for it: {name}", 260),
+  // N3, F1: beside each average invoice price on the list; facts: nadac-25
+  "list.nadac.when": slot("NADAC file of {nadac_asof}", 40),
+  // N3, FX-06: a Part B figure's name on the list, with its quarter as the others carry their year; facts: pb-01, pb-16, pb-17
+  "list.medicare.partb": slot("Medicare Part B payment limit, {quarter}", 64),
+  // N3; facts: none (no factual claim)
+  "list.sum.h": slot("Average invoice prices, added up", 40),
+  // N3: the spec's label; then the one-medicine form; facts: nadac-25
+  "list.sum.label": slot("Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of {m} medicines. | Your own arithmetic: the average invoice prices above, added up for these amounts. {n} of 1 medicine.", 120),
+  // N3: a stand-in amount is held back from the sum, as from every other figure built on it (decision 89); facts: none (no factual claim)
+  "list.sum.left": slot("Left out of the sum: names not in this NADAC file, and medicines with no total, or only a stand-in amount.", 120),
+  // N3; facts: none (no factual claim)
+  "list.sum.none": slot("Nothing is added up yet: no medicine on the list has a total for its amount.", 100),
+  // N3: why the list has no Medicare total and no yearly figure (decision 88); facts: none (no factual claim)
+  "list.sum.only": slot("Only average invoice prices are added up. Medicare's figures are not: a total of them would read like a bill. Nothing here is multiplied out to a year.", 170),
+  // N3; facts: none (no factual claim)
+  "list.copy_link": slot("Copy link", 34),
+  // N3; facts: none (no factual claim)
+  "list.copy_text": slot("Copy text", 34),
+  // N3; facts: none (no factual claim)
+  "list.print": slot("Print", 34),
+  // N3: the status after each copy, link then text; facts: none (no factual claim)
+  "list.copied": slot("Copied the link. Anyone who opens it sees these medicines. | Copied the list as text.", 80),
+  // N3: a browser that refused to copy, link then text; facts: none (no factual claim)
+  "list.copy_failed": slot("This browser did not let the page copy. The link is the address in the address bar. | This browser did not let the page copy. Print the list, or select it above and copy it.", 100),
+  // N3: the printed sheet's columns; the last two are left blank (decision 88); facts: none (no factual claim)
+  "list.sheet.cols": slot("Medicine | Amount | Average invoice price (NADAC) | Medicare figure | Cash price they quote | My plan's copay", 34),
+  // N3: under the printed sheet; facts: none (no factual claim)
+  "list.sheet.note": slot("Fill in the last two columns at the pharmacy. They stay on this paper: OpenBill never asks for them.", 120),
+  // N3: the build and the NADAC file, on the list and its sheet; facts: none (no factual claim)
+  "list.sheet.build": slot("OpenBill build {build_id}. NADAC file of {nadac_asof}.", 120),
+  // N3; facts: none (no factual claim)
+  "list.sources.h": slot("Sources", 34),
+  // N3: the first line of "Copy text"; facts: none (no factual claim)
+  "list.text.head": slot("My medicines, from OpenBill (NADAC file of {nadac_asof})", 100),
+  // N3, F1: one medicine in "Copy text", with its amount, then without (no total for it); facts: nadac-25
+  "list.text.nadac": slot("{name}, {qty_phrase}: average invoice price (NADAC) {amount} ({state}) | {name}: average invoice price (NADAC) {amount} ({state})", 320),
+  // N3; facts: nadac-25
+  "list.text.sum": slot("Average invoice prices, added up: {amount} ({state}).", 120),
+  // N3 (decision 88): methodology.html#my-list; facts: none (no factual claim)
+  "method.list.intro": slot("“Add to my list” on any card, or on any drug page, starts a list of medicines: up to 20, each at an amount you can change. The list screen shows each medicine's average invoice price for its amount and Medicare's figure, each with its state and date, adds up the average invoice prices only, and prints as a sheet to take to the pharmacy. It is built by src/core/list.js, from the same figures the cards show.", null),
+  // N3 (decision 88): the parts; facts: nadac-25
+  "method.list.parts": slot("Where it lives | only in the page's address, after the #: #list=, then each medicine's NADAC name and amount, a * between them and a ~ between medicines. Names are percent-encoded, * and ~ too. OpenBill keeps no account and stores nothing in the browser; the part after # is never sent to any server, so the list is in the link and in your browser's history, nowhere else. Anyone who has the link can read it || What a link may hold | at most 20 medicines and 6,000 characters, each name cut to 200 characters and each amount checked as a card's quantity is. What is left out of a link is said, never dropped quietly || A name no longer in the file | its row says “We don't know yet” and that the name is not in the NADAC file the page holds, offers a search, and is left out of the sum || The sum | the average invoice prices of the rows, for their amounts, added up: your own arithmetic. Medicare's figures are never added up, since a total of them would read like a bill, and no figure is made into a year || Printing | a letter-size sheet: each medicine, its amount, its average invoice price and Medicare's figure with their states and dates, and two blank columns, “Cash price they quote” and “My plan's copay”, for you to fill in at the pharmacy. They stay on paper: OpenBill never asks for them. Then the sources, the build and the honesty lines", null),
+  // N3 (decision 88): the drug pages; facts: none (no factual claim)
+  "method.list.static": slot("Every drug page has a plain link, “Add to my list”, which opens OpenBill with that medicine on a new list at the page's amount, and prints as a one-medicine sheet with the same blank columns. The page itself still runs no script.", null),
+  // N3 (decision 88): RULES 'list-total'; facts: nadac-25
+  "method.rule.list.title": slot("My list's sum", 60),
+  // N3; facts: nadac-25
+  "method.rule.list.summary": slot("The average invoice price totals on a list, each for its own amount, added up exactly; its state is derived when every total is filed, published or derived, and estimated otherwise.", null),
+  // N3; facts: none (no factual claim)
+  "method.rule.list.formula": slot("sum = the low ends of the medicines' average invoice price totals added up, and the high ends likewise; medicines with no total and names not in the file are left out; Medicare's figures are never added", null),
+  // N3; facts: nadac-25
+  "method.rule.list": slot("A list adds up the average invoice price (NADAC) totals its rows show, each for the amount in its row, to the cent as shown. A row whose NDCs differ in price has a range, so the sum is a range too: the low ends added up, and the high ends. A name not in the NADAC file this page holds, or a medicine with no total for its amount (an amount that cannot be used, or package codes priced per different units), is left out, and the label says how many were added: “N of M medicines.” The sum is your own arithmetic on filed figures, so it is labelled derived; an estimated input would make it estimated. Medicare's figures are never added up: a total of them would read like a bill, and they are not your price. No figure is turned into a yearly one.", null),
 });
 
 /**

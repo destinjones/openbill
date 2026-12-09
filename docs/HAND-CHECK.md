@@ -226,12 +226,13 @@ Inhibitor.
 
 **The card:** 3 NDCs, quantity 30. Average invoice price **$165.63** (30 × $5.52099 per tablet).
 Medicare negotiated price, 2026 **$124.35**, `filed` (30 × $4.145072 per tablet), with "A Part D
-plan's price cannot be more than this, plus any dispensing fee." and two future prices: "From
-2027-01-01: $4.257193 per tablet, $127.72 for 30 tablets." and "From 2028-01-01: $4.40044 per
-tablet, $132.01 for 30 tablets." How the two compare: **Not compared**: "We show no multiple
-against a negotiated price. The average invoice price is above the negotiated price. That does
-not show a loss." Part D's 2024 gross cost ($289.11) is in Sources and method. NADAC + median
-Medicaid fee **$176.13**. Class: Factor Xa Inhibitor.
+plan's price cannot be more than this, plus any dispensing fee." and two future prices: "Medicare's
+negotiated price from 2027-01-01: $4.257193 per tablet, $127.72 for 30 tablets." and "Medicare's
+negotiated price from 2028-01-01: $4.40044 per tablet, $132.01 for 30 tablets." How the two
+compare: **Not compared**: "We show no multiple against a negotiated price. The average invoice
+price is above the negotiated price. That does not show a loss." Part D's 2024 gross cost
+($289.11) is in Sources and method. NADAC + median Medicaid fee **$176.13**. Class: Factor Xa
+Inhibitor.
 
 | what | where | expect | ☐ | notes |
 |---|---|---|---|---|

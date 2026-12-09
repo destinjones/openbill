@@ -161,6 +161,15 @@ export function computeBuildId() {
 const IMPORT_RE = /^import \{ ([A-Za-z_$][\w$]*(?:, [A-Za-z_$][\w$]*)*) \} from '(\.\.?\/[^']+\.js)';$/;
 const EXPORT_RE = /^export (async function\*? |function\*? |const |class )([A-Za-z_$][\w$]*)/;
 
+/**
+ * Modules the page carries only in part: the top-level declarations that the names the page
+ * imports from them reach (pruneModule()). src/core/related.js holds the drug pages' class tables
+ * beside the siblings and the generic row the card uses (decision 84); the rest stays out of the page.
+ */
+export const PRUNED = Object.freeze(['src/core/related.js']);
+
+const DECL_RE = /^(?:async function\*? |function\*? |const |let |class )([A-Za-z_$][\w$]*)/;
+
 const REGEX_AFTER_WORDS = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof', 'yield', 'await']);
 
 /**
@@ -331,14 +340,125 @@ export function parseModule(rel, source) {
 }
 
 /**
+ * Whether a `const` or `let` declaration (comments stripped) names more than one binding: a comma
+ * outside every bracket, string, template literal and regular expression before the statement's
+ * first top-level semicolon. pruneModule() keeps or drops a declaration by its first name, so
+ * `const A = 1, B = 2;` would lose B along with an unused A (decision 89).
+ * @param {string} code
+ * @returns {boolean}
+ */
+export function declaresMore(code) {
+  const templates = []; // the bracket depth outside each ${…} being read inside a template literal
+  let depth = 0;
+  let prev = '';
+  const n = code.length;
+  for (let i = 0; i < n; i++) {
+    const c = code[i];
+    if (/\s/.test(c)) continue;
+    if (/[\w$]/.test(c)) {
+      let j = i;
+      while (j + 1 < n && /[\w$]/.test(code[j + 1])) j++;
+      prev = code.slice(i, j + 1);
+      i = j;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      for (i++; i < n && code[i] !== c; i++) if (code[i] === '\\') i++;
+      prev = 'x';
+      continue;
+    }
+    if (c === '`' || (c === '}' && depth === 0 && templates.length)) {
+      // A template literal, or the rest of one after a ${…}: to its end or to its next ${.
+      if (c === '}') depth = templates.pop();
+      let j = i + 1;
+      for (; j < n && code[j] !== '`' && !(code[j] === '$' && code[j + 1] === '{'); j++) if (code[j] === '\\') j++;
+      if (code[j] === '$') {
+        templates.push(depth);
+        depth = 0;
+        i = j + 1;
+        prev = '(';
+      } else {
+        i = j;
+        prev = 'x';
+      }
+      continue;
+    }
+    if (c === '/' && (prev === '' || /^[(,=:[!&|?{};+\-*%<>~^]$/.test(prev) || REGEX_AFTER_WORDS.has(prev))) {
+      let inClass = false;
+      for (i++; i < n; i++) {
+        if (code[i] === '\\') i++;
+        else if (inClass) inClass = code[i] !== ']';
+        else if (code[i] === '[') inClass = true;
+        else if (code[i] === '/') break;
+      }
+      prev = 'x';
+      continue;
+    }
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (depth === 0 && templates.length === 0 && c === ',') return true;
+    else if (depth === 0 && templates.length === 0 && c === ';') return false;
+    prev = c;
+  }
+  return false;
+}
+
+/**
+ * Keep only the top-level declarations of a parsed module that `roots` reach: a declaration is
+ * kept when a root names it, or when the code of a kept one (its comments aside) mentions its name.
+ * A declaration runs from its first line to the next top-level declaration; the lines before the
+ * first one are kept. One name per declaration: a top-level line that is neither a declaration, a
+ * comment nor a closing bracket throws, since dropping the declaration above it would drop it too,
+ * and so does a `const` or `let` that declares more than one name (declaresMore()). A name counts
+ * as used after a spread (`...NAME`), never after any other dot (decision 89).
+ * @param {{ rel: string, exports: string[], body: string }} mod parseModule()'s result
+ * @param {Iterable<string>} roots the names other modules import from it
+ * @returns {{ body: string, exports: string[], dropped: string[] }}
+ */
+export function pruneModule(mod, roots) {
+  const lines = mod.body.split('\n');
+  const code = codeLineStarts(mod.body, mod.rel);
+  const decls = [];
+  lines.forEach((line, i) => {
+    if (!code[i] || !/^\S/.test(line) || /^(\/\/|\/\*|[}\])])/.test(line)) return;
+    const m = DECL_RE.exec(line);
+    if (!m) throw new Error(`${mod.rel}:${i + 1}: cannot prune a module with a top-level statement that is not a declaration: ${line.trim()}`);
+    if (decls.some((d) => d.name === m[1])) throw new Error(`${mod.rel}:${i + 1}: ${m[1]} is declared twice`);
+    decls.push({ name: m[1], start: i });
+  });
+  decls.forEach((d, k) => {
+    d.end = k + 1 < decls.length ? decls[k + 1].start : lines.length;
+    d.code = stripComments(lines.slice(d.start, d.end).join('\n'));
+    if (/^(const|let) /.test(lines[d.start]) && declaresMore(d.code)) throw new Error(`${mod.rel}:${d.start + 1}: cannot prune a declaration of more than one name: ${lines[d.start].trim()}`);
+  });
+  // A use: the name not after a word character, $ or a dot, except the three dots of a spread.
+  const named = (text, name) => new RegExp(`(^|[^\\w$.]|\\.\\.\\.)${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(text);
+  const keep = new Set();
+  const todo = [...roots];
+  while (todo.length) {
+    const name = todo.pop();
+    if (keep.has(name)) continue;
+    const d = decls.find((x) => x.name === name);
+    if (!d) throw new Error(`${mod.rel}: ${name} is imported but not declared at the top level`);
+    keep.add(name);
+    for (const o of decls) if (!keep.has(o.name) && o !== d && named(d.code, o.name)) todo.push(o.name);
+  }
+  const out = decls.length ? lines.slice(0, decls[0].start) : lines.slice();
+  for (const d of decls) if (keep.has(d.name)) out.push(...lines.slice(d.start, d.end));
+  return { body: out.join('\n'), exports: mod.exports.filter((n) => keep.has(n)), dropped: decls.filter((d) => !keep.has(d.name)).map((d) => d.name) };
+}
+
+/**
  * Bundle the entry and every module it imports, transitively, into one classic script.
  * Modules are ordered so each comes after its imports (a cycle throws), each runs in its own
  * function scope that returns its exports, and imports are wired by destructuring.
+ * A module in `pruned` keeps only what the modules importing it reach (pruneModule()).
  * @param {string} [entry]
  * @param {(rel: string) => string} [read]
+ * @param {readonly string[]} [pruned]
  * @returns {{ code: string, modules: string[] }}
  */
-export function bundle(entry = ENTRY, read = readText) {
+export function bundle(entry = ENTRY, read = readText, pruned = PRUNED) {
   const mods = new Map();
   const order = [];
   const top = `${entry.split('/')[0]}/`; // src/ for the page
@@ -366,6 +486,15 @@ export function bundle(entry = ENTRY, read = readText) {
     order.push(rel);
   };
   visit(entry, []);
+
+  for (const rel of order) {
+    if (!pruned.includes(rel) || rel === entry) continue;
+    const roots = new Set();
+    for (const m of mods.values()) for (const imp of m.imports) if (imp.from === rel) imp.names.forEach((n) => roots.add(n));
+    const mod = mods.get(rel);
+    const cut = pruneModule(mod, roots);
+    mods.set(rel, { ...mod, body: cut.body, exports: cut.exports });
+  }
 
   const varName = new Map(order.map((rel, i) => [rel, `__m${i}`]));
   const parts = ["(function () {\n'use strict';\n"];
@@ -1189,6 +1318,7 @@ function sourceLines(doc) {
 function footerHtml(doc, buildId, { home }) {
   return `<footer class="site-footer">
 <p class="disclaimer">${esc(disclaimerText())}</p>
+<p class="footer-who">${esc(say('footer.who'))}</p>
 <p>${honestyHtml('range')}</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">
@@ -1217,6 +1347,7 @@ export function chipMeaning(key) {
 
 function howToReadHtml() {
   // app.intro: below the card, at the top of this block, never above the search box (owner call 18).
+  // app.terms spells out NADAC and NDC once, here, where it costs the first screen nothing (decision 86).
   // The meanings are the spec's chip.* slots (stage 2 review, behaviour F-A), and every card chip
   // points here with aria-describedby="legend-<state>" (app.js chip()).
   const items = PRICE_STATES.map(
@@ -1225,6 +1356,7 @@ function howToReadHtml() {
   return `<section class="howto" aria-labelledby="howto-title">
 <h2 id="howto-title">How to read a card</h2>
 <p class="intro">${esc(say('app.intro'))}</p>
+<p class="terms">${esc(say('app.terms'))}</p>
 <p>Every number carries a label that says how we know it, strongest first:</p>
 <ul class="howto-states">
 ${items}

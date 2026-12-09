@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-YohYSBfDsA53WKfkubUJreQWT/O4iEAI0HB4mYON6Ls=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-XkBI9eKrwQSpJdNUWwaewHcNzH/GQsgI62CFqG2oCjc=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -334,6 +334,12 @@ pre {
   font-size: 0.875rem;
 }
 
+/* The total the card opens with leads the row (J11); the per-unit prices follow, smaller. */
+.result-pack {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .result-price,
 .result-ndc,
 .result-via {
@@ -356,6 +362,62 @@ button.suggest {
   background: var(--surface);
   border: 1px solid var(--rule-strong);
   cursor: pointer;
+}
+
+/* ---- A brand's generic on file (N1, decision 84): a bordered row under the card's title. Class A
+   is one link, at least 44px tall, to the generic's card; the row is kept short so the figures keep
+   the phone's first screen (decision 70). Its do-not-switch line follows the link in the row
+   (decision 89); class B's, and the source lines, wait below the figures. ---- */
+
+.generic {
+  margin: 6px 0 0;
+  padding: 3px 10px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.generic p {
+  margin: 0;
+}
+
+.generic-link {
+  display: block;
+  min-height: 44px;
+  padding: 1px 0;
+}
+
+.generic-lead {
+  font-weight: 600;
+}
+
+.generic-figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.generic-why,
+.generic-lower,
+.generic-none {
+  color: var(--ink-2);
+}
+
+/* The row's do-not-switch line: in a class A row, right after its link (decision 89); class B's
+   first in the notes. */
+.generic-ask {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.generic .generic-ask {
+  padding-bottom: 2px;
+  font-size: 0.75rem;
+}
+
+.result-generic {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
 }
 
 /* ---- The NDC the reader came with ---- */
@@ -550,15 +612,33 @@ html[data-ready="error"] .try {
   color: var(--ink-2);
 }
 
-/* "For 30 tablets, our starting number": what amount the figures below are for. */
+/* "For 30 tablets, our starting number": what amount the figures below are for, and "Told a
+   price?" after it on the same line (decision 85). Both stay inline, so the link adds no line. */
+.kicker-row {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
 .qty-kicker {
+  display: inline;
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
-.qty-placeholder {
-  margin-top: 2px;
+/* Padding gives the link a 44 px target without growing the line it is on (as .card-loading a).
+   At 12 px it shares the line with the longest common kicker, "For 30 capsules, our starting
+   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. The extra
+   height goes down, over the first figure's label, which takes no taps: reaching up, it covered the
+   bottom of a class A generic row's link (decision 89, BLL-4). */
+.card a.told {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding-block: 2px calc(44px - 1em - 2px);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--ink);
 }
 
 /* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.mfp.hero). */
@@ -882,6 +962,167 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
+/* N2, the ladder (decision 85): the card's figures for its quantity, lowest first, with the
+   reader's number among them. Every row looks alike: none is coloured, weighted or marked by its
+   place, and the reader's own row differs only by its "your number" tag. */
+.ladder:empty {
+  display: none;
+}
+
+.ladder-title {
+  margin: 10px 0 2px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ladder-rows,
+.ladder-missing {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-label {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ladder-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder-note {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.ladder-prov {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-src-label {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ladder-missing li {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+/* J17 (decision 86): other strengths, forms and brands, closed after the quantity; its summary is
+   the help panel's 44px bar (below), and each link a 44px row. */
+.others {
+  margin-top: 12px;
+}
+
+.others-intro,
+.others-more {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+
+.others-list {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.others-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* N2, what to ask (decision 85): on every card, with or without an amount. */
+.ask {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ask-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ask-context {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.ask-list {
+  margin: 6px 0 0;
+  padding-left: 1.4em;
+}
+
+.ask-list li {
+  margin: 4px 0 0;
+}
+
+.ask-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ask-button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.ask-button:hover {
+  text-decoration: underline;
+}
+
+.ask-status {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ask-status:empty {
+  display: none;
+}
+
+/* The older way to copy needs a text box to select; it is never seen. */
+.copy-buffer {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
 /* State chips: neutral, told apart by their text and border style, never by colour. */
 
 .chip {
@@ -917,7 +1158,7 @@ html[data-ready="error"] .try {
   padding: 0 6px;
 }
 
-/* Not a provenance state: marks a multiple worked out from the reader's own number. */
+/* Not a provenance state: marks the reader's own number on the ladder. */
 .chip-yours {
   border-radius: 999px;
   padding: 1px 9px;
@@ -949,7 +1190,8 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
-.help-panel > summary {
+.help-panel > summary,
+.others > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -961,18 +1203,25 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.help-panel > summary::-webkit-details-marker {
+.help-panel > summary::-webkit-details-marker,
+.others > summary::-webkit-details-marker {
   display: none;
 }
 
-.help-panel > summary::after {
+/* The + and − are decoration: the empty alternative text keeps them out of the summary's name
+   (decision 89, BLL-8). A browser without the "/ ''" form keeps the first declaration. */
+.help-panel > summary::after,
+.others > summary::after {
   content: '+';
+  content: '+' / '';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.help-panel[open] > summary::after {
+.help-panel[open] > summary::after,
+.others[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 .help-body {
@@ -1046,7 +1295,8 @@ html[data-ready="error"] .try {
   margin-top: 16px;
 }
 
-.panel > summary {
+.panel > summary,
+.cite > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1058,18 +1308,96 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.panel > summary::-webkit-details-marker {
+.panel > summary::-webkit-details-marker,
+.cite > summary::-webkit-details-marker {
   display: none;
 }
 
-.panel > summary::after {
+.panel > summary::after,
+.cite > summary::after {
   content: '+';
+  content: '+' / '';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.panel[open] > summary::after {
+.panel[open] > summary::after,
+.cite[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
+}
+
+/* Use this number (N8): sentences, citations and links that run long; every line wraps at 360px. */
+.cite-body {
+  padding: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.cite-body h3 {
+  margin: 20px 0 8px;
+  padding-top: 12px;
+  font-size: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.cite-body h4 {
+  margin: 14px 0 4px;
+  font-size: 0.9375rem;
+}
+
+.cite-body p,
+.cite-list {
+  margin: 4px 0;
+  font-size: 0.875rem;
+}
+
+.cite-list {
+  padding-left: 1.25rem;
+}
+
+.cite-list li {
+  margin: 6px 0;
+}
+
+.cite-quote {
+  padding: 8px 10px;
+  border-left: 3px solid var(--rule-strong);
+}
+
+.cite-text {
+  margin: 4px 0;
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+pre.cite-bibtex {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-checks a {
+  font-weight: 600;
+}
+
+.cite-says {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+}
+
+/* A dated link's file date, right after the figures (decision 89). */
+.asof {
+  margin: 8px 0;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  border-left: 3px solid var(--rule-strong);
+  overflow-wrap: anywhere;
+}
+
+.asof p {
+  margin: 2px 0;
 }
 
 .report,
@@ -1222,6 +1550,7 @@ html[data-ready="error"] .try {
 .rec-more > summary::after,
 .ndc-more > summary::after {
   content: '+';
+  content: '+' / '';
   position: absolute;
   right: 4px;
   top: 8px;
@@ -1231,6 +1560,7 @@ html[data-ready="error"] .try {
 .rec-more[open] > summary::after,
 .ndc-more[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 .ndc-labeler {
@@ -1432,6 +1762,273 @@ html[data-ready="error"] .try {
   outline-offset: 4px;
 }
 
+/* ---- My list (N3, decision 88) ---- */
+
+/* "My list (n)" sits beside the search box, in the flow: it narrows the box and never covers the
+   card or moves it down (owner call 88.1). Hidden while the list is empty. */
+.search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.search-row .search-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.my-list {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  text-decoration: none;
+}
+
+.my-list:hover {
+  text-decoration: underline;
+}
+
+.my-list[hidden] {
+  display: none;
+}
+
+.my-list[aria-current='page'] {
+  background: var(--ink);
+  color: var(--inverse-ink);
+}
+
+.list-add-card {
+  margin: 8px 0 0;
+}
+
+.list-privacy {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+}
+
+.list-note {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-add {
+  margin-top: 12px;
+}
+
+.list-add-hint {
+  margin: 4px 0 0;
+}
+
+.list-count {
+  margin: 16px 0 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-empty {
+  margin: 8px 0 0;
+}
+
+.list-rows {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.list-row {
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.list-name {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.list-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.list-qty-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.list-figs {
+  margin-top: 4px;
+}
+
+.list-fig {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.list-fig-label {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.list-amount {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-when {
+  font-size: 0.75rem;
+}
+
+.list-gone {
+  margin: 4px 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.list-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.list-after > .not-yours {
+  margin: 12px 0 0;
+}
+
+.list-sum {
+  margin-top: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.list-sum-h,
+.list-foot-h {
+  margin: 0;
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.list-total {
+  margin: 4px 0 0;
+}
+
+.list-total-amount {
+  font-size: 1.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-sum-label {
+  margin: 2px 0 0;
+  color: var(--ink);
+}
+
+.list-foot {
+  margin-top: 16px;
+}
+
+.list-sources {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.list-build,
+.list-honesty {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+.list-result-line {
+  display: inline;
+}
+
+.list-result-add {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border: 1px solid var(--rule-strong);
+}
+
+/* The printed sheet: on paper only. */
+.list-sheet {
+  display: none;
+}
+
+.list-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.25;
+}
+
+.list-table th,
+.list-table td {
+  padding: 2pt 4pt;
+  text-align: left;
+  vertical-align: top;
+  border: 0.75pt solid #000;
+  overflow-wrap: anywhere;
+}
+
+.list-table thead th {
+  font-weight: 600;
+}
+
+/* Medicine, amount, the two figures, then the two blank columns for the reader's pen. */
+.list-table th:nth-child(1) {
+  width: 27%;
+}
+
+.list-table th:nth-child(2) {
+  width: 9%;
+}
+
+.list-table th:nth-child(3) {
+  width: 14%;
+}
+
+.list-table th:nth-child(4) {
+  width: 22%;
+}
+
+.list-table th:nth-child(5),
+.list-table th:nth-child(6) {
+  width: 14%;
+}
+
+.list-table tbody tr {
+  height: 0.42in;
+}
+
+.list-table .chip {
+  font-size: 7pt;
+  padding: 0 3pt;
+}
+
+.list-sheet-note {
+  margin: 3pt 0 0;
+  font-size: 8pt;
+}
+
 @media (min-width: 640px) {
   .card {
     padding: 20px 28px 20px;
@@ -1459,7 +2056,8 @@ html[data-ready="error"] .try {
     align-items: flex-start;
   }
 
-  .card-foot .panel {
+  .card-foot .panel,
+  .card-foot .cite {
     flex: 1 1 100%;
   }
 }
@@ -1481,12 +2079,36 @@ html[data-ready="error"] .try {
 }
 
 @media print {
+  /* Paper is white whatever the screen's scheme: without this, a phone in dark mode prints the dark
+     scheme's near-white ink on white paper (decision 89, BLL-1). The light scheme's values, after
+     the dark block in the cascade. */
+  :root {
+    --paper: #fff;
+    --surface: #fff;
+    --ink: #1b1b19;
+    --ink-2: #4c4a44;
+    --rule: #cdc8bd;
+    --rule-strong: #1b1b19;
+    --accent: #b3261e;
+    --chip-ink: #1b1b19;
+    --inverse-ink: #fbfaf6;
+    color-scheme: light;
+  }
+
+  /* Controls that do nothing on paper. "Told a price?" is named as the screen rule names it
+     (.card a.told), so this rule wins; Add to my list and Other strengths, forms and brands are
+     links and buttons for the screen (decision 89, BLL-3). */
   .search,
   .try,
   .report,
   .share,
   .paid,
-  .skip {
+  .card a.told,
+  .list-add-card,
+  .others,
+  .ask-actions,
+  .skip,
+  .cite:not([open]) {
     display: none;
   }
 
@@ -1496,6 +2118,84 @@ html[data-ready="error"] .try {
 
   details::details-content {
     content-visibility: visible;
+  }
+
+  /* My list on paper (N3, decision 88): a letter sheet, the table with its two blank columns in
+     place of the screen's rows, then the sum, the sources, the build and the honesty lines. The
+     search, the controls and the legend stay on the screen. */
+  html[data-screen='list'] body {
+    page: list-sheet;
+    padding: 0;
+  }
+
+  html[data-screen='list'] .howto,
+  html[data-screen='list'] .list-privacy,
+  html[data-screen='list'] .list-note,
+  html[data-screen='list'] .list-add,
+  html[data-screen='list'] .list-count,
+  html[data-screen='list'] .list-rows,
+  html[data-screen='list'] .list-actions,
+  html[data-screen='list'] #list-copy-status,
+  html[data-screen='list'] .site-footer > :not(.disclaimer) {
+    display: none;
+  }
+
+  html[data-screen='list'] .card {
+    margin: 4pt 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  html[data-screen='list'] .list-sheet {
+    display: block;
+    margin-top: 6pt;
+  }
+
+  html[data-screen='list'] .card-title {
+    font-size: 15pt;
+  }
+
+  html[data-screen='list'] .list-after,
+  html[data-screen='list'] .site-footer {
+    font-size: 8.5pt;
+    line-height: 1.3;
+  }
+
+  html[data-screen='list'] .list-after p,
+  html[data-screen='list'] .list-sources {
+    margin-top: 2pt;
+    font-size: 8pt;
+  }
+
+  html[data-screen='list'] .list-sum {
+    margin-top: 4pt;
+    padding: 3pt 0;
+  }
+
+  html[data-screen='list'] .list-total-amount {
+    font-size: 12pt;
+  }
+
+  html[data-screen='list'] .list-foot {
+    margin-top: 4pt;
+  }
+
+  html[data-screen='list'] .site-footer {
+    margin-top: 4pt;
+    padding-top: 0;
+  }
+
+  .list-table tr {
+    break-inside: avoid;
+  }
+
+  .list-table thead {
+    display: table-header-group;
+  }
+
+  @page list-sheet {
+    size: letter;
+    margin: 0.5in;
   }
 }
 
@@ -1598,6 +2298,9 @@ html[data-ready="error"] .try {
 <li><a href="#reading-a-card">How to read a card</a></li>
 <li><a href="#rules">The rules</a></li>
 <li><a href="#honesty">How prices are presented</a></li>
+<li><a href="#what-to-ask">What to ask at the counter</a></li>
+<li><a href="#use-this-number">Use this number</a></li>
+<li><a href="#my-list">My list</a></li>
 <li><a href="#drug-pages">The drug pages</a></li>
 <li><a href="#sources">Sources</a></li>
 <li><a href="#joins">How the files are joined</a></li>
@@ -1616,7 +2319,8 @@ html[data-ready="error"] .try {
 <li><strong>A Medicare figure for the same drug.</strong> Medicare&#39;s negotiated price where one is in force for every NDC of the product; otherwise Part D&#39;s gross cost per unit in its latest data year (2024 in this build); otherwise the Part B payment limit for the current quarter, converted to the same unit. <a href="#reference-price">Which one is used</a> is a rule below.</li>
 <li><strong>How the two compare.</strong> The Medicare figure divided by the average invoice price, as a multiple in one plain sentence, always estimated, or the reason none is shown.</li>
 <li><strong>NADAC + median Medicaid fee.</strong> The NADAC total for the amount shown plus $10.50, the median state Medicaid dispensing fee, once per fill. It is always estimated, and it is not a cash price (<a href="#medicaid-fee-estimate">the rule</a>).</li>
-<li><strong>What you were charged, if you type it.</strong> Your own amount, as a dollar difference from the average invoice price for the same amount. It stays in your browser (<a href="#what-you-paid">the rule</a>).</li>
+<li><strong>What you were told or charged, if you type it.</strong> Your own amount, listed among the card&#39;s figures for the same amount, lowest first, with its difference in dollars from the average invoice price. It stays in your browser (<a href="#what-you-paid">the rule</a>).</li>
+<li><strong>What to ask at the counter.</strong> A few questions for that product and amount, such as the cash price, the generic CMS lists for a brand, a partial fill, and what you would pay under your Medicare plan. They ask; they never say a price is wrong. Copying them copies the product&#39;s name, the amount, the questions and the NADAC file&#39;s date, never your own amount. Each drug page lists the same questions (<a href="#what-to-ask">which ones, and when</a>).</li>
 </ul>
 <p>Every one of those numbers carries its state, the file it came from and its dates.</p>
 <p>What it does not show:</p>
@@ -1631,7 +2335,7 @@ html[data-ready="error"] .try {
 <section id="reading-a-card">
 <h2>How to read a card</h2>
 <p>A card is one product: every NDC (the 11-digit National Drug Code printed on the package) that NADAC lists under the same description. This build has 5,950 products made of 30,157 NDCs.</p>
-<p>Every number on a card has a state label and a provenance line, always visible: the source, the file it was read from, the date it applies from (the effective date) and the date OpenBill downloaded the file (retrieved). A figure that covers a period, such as a Part D data year or a Part B quarter, shows the period; its effective date is the first day of that period. A figure OpenBill calculates from others, such as a comparison, shows each input’s own date or period beside it (for example “NADAC eff. 2026-09-23 · Part D 2024-01-01 to 2024-12-31”), never only the oldest. The provenance panel, opened from the card, adds the reason for the state, the NADAC explanation codes, the NDCs and the formula.</p>
+<p>Every figure on a card that is read from a file has a state label and a provenance line, always visible: the source, the file it was read from, the date it applies from (the effective date) and the date OpenBill downloaded the file (retrieved). A figure that covers a period, such as a Part D data year or a Part B quarter, shows the period; its effective date is the first day of that period. A figure OpenBill calculates from others, such as a comparison, shows its state label and each input’s own date or period beside it (for example “NADAC eff. 2026-09-23 · Part D 2024-01-01 to 2024-12-31”), never only the oldest. A search result shows the NADAC price’s state label; its dates are on the card. The provenance panel, opened from the card, adds the reason for the state, the NADAC explanation codes, the NDCs and the formula.</p>
 <p>When a figure is missing the card says “We don’t know yet” and why. It never shows a zero instead. When a source is older than its limit (<a href="#freshness">freshness</a>), the card labels it stale and still shows it.</p>
 <h3 id="states">The four states</h3>
 <p>Strongest first:</p>
@@ -1748,16 +2452,26 @@ html[data-ready="error"] .try {
 <p>4,780 of 5,950 products have this estimate at their starting quantity. The others show “We don&#39;t know yet”, because their quantity is a placeholder or they have no pack total.</p>
 </section>
 <section id="what-you-paid" class="rule-entry">
-<h3>What you were charged</h3>
-<p>Type the amount, and the card sets it against the average invoice price for the same quantity, as a difference in dollars worked out from unrounded totals. It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, and no comparison with the NADAC + median Medicaid fee estimate. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.</p>
-<p class="formula">Formula: <code>difference = what you were charged − quantity × NADAC per unit (unrounded), shown to the cent; no multiple</code></p>
+<h3>What you were quoted or charged</h3>
+<p>Type the amount, and the card lists it among its own figures for the same quantity, lowest first: the generic&#39;s average invoice price where CMS files one on a brand&#39;s rows, this product&#39;s average invoice price, the NADAC + median Medicaid fee estimate, and the Medicare figure. Equal figures keep that order, and yours comes last among equals. Each figure keeps its state and its source, and a figure the card does not have is listed last as one we don&#39;t know yet. The rows are not built alike: Part D&#39;s figure includes the dispensing fee and the patient&#39;s share, Part B&#39;s limit includes the patient&#39;s coinsurance, and a negotiated price is the most a Part D plan&#39;s price can be, plus any dispensing fee. One sentence gives the difference in dollars between your amount and the average invoice price, this product&#39;s and the generic&#39;s, worked out from unrounded totals; a range across NDCs reads &quot;$x to $y more&quot;. It does this only when the quantity is one you set, one FDA lists for a package, or the stated starting number of 30, which it asks you to check; never on a placeholder. It shows no multiple, no difference from the estimate or from a Medicare figure, and no row is marked by its place. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.</p>
+<p class="formula">Formula: <code>rows sorted by low bound, ties in the order generic NADAC, NADAC, estimate, Medicare, yours; difference = your amount − quantity × NADAC per unit (unrounded), and the same for the generic’s NADAC, shown to the cent; no multiple</code></p>
 <ul>
 <li>The amount must be more than $0 and at most $100,000.00, in dollars and cents (at most two digits after the point). A “$” and thousands commas are fine. For anything else the card says it could not read the amount and compares nothing; it never repeats what you typed.</li>
 <li>The card calls the amount “your number”: it is yours, not a figure from a file.</li>
 <li>The arithmetic runs in your browser. OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit. It is written there as <code>&amp;paid=12.00</code>; browsers do not send that part to the website. That lets you share your own card. A link you share carries your amount, so share it only if you mean to.</li>
 <li>Only the interactive card has this box. The <a href="#drug-pages">drug pages</a> have no script.</li>
 </ul>
-<p>For example, if you type $12.00 on the card for 30 tablets of ARIPIPRAZOLE 10 MG TABLET, it says: “For 30 tablets, $12.00 is $8.29 more than the average invoice price ($3.71).” and asks: “This compares with 30 tablets, our starting number. Is that how many you got?” The amount is an illustration, not anyone’s price.</p>
+<p>For example, if you type $12.00 on the card for 30 tablets of ARIPIPRAZOLE 10 MG TABLET, it says: “For 30 tablets, $12.00 is $8.29 more than this product&#39;s average invoice price.” and asks: “This compares with 30 tablets, our starting number. Is that how many you got?” The amount is an illustration, not anyone’s price.</p>
+</section>
+<section id="generic-gap" class="rule-entry">
+<h3>A brand&#39;s generic on file</h3>
+<p>On many brand rows, the NADAC file also lists the average invoice price of a corresponding generic, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date. A brand&#39;s card shows that figure in a row under its name, as a different product, for the card&#39;s quantity, with its own chip and source line, and with the line “Ask your pharmacist or prescriber; do not switch on your own.” The row links to a generic&#39;s card only when one product in the file fits exactly: NADAC classes all its package codes generic; FDA lists the same dosage forms, routes and strengths for it as for the brand; its name marks the same release (such as extended or delayed) and device (pen, vial, cartridge or syringe) and carries every number in the brand&#39;s name; it is priced per the same unit; and its own NADAC prices span every value CMS lists on the brand&#39;s rows. When several fit, the one with the most package codes is linked. When none fits, the row gives CMS&#39;s figure without a link and says so. A product that only shares FDA&#39;s generic name with the brand, with no value from CMS, is never named as its generic. When no row of the brand carries a value, the row says the NADAC file lists no corresponding generic, which does not prove none exists. A product NADAC classes generic gets no row, and neither does a biologic. When the brand&#39;s lowest average invoice price is above the generic&#39;s highest, the card says how many times; when the brand&#39;s highest is below the generic&#39;s lowest, it says the brand is lower in this file. No pharmacist has yet read the pairs this rule links.</p>
+<p class="formula">Formula: <code>multiple = the brand&#39;s lowest NADAC per unit ÷ the highest Corresponding Generic Drug NADAC Per Unit on its rows, in the same unit; shown only when the brand&#39;s lowest is above it, and never on a placeholder quantity</code></p>
+</section>
+<section id="list-total" class="rule-entry">
+<h3>My list&#39;s sum</h3>
+<p>A list adds up the average invoice price (NADAC) totals its rows show, each for the amount in its row, to the cent as shown. A row whose NDCs differ in price has a range, so the sum is a range too: the low ends added up, and the high ends. A name not in the NADAC file this page holds, or a medicine with no total for its amount (an amount that cannot be used, or package codes priced per different units), is left out, and the label says how many were added: “N of M medicines.” The sum is your own arithmetic on filed figures, so it is labelled derived; an estimated input would make it estimated. Medicare&#39;s figures are never added up: a total of them would read like a bill, and they are not your price. No figure is turned into a yearly one.</p>
+<p class="formula">Formula: <code>sum = the low ends of the medicines&#39; average invoice price totals added up, and the high ends likewise; medicines with no total and names not in the file are left out; Medicare&#39;s figures are never added</code></p>
 </section>
 <section id="freshness" class="rule-entry">
 <h3>Freshness</h3>
@@ -1776,6 +2490,67 @@ html[data-ready="error"] .try {
 <li id="honesty-stale">If a source is stale or a file is empty, show that rather than a zero.</li>
 <li id="honesty-disclaimer">Disclaimer footer: not medical advice, no warranty, other people&#39;s data can be wrong.</li>
 </ul>
+</section>
+<section id="what-to-ask">
+<h2>What to ask at the counter</h2>
+<p>Every card lists a few questions to ask the pharmacy about that product and quantity, under “What to ask”, and every drug page lists the same ones right after its card. They come from one rule, in src/core/counter.js. They ask: none says a price is wrong, and none says a pharmacy must do something. They come in this order, each only when its condition holds:</p>
+<table class="source-facts">
+<caption>The questions, in order (counterQuestions in src/core/counter.js)</caption>
+<tbody>
+<tr><th scope="row">The cash price</th><td>always: for the quantity on the card, or, while the card does not know how much one package holds, for the amount prescribed</td></tr>
+<tr><th scope="row">The generic</th><td>on a brand whose rows carry the corresponding generic CMS files: by name when the card links that generic, otherwise whether this is the brand or a generic</td></tr>
+<tr><th scope="row">Which package (NDC)</th><td>when this product&#39;s NDCs have different average invoice prices in one unit, with that range</td></tr>
+<tr><th scope="row">A partial fill</th><td>for a tablet or capsule at a known quantity, asked as whether the pharmacy does one at all, because not every pharmacy does</td></tr>
+<tr><th scope="row">How much is in the package</th><td>for a product priced per mL or per gram</td></tr>
+<tr><th scope="row">The shelf price</th><td>for a product sold without a prescription</td></tr>
+<tr><th scope="row">Your Medicare share</th><td>by the card&#39;s Medicare figure: your Part D plan&#39;s copay or coinsurance (the Part D average is not what you pay); whether your Part D cost sharing is based on a negotiated price for its year; or Part B coverage in your setting and your share</td></tr>
+<tr><th scope="row">The insulin limit</th><td>for an insulin: under Medicare, covered insulin costs no more than $35 for a one-month supply</td></tr>
+<tr><th scope="row">The Medicare Prescription Payment Plan</th><td>with a Part D figure or a negotiated price: it can spread the cost over the year, and it does not lower the cost</td></tr>
+</tbody>
+</table>
+<p>After them the card says “Insurance, coupons and discounts change what people pay, so this is a question to ask your pharmacy, not proof of a mistake.”, and that the questions are about price, not medical advice. “Copy these questions” copies the product&#39;s name, the quantity, the questions and the NADAC file&#39;s date, never an amount you typed. Where the browser can share, “Share these questions” shares the same text without the page&#39;s address, which can hold your amount. No question cites a law.</p>
+</section>
+<section id="use-this-number">
+<h2>Use this number</h2>
+<p>Every card has a “Use this number” control beside “Wrong? Tell us”, and every drug page has the same block, as plain text and links. It is built by one rule, in src/core/cite.js, from the records the card shows, and has these parts:</p>
+<table class="source-facts">
+<caption>The parts, in order (citeNumber in src/core/cite.js)</caption>
+<tbody>
+<tr><th scope="row">The figures, in words</th><td>the average invoice price with its state, its NADAC file&#39;s date and its effective date; Medicare&#39;s figure with its year, state and file, and “Medicare&#39;s price is not your price.”; and the card&#39;s comparison, as a multiple only when the card shows one. An extreme comparison gives its headline and no multiple, and nothing is a multiple of a negotiated price or of the NADAC + median Medicaid fee estimate</td></tr>
+<tr><th scope="row">You can say, You cannot say</th><td>what the figures are, and what they are not: what you will pay, a cash price, what Medicare spent on your fill, or who keeps a difference. They describe the data, not what any law allows</td></tr>
+<tr><th scope="row">Cite it</th><td>a dated link, a footnote, an APA reference and a BibTeX entry. Each names the source files with their effective, as-of and retrieved dates, the page&#39;s build and OpenBill&#39;s DOI from CITATION.cff. The BibTeX entry escapes TeX&#39;s special characters</td></tr>
+<tr><th scope="row">Check it yourself</th><td>plain links to the government&#39;s own records: the data.medicaid.gov NADAC datastore for one NDC in one file, the data.cms.gov Part D row for the name with every maker together (Overall), the FDA NDC Directory&#39;s record of the package, and the CMS page with the negotiated price file, each with the field and value to look for</td></tr>
+</tbody>
+</table>
+<p>“You cannot say” lists the claims that do not fit the card&#39;s figures, each with its reason. A drug page lists the claims and links here for the reasons. Every one, as a card words it:</p>
+<ul class="cite-cannot">
+<li><strong>“This is what you will pay.”</strong> It is an average of pharmacies&#39; invoice prices. What you pay depends on your pharmacy, your insurance and your plan.</li>
+<li><strong>“This is a cash price.”</strong> None of these figures is one: none of the files OpenBill uses publishes cash prices.</li>
+<li><strong>“This is what Medicare spent on your fill.”</strong> Part D&#39;s figure is one year&#39;s average over every claim for the name, before rebates.</li>
+<li><strong>“This is what Medicare spent on your fill.”</strong> The negotiated price is the most a Part D plan&#39;s price can be, plus any dispensing fee. Your share depends on your plan.</li>
+<li><strong>“This is what Medicare spent on your dose.”</strong> The payment limit is the most Medicare allows for the code, and it includes the patient&#39;s coinsurance.</li>
+<li><strong>“This is Medicare&#39;s figure for this strength.”</strong> Part D&#39;s figure averages every strength, form and maker sold under its name.</li>
+<li><strong>“Pharmacies keep the difference.”</strong> No public file says who keeps it: the pharmacy, the plan or its pharmacy benefit manager (PBM).</li>
+<li><strong>“Medicare&#39;s figure is so many times this price.”</strong> OpenBill gives no multiple for this product.</li>
+<li><strong>“The pharmacy loses money on it.”</strong> NADAC leaves out the refund the maker must give the pharmacy, so a negotiated price below it does not show a loss.</li>
+<li><strong>“NADAC + median Medicaid fee is a price.”</strong> It is OpenBill&#39;s estimate for one fill, not a cash price and not a quote.</li>
+</ul>
+<p>A dated link ends in &amp;asof= and the NADAC file&#39;s date. When the page holds that file, it says so and shows the figures cited. When it holds another, it gives both dates, says “We don&#39;t know yet what this file said.”, and links that file&#39;s record on data.medicaid.gov; it never works out an old figure. The links open only when you open them: the page sends no request to any of them, and the copy buttons copy text, never your amount.</p>
+</section>
+<section id="my-list">
+<h2>My list</h2>
+<p>“Add to my list” on any card, or on any drug page, starts a list of medicines: up to 20, each at an amount you can change. The list screen shows each medicine&#39;s average invoice price for its amount and Medicare&#39;s figure, each with its state and date, adds up the average invoice prices only, and prints as a sheet to take to the pharmacy. It is built by src/core/list.js, from the same figures the cards show.</p>
+<table class="source-facts">
+<caption>The list, part by part (src/core/list.js)</caption>
+<tbody>
+<tr><th scope="row">Where it lives</th><td>only in the page&#39;s address, after the #: #list=, then each medicine&#39;s NADAC name and amount, a * between them and a ~ between medicines. Names are percent-encoded, * and ~ too. OpenBill keeps no account and stores nothing in the browser; the part after # is never sent to any server, so the list is in the link and in your browser&#39;s history, nowhere else. Anyone who has the link can read it</td></tr>
+<tr><th scope="row">What a link may hold</th><td>at most 20 medicines and 6,000 characters, each name cut to 200 characters and each amount checked as a card&#39;s quantity is. What is left out of a link is said, never dropped quietly</td></tr>
+<tr><th scope="row">A name no longer in the file</th><td>its row says “We don&#39;t know yet” and that the name is not in the NADAC file the page holds, offers a search, and is left out of the sum</td></tr>
+<tr><th scope="row">The sum</th><td>the average invoice prices of the rows, for their amounts, added up: your own arithmetic. Medicare&#39;s figures are never added up, since a total of them would read like a bill, and no figure is made into a year</td></tr>
+<tr><th scope="row">Printing</th><td>a letter-size sheet: each medicine, its amount, its average invoice price and Medicare&#39;s figure with their states and dates, and two blank columns, “Cash price they quote” and “My plan&#39;s copay”, for you to fill in at the pharmacy. They stay on paper: OpenBill never asks for them. Then the sources, the build and the honesty lines</td></tr>
+</tbody>
+</table>
+<p>Every drug page has a plain link, “Add to my list”, which opens OpenBill with that medicine on a new list at the page&#39;s amount, and prints as a one-medicine sheet with the same blank columns. The page itself still runs no script. <a href="#list-total">My list&#39;s sum</a>: The average invoice price totals on a list, each for its own amount, added up exactly; its state is derived when every total is filed, published or derived, and estimated otherwise.</p>
 </section>
 <section id="drug-pages">
 <h2>The drug pages</h2>
@@ -2014,7 +2789,7 @@ html[data-ready="error"] .try {
 </section>
 <section id="explanation-codes">
 <h2>NADAC explanation codes</h2>
-<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Codes 4 mean the price was carried forward from an earlier file rather than set by the latest survey; OpenBill marks those rows and shows every code in the provenance panel.</p>
+<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Code 4 means the price was carried forward from an earlier file rather than set by the latest survey; OpenBill marks those rows and shows every code in the provenance panel.</p>
 <table class="codes">
 <caption>NADAC explanation codes in this build</caption>
 <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th><th scope="col">Rows</th></tr></thead>
@@ -2063,6 +2838,7 @@ node --test</code></pre>
 </main>
 <footer class="site-footer">
 <p class="disclaimer">Disclaimer: not medical advice, no warranty, other people&#39;s data can be wrong.</p>
+<p class="footer-who">OpenBill is an independent open-source project by Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen funnel.</p>
 <p>A price is a <strong>range to expect</strong>, never a quote.</p>
 <h2 class="footer-head">Sources in this build</h2>
 <ul class="footer-sources">
@@ -2082,7 +2858,7 @@ node --test</code></pre>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build c731c5544ef8</p>
+<p class="mono build-line">build d405ed60ec37</p>
 </footer>
 </body>
 </html>

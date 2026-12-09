@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { epcName, epcClasses, classIndex, nonproprietaryNames, siblings, partDClaims, related, classStanding, CLASS_STANDING_MIN, SIBLING_LIMIT } from '../src/core/related.js';
+import { epcName, epcClasses, classIndex, nonproprietaryNames, siblings, partDClaims, related, classStanding, CLASS_STANDING_MIN, SIBLING_LIMIT, exactGenericSiblings, genericOption, cmpNatural } from '../src/core/related.js';
+import { exactGenericSiblings as fromDrugPages } from '../src/build/drugpage.js';
+import { summarizeProduct, startingGeneric, genericOnFile, genericGap } from '../src/core/rules.js';
+import { say } from '../src/core/words.js';
+import { formatMoney } from '../src/core/money.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
 
@@ -257,4 +261,185 @@ test('related.js is DOM-free and follows the bundler conventions', () => {
   const slug = readFileSync(new URL('../src/core/slug.js', import.meta.url), 'utf8');
   assert.doesNotMatch(slug, /\b(window|document|fetch|Date\.now|localStorage)\b/);
   assert.doesNotMatch(slug, /export default|export \{/);
+});
+
+// ---------------------------------------------------------------- N1: the generic on file (decision 84)
+
+// The fixture's ELIQUIS (class B, CMS's corresponding generic NADAC 0.81234 per EA on its row) and
+// made-up generic siblings cloned from it: an APIXABAN row is the fixture ELIQUIS row with another
+// NDC, rate class G and its own NADAC. Fixture data, not real drugs or prices.
+const ELIQUIS = product('ELIQUIS');
+function apixaban(name, values, { per = 'EA', form, strength } = {}) {
+  const rows = values.map((v, i) => {
+    const r = JSON.parse(JSON.stringify(ELIQUIS.rows[0]));
+    r.ndc = `9000300${String(40 + i).padStart(2, '0')}01`;
+    r.name = name;
+    r.rate_class = 'G';
+    r.nadac = { ...r.nadac, value: v, per };
+    r.unit = per;
+    delete r.generic_nadac;
+    r.mfp = null;
+    r.part_d = null;
+    r.identity = { ...r.identity, package_ndc: r.ndc, proprietary_name: 'apixaban', ...(form ? { dosage_form: form } : {}), ...(strength ? { strength } : {}) };
+    return r;
+  });
+  return { name, rows };
+}
+const cardOf = (p, sibs, qty, placeholder = false) => {
+  const s = summarizeProduct(p.rows, qty);
+  return genericOption(p, sibs, qty, { vars: s.quantity.vars, words: s.unit_words, placeholder });
+};
+
+test('exactGenericSiblings moved to related.js; drug pages still export it', () => {
+  assert.equal(fromDrugPages, exactGenericSiblings);
+  const sib = apixaban('APIXABAN 5 MG TABLET', [0.8]);
+  assert.deepEqual(names(exactGenericSiblings(ELIQUIS, [ELIQUIS, sib])), ['APIXABAN 5 MG TABLET']);
+  // Another strength, release form or device is not the generic (H1).
+  assert.deepEqual(exactGenericSiblings(ELIQUIS, [apixaban('APIXABAN 2.5 MG TABLET', [0.8], { strength: '2.5 mg/1' })]), []);
+  assert.deepEqual(exactGenericSiblings(ELIQUIS, [apixaban('APIXABAN ER 5 MG TABLET', [0.8])]), []);
+  assert.deepEqual(exactGenericSiblings(ELIQUIS, [apixaban('APIXABAN 5 MG TABLET', [0.8], { form: 'TABLET, EXTENDED RELEASE' })]), []);
+  // A coating is set aside: "TABLET" matches "TABLET, FILM COATED".
+  assert.equal(exactGenericSiblings(ELIQUIS, [apixaban('APIXABAN 5 MG TABLET', [0.8], { form: 'TABLET' })]).length, 1);
+  assert.ok(cmpNatural('A 2 MG', 'A 10 MG') < 0);
+});
+
+test('genericOption, class A: an exact generic whose NADAC prices span CMS’s figure is linked', () => {
+  const sib = apixaban('APIXABAN 5 MG TABLET', [0.8, 0.85]);
+  const g = cardOf(ELIQUIS, [ELIQUIS, sib], 60);
+  assert.equal(g.kind, 'linked');
+  assert.equal(g.sibling, sib);
+  assert.equal(g.lead, 'Generic, a different product: APIXABAN 5 MG TABLET.');
+  assert.equal(g.why, null);
+  // The figure is CMS's own, on the brand's row, for the card's quantity, under F1's label: 60 × 0.81234.
+  assert.equal(g.amount, formatMoney(60 * 0.81234));
+  assert.equal(g.figure, `${say('label.nadac')} $48.74 for ${summarizeProduct(ELIQUIS.rows, 60).quantity.vars.qty_phrase}`);
+  assert.equal(g.state, 'filed');
+  assert.equal(g.ask, 'Ask your pharmacist or prescriber; do not switch on your own.');
+  // The brand's lowest NADAC over the generic's highest: derived, both filed in the same file and unit.
+  assert.equal(g.gap.kind, 'ratio');
+  assert.equal(g.gap.state, 'derived');
+  assert.equal(g.gap.source_url, 'methodology.html#generic-gap');
+  assert.equal(g.gap_line, 'In this file the brand\'s lowest average invoice price is 12.2 times the generic\'s highest.');
+  assert.deepEqual(g.gap_inputs.map((i) => i.label), ['NADAC', 'Corresponding generic NADAC']);
+  assert.equal(g.brand_lower, false);
+  assert.equal(g.lower_line, null);
+});
+
+test('genericOption, the order: most NDCs first, then by name', () => {
+  const one = apixaban('APIXABAN 5 MG TABLET', [0.81234]);
+  const two = apixaban('APIXABAN 5 MG TABLET (B)', [0.8, 0.9]);
+  assert.equal(cardOf(ELIQUIS, [one, two], 30).sibling, two);
+  const a = apixaban('APIXABAN 5 MG TABLET X', [0.81234]);
+  const b = apixaban('APIXABAN 5 MG TABLET', [0.81234]);
+  assert.equal(cardOf(ELIQUIS, [a, b], 30).sibling, b);
+});
+
+test('genericOption, class B: CMS files a figure and no product fits, so no link, and it says why', () => {
+  for (const sibs of [
+    [],
+    [apixaban('APIXABAN 5 MG TABLET', [0.9, 1.1])], // its NADAC prices do not span 0.81234
+    [apixaban('APIXABAN 5 MG TABLET', [0.81234], { per: 'ML' })], // another unit
+    [apixaban('APIXABAN 2.5 MG TABLET', [0.81234], { strength: '2.5 mg/1' })], // not exact
+  ]) {
+    const g = cardOf(ELIQUIS, sibs, 30);
+    assert.equal(g.kind, 'filed');
+    assert.equal(g.sibling, null);
+    assert.equal(g.lead, 'Generic, a different product.');
+    assert.equal(g.why, "CMS lists a corresponding generic on this product's row. We could not match it to one product in the file.");
+    assert.match(g.figure, /^Average invoice price \(NADAC\) \$24\.37 for 30 tablets$/);
+  }
+});
+
+test('genericOption, class C and no row: a sibling alone is never a generic claim; G and B-BIO get no row', () => {
+  const bare = { name: ELIQUIS.name, rows: ELIQUIS.rows.map((r) => ({ ...r, generic_nadac: null })) };
+  let asked = 0;
+  const lazy = () => {
+    asked += 1;
+    return [apixaban('APIXABAN 5 MG TABLET', [0.81234])];
+  };
+  const g = cardOf(bare, lazy, 30);
+  assert.equal(g.kind, 'none');
+  assert.equal(g.text, 'The NADAC file of 2026-10-14 lists no corresponding generic for this product. That does not prove none exists.');
+  assert.equal(asked, 0, 'no sibling is looked up without CMS’s figure');
+  assert.equal(cardOf(product('SERTRALINE'), lazy, 30), null, 'a generic (G) gets no row');
+  assert.equal(cardOf(product('FIXTUMAB'), lazy, 1), null, 'a biologic (B-BIO) gets no row, and never the word generic');
+  // Even with CMS's figure on a B-BIO row, the word generic is never written for it.
+  const bio = { name: 'FIXTUMAB X', rows: [{ ...product('FIXTUMAB').rows[0], generic_nadac: ELIQUIS.rows[0].generic_nadac }, ELIQUIS.rows[0]] };
+  assert.equal(genericOnFile(bio.rows, 1), null);
+  assert.equal(asked, 0);
+  assert.throws(() => genericOption(ELIQUIS, null, 30), TypeError);
+});
+
+test('genericOption: the brand lower than its generic, a range of filed values, units that differ, a placeholder', () => {
+  const sib = [apixaban('APIXABAN 5 MG TABLET', [0.5, 1])];
+  const low = { name: ELIQUIS.name, rows: [{ ...ELIQUIS.rows[0], nadac: { ...ELIQUIS.rows[0].nadac, value: 0.5 } }] };
+  const g = cardOf(low, sib, 30);
+  assert.equal(g.brand_lower, true);
+  assert.equal(g.lower_line, "In this file the brand's average invoice price is lower than the generic's.");
+  assert.equal(g.gap, null);
+  // Two filed values: a range, both ends from CMS.
+  const two = { name: ELIQUIS.name, rows: [ELIQUIS.rows[0], { ...ELIQUIS.rows[0], ndc: '90003000322', generic_nadac: { ...ELIQUIS.rows[0].generic_nadac, value: 0.9 } }] };
+  const r = cardOf(two, sib, 30);
+  assert.equal(r.kind, 'linked');
+  assert.equal(r.amount, '$24.37 – $27.00');
+  // CMS's figures per different units: no total, the per-unit prices.
+  const mixed = { name: ELIQUIS.name, rows: [ELIQUIS.rows[0], { ...ELIQUIS.rows[0], ndc: '90003000323', generic_nadac: { ...ELIQUIS.rows[0].generic_nadac, per: 'ML' } }] };
+  const m = genericOnFile(mixed.rows, 30, {});
+  assert.equal(m.pack.missing, true);
+  assert.equal(m.unit, null);
+  assert.equal(m.gap, null);
+  assert.equal(m.figure, `Average invoice price (NADAC) $0.81234 per each; $0.81234 per mL`, "the card’s own unit words (unitWords)");
+  // No multiple on a placeholder quantity (decision 63).
+  assert.equal(cardOf(ELIQUIS, sib, 1, true).gap, null);
+  // genericGap divides only like units.
+  assert.equal(genericGap(ELIQUIS.rows[0].nadac, { ...ELIQUIS.rows[0].generic_nadac, per: 'ML' }).missing, true);
+});
+
+// The final stage 3 review (decision 89): the two guards the real data does not reach yet.
+test('genericOption: every filed value must fit the sibling’s span, and every sibling row must be rated G', () => {
+  // Two filed values, 0.81234 and 0.95; a sibling spanning 0.80 to 0.90 covers only one: no link.
+  const two = { name: ELIQUIS.name, rows: [ELIQUIS.rows[0], { ...ELIQUIS.rows[0], ndc: '90003000324', generic_nadac: { ...ELIQUIS.rows[0].generic_nadac, value: 0.95 } }] };
+  const part = cardOf(two, [apixaban('APIXABAN 5 MG TABLET', [0.8, 0.9])], 30);
+  assert.equal(part.kind, 'filed');
+  assert.equal(part.sibling, null);
+  assert.equal(cardOf(two, [apixaban('APIXABAN 5 MG TABLET', [0.8, 0.96])], 30).kind, 'linked', 'a span that covers both links');
+  // A sibling with one row rated B is partly a brand: never the generic.
+  const mixed = apixaban('APIXABAN 5 MG TABLET', [0.8, 0.85]);
+  mixed.rows[1].rate_class = 'B';
+  assert.deepEqual(exactGenericSiblings(ELIQUIS, [mixed]), []);
+  assert.equal(cardOf(ELIQUIS, [mixed], 30).kind, 'filed');
+  // cmpNatural keeps its part-count term: numbers equal by value but written apart ("1", "01") fall to it.
+  assert.ok(cmpNatural('A1B', 'A01B2') < 0, 'fewer parts first, where the text alone would put it after');
+});
+
+// Review: a value that breaks the record contract (a hostile source_url, say) threw, and the card
+// fell back to "That link could not be opened". It is never a figure; the valid ones still are.
+test('genericOnFile: an invalid value is left out, and with none valid the row claims nothing', () => {
+  const hostile = (r) => ({ ...r, generic_nadac: r.generic_nadac && { ...r.generic_nadac, source_url: 'javascript:window.__xss=1' } });
+  const allBad = ELIQUIS.rows.map(hostile);
+  assert.equal(genericOnFile(allBad, 30), null);
+  assert.equal(cardOf({ name: ELIQUIS.name, rows: allBad }, () => [], 30), null);
+  assert.equal(startingGeneric(allBad), null);
+  const withGeneric = ELIQUIS.rows.filter((r) => r.generic_nadac);
+  const mixed = [hostile({ ...withGeneric[0], ndc: '00000000001', generic_nadac: { ...withGeneric[0].generic_nadac, value: 99 } }), ...ELIQUIS.rows];
+  const g = genericOnFile(mixed, 30);
+  assert.equal(g.kind, 'filed');
+  assert.ok(g.range.records.every((r) => r.value !== 99 && !/^javascript:/i.test(r.source_url)), 'only valid records make the figure');
+  assert.equal(g.figure, genericOnFile(ELIQUIS.rows, 30).figure);
+  // The brand's own invalid NADAC records count for nothing in the multiple, and never throw.
+  const badNadac = (r) => ({ ...r, nadac: { ...r.nadac, source_url: 'javascript:window.__xss=1' } });
+  const noBrand = genericOnFile(ELIQUIS.rows.map(badNadac), 30);
+  assert.equal(noBrand.kind, 'filed');
+  assert.equal(noBrand.gap, null);
+  assert.equal(noBrand.brand_lower, false);
+  const sib = apixaban('APIXABAN 5 MG TABLET', [0.81234]);
+  assert.equal(cardOf(ELIQUIS, [sib], 30).kind, 'linked');
+  const badSib = { ...sib, rows: sib.rows.map(badNadac) };
+  assert.equal(cardOf(ELIQUIS, [badSib], 30).kind, 'filed', 'a sibling whose NADAC records are invalid is not linked');
+});
+
+test('startingGeneric: a brand result’s second line is its card’s figure at the opening quantity', () => {
+  assert.deepEqual({ ...startingGeneric(ELIQUIS.rows) }, { text: 'Generic, a different product: $24.37 for 30 tablets', state: 'filed' });
+  assert.equal(startingGeneric(product('SERTRALINE').rows), null);
+  assert.equal(startingGeneric(ELIQUIS.rows.map((r) => ({ ...r, generic_nadac: null }))), null);
 });

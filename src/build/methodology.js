@@ -11,12 +11,13 @@
 
 import { esc } from '../core/esc.js';
 import { PRICE_STATES, STATE_INFO } from '../core/provenance.js';
-import { RULES, PART_B_SETTING_NOTE, PART_D_BLANK_FLAG_NOTE, EXTREME_HIGH, EXTREME_LOW, PAID_MAX_USD, summarizeProduct, defaultQuantity, formatSpreadMultiple, paidComparison } from '../core/rules.js';
+import { RULES, PART_B_SETTING_NOTE, PART_D_BLANK_FLAG_NOTE, EXTREME_HIGH, EXTREME_LOW, PAID_MAX_USD, summarizeProduct, defaultQuantity, formatSpreadMultiple, paidLadder } from '../core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, PAID_PRIVACY, NOT_YOUR_PRICE, say, choices, tableRows, strongParts } from '../core/words.js';
+import { CANNOT_KEYS } from '../core/cite.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES } from '../core/sources.js';
 import { REPO_URL, APP_NAME, SITE_URL } from '../core/config.js';
 import { issueUrl } from '../core/report.js';
-import { SIBLING_LIMIT, CLASS_STANDING_MIN } from '../core/related.js';
+import { SIBLING_LIMIT, CLASS_STANDING_MIN, siblings, genericOption } from '../core/related.js';
 import { formatCount, formatMoney, formatUnitPrice } from '../core/money.js';
 import { parsePeriod } from '../core/dates.js';
 import { analyzeDoc, pct, plural, countText, SHA_PREFIX, PART_D_UNMATCHED_REASONS, PART_B_UNMATCHED_REASONS, PART_B_RECONCILED_BY, MFP_WITHOUT_NADAC_REASONS } from './quality.js';
@@ -27,6 +28,9 @@ export const SECTIONS = Object.freeze([
   Object.freeze(['reading-a-card', 'How to read a card']),
   Object.freeze(['rules', 'The rules']),
   Object.freeze(['honesty', 'How prices are presented']),
+  Object.freeze(['what-to-ask', 'What to ask at the counter']),
+  Object.freeze(['use-this-number', 'Use this number']),
+  Object.freeze(['my-list', 'My list']),
   Object.freeze(['drug-pages', 'The drug pages']),
   Object.freeze(['sources', 'Sources']),
   Object.freeze(['joins', 'How the files are joined']),
@@ -244,6 +248,7 @@ function whatItShows(a, doc) {
 <li>${rich(say('method.shows.compare'))}</li>
 <li>${rich(say('method.shows.f4'), { 'the rule': '#medicaid-fee-estimate' })}</li>
 <li>${rich(say('method.shows.paid'), { 'the rule': '#what-you-paid' })}</li>
+<li>${rich(say('method.shows.ask'), { 'which ones, and when': '#what-to-ask' })}</li>
 </ul>
 <p>Every one of those numbers carries its state, the file it came from and its dates.</p>
 <p>What it does not show:</p>
@@ -276,7 +281,7 @@ function exampleProduct(a) {
     const f4 = s.medicaid_fee;
     if (s.reference.missing || s.reference.kind === 'mfp' || s.spread.missing || s.spread.suppressed || s.pack.missing || s.pack.min.missing) continue;
     if (!f4 || f4.missing || f4.held || s.nadac.units.length !== 1 || s.reference.range.units.length !== 1 || !s.reference.pack || s.reference.pack.missing) continue;
-    found = { dq, s };
+    found = { p, dq, s };
     break;
   }
   exampleCache.set(a, found);
@@ -347,15 +352,29 @@ ${worked}<p>${say('method.f4.coverage', { n_f4: formatCount(a.f4.products), n_pr
 `;
 }
 
+/**
+ * The generic row the example's card shows (genericOption(), as app.js's genericFor() calls it),
+ * or null for a generic.
+ */
+export function exampleGeneric(a, ex) {
+  return genericOption(ex.p, () => siblings(ex.p, a.productList), ex.dq.qty, {
+    vars: ex.s.quantity.vars,
+    words: ex.s.unit_words,
+    placeholder: ex.s.quantity.placeholder,
+  });
+}
+
 /** The what-you-were-charged rule: limits, privacy, and an example on this build's example product. */
 function paidDetail(a) {
   const ex = exampleProduct(a);
   let worked = html``;
   if (ex) {
-    const c = paidComparison(EXAMPLE_PAID_USD, ex.s);
-    if (c.valid && !c.held) {
-      worked = html`<p>For example, if you type ${formatMoney(EXAMPLE_PAID_USD)} on the card for ${ex.s.quantity.vars.qty_phrase} of ${ex.s.name}, it says: “${c.sentence}”${
-        c.check_rule ? html` and asks: “${c.check_rule}”` : ''
+    // The card's own ladder (paidLadder(), decision 85) with the card's generic row, so the quote
+    // is the sentence the card shows for this amount (F1).
+    const c = paidLadder(EXAMPLE_PAID_USD, ex.s, exampleGeneric(a, ex));
+    if (c.valid && !c.held && c.sentence) {
+      worked = html`<p>For example, if you type ${formatMoney(EXAMPLE_PAID_USD)} on the card for ${ex.s.quantity.vars.qty_phrase} of ${ex.s.name}, it says: “${c.sentence.text}”${
+        c.check_rule ? html` and asks: “${c.check_rule.text}”` : ''
       } The amount is an illustration, not anyone’s price.</p>
 `;
     }
@@ -380,7 +399,7 @@ function readingACard(a, doc) {
     a.products,
     'product',
   )} made of ${plural(a.rows, 'NDC')}.</p>
-<p>Every number on a card has a state label and a provenance line, always visible: the source, the file it was read from, the date it applies from (the effective date) and the date ${APP_NAME} downloaded the file (retrieved). A figure that covers a period, such as a Part D data year or a Part B quarter, shows the period; its effective date is the first day of that period. A figure ${APP_NAME} calculates from others, such as a comparison, shows each input’s own date or period beside it (for example “NADAC eff. 2026-09-23 · Part D 2024-01-01 to 2024-12-31”), never only the oldest. The provenance panel, opened from the card, adds the reason for the state, the NADAC explanation codes, the NDCs and the formula.</p>
+<p>Every figure on a card that is read from a file has a state label and a provenance line, always visible: the source, the file it was read from, the date it applies from (the effective date) and the date ${APP_NAME} downloaded the file (retrieved). A figure that covers a period, such as a Part D data year or a Part B quarter, shows the period; its effective date is the first day of that period. A figure ${APP_NAME} calculates from others, such as a comparison, shows its state label and each input’s own date or period beside it (for example “NADAC eff. 2026-09-23 · Part D 2024-01-01 to 2024-12-31”), never only the oldest. A search result shows the NADAC price’s state label; its dates are on the card. The provenance panel, opened from the card, adds the reason for the state, the NADAC explanation codes, the NDCs and the formula.</p>
 <p>When a figure is missing the card says “We don’t know yet” and why. It never shows a zero instead. When a source is older than its limit (${link('#freshness', 'freshness')}), the card labels it stale and still shows it.</p>
 <h3 id="states">The four states</h3>
 <p>Strongest first:</p>
@@ -414,6 +433,7 @@ export function notLiveWhy(m) {
   const n = m.notLive || {};
   const said = [
     ['upcoming', 'it starts later', 'start later'],
+    ['left', 'the drug has left the negotiation program', 'are for drugs that have left the negotiation program'],
     ['ended', 'it has ended', 'have ended'],
     ['unpriced', 'CMS’s file gives a start date but no price', 'have a start date in CMS’s file but no price'],
   ].filter(([k]) => n[k] > 0);
@@ -494,6 +514,46 @@ function honesty() {
 <ul class="honesty">
 ${HONESTY.map((h) => html`<li id="honesty-${h.id}">${h.parts.map((p) => (p.strong ? html`<strong>${p.text}</strong>` : p.text))}</li>
 `)}</ul>`;
+}
+
+/** What to ask at the counter (N2, decision 85): which questions counterQuestions() asks, and when. */
+function whatToAsk() {
+  return html`<p>${say('method.ask.intro')}</p>
+<table class="source-facts">
+<caption>The questions, in order (counterQuestions in src/core/counter.js)</caption>
+<tbody>
+${tableRows('method.ask.when').map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>
+`)}</tbody>
+</table>
+<p>${say('method.ask.after', { context: say('n2.context') })}</p>`;
+}
+
+/** Use this number (N8, decision 87): what citeNumber() in src/core/cite.js builds, and the dated link. */
+function useThisNumber() {
+  return html`<p>${say('method.cite.intro')}</p>
+<table class="source-facts">
+<caption>The parts, in order (citeNumber in src/core/cite.js)</caption>
+<tbody>
+${tableRows('method.cite.parts').map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>
+`)}</tbody>
+</table>
+<p>${say('method.cite.cannot')}</p>
+<ul class="cite-cannot">
+${CANNOT_KEYS.map((k) => html`<li>${strongParts(say(k)).map((p) => (p.strong ? html`<strong>${p.text}</strong>` : p.text))}</li>
+`)}</ul>
+<p>${say('method.cite.after')}</p>`;
+}
+
+/** My list (N3, decision 88): where the list lives, what a link may hold, the one sum, and the sheet. */
+function myList() {
+  return html`<p>${say('method.list.intro')}</p>
+<table class="source-facts">
+<caption>The list, part by part (src/core/list.js)</caption>
+<tbody>
+${tableRows('method.list.parts').map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>
+`)}</tbody>
+</table>
+<p>${say('method.list.static')} ${link('#list-total', say('method.rule.list.title'))}: ${say('method.rule.list.summary')}</p>`;
 }
 
 function drugPages(a) {
@@ -724,9 +784,9 @@ ${reasonTable(c.part_b_unmatched, PART_B_UNMATCHED_REASONS, n, 'Rows with no Par
 
 function explanationCodes(a) {
   const codes = Object.keys({ ...NADAC_EXPLANATION_CODES, ...a.explanation }).sort((x, y) => Number(x) - Number(y) || (x < y ? -1 : x > y ? 1 : 0));
-  return html`<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. Codes ${NADAC_CARRIED_FORWARD_CODES.join(
-    ' and ',
-  )} mean the price was carried forward from an earlier file rather than set by the latest survey; ${APP_NAME} marks those rows and shows every code in the provenance panel.</p>
+  // One code or several (decision 76 left code 4 alone): "Code 4 means", "Codes 2 and 4 mean".
+  const carried = NADAC_CARRIED_FORWARD_CODES.length === 1 ? `Code ${NADAC_CARRIED_FORWARD_CODES[0]} means` : `Codes ${NADAC_CARRIED_FORWARD_CODES.join(' and ')} mean`;
+  return html`<p>NADAC marks each price with one or more explanation codes. Their meanings below are from the NADAC data dictionary. ${carried} the price was carried forward from an earlier file rather than set by the latest survey; ${APP_NAME} marks those rows and shows every code in the provenance panel.</p>
 <table class="codes">
 <caption>NADAC explanation codes in this build</caption>
 <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th><th scope="col">Rows</th></tr></thead>
@@ -855,6 +915,9 @@ export function renderMethodology(ctx) {
     'reading-a-card': readingACard(a, doc),
     rules: rules(a, doc),
     honesty: honesty(),
+    'what-to-ask': whatToAsk(),
+    'use-this-number': useThisNumber(),
+    'my-list': myList(),
     'drug-pages': drugPages(a),
     sources: sources(doc),
     joins: joins(a, doc),
