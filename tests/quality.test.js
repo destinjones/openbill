@@ -48,10 +48,10 @@ function showcaseExample(doc) {
   return { dq, s: summarizeProduct(product.rows, dq.qty, a.summaryOpts) };
 }
 
-// Every record position the schema defines (ARCHITECTURE.md, schema openbill.drugs/4), listed
+// Every record position the schema defines (ARCHITECTURE.md, schema openbill.drugs/5), listed
 // by hand, so a record in an unexpected place shows up as a count mismatch with collectRecords.
 // /4 added the year's lowest and highest NADAC on a row, the negotiated prices on a row and for
-// NDC-9s NADAC does not list, and the state fee table.
+// NDC-9s NADAC does not list, and the state fee table. /5 added Part D's totals under a name.
 function schemaRecords(doc) {
   const out = [];
   const put = (path, rec) => {
@@ -89,6 +89,9 @@ function schemaRecords(doc) {
     put(`medicaid_dispensing_fees[${JSON.stringify(k)}].fee_low`, e.fee_low);
     put(`medicaid_dispensing_fees[${JSON.stringify(k)}].fee_high`, e.fee_high);
   }
+  for (const [k, e] of Object.entries(doc.part_d_totals || {})) {
+    for (const f of ['spending', 'claims', 'beneficiaries', 'per_claim', 'per_beneficiary']) put(`part_d_totals[${JSON.stringify(k)}].${f}`, e[f]);
+  }
   return out;
 }
 
@@ -98,11 +101,12 @@ function listSome(items, n = 10) {
   return items.slice(0, n).join('\n  ') + (items.length > n ? `\n  … and ${items.length - n} more` : '');
 }
 
-// Stage 2 moved the schema to /4 (decision 57); the /3 pin was the old truth.
-test('data/drugs.json is schema openbill.drugs/4 with rows', () => {
-  assert.equal(DOC.schema, 'openbill.drugs/4');
+// Stage 2 moved the schema to /4 (decision 57); stage 4 to /5 (decision 92: part_d_totals). The /4
+// pin was the old truth.
+test('data/drugs.json is schema openbill.drugs/5 with rows', () => {
+  assert.equal(DOC.schema, 'openbill.drugs/5');
   assert.ok(Array.isArray(DOC.rows) && DOC.rows.length > 0, 'data/drugs.json has no rows');
-  assert.deepEqual(RECORD_TABLES, ['part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees']);
+  assert.deepEqual(RECORD_TABLES, ['part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'part_d_totals']);
 });
 
 test(`floor: at least ${FLOOR_FILED_PERCENT}% of rows are filed`, () => {

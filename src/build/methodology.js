@@ -648,6 +648,12 @@ function sources(doc) {
 ${Object.keys(doc.sources).map((id) => sourceTable(id, doc.sources[id]))}`;
 }
 
+/** The Part D data year, as the source entry records it, or "the data year". */
+function partdYear(doc) {
+  const y = doc.sources && doc.sources.partd && doc.sources.partd.data_year;
+  return y ? String(y) : 'the data year';
+}
+
 function joins(a, doc) {
   const c = doc.counts || {};
   const n = a.rows;
@@ -680,6 +686,7 @@ ${
 <li>more than one Part D row could match, unless exactly one of them has FDA’s nonproprietary name as its generic name;</li>
 <li>the generic names disagree: the substances must be the same, and so must the salt where both names state one (a hydrate that is the only qualifier counts as the salt);</li>
 <li>a brand product has no Part D row with its own brand name;</li>
+<li id="cut-names">CMS cuts every brand and generic name at 30 characters (31 with its *), so a long name such as Amoxicillin-Clavulanate Potass is no name FDA or NADAC writes. A product no Part D row carries by name joins a row whose name is exactly that long only when the cut name is, word for word, FDA’s or NADAC’s name for the product with its last word shortened, the release markers are the same, exactly one row qualifies, and every check above holds; when more than one row qualifies, none is used;</li>
 <li>Part D lists the substance under several salts, or lists several presentations such as pens and vials, and neither the NADAC description nor FDA’s names say which one this NDC is;</li>
 <li>a Part D row was picked by its presentation words (such as pen or syringe) among several rows of the same base name, and the NADAC prices per unit of the NDCs joined to it differ by 1.5 times or more;</li>
 <li>a combination product’s NADAC name lists a different number of ingredients from the Part D generic name;</li>
@@ -718,6 +725,11 @@ ${reasonTable(c.part_d_unmatched, PART_D_UNMATCHED_REASONS, n, 'Rows with no Par
     a.blankFlagRows,
     'row',
   )}); a blank flag counts as not flagged, and the provenance panel says so in the figure’s reason.</p>
+<h3 id="join-part-d-total">Medicare Part D totals: by exact name</h3>
+<p>${say('method.partd_total')}</p>
+<p>${formatCount(a.partDTotals)} names are in the table: each is an FDA brand name that one Part D row carries on its own, with a total for ${
+    partdYear(doc)
+  }. ${formatCount(a.totalCards.all)} cards show one (${formatCount(a.totalCards.names)} names), ${formatCount(a.totalCards.no_figure)} of them cards with no Medicare figure of their own. A total is never per unit, never in a comparison and never in a drug page’s structured data; the drug pages add the name’s totals for each year the file carries.</p>
 <h3 id="join-part-b">Medicare Part B: by exact NDC</h3>
 <p>The CMS NDC-HCPCS crosswalk lists which NDCs are billed to Part B under which HCPCS code, and how many billing units one package holds. An NDC is joined to it digit for digit; an NDC on crosswalk lines that disagree with each other is left out. The HCPCS code then gives the payment limit and the coinsurance percentage from the payment limit file.</p>
 <p>To compare a payment limit with NADAC, the package has to be measured in NADAC’s unit. The crosswalk does not say which unit its package size is in, so ${APP_NAME} accepts it only when FDA’s package description for the same NDC gives the same total (milliliters, grams, or a count of tablets, vials and so on) and the crosswalk’s two billing-unit columns agree with each other. A kit that NADAC prices per EA is counted as whole kits. Where the two billing-unit columns disagree, one is used only when FDA’s strength × the package amount ÷ the HCPCS dosage gives exactly that number. Otherwise the package size is shown as the crosswalk prints it, a number with no unit, and the NDC gets no Part B price per NADAC unit.</p>
@@ -898,7 +910,7 @@ function assertUniqueIds(bodyHtml) {
  * The methodology page: { title, description, bodyHtml }. title and description are plain
  * text (escape them where they are inserted); bodyHtml is HTML with every value escaped, no
  * inline styles and no scripts, starting with its own <h1>. Deterministic: the same doc gives
- * the same strings. Throws on a doc that is not schema openbill.drugs/4, or on an anchor id
+ * the same strings. Throws on a doc that is not schema openbill.drugs/5, or on an anchor id
  * used twice.
  * @param {{ doc: object }} ctx doc is the parsed data/drugs.json
  * @returns {{ title: string, description: string, bodyHtml: string }}

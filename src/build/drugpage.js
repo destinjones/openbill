@@ -12,7 +12,7 @@ import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
 import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
 import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText } from '../core/words.js';
-import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
+import { formatMoney, formatUnitPrice, formatCount, formatPercent, formatFiledTotal } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
 import { formatNdc, isNdc11 } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
@@ -37,7 +37,7 @@ import { listView } from '../core/list.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-03'; // the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
+export const PAGES_REWRITTEN = '2026-12-09'; // the name's Part D total and its years (decision 92); before, 2026-12-03: the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -594,7 +594,7 @@ function f4Facts(s) {
 export function drugFacts(model, product) {
   if (model.facts.has(product.name)) return model.facts.get(product.name);
   const dq = defaultQuantity(product);
-  const s = summarizeProduct(product.rows, dq.qty, { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources });
+  const s = summarizeProduct(product.rows, dq.qty, { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources, totals: model.doc.part_d_totals });
   const qty = dq.qty;
   const vars = s.quantity.vars;
   const qtyText = vars ? vars.qty_phrase : formatCount(qty);
@@ -635,7 +635,10 @@ export function drugFacts(model, product) {
     stale: {
       nadac: staleList(model, s, ['nadac']),
       medicare: isMissing(ref) ? [] : staleList(model, s, REF_SOURCES[ref.kind] || []),
+      total: s.partd_total ? [freshness(s.partd_total.record, SOURCE_INFO.partd, model.dataDate)].filter((x) => x.stale).map((x) => ({ source: 'partd', ...x })) : [],
     },
+    // N7 (decision 92): the name's Part D total and its years (part_d_totals[key].years), or null.
+    total: s.partd_total ? { ...s.partd_total, years: (model.doc.part_d_totals[s.partd_total.key] || {}).years || [] } : null,
     classes: epcClasses(product),
     // An oral tablet or capsule by FDA (or its NADAC name): the products that start at 30, a plain
     // one-month supply of a once-a-day medicine. Everything else priced per EA starts at 1 or at
@@ -792,6 +795,46 @@ ${provLines('medicare', m.records, m.inputs)}
 }
 
 /**
+ * Medicare Part D's total under the product's name (N7, decision 92), the block the app's card
+ * shows (totalBlock in src/app/app.js), after the product's own figures on every page, with or
+ * without a Medicare figure: a figure for the whole name is never set in this product's place.
+ * Its own data-figure, never "medicare"; never in the JSON-LD.
+ */
+function figTotal(f) {
+  const t = f.total;
+  if (!t) return '';
+  return html`<section class="fig fig-total" aria-labelledby="fig-tot">
+<h2 id="fig-tot" class="fig-label">${t.label}</h2>
+<p class="fig-value"><span class="amount amount-total" data-figure="partd-total">${t.amount}</span> ${chip(t.record.state)}${freshChips(f.stale.total)}</p>
+<p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>
+${t.lines.map((l) => html`<p class="fig-note" data-note="${l.key}">${l.text}</p>`)}
+${provLines('total', [t.record])}
+</section>`;
+}
+
+/**
+ * The name's totals for each data year the Part D file carries (N7, static pages only): year,
+ * total cost, claims and people with a claim, as CMS files them, "not filed" where CMS leaves a
+ * cell blank; then what the table is not, and its one source file.
+ */
+function totalsTable(f) {
+  const t = f.total;
+  if (!t || !t.years.length) return '';
+  const cell = (v, money) => (typeof v === 'number' ? (money ? formatFiledTotal(v) : formatCount(v)) : say('static.td.blank'));
+  const rows = t.years.map(([y, spend, claims, benes]) => html`<tr><th scope="row">${String(y)}</th><td class="num">${cell(spend, true)}</td><td class="num">${cell(claims)}</td><td class="num">${cell(benes)}</td></tr>`);
+  const rec = t.record;
+  return html`<table class="compare totals">
+<caption>${say('static.total.caption', { name: t.name })}</caption>
+<thead><tr><th scope="col">${say('static.th.year')}</th><th scope="col">${say('static.th.total')}</th><th scope="col">${say('static.th.claims')}</th><th scope="col">${say('static.th.benes')}</th></tr></thead>
+<tbody>
+${joinHtml(rows, '\n')}
+</tbody>
+</table>
+<p>${say('static.total.note')}</p>
+<p class="prov mono" data-prov="total-years">${say('static.total.source', { file: rec.source_file, pd_asof: rec.as_of_date || rec.effective_date, retrieved: rec.retrieved_date })}</p>`;
+}
+
+/**
  * F4, "NADAC + median Medicaid fee": our estimate for one fill, always estimated, never a cash
  * price; nothing is compared with it as a multiple. Withheld on a placeholder quantity (f4.held).
  */
@@ -897,7 +940,7 @@ ${figMedicare(f)}
 <hr class="rule">
 ${figCompare(f)}
 ${figF4(f)}
-${ladderHtml(f, g)}
+${figTotal(f)}${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
 <p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.placeholder ? null : f.qty)}`, say('list.add'), ' class="button"')}</p>
 </section>`;
@@ -1801,6 +1844,7 @@ ${classSection(model, f)}
 <section class="prose" aria-labelledby="h-medicare">
 <h2 id="h-medicare">${say('static.h2.medicare')}</h2>
 ${paragraphs(medicareProse(f))}
+${totalsTable(f)}
 ${medicareLinks(f)}
 </section>
 <section class="prose" aria-labelledby="h-f4">

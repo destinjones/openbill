@@ -1086,7 +1086,7 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
 test('"Data changed" and lastmod follow the data and PAGES_REWRITTEN, never a code commit', () => {
   const asked = [];
   const code = '2099-01-01';
-  // A data commit later than PAGES_REWRITTEN (2026-12-03 since decision 84), so the data date leads.
+  // A data commit later than PAGES_REWRITTEN (2026-12-09 since decision 92), so the data date leads.
   const at = { 'data/drugs.json': '2026-12-16', 'CITATION.cff': '2026-01-01' };
   const dates = siteDates((rel) => {
     asked.push(rel);

@@ -442,6 +442,26 @@ ${provLines(r.records, ref.inputs)}</section>`;
 }
 
 /**
+ * Medicare Part D's total under the card's name (N7, decision 92), or nothing: the label, the total
+ * as CMS files it with its state, the sentence that it is every strength and form under the name,
+ * "Medicare's price is not your price." and its source line. Its own data-figure, never "medicare":
+ * it is not the card's Medicare figure and nothing compares it. It comes after the card's own
+ * figures, with or without a Medicare figure: a figure for the whole name never stands in this
+ * product's place (decision 92).
+ */
+function totalBlock(s) {
+  const t = s.partd_total;
+  if (!t) return '';
+  const fresh = freshChip(freshness(t.record, SOURCE_INFO.partd, app.today));
+  return `<section class="fig fig-total" aria-labelledby="fig-tot">
+<h2 id="fig-tot" class="fig-label">${esc(t.label)}</h2>
+<p class="fig-value"><span class="amount amount-total" data-figure="partd-total">${esc(t.amount)}</span> ${chip(t.record.state)}${fresh ? ` ${fresh}` : ''}</p>
+${notYoursHtml()}
+${t.lines.map((l) => `<p class="fig-note" data-note="${esc(l.key)}">${esc(l.text)}</p>`).join('\n')}
+${provLines([t.record])}</section>`;
+}
+
+/**
  * "How the two compare" (s.compare). The multiple shows only on the plain and extreme forms, with
  * its estimated chip; a screen reader hears it as words ("13.1 times"), never "×". Every other form
  * says "Not compared" and why.
@@ -703,7 +723,7 @@ ${figurePharmacy(s)}
 ${figureMedicare(s, refPack)}
 <hr class="rule">
 ${compareBlock(s)}
-${f4Block(s)}`,
+${f4Block(s)}${totalBlock(s)}`,
     after: `${notesHtml(s)}
 <ul class="honesty">
 <li>${honestyLine('range')}</li>
@@ -1702,7 +1722,7 @@ ${v.routes.map(helpRouteHtml).join('\n')}
  * (typed it, or tapped a chip), which decides the quantity's words (qty.kicker.*, qty.phrase).
  */
 function cardOpts(set) {
-  return { partDContext: app.partDContext, fees: app.doc.medicaid_dispensing_fees, sources: app.doc.sources, date: app.priceDay, set: Boolean(set) };
+  return { partDContext: app.partDContext, fees: app.doc.medicaid_dispensing_fees, sources: app.doc.sources, totals: app.doc.part_d_totals, date: app.priceDay, set: Boolean(set) };
 }
 
 function summaryFor(product, qty, set) {
@@ -2340,7 +2360,7 @@ function runListSearch(query) {
   app.listResults = all;
   $('list-results').innerHTML = all.slice(0, RESULT_LIMIT).map((r) => listResultItem(r, q)).join('');
   const help = $('list-add-help');
-  const line = (l) => (l.href ? `<p><a href="${esc(safeHref(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a></p>` : `<p>${esc(l.text)}</p>`);
+  const line = searchLine;
   const ideas = (list) => list.map((i) => `<p><button type="button" class="suggest" data-query="${esc(i.query)}">${esc(i.text)}</button></p>`).join('');
   if (all.length) {
     const found = listFound(all, said, enterChoice(all));
@@ -2355,6 +2375,15 @@ function runListSearch(query) {
   }
   status.textContent = (screen.suggestions.length ? screen.suggestions.map((i) => i.text) : [screen.lines[0].text]).join(' ');
   help.innerHTML = `${ideas(screen.suggestions)}<p class="hint">${esc(screen.lines.at(-1).text)}</p>`;
+}
+
+/**
+ * One line of searchScreen() in the search help: a link for the report line; the Part D total's
+ * lines (N7) marked, so the total and "Medicare's price is not your price." read as one.
+ */
+function searchLine(l) {
+  if (l.href) return `<p><a href="${esc(safeHref(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a></p>`;
+  return l.key.startsWith('search.total') ? `<p class="search-total" data-line="${esc(l.key)}">${esc(l.text)}</p>` : `<p>${esc(l.text)}</p>`;
 }
 
 /** Adds a drug from the list's search at its card's starting amount; the focus stays in the search box. */
@@ -2506,7 +2535,7 @@ function runSearch(query) {
   const shown = all.slice(0, RESULT_LIMIT);
   app.allResults = all;
   $('results').innerHTML = shown.map((r) => resultItem(r, q)).join('');
-  const line = (l) => (l.href ? `<p><a href="${esc(safeHref(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a></p>` : `<p>${esc(l.text)}</p>`);
+  const line = searchLine;
   if (all.length) {
     // An alias: search.alias goes in the status, which is read out, and first, so the reader hears
     // that the brand is priced under its generic before the count of what matched (stage 2 review,

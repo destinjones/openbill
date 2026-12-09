@@ -30,6 +30,7 @@ import {
   OG_IMAGE,
   socialMeta,
   showcaseDescription,
+  pageDoc,
 } from '../build.js';
 import { unpackDrugs, linkRows } from '../src/core/pack.js';
 import { RULES, summarizeProduct, partDNameContext } from '../src/core/rules.js';
@@ -158,7 +159,10 @@ test('no external scripts, styles or fonts; no style= attributes, inline handler
   assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie|caches\.open|console\.(log|info|debug|warn|error)\s*\(/, 'the bundle stores and logs nothing');
 });
 
-test('the inline data unpacks to exactly data/drugs.json', () => {
+// Schema /5 (decision 92): the page carries data/drugs.json less the part_d_totals entries no card
+// and no search screen shows, and each kept entry as its spending record alone (pageDoc()). The rest
+// of the doc is byte for byte the data file's.
+test('the inline data unpacks to exactly pageDoc(data/drugs.json)', () => {
   const html = built.files['openbill.html'];
   const m = /<script type="application\/json" id="openbill-data">([\s\S]*?)<\/script>/.exec(html);
   assert.ok(m, 'openbill.html has the openbill-data block');
@@ -171,10 +175,16 @@ test('the inline data unpacks to exactly data/drugs.json', () => {
   const text = zlib.inflateRawSync(Buffer.from(desc.data, 'base64'));
   assert.equal(text.length, desc.json_bytes);
   assert.equal(crypto.createHash('sha256').update(text).digest('hex'), desc.sha256);
-  const doc = JSON.parse(read('data/drugs.json'));
+  const full = JSON.parse(read('data/drugs.json'));
+  const doc = pageDoc(full);
   const back = unpackDrugs(JSON.parse(text.toString('utf8')));
-  assert.deepStrictEqual(back, doc);
-  assert.equal(JSON.stringify(back), JSON.stringify(doc), 'same key order');
+  // Compare as text first: a deep diff of two 80 MB docs runs out of memory before it can report.
+  assert.ok(JSON.stringify(back) === JSON.stringify(doc), 'the inline data is pageDoc(data/drugs.json), same key order');
+  const { part_d_totals: kept, ...rest } = back;
+  const { part_d_totals: all, ...fullRest } = full;
+  assert.ok(JSON.stringify(rest) === JSON.stringify(fullRest), 'everything but part_d_totals is as in the data file');
+  assert.ok(Object.keys(kept).length > 0 && Object.keys(kept).length < Object.keys(all).length, 'the page keeps some totals, not all');
+  for (const [k, e] of Object.entries(kept)) assert.ok(JSON.stringify(e) === JSON.stringify({ spending: all[k].spending }), k);
 });
 
 test('the build block carries the build id, the source dates, the default card and the Try list', () => {

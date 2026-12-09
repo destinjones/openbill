@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
 import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidLadder, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
+import { summarizeProduct, partDTotal, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidLadder, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
 import { siblings, genericOption, SIBLING_LIMIT } from '../../src/core/related.js';
 import { askAtCounter, nadacFileDate } from '../../src/core/counter.js';
 import { citeNumber, asofView } from '../../src/core/cite.js';
@@ -48,7 +48,8 @@ const index = buildIndex(products, searchTables(doc));
 const NOT_YOURS = HONESTY.find((h) => h.id === 'not-your-price').parts.find((p) => p.strong).text;
 // summarizeProduct()'s options as the card passes them (cardOpts() in app.js): the fee table for F4,
 // the sources for the years its sentences name, and the page's date for the negotiated prices.
-const coreOpts = (o = {}) => ({ partDContext, fees: doc.medicaid_dispensing_fees, sources: doc.sources, date: TODAY, ...o });
+// totals: the name's Part D total (N7, decision 92), as the page passes it (app.js coreOpts).
+const coreOpts = (o = {}) => ({ partDContext, fees: doc.medicaid_dispensing_fees, sources: doc.sources, totals: doc.part_d_totals, date: TODAY, ...o });
 /** A date this many days after an ISO date. */
 const dayAfter = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 /** A product can leave NADAC in any week: a test about one named product says so and skips. */
@@ -338,7 +339,11 @@ test('the hero: both figures, how they compare and their chips are visible witho
     };
   });
   expect(box.scrollY).toBe(0);
-  expect(box.sections).toEqual(['fig', 'fig', 'spread', 'f4']);
+  // After the F4 estimate, the name's Part D total when the showcase has one (N7, decision 92):
+  // Aripiprazole is a name CMS files on one row of its own, so it does in the data of 2026-12-02.
+  const total = partDTotal(byName.get(DEFAULT).rows, doc.part_d_totals);
+  expect(box.sections).toEqual(['fig', 'fig', 'spread', 'f4', ...(total ? ['fig'] : [])]);
+  if (total) await expect(page.locator('#figures > section:last-of-type')).toHaveClass(/\bfig-total\b/);
   expect(box.f4Next, 'F4 comes straight after the comparison').toBe(true);
   for (const [sel, b] of box.figures) {
     expect(b, `${sel} exists`).not.toBeNull();
@@ -914,6 +919,60 @@ test('FX-09: a name NADAC does not have says so, with the reason and the missing
     await page.locator('#q').fill('imbruvica');
     await expect(page.locator('.search')).toContainText(mfp.text);
   }
+});
+
+// N7 (decision 92): what Part D spent under a name, even where NADAC has no price.
+test('N7: REVLIMID has no NADAC product, and the screen says what Part D spent under the name, gross, and that it is not your price', async ({ page }) => {
+  const screen = searchScreen(index, 'revlimid', { today: TODAY });
+  test.skip(screen.kind !== 'missing' || !screen.total, 'REVLIMID has a NADAC product, or no total, in this data (decision 55)');
+  await open(page, PAGE);
+  await page.locator('#q').fill('REVLIMID');
+  await expect(page.locator('#search-status')).toContainText(screen.lines[0].text);
+  const lines = page.locator('.search .search-total');
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(0)).toHaveText(`Medicare Part D total cost in 2024, under the name Revlimid: ${screen.total.amount} (filed). ${NOT_YOUR_PRICE}`);
+  await expect(lines.nth(1)).toHaveText('All strengths and forms under the name Revlimid. Gross, before rebates. Includes what patients paid.');
+  await expect(lines.nth(2)).toHaveText(screen.lines.find((l) => l.key === 'search.total.source').text);
+  await expect(page.locator('#results button.result')).toHaveCount(0);
+  // The generic name is not the brand: no total.
+  await page.locator('#q').fill('lenalidomide');
+  await expect(page.locator('#search-status')).toContainText(searchScreen(index, 'lenalidomide', { today: TODAY }).lines[0].text);
+  await expect(page.locator('.search .search-total')).toHaveCount(0);
+});
+
+test('N7: a card shows the name\'s Part D total after its own figures, with or without a Medicare figure, with the not-your-price line and its source', async ({ page }) => {
+  const OZEMPIC = 'OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN';
+  const withFigure = [OZEMPIC].find((n) => byName.has(n) && partDTotal(byName.get(n).rows, doc.part_d_totals) && !summary(byName.get(n)).reference.missing);
+  const withoutFigure = products.find((p) => partDTotal(p.rows, doc.part_d_totals) && summary(p).reference.missing);
+  test.skip(!withFigure || !withoutFigure, 'no card of each kind in this data (decision 55)');
+  await open(page, PAGE);
+  for (const name of [withFigure, withoutFigure.name]) {
+    const t = partDTotal(byName.get(name).rows, doc.part_d_totals);
+    await page.goto(PAGE + hashFor(name));
+    await expect(page.locator('#card-title')).toHaveText(name);
+    const sec = page.locator('#figures .fig-total');
+    await expect(sec).toHaveCount(1);
+    await expect(sec.locator('[data-figure="partd-total"]')).toHaveText(t.amount);
+    await expect(sec.locator('h2')).toHaveText(t.label);
+    await expect(sec).toContainText(`All strengths and forms under the name ${t.name}. Gross, before rebates. Includes what patients paid.`);
+    await expect(sec.locator('.not-yours')).toHaveText(NOT_YOURS);
+    await expect(sec.locator('.prov')).toContainText(t.record.source_file);
+    // Never a multiple, never per unit.
+    await expect(sec).not.toContainText('×');
+    await expect(sec).not.toContainText(' times ');
+    // After the comparison and the F4 estimate: a figure for the whole name never stands in this product's place.
+    const order = await page.locator('#figures').evaluate((el) => [...el.children].map((k) => k.className));
+    const at = order.findIndex((c) => /\bfig-total\b/.test(c));
+    expect(at, `${name}: ${order.join(' / ')}`).toBeGreaterThan(order.findIndex((c) => /\bspread\b/.test(c)));
+    expect(at, `${name}: ${order.join(' / ')}`).toBeGreaterThan(order.findIndex((c) => /\bfig-medicare\b/.test(c)));
+    // The line right after the figure, so the first screen's edge never parts them.
+    expect(await sec.evaluate((el) => el.querySelector('.fig-value').nextElementSibling.className)).toBe('not-yours');
+  }
+  // A product with no total shows no block.
+  await page.goto(PAGE + hashFor(DEFAULT === 'ARIPIPRAZOLE 10 MG TABLET' && byName.has(METFORMIN) ? METFORMIN : DEFAULT));
+  await expect(page.locator('#card-title')).toBeVisible();
+  const metTotal = byName.has(METFORMIN) ? partDTotal(byName.get(METFORMIN).rows, doc.part_d_totals) : null;
+  await expect(page.locator('#figures .fig-total')).toHaveCount(metTotal ? 1 : 0);
 });
 
 test('FX-09: no match says so with the hint, and a short brand gets no other medicine as a suggestion', async ({ page }) => {
@@ -1984,7 +2043,10 @@ test('"Medicare’s price is not your price." sits beside every Medicare figure'
       return kids.findIndex((k) => k.classList.contains('not-yours')) > kids.findIndex((k) => k.classList.contains('fig-value'));
     });
     expect(after, name).toBe(true);
-    await expect(page.locator('#figures .not-yours')).toHaveCount(1);
+    // Once per Medicare block: the figure's, and the name's Part D total's when the card shows one (N7).
+    const total = partDTotal(byName.get(name).rows, doc.part_d_totals);
+    await expect(page.locator('#figures .not-yours')).toHaveCount(total ? 2 : 1);
+    if (total) await expect(page.locator('.fig-total .not-yours')).toHaveText(NOT_YOURS);
     await openPanel(page);
     await expect(page.locator('#panel-body .not-yours').first()).toHaveText(NOT_YOURS);
     await openPanel(page);

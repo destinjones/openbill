@@ -337,6 +337,15 @@ a:hover {
   font-size: 1.5rem;
 }
 
+/* Medicare Part D's total under the name (N7, decision 92): a figure for a whole name, set smaller. */
+.fig-total {
+  border-top: 1px solid var(--rule);
+}
+
+.fig-value .amount-total {
+  font-size: 1.5rem;
+}
+
 .unknown {
   font-size: 1.5rem;
   font-weight: 600;
@@ -728,6 +737,13 @@ a:hover {
 .compare .num {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+/* N7: the name's Part D totals by year. */
+.totals caption {
+  margin: 0 0 4px;
+  text-align: left;
+  font-weight: 600;
 }
 
 .compare td.num {

@@ -17,7 +17,9 @@ import { packDrugs, packedText, linkRows } from './src/core/pack.js';
 import { esc, safeHref } from './src/core/esc.js';
 import { REPO_URL, APP_NAME, SITE_URL } from './src/core/config.js';
 import { STATE_INFO, PRICE_STATES } from './src/core/provenance.js';
-import { RULES, summarizeProduct, partDNameContext } from './src/core/rules.js';
+import { RULES, summarizeProduct, partDNameContext, partDTotal } from './src/core/rules.js';
+import { groupProducts, buildIndex, searchTables, searchScreen } from './src/core/search.js';
+import { totalUnderName } from './src/core/totals.js';
 import { say, SLOTS, fill as fillSlot, HONESTY } from './src/core/words.js';
 import { formatMoney, formatCount } from './src/core/money.js';
 import { hashFor } from './src/core/hash.js';
@@ -1415,6 +1417,38 @@ function sourceDates(doc) {
 }
 
 /**
+ * The doc the page carries (decision 92): data/drugs.json with part_d_totals cut to what the page
+ * shows. An entry stays when a card shows it (partDTotal() of the product's rows) or the search
+ * shows it for a name NADAC does not have (searchScreen()'s total for the name), and it keeps only
+ * its spending record. Claims, beneficiaries, the per-claim and per-beneficiary averages and the
+ * five years are for the static drug pages, which read data/drugs.json itself. Every other key is
+ * the doc's own, in its order. A doc without the table is returned as it is.
+ * @param {object} doc
+ * @returns {object}
+ */
+export function pageDoc(doc) {
+  const totals = doc && doc.part_d_totals;
+  if (!totals || typeof totals !== 'object' || Array.isArray(totals)) return doc;
+  const keep = new Set();
+  const products = groupProducts(linkRows(doc));
+  for (const p of products) {
+    const t = partDTotal(p.rows, totals);
+    if (t) keep.add(t.key);
+  }
+  const index = buildIndex(products, searchTables(doc));
+  for (const name of Object.keys(doc.fda_names || {}).sort()) {
+    if (!totalUnderName(totals, name)) continue;
+    const screen = searchScreen(index, name);
+    if (screen.total) keep.add(screen.total.key);
+  }
+  const out = {};
+  for (const k of Object.keys(doc)) {
+    out[k] = k === 'part_d_totals' ? Object.fromEntries(Object.keys(totals).filter((n) => keep.has(n)).map((n) => [n, { spending: totals[n].spending }])) : doc[k];
+  }
+  return out;
+}
+
+/**
  * Encode the packed data for the page: the JSON text of packDrugs(doc), a chunk to a line
  * (packedText, so the page can unpack the chunks that have arrived while the rest downloads),
  * compressed with deflateRaw (dynamic Huffman codes) and base64-encoded, wrapped in a small JSON
@@ -1558,7 +1592,7 @@ export function buildAll() {
   if (/<\/style/i.test(css)) throw new Error('styles.css contains "</style"');
   const { code: bundled, modules } = bundle();
   const code = pageScript(bundled);
-  const { descriptor } = encodeData(doc);
+  const { descriptor } = encodeData(pageDoc(doc));
 
   const buildInfo = {
     build_id: buildId,

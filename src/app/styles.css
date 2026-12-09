@@ -752,6 +752,17 @@ html[data-ready="error"] .try {
   margin-top: 2px;
 }
 
+/* Medicare Part D's total under the card's name (N7, decision 92): a figure for a whole name, not
+   for this product, so set smaller than the card's own figures. */
+
+.fig-total {
+  border-top: 1px solid var(--rule);
+}
+
+.fig-value .amount-total {
+  font-size: 1.5rem;
+}
+
 /* NADAC + median Medicaid fee (F4): our estimate, set smaller than the two filed figures above it. */
 
 .f4 {
