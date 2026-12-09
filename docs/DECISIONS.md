@@ -470,6 +470,8 @@ were correct. Identity stays the FDA NDC Directory alone (decision 14). The meas
 
 *Amended by [decision 63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01) and [decision 64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02): a start of 1 for lack of a package size is a placeholder that shows no multiple, estimate or paid difference; a product whose FDA-listed packages all hold one count under 30 starts at that count.*
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): a start of 1 that is a placeholder gives way to Medicaid's average fill for the product where one is known.*
+
 **Context.** A pack total needs a quantity before the reader types one. NADAC prices a drug per
 EA (a tablet, capsule or other single unit), per ML or per GM. For a liquid, a cream or a pen,
 1 mL or 1 g is rarely what anyone is given, and a guessed amount would be a number without a
@@ -1206,6 +1208,8 @@ the brief's house-rule sentences at all.
 
 *Amended by [decision 63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01) and [decision 64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02): a start of 1 with no package size is a placeholder; an oral solid whose FDA-listed packages all hold one count under 30 starts at that count, before 30, 60 and 90.*
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): a product priced per EA that is not an oral solid starts at Medicaid's average fill where one is known, not at 1; an oral solid keeps 30 and shows the fill on a line of its own.*
+
 **Context.** [Decision 23](#23-starting-quantity-30-per-ea-one-package-per-ml-or-gm-when-fda-agrees-else-1)
 started every product priced per EA at 30, a month of a once-a-day tablet. NADAC prices kits,
 pens, syringes, vials, patches, inhalers and suppositories per EA too, so a kit opened at
@@ -1284,6 +1288,8 @@ again, as decision 41 first had them.
 ## 49. Starting quantity: case packs, tablets and films under the tongue, FDA listing outliers
 
 *Amended by [decision 63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01) and [decision 64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02): the wholesale-pack and outlier rules stand; a start that rests on none of them is a placeholder, and an FDA count under 30 comes first.*
+
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): the wholesale-pack and outlier rules stand; a placeholder start gives way to Medicaid's average fill where one is known.*
 
 **Context.** Three cases in [decision 48](#48-starting-quantity-by-dosage-form-preview-images-stay-png)'s
 starting quantities, in the 2026-10-14 build, went back to the owner:
@@ -2245,6 +2251,8 @@ shared. Labels cannot drift between the card, the drug pages and the press kit.
 
 ## 63. A placeholder quantity shows no multiple, no estimate and no paid difference (FX-01)
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): a placeholder whose product has Medicaid's average fill starts at the fill instead, held in the same way (no multiple, no estimate, no paid difference) until the reader taps or types an amount.*
+
 **Context.** A product with nothing to say how much one package holds started at 1 (decision 23), and
 the card then computed a paid multiple and an estimate against that 1 and called it "this pack": a
 reader who typed $400 for an inhaler saw 128 times where the real 60 doses give about 2 times.
@@ -2268,6 +2276,8 @@ r/pharmacy review raised the multiples; the audit found these.
 a total waits for their amount.
 
 ## 64. A product starts at FDA's package count when it is under 30 (FX-02)
+
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): an oral solid that starts at FDA's count also shows Medicaid's average fill on a line; the fill never changes its start.*
 
 **Context.** Oral solids started at 30 even when FDA lists a package of 1, 4 or 20, so a one-dose
 antiviral opened at 30 doses and its paid comparison read 97% less.
@@ -3117,6 +3127,8 @@ the data it is given.
 
 *Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): the insurance line is right under the ladder's rows too; an amount at a range's end is "the same, to the cent, as" that end; `paidLadder()` has no `qtyState`, and methodology.html's example is built with it.*
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): at Medicaid's average fill the paid difference and the ladder are held, as on a placeholder.*
+
 **Context.** The card's field "What were you charged?" gave one sentence: the reader's amount as a
 dollar difference from the average invoice price (NADAC) for the same quantity ([decision
 69](#69-the-owners-calls-in-stage-2-the-defaults-and-their-alternatives), call 6). It did not show
@@ -3280,6 +3292,8 @@ section, also in the drug pages' `LINKED_ANCHORS`.
 ## 86. Every card's first screen, after the sweep (F-C); FX-12's last items
 
 *Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): a link to another strength carries the quantity only, never the amount (owner call 3), and the WebKit sweep finishes: WebKit blocks a page's navigations after the 200th, so the sweep opens a fresh page every 150 cards.*
+
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): the sweep holds with the fill cards, whose two totals are set smaller and whose brand's generic is per unit until the reader sets the amount; the do-not-switch line leaves the row on TRUVADA 200 MG-300 MG TABLET alone.*
 
 **Context.** The stage 2 behaviour review (F-C) found two problems at 360×780. "Medicare's price is
 not your price." ended below the first screen on GLUCAGON 1 MG EMERGENCY KIT. How the two compare
@@ -4521,3 +4535,219 @@ measurements), run on 2026-12-09.
 
 **Consequences.** `tests/perf.test.js`: `GZIP_BUDGET` = 1,122,932, with this decision in its
 message. A later stage that adds bytes measures against this figure.
+
+## 94. Owner call: Medicaid's average fill (N4)
+
+*Amends [decision 23](#23-starting-quantity-30-per-ea-one-package-per-ml-or-gm-when-fda-agrees-else-1),
+[48](#48-starting-quantity-by-dosage-form-preview-images-stay-png),
+[49](#49-starting-quantity-case-packs-tablets-and-films-under-the-tongue-fda-listing-outliers),
+[63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01),
+[64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02),
+[85](#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2) and
+[86](#86-every-cards-first-screen-after-the-sweep-f-c-fx-12s-last-items): a placeholder 1 gives way
+to Medicaid's average fill where one is known.*
+
+**Context.** 1,170 cards started at a placeholder 1 (decisions 63 and 86): products that are not an
+oral tablet or capsule and have no one package amount in FDA's NDC Directory, such as inhalers,
+suspensions, gels, eye drops and kits. Each showed the price of 1 gram, 1 mL or 1 each and compared
+nothing until the reader typed the amount on their label. N4 asked for real fill sizes for these.
+CMS's State Drug Utilization Data has them: state Medicaid programs report, per NDC and quarter, the
+units they reimbursed and on how many prescriptions (fact sdud-01). Units over prescriptions is the
+average amount of one Medicaid prescription.
+
+**Decision.**
+
+*The data (schema `openbill.drugs/5`, no bump).*
+- `tools/fetch_sdud.py` finds State Drug Utilization Data's yearly datasets through the
+  data.medicaid.gov metastore and downloads the national rows (State `XX`) of the newest four
+  quarters: 2025 Q3 to 2026 Q2, 319,800 rows, 81,832 of them suppressed. It also downloads the
+  Medicaid Drug Rebate Program's unit type for each NDC and quarter (331,263 rows). Both are cached
+  with the manifest, checked row by row, and run by `fetch_all.py`.
+- `build_drugs.py` sums, per NDC, the unsuppressed rows' Units Reimbursed, Number of Prescriptions
+  and Total Amount Reimbursed over the four quarters and both utilization types. It writes them on
+  the row as `medicaid_use`: three `filed` records (`units` per the NDC's unit type, `prescriptions`
+  per prescription, `reimbursed` in dollars), the rebate program's `unit_types` and the count of
+  `suppressed_rows`. The key is optional, so `/5` gains it with no bump; `tests/data.test.js` holds
+  its contract. Today 27,793 rows carry it: 24,100 with prescriptions, 3,693 with every row
+  suppressed.
+- Two sources join `sources` and `SOURCE_INFO`: `sdud` (quarterly; stale 242 days after the newest
+  quarter ends, since CMS posted 2026 Q2 147 days after it ended) and `mdrp` (quarterly; stale after
+  183 days). They are in the methodology's source table and the footer, after the fee table.
+
+*The rule* (`medicaid-fill`, `medicaidFill()` in `src/core/rules.js`, through `deriveRecord()`). A
+product's fill is units ÷ prescriptions, summed over its NDCs whose one rebate program unit type is
+NADAC's unit (`MDRP_UNIT_FOR`: TAB, CAP, TDP, SUP and EA count as each; ML and GM as themselves;
+fact sdud-03). The record is `derived`, keeps the exact quotient and names its two inputs. There is
+no fill, and the card says why, when:
+
+| code | when | placeholders | oral solids |
+|---|---|---|---|
+| `no_data` | no NDC of the product has rows | 21 | 97 |
+| `suppressed` | every row is suppressed, under 11 prescriptions (fact sdud-02) | 51 | 164 |
+| `mixed_units` | NADAC prices the NDCs in different units | 12 | 0 |
+| `units_disagree` | NDCs in another unit carry over a tenth of the prescriptions (`FILL_AGREE_SHARE` 0.9) | 85 | 8 |
+| `few_prescriptions` | under 11 prescriptions in all | 0 | 0 |
+| `below_package` | under half of FDA's smallest package in NADAC's unit (not for oral solids), or under 0.1 | 8 | 0 |
+| `above_ceiling` | over 10 times FDA's largest package, or over 1,000 each, 5,000 mL or 1,000 g | 0 | 0 |
+| `dollars_disagree` | the amount reimbursed is under a quarter of NADAC's price for the same units, or, less $22.17 a prescription, over 20 times it | 11 | 13 |
+
+The last check catches units that are not NADAC's although the unit type is: AVONEX 30 MCG/0.5 ML
+SYRINGE KIT (4 PACK) is counted per syringe where NADAC prices the kit (0.24 times NADAC's price),
+and XCOPRI's dose packs, VOQUEZNA TRIPLE PAK and ORIAHNN per pack where NADAC prices a tablet or
+capsule (24 to 76 times, after the fee allowance). Total Amount Reimbursed includes the dispensing fee and every payer's
+share (fact sdud-04), so the fee allowance is the highest state fee in CMS's table, Alaska's upper
+tier (fact mcd-14). The check also refuses 13 oral solids' lines: ten where the amount is far
+above NADAC's price, such as new generics of dapagliflozin, teriflunomide and tofacitinib (23 to
+72 times), and ISRADIPINE 5 MG CAPSULE and UNITHROID 25 MCG TABLET, under a quarter of it. Their
+line goes, and the card is unchanged. Today 982 cards start at the fill (529 per each, 208 in grams, 245 in mL),
+188 stay placeholders, and 3,285 oral solids show the fill on a line.
+
+*The card at the fill.* `defaultQuantity()` gives `start: 'fill'` to a placeholder whose product has
+a fill. The card starts at the fill rounded to one decimal, and:
+- the first chip, pressed, reads "11.6 g, average Medicaid fill" (`qty.chip.fill`; its aria-label
+  spells the amount and says it is the average amount of one Medicaid prescription), 44 px tall;
+- the kicker reads "For 11.6 grams, Medicaid's average fill" and the note under the chips "This is
+  Medicaid's average fill, not your prescription. Check your label.";
+- under the chips: "Medicaid's average fill 11.6 g", its `derived` chip, and the source lines of its
+  units reimbursed and prescriptions;
+- nothing is compared until the reader taps a chip or types an amount, as on a placeholder (decision
+  63): no multiple ("This is Medicaid's average fill, not your amount. Enter the amount on your
+  label to compare."), no NADAC + median Medicaid fee estimate, no paid difference and no ladder
+  (decision 85), and "Use this number" quotes no total;
+- the two totals are set at 1.5rem, the size of a per-unit figure, until the reader sets the amount;
+- a brand's generic is given per unit, with no gap line, and the class A link opens the generic at
+  its own start (`cardGeneric()` in `src/core/related.js`; the search's second line likewise): the
+  fill is the brand's, not the generic's;
+- "this pack" appears nowhere: `{qty_phrase}` is "Medicaid's average fill of 11.6 grams";
+- My list keeps the row at the fill as a stand-in, "Medicaid's average fill, not your
+  prescription", and adds no total for it.
+
+A placeholder with no fill keeps its own sentence and adds "Medicaid's average fill: We don't know
+yet." and the code's reason. An oral tablet or capsule keeps 30, 60 and 90 (and FDA's count,
+decision 64) and says under the chips "Medicaid's average fill for this product: 52.0 tablets",
+`derived`, with its sources; it never changes the quantity. The details panel gives the fill, or why
+there is none, on every card.
+
+*The static pages.* A drug page keeps its own start (`fillStart: false`) and adds a second total,
+"At Medicaid's average fill, 11.6 g", with its provenance and the fill's line and chip.
+
+*The page carries less.* `pageDoc()` drops `medicaid_use` from the rows. The lowest NDC of each
+product whose card uses the fill carries `medicaid_fill`: the two summed records without their
+reasons, which the page writes again from how many NDCs were summed; or, for a placeholder with data
+and no fill, `{ missing, code, reason }`. The dollars check is done at build time, so a fill it
+refuses ships as missing.
+
+*The fold* (decisions 70 and 86). The first sweep of the fill cards found "Medicare's price is not
+your price." below 780 px on 21 cards, all brand inhalers and eye drops with a generic row (lowest
+884 px, SPIRIVA HANDIHALER 18 MCG CAP): the generic's total at the brand's fill made the row longer,
+and the three-digit ranges wrapped. With the generic per unit and the totals set smaller at the
+fill, no card has its first figure, its Medicare figure or the line below the first screen, in
+Chromium or WebKit (lowest line 772 px, ADVAIR HFA 115-21 MCG INHALER). How the two compare ends
+below it on 1,451 cards. The do-not-switch line now leaves the row on 1 of 452 class A cards, TRUVADA
+200 MG-300 MG TABLET; SPIRIVA HANDIHALER fits with it in the row.
+
+*Spot checks (decision 12).* 16 entries, read on 2026-12-09 from the cached files and from the live
+datastore, which agreed to the last digit: units, prescriptions and amount reimbursed (`sdud-*`)
+and the unit type (`mdrp-*`) of ALBUTEROL HFA 90 MCG INHALER's 66993001968, FLUTICASONE PROP 50 MCG
+SPRAY's 60505082901, AMOXICILLIN 400 MG/5 ML SUSP's 00143988701 and DICLOFENAC SODIUM 1% GEL's
+43598097710. `tests/spotchecks.test.js` wants at least 8 `sdud` and 2 `mdrp`. Their hand check:
+
+| product | units | prescriptions | NDCs summed | fill | chip |
+|---|---|---|---|---|---|
+| ALBUTEROL HFA 90 MCG INHALER | 123,706,027.862 g | 10,618,864 | 10 of 11 with rows (one counted per each) | 11.6496… | 11.6 g |
+| AMOXICILLIN 400 MG/5 ML SUSP | 804,278,366.725 mL | 5,054,108 | 18 of 18 | 159.1336… | 159.1 mL |
+| DICLOFENAC SODIUM 1% GEL | 401,778,528.217 g | 3,048,998 | 10 of 10 | 131.7740… | 131.8 g |
+| FLUTICASONE PROP 50 MCG SPRAY | | | | none: NADAC prices 6 NDCs per gram and 6 per mL | |
+
+ATORVASTATIN 20 MG TABLET keeps 30 with "Medicaid's average fill for this product: 52.0 tablets"
+(194,775,804.497 over 3,746,284). [HAND-CHECK.md](HAND-CHECK.md#stage-4-medicaids-average-fill)
+gives the rows to read.
+
+*The load budget (decision 78).* `openbill.html` is 1,171,443 bytes gzipped, 48,511 more than
+before N4 and inside decision 93's budget of 1,122,932 plus 5% (1,179,078); the headroom left is
+7,635 bytes. `tools/measure.mjs 5`, served by `tools/serve-gz.mjs`, the page before N4 (base) and
+this build (107fd0a164c0) in two runs, one in each order, medians of five:
+
+| profile | first card, base | first card, N4 | longest task, base | longest task, N4 | CLS |
+|---|---|---|---|---|---|
+| phone, 6× CPU, slow 4G | 8,395 / 8,238 ms | 8,310 / 7,909 ms | 510 / 475 ms | 435 / 311 ms | 0 |
+| phone, 6× CPU, no network | 2,831 / 2,667 ms | 2,745 / 2,697 ms | 312 / 307 ms | 292 / 283 ms | 0 |
+| desktop | 361 / 342 ms | 376 / 361 ms | 80 / 81 ms | 80 / 82 ms | 0 |
+
+The phone's first card is inside 8,395 ms, its longest task under 600 ms and CLS under 0.1. The
+fill adds one small record to a product's lowest NDC and nothing to the first card's work.
+
+**Owner calls.**
+1. Two sources. Default: State Drug Utilization Data for the units and prescriptions, and the
+   rebate program's unit type to tell which units are NADAC's. Alternatives: Part D's claims and
+   dosage units (a name-wide figure, not a product's); or FDA's package sizes alone, which give no
+   amount for 1,170 cards.
+2. How many prescriptions must agree on the unit. Default: 0.9 of them (`FILL_AGREE_SHARE`, the
+   Part D join's majority share), the others left out of the sums. Alternatives: every NDC must
+   agree, which takes the fill from 19 more cards and 5 more lines; or any share, which would mix
+   units.
+3. The floor and the ceiling. Default: half of FDA's smallest package and 10 times its largest, in
+   NADAC's unit, and 1,000 each, 5,000 mL or 1,000 g. Alternatives: no FDA check, which lets a unit
+   ten times too small through; or a ceiling at FDA's largest package, which refuses real fills of
+   several tubes.
+4. The dollars check. Default: refuse under a quarter of NADAC's price for the same units, or over
+   20 times it after $22.17 a prescription. Alternatives: no check, which shows AVONEX at a fill of
+   4.4 syringes as kits and XCOPRI's packs as tablets; or a tighter factor, which also refuses new
+   generics Medicaid pays well above NADAC. VOQUEZNA DUAL PAK, at 15 times, gets through (open
+   issue).
+5. What is held at the fill. Default: everything a placeholder holds (decision 63), until the reader
+   taps or types. Alternative: compare at the fill, which would put a multiple on an amount no one
+   was prescribed.
+6. The chip. Default: "11.6 g, average Medicaid fill", one decimal, the record exact. Alternatives:
+   a whole number, which reads as a package; or "Medicaid average: 11.6 g".
+7. Oral tablets and capsules. Default: keep 30, 60 and 90 (decisions 48 and 64) and show the fill on
+   a line. Alternative: start them at the fill too, which moves the showcase off 30 (decision 36).
+8. My list. Default: a row at the fill is a stand-in with its own line and no total, as a
+   placeholder's. Alternative: add the fill's total to the sum.
+9. What the page carries. Default: one `medicaid_fill` per product, records without their reasons;
+   the dollars check at build time. Alternative: the rows' `medicaid_use`, about four times the bytes.
+10. The static pages. Default: keep their start and add a second total at the fill. Alternative:
+    start them at the fill, which changes every page's headline figure and its preview image.
+11. Freshness. Default: the two sources' cadence and stale limits in `SOURCE_INFO` and on the
+    methodology page; the card's fill line carries its chip and dates but no freshness chip, since
+    the fill is an average over a year. Alternative: a freshness chip on the line.
+12. The kicker's cap. Default: 56 characters for "For {qty} {unit_plural}, Medicaid's average fill"
+    (the others are 40). Alternative: "For 11.6 g, Medicaid's fill", which drops "average".
+13. The fold at the fill. Default: the two totals at 1.5rem and the brand's generic per unit until
+    the reader sets the amount; both are for an amount the reader did not set. Alternatives: move
+    the generic row below the figures on fill cards; or shorten the source lines, which every card
+    shares.
+
+**Sources.** State Drug Utilization Data 2025 and 2026 (data.medicaid.gov, modified 2026-11-24) and
+CMS's page about it (https://www.medicaid.gov/medicaid/prescription-drugs/state-drug-utilization-data),
+facts:
+- sdud-01: states report, per NDC and quarter, the units reimbursed, the number of prescriptions
+  and the amounts reimbursed for covered outpatient drugs; State `XX` is the national total.
+- sdud-02: counts under 11 are suppressed.
+- sdud-03: units are counted in the NDC's unit type in the Medicaid Drug Rebate Program.
+- sdud-04: Total Amount Reimbursed is Medicaid's and other payers' amount together, dispensing fees
+  included.
+- mcd-14: CMS's quarterly table of state reimbursement, whose highest standard fee is $22.17
+  (Alaska).
+
+Drug Products in the Medicaid Drug Rebate Program (data.medicaid.gov, modified 2026-11-09); NADAC
+of 2026-12-02; FDA NDC Directory of 2026-12-02.
+
+**Consequences.**
+- `tools/fetch_sdud.py` (new), `fetch_all.py`, `cachelib.py`; `build_drugs.py` `read_sdud()`,
+  `read_mdrp_unit_types()`, `medicaid_use_block()` and `counts.medicaid_use`;
+  `reverify_spotchecks.py` lists the new entries for a person.
+- `src/core/rules.js`: `medicaidFillInputs()`, `medicaidFill()`, `fillInputRecords()`,
+  `formatFillAmount()`, the `FILL_*` constants and `MDRP_UNIT_FOR`, `defaultQuantity()`'s
+  `fill`, `fill_chip` and `fill_use`, and `summarizeProduct()`'s `fillStart`; `cardGeneric()` in
+  `related.js`; `cite.js`, `counter.js` and `list.js` treat the fill as held; 29 slots in
+  `words.js`; `SOURCE_INFO.sdud` and `.mdrp`; `quality.js` counts the fills for
+  `docs/DATA-QUALITY.md`, and `tools/sweep_rules.mjs` the cards each start reaches.
+- `build.js` `pageDoc()`, `pageRow()` and `pageFills()`; app.js `fillInfoHtml()`,
+  `fillPanelHtml()`, `fillSize()` and `genericQty()`; drugpage.js `fillFacts()`; the
+  methodology's `#medicaid-fill` and its two sources.
+- `tests/fill.test.js` (new, with the refusals and the suppressed path), the pipeline fixtures
+  `sdud.csv` and `mdrp.csv`, and the pins in `rules`, `told`, `totals`, `data`, `pipeline`,
+  `spotchecks`, `quality`, `site`, `sources`, `words`, `cite`, `list`, `generic` and `build`; the
+  browser checks of the chip (its text, 44 px, no "this pack"), the lines, the held multiple, the
+  generic row and the fold forms at the fill.

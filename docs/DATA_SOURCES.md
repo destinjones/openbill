@@ -6,10 +6,10 @@ Every number in `data/drugs.json` comes from one of the files below, read by
 on the server; `--offline` never touches the network; `--force` downloads again).
 
 The source ids (`nadac`, `fda_ndc`, `partd`, `asp_limits`, `asp_crosswalk`, `mfp`,
-`medicaid_fees`) are the keys of `sources` in `data/drugs.json` and of the manifest. Dates below
-are those of the files in the current build (NADAC as of 2026-12-02), retrieved 2026-12-03
-(`nadac`, `fda_ndc`, `mfp`), 2026-11-08 (`medicaid_fees`) and 2026-10-18 (`partd`, `asp_limits`,
-`asp_crosswalk`). `retrieved_date` is the UTC date of the download. One source is not read by a
+`medicaid_fees`, `sdud`, `mdrp`) are the keys of `sources` in `data/drugs.json` and of the
+manifest. Dates below are those of the files in the current build (NADAC as of 2026-12-02),
+retrieved 2026-12-03 (`nadac`, `fda_ndc`, `mfp`), 2026-12-09 (`sdud`, `mdrp`), 2026-11-08
+(`medicaid_fees`) and 2026-10-18 (`partd`, `asp_limits`, `asp_crosswalk`). `retrieved_date` is the UTC date of the download. One source is not read by a
 script at all: the state dispensing fees are transcribed by hand into
 `tools/sources/medicaid_dispensing_fees.csv`, and the PDF is cached only to prove the
 transcription is of that file.
@@ -23,13 +23,17 @@ transcription is of that file.
 | `asp_crosswalk` | ASP NDC-HCPCS crosswalk | CMS | `october-2026-ndc-hcpcs-crosswalk-final.zip` | quarter 2026-10-01/2026-12-31; posted 2026-09-17 | 7,403 NDC lines |
 | `mfp` | Medicare negotiated prices ("maximum fair prices") | CMS, Medicare Drug Price Negotiation Program | `selected-drug-list-mfp-data-file-20261125.zip` (60.3 KB; served as `cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip`) | file of 2026-11-25; prices from 2026-01-01, 2027-01-01 and 2028-01-01 | 736 rows, 200 NDC-9s with a row that applies, 39 selected drugs |
 | `medicaid_fees` | State Medicaid dispensing fees (hand transcription) | CMS, medicaid.gov | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` (536.0 KB, 32 pages) | quarter ending September 2026; posted 2026-10-22 | 53 entries (50 states, DC, Guam, Puerto Rico) |
+| `sdud` | State Drug Utilization Data, national rows (State XX) | CMS, via data.medicaid.gov | `sdud-national-2025q3-2026q2.csv` (27.7 MB, assembled from the 2025 and 2026 datasets) | 2025 Q3 to 2026 Q2 (2025-07-01/2026-06-30); datasets modified 2026-11-24 | 319,800 national rows (81,832 suppressed), 50,908 NDCs; 27,793 NADAC rows |
+| `mdrp` | Drug Products in the Medicaid Drug Rebate Program: NDC, year, quarter, unit type | CMS, via data.medicaid.gov | `mdrp-unit-types-2025q1-2026q3.csv` (7.5 MB) | 2025 Q1 to 2026 Q3; dataset modified 2026-11-09 | 331,263 rows, 54,183 NDCs; read for the four SDUD quarters |
 
 Join results in the current build: identity 27,178 of 30,157 rows (90.1%); Part D 20,024 rows
 (66.4%) pointing at 1,558 Part D names (19,937 rows and 1,554 names before the cut-name join of
 decision 91; 19,232 rows before the join changes of 2026-11); Part D totals for 2,021 names, 2,403
 cards showing one (decision 92); Part B 1,428 rows (4.7%) pointing at 138 HCPCS codes, 1,343 of those rows with the package unit
 reconciled to the NADAC unit; negotiated prices on 186 rows (120 descriptions), the prices of 117
-of the file's 200 NDC-9s with a row that applies, with the other 83 listed in `mfp_without_nadac`. `counts` in `data/drugs.json` breaks every null down by reason.
+of the file's 200 NDC-9s with a row that applies, with the other 83 listed in `mfp_without_nadac`; Medicaid use
+on 27,793 rows (24,100 with prescriptions), from which 982 cards start at Medicaid's average fill and
+3,285 oral tablet and capsule cards show it on a line (decision 94). `counts` in `data/drugs.json` breaks every null down by reason.
 
 Counts inside the `nadac`, `fda_ndc`, `partd`, `asp_limits` and `asp_crosswalk` sections below
 that say "today" or name a build date were measured on the build they name (most on that of
@@ -53,6 +57,18 @@ file to both. In short:
   row lists one), the FDA identity (with `pharm_classes`, FDA's pharmacologic classes for the
   product, where FDA gives any), and the crosswalk's package figures for that NDC
   (`part_b.bill_units_per_package`, `package_size`, `package_qty`, `package_unit`).
+- **Per NDC, on the row: `medicaid_use` (added to `/5` by [decision 94](DECISIONS.md#94-owner-call-medicaids-average-fill-n4), with no schema bump).**
+  An NDC with any row in State Drug Utilization Data's four quarters carries `{ units?,
+  prescriptions?, reimbursed?, unit_types, suppressed_rows }`: `units` (kind `quantity`, `per` the
+  NDC's one rebate program unit type, or no `per` when the quarters give it two), `prescriptions`
+  (kind `count`, per `prescription`) and `reimbursed` (kind `usd`, no `per`), each summed over the
+  NDC's unsuppressed national rows of the four quarters, fee for service and managed care, and each
+  left out when it is 0; `unit_types`, the unit types the rebate program file gives the NDC in those
+  quarters (`[]` when it lists none); and how many of its rows CMS suppressed. Each record's
+  `effective_date` is the period's start and `period` is set. Today 27,793 rows: 24,100 with
+  prescriptions, 3,693 with every row suppressed, 24,092 with an amount reimbursed; one unit type
+  on 27,736, none on 42, two on 15. Whether the unit is NADAC's, and the fill, are for `src/core`
+  (`medicaidFill()`). Details in [`sdud`](#sdud--state-drug-utilization-data-national-rows) below.
 - **Per Part D name, in `part_d_names`:** CMS publishes one Part D figure per brand name +
   generic name, so it is written once, keyed `"<Brnd_Name>|<Gnrc_Name>"` with CMS's exact strings
   (e.g. `Eliquis|Apixaban`), holding `brand_name`, `generic_name`, `avg_per_unit`, `claims`,
@@ -1024,6 +1040,85 @@ file to both. In short:
   - A new quarter means a new transcription: read every page again, rewrite the CSV and its
     header, then fetch and build.
 
+## `sdud` — State Drug Utilization Data (national rows)
+
+- **What it is.** What state Medicaid programs report to CMS for the outpatient drugs they
+  reimbursed: per NDC, per quarter, the units reimbursed, the number of prescriptions and the
+  amounts reimbursed, on separate rows for fee for service (`FFSU`) and managed care (`MCOU`). The
+  rows whose State is `XX` are CMS's national totals; OpenBill reads only those (facts sdud-01,
+  sdud-04).
+- **Publisher.** Centers for Medicare & Medicaid Services, on data.medicaid.gov.
+- **Landing pages.** One dataset a year: "State Drug Utilization Data 2026"
+  (https://data.medicaid.gov/dataset/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3) and "State Drug
+  Utilization Data 2025" (https://data.medicaid.gov/dataset/158a1baa-5506-400a-8ec3-97756f0b0536),
+  both modified 2026-11-24. CMS's page about the data is
+  https://www.medicaid.gov/medicaid/prescription-drugs/state-drug-utilization-data.
+- **Download.** `tools/fetch_sdud.py` finds the yearly datasets through the data.medicaid.gov
+  search and metastore (never a pinned dataset id), asks the datastore how many national rows each
+  quarter has, newest first, until it has the newest four quarters with rows (they must be four in
+  a row), and downloads each quarter's national rows from
+  `https://data.medicaid.gov/api/1/datastore/query/{dataset}/0/download?format=csv&conditions[0][property]=state&conditions[0][value]=XX&...`
+  with `year` and `quarter` conditions. It writes them as one CSV, one header, oldest quarter first:
+  `sdud-national-2025q3-2026q2.csv`, 27,699,299 bytes, sha256 `6b5fcc1536d5…`. The datastore sends
+  no ETag, so the file is downloaded again only when a dataset's modified date or the quarters
+  change, or with `--force`. `fetch_all.py` runs it.
+- **Cadence.** Quarterly. CMS posted 2026 Q2 (ended 2026-06-30) on 2026-11-24, 147 days later, and
+  posts the next quarter about three months after that, so `SOURCE_INFO.sdud` calls the four
+  quarters stale 242 days after the newest one ends.
+- **Licence.** The datasets' metastore entries give
+  https://www.usa.gov/publicdomain/label/1.0/ (public domain), which `sources.sdud.license` cites.
+- **How it is read.** The fetcher checks every part before it is kept: the header (15 columns), the
+  state (`XX`), the year and quarter asked for, an 11-digit NDC, `FFSU` or `MCOU`, numbers that
+  read as numbers, a suppressed row with no numbers at all (its amount included), and the row count
+  the datastore gave for the query. `build_drugs.py` reads the file again and stops on any row
+  outside those national rows and quarters, and on any unsuppressed row whose units, prescriptions
+  or Total Amount Reimbursed do not read; it sums units in thousandths and amounts in cents, so the
+  sums are exact. Suppressed rows add nothing and are counted.
+- **What is written.** `medicaid_use` on each NADAC row whose NDC has rows (above), and
+  `counts.medicaid_use`: 319,800 national rows in the file, 81,832 of them suppressed, 50,908 NDCs,
+  23,115 of them not in this NADAC week.
+- **Known caveats.**
+  - CMS suppresses a cell under 11 prescriptions (fact sdud-02): the row is there, with
+    "Suppression Used" true and no numbers. A product sold in small numbers can have every row
+    suppressed (215 products today), and then it has no fill.
+  - Units are counted in the NDC's rebate program unit type (fact sdud-03), which is not always
+    NADAC's pricing unit: an inhaler can be counted per inhaler where NADAC prices grams, a kit per
+    syringe where NADAC prices the kit. `src/core` uses an NDC's units only when its one unit type
+    maps to NADAC's unit, checks the quotient against FDA's packages, and checks the amount
+    reimbursed against NADAC's price for the same units (decision 94).
+  - Total Amount Reimbursed is what Medicaid and others (a third party, the patient's share) paid
+    the pharmacy, dispensing fees included (fact sdud-04). It is never shown: it is only a check
+    on the units.
+  - The data describe Medicaid prescriptions, not anyone's own prescription or a cash price.
+
+## `mdrp` — Medicaid Drug Rebate Program product data
+
+- **What it is.** "Drug Products in the Medicaid Drug Rebate Program": per NDC, per quarter, the
+  product's details as its labeler reports them to the rebate program, among them the Unit Type
+  (TAB, CAP, EA, ML, GM, TDP, SUP, AHF, MCI). State Drug Utilization Data counts an NDC's units in
+  that unit type (fact sdud-03).
+- **Publisher.** Centers for Medicare & Medicaid Services, on data.medicaid.gov.
+- **Landing page.** https://data.medicaid.gov/dataset/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a
+  (modified 2026-11-09; newest quarter 2026 Q3).
+- **Download.** Found by title through the metastore, like `sdud`. `fetch_sdud.py` downloads its
+  NDC, Year, Quarter and Unit Type columns from the oldest SDUD year on (2025 Q1 to 2026 Q3):
+  `mdrp-unit-types-2025q1-2026q3.csv`, 7,483,580 bytes, sha256 `e96f69c9cf3c…`, 331,263 rows,
+  54,183 NDCs (TAB 149,384 rows, ML 92,881, CAP 39,501, EA 26,243, GM 16,372, TDP 3,879, AHF 1,829,
+  SUP 1,043, MCI 131).
+- **Cadence.** Quarterly. Only the unit type is read, which rarely changes, so `SOURCE_INFO.mdrp`
+  calls it stale after 183 days.
+- **Licence.** The metastore gives https://www.usa.gov/government-works, which
+  `sources.mdrp.license` cites.
+- **How it is read.** `build_drugs.py` stops on a header other than `NDC, Year, Quarter, Unit Type`
+  and on any row without an 11-digit NDC or a unit type of two or three capital letters. For each
+  NADAC NDC it writes the distinct unit types of the four SDUD quarters, sorted, as
+  `medicaid_use.unit_types`. On today's rows: TAB on 17,020 rows priced per EA, CAP on 4,072, ML on
+  3,574 priced per ML, GM on 1,569 priced per GM, EA on 718 priced per EA, TDP on 421; the pairs that
+  disagree (ML or GM on a row priced per EA, EA on a row priced per ML or GM, and so on) are a few
+  hundred.
+- **Known caveats.** A unit type is the labeler's report. Two in four quarters (15 rows) means it
+  changed, so that NDC's units are not used.
+
 ## Re-verifying the `mfp` and `medicaid_fees` spot checks by hand
 
 `tools/reverify_spotchecks.py` re-reads the NADAC and Part D spot checks from the publishers'
@@ -1046,6 +1141,25 @@ pinned to the file `data/drugs.json` was built from (decision 12). For each entr
    and size, the member or page, and the row or text read, quoted) and `verified_on`. If they
    disagree, fix the pipeline or the transcription first; never repoint an entry without reading
    the new file.
+
+## Re-verifying the `sdud` and `mdrp` spot checks by hand
+
+`tools/reverify_spotchecks.py` has no reader for these two either, so it lists their entries
+(`sdud-*`, `mdrp-*`) for a person, and `tests/spotchecks.test.js` wants at least 8 `sdud` and 2
+`mdrp` entries pinned to the files `data/drugs.json` was built from. After a refresh that changes
+either file:
+
+1. **`sdud` entries** (`where` `row` with an `ndc`, `path` `medicaid_use.units`,
+   `.prescriptions` or `.reimbursed`). Ask the datastore for the NDC's national rows of each
+   quarter, for example
+   `curl -s "https://data.medicaid.gov/api/1/datastore/query/<dataset>/0?conditions[0][property]=ndc&conditions[0][value]=<ndc>&conditions[1][property]=state&conditions[1][value]=XX"`
+   for each yearly dataset, or read them from the cached CSV with any CSV reader. Add up Units
+   Reimbursed, Number of Prescriptions and Total Amount Reimbursed over the rows of the four
+   quarters that are not suppressed, and check each sum against the entry's value and
+   `data/drugs.json`.
+2. **`mdrp` entries** (`path` `medicaid_use.unit_types`). Ask the rebate program dataset for the
+   NDC's rows of the four quarters and check that each gives the same Unit Type as the entry.
+3. If they agree, rewrite `value`, `source_file`, `verified_via` and `verified_on` as above.
 
 ---
 

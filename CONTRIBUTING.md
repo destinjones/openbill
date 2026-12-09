@@ -43,8 +43,9 @@ A refresh commits the rebuilt file as usual; the LFS filter in `.gitattributes` 
 | `node tools/site.mjs --out <dir>` | build the website (drug, class and A–Z pages, the press kit, preview images, sitemap) into `<dir>`; see [The website](#the-website) |
 | `node tools/record.mjs --out <dir>` | record the reveal clips (6-second GIFs of the card, 16:9 and 9:16) into `<dir>`, outside the repository |
 
-The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py` and `fetch_mfp.py`,
-with the same flags; `fetch_medicaid_fees.py` has them too, plus `--import FILE`. The builders
+The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py`, `fetch_mfp.py` and
+`fetch_sdud.py` (State Drug Utilization Data and the rebate program's unit types, for Medicaid's
+average fill), with the same flags; `fetch_medicaid_fees.py` has them too, plus `--import FILE`. The builders
 never need the network once `tools/cache/` is filled; `tools/cache/` is never committed.
 
 If you change anything in `src/` or `data/`, run `node build.js` and commit the regenerated
@@ -72,7 +73,9 @@ quarter, re-verify those spot checks by hand: they have no API, and their floor 
 are pinned to the new files. The negotiated price file and the fee table have no API either: a
 person re-reads their spot checks in the new files
 ([DATA_SOURCES.md](docs/DATA_SOURCES.md#re-verifying-the-mfp-and-medicaid_fees-spot-checks-by-hand)),
-and a new fee quarter needs a new transcription of the PDF into
+and those of a new quarter of State Drug Utilization Data from its datastore
+([DATA_SOURCES.md](docs/DATA_SOURCES.md#re-verifying-the-sdud-and-mdrp-spot-checks-by-hand));
+a new fee quarter needs a new transcription of the PDF into
 `tools/sources/medicaid_dispensing_fees.csv` before `fetch_medicaid_fees.py` passes. Update the
 README's headline figures when `showcase.mjs` says to, and a person does
 [the hand check](docs/HAND-CHECK.md).
@@ -178,6 +181,7 @@ tools/
   fetch_asp.py         Medicare Part B payment limits + NDC-HCPCS crosswalk, quarterly
   fetch_mfp.py         Medicare negotiated prices (selected drugs), as CMS updates them
   fetch_medicaid_fees.py  the state Medicaid fee table (PDF), checked against its transcription
+  fetch_sdud.py        State Drug Utilization Data (national rows) + rebate program unit types, quarterly
   build_drugs.py       tools/cache/ + tools/sources/ -> data/drugs.json
   check_refresh.py     new data against the previous data: rows, NDCs, week, rejects, movers, median
   reverify_spotchecks.py  NADAC and Part D spot checks against the government APIs

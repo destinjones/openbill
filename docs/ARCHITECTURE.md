@@ -40,6 +40,7 @@ build.js           src/ + data/ -> openbill.html, methodology.html, docs/DATA-QU
 |---|---|
 | `python tools/fetch_all.py` | fetch every source into `tools/cache/` (skips unchanged files); `--require-online` exits 1 if any source stayed on its cache |
 | `python tools/fetch_nadac.py` (and `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py`, `fetch_mfp.py`) | fetch one source; `--offline` never touches the network, `--force` re-downloads, `--require-online` exits 5 rather than fall back to the cache |
+| `python tools/fetch_sdud.py` | fetch the newest four quarters of State Drug Utilization Data's national rows (State XX) and the rebate program's unit types, both found through the data.medicaid.gov metastore; the same `--offline`, `--force` and `--require-online` ([decision 94](DECISIONS.md#94-owner-call-medicaids-average-fill-n4)) |
 | `python tools/fetch_medicaid_fees.py` | fetch CMS's quarterly state Medicaid reimbursement table (PDF) and check it is the file `tools/sources/medicaid_dispensing_fees.csv` was transcribed from (exit 4 when it is not); `--import FILE` takes a copy downloaded in a browser when medicaid.gov refuses the script, and checks it the same way |
 | `python tools/build_drugs.py` | cache and transcription -> `data/drugs.json`; exits non-zero when more than 0.5% of the week's rows are rejected |
 | `python tools/check_refresh.py` | new `data/drugs.json` against the previous one; exit 1 on lost rows or NDCs, an older week, rejects, a value that is not a positive number, many big movers, a shifted part or a shifted median |
@@ -68,6 +69,8 @@ macOS and Linux systems. Node 20+ with no runtime dependencies; the only dev dep
 | `asp_crosswalk` | ASP NDC-HCPCS crosswalk (current quarter), cms.gov | NDC-11 → HCPCS | quarterly |
 | `mfp` | Medicare Drug Price Negotiation Program: selected drug list and negotiated prices (zip), cms.gov | NDC-9 | when CMS adds, changes or ends a price |
 | `medicaid_fees` | Medicaid Prescription Reimbursement Information by State (PDF, by quarter), medicaid.gov; transcribed by hand into `tools/sources/medicaid_dispensing_fees.csv` | jurisdiction | quarterly |
+| `sdud` | State Drug Utilization Data, national rows (State XX) of the newest four quarters, data.medicaid.gov | NDC-11 | quarterly |
+| `mdrp` | Drug Products in the Medicaid Drug Rebate Program (NDC, year, quarter, unit type), data.medicaid.gov | NDC-11 | quarterly |
 
 `openfda_ndc` (openFDA NDC bulk file, for RxCUI) is optional; if used it is a source like the others.
 
@@ -164,10 +167,11 @@ gives each field's source and today's counts.
       "retrieved_date": "YYYY-MM-DD"
       // builders may add source-specific metadata fields here (not on records):
       // nadac.history = { weeks, series_from, series_columns } (the yearly file's As of Dates),
-      // partd.maker_columns, partd.totals_columns (/5), mfp.member (the CSV read from the zip), and medicaid_fees.quarter_ending,
-      // .effective_date and .transcription (the path of the CSV the fees come from)
+      // partd.maker_columns, partd.totals_columns (/5), mfp.member (the CSV read from the zip), medicaid_fees.quarter_ending,
+      // .effective_date and .transcription (the path of the CSV the fees come from), sdud.quarters and
+      // sdud.datasets (the yearly datasets read: id, modified, title), mdrp.dataset_id and mdrp.newest_quarter
     }
-    // fda_ndc, partd, asp_limits, asp_crosswalk, mfp, medicaid_fees
+    // fda_ndc, partd, asp_limits, asp_crosswalk, mfp, medicaid_fees, sdud, mdrp (decision 94)
   },
   "counts": { "rows": 0, "...": "builder-defined summary counts" },
   "part_d_names": {                        // keyed "<Brnd_Name>|<Gnrc_Name>" exactly as CMS writes them
@@ -307,7 +311,16 @@ Real example values (ELIQUIS 5 MG TABLET in the 2026-11-04 NADAC file):
       { "effective_date": "2027-01-01", "end_date": null, ... }          // 4.257193 and 237.25
     ]                                          // an IPAY 2028 entry has both prices from 2028-01-01 (CMS file of 2026-11-25);
                                                // a row CMS gave no date and no price (21 Xeljanz and Xolair rows) is left out
-  }
+  },
+  "medicaid_use": {                            // optional, /5 (decision 94): this NDC has rows in State Drug Utilization Data's
+                                               // national (State XX) rows of the four quarters, fee for service and managed care
+    "units": <record quantity, per = the one unit type, period = the four quarters>,  // Units Reimbursed, summed: 57304165.293
+    "prescriptions": <record count, per = "prescription">,                            // Number of Prescriptions, summed: 2897461
+    "reimbursed": <record usd, no per>,        // Total Amount Reimbursed, summed: 124310490.51 (a check on the units, never shown)
+                                               // each of the three left out when it is 0 (every row suppressed)
+    "unit_types": ["GM"],                      // the rebate program's Unit Types for this NDC in those quarters, sorted; [] when it lists none
+    "suppressed_rows": 0                       // rows CMS suppressed (under 11 prescriptions); they add nothing
+  }                                            // (values: ALBUTEROL HFA 90 MCG INHALER, 66993001968, 2025-07-01/2026-06-30)
 }
 ```
 
@@ -368,9 +381,9 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 | `dates.js` | `isIsoDate`, `daysBetween(a, b)`, `isoDate(dateObj)` (UTC), `localIsoDate(dateObj)` (the device's own date, for the negotiated price: [decision 81](DECISIONS.md#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight)) |
 | `sources.js` | `SOURCE_INFO` (label, cadence, `stale_after_days`, `out_of_date_after_days` for NADAC, `age_from`, what it measures), `NADAC_STALE_AFTER_DAYS` (14), `NADAC_OUT_OF_DATE_AFTER_DAYS` (60), `NADAC_EXPLANATION_CODES`, `NADAC_DATASETS` (each year's NADAC dataset id on data.medicaid.gov) and `PARTD_API_DATASETS` (Part D Spending by Drug's data.cms.gov API id, by data year), for "Use this number"'s links |
 | `words.js` | `SLOTS` (every sentence and label the page, methodology.html, the static pages, the press kit and the clip show, by key), `say(key, vars)` (a slot filled; throws on a missing value), `fill`, `choices` (a slot's ` \| ` alternatives), `tableRows`, `strongParts`, `plainText`, `NOT_YOUR_PRICE` ("Medicare's price is not your price."), `PAID_PRIVACY`, `EXTREME_HEADLINE`, `HONESTY` (verbatim wording), `unitWords`, `qtyWords`, `dayWords`, `quarterText` |
-| `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html; `list-total` is a list's sum, decision 88), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `paidLadder(paid, summary, generic)` and `LADDER_ORDER` (told a price: the card's figures for its quantity lowest first, with the reader's number among them; [decision 85](DECISIONS.md#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2)), `multipleBaseRate(summaries, card)` and `BASE_RATE_BELOW` (0.95; the press kit's base rate), `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })`, `startingPrice(rows)` and `startingGeneric(rows)` (a search result's lines), `genericOnFile(rows, qty, { vars, words, placeholder })` (the corresponding generic CMS files on a brand's rows), `genericGap(brandRec, genericRec)`, `unitWordFor(s, unit)`, `unitRangeWords(s, range, dp)` and `unitGroupsWords(s, groups)` (per-unit prices in the card's words: the one copy the card, My list and the drug pages share, [decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where)) |
+| `rules.js` | `RULES` (id, title, formula, description; feeds methodology.html; `list-total` is a list's sum, decision 88), `EXTREME_HIGH` (20), `EXTREME_LOW` (0.2), `isExtremeSpread(rec)`, `formatSpreadMultiple(ratio)`, `multipleWords(ratio)`, `inputDates(inputs)`, `labelerKey(name)`, `distinctLabelers(labelers)`, `partDNameContext(rows)`, `nameWideTests(rows)`, `nameWide(row, ctx)`, `NAME_WIDE_PRODUCT_FACTOR` (3), `NAME_WIDE_MAKER_FACTOR` (1.5), `FEW_CLAIMS` (100), `timeGap(rows, sources)`, `TIME_GAP_FACTOR` (3), `NAME_OUTLIER_FACTOR` and `nameOutlier(row, ctx)` (kept for Sources and method; no longer a caveat), `mfpStatus(row, date)`, `medicaidFeeMedian(fees)`, `medicaidFormula(pack, fees, { placeholder })`, `MEDICAID_FEE_TYPES`, `parsePaid(text)`, `paidComparison(paid, summary)`, `paidLadder(paid, summary, generic)` and `LADDER_ORDER` (told a price: the card's figures for its quantity lowest first, with the reader's number among them; [decision 85](DECISIONS.md#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2)), `multipleBaseRate(summaries, card)` and `BASE_RATE_BELOW` (0.95; the press kit's base rate), `DEFAULT_EA_QUANTITY` (30), `DEFAULT_EA_OTHER_QUANTITY` (1), `QUANTITY_CHIPS`, `eaForm(rows)`, `packageAmount(description)`, `packageCount(description)`, `WHOLESALE_MIN_UNITS` (10), `packageStart(description)`, `defaultQuantity(product) → { qty, unit, reason, chips, form, start, placeholder, … }`, `unitTotal(record, qty)`, `partBPerNadacUnit(row)`, `partBCoinsurance(row)`, `referencePrice(row, { date, sources })`, `spread(nadacRec, refRec, opts)`, `describeSpread(ratio)`, `freshness(record, sourceInfo, todayIso)`, `summarizeProduct(rows, qty, { partDContext, date, fees, set, sources })`, `startingPrice(rows)` and `startingGeneric(rows)` (a search result's lines), `genericOnFile(rows, qty, { vars, words, placeholder })` (the corresponding generic CMS files on a brand's rows), `medicaidFillInputs(rows)`, `medicaidFill(rows, { oralSolid })`, `fillInputRecords(rec)`, `formatFillAmount(value, unit)`, `MDRP_UNIT_FOR`, `FILL_MIN_PRESCRIPTIONS` (11), `FILL_AGREE_SHARE` (0.9), `FILL_FLOOR_SHARE` (0.5), `FILL_CEILING_PACKAGES` (10), `FILL_CEILING_UNITS`, `FILL_DOLLARS_BELOW` (4), `FILL_DOLLARS_ABOVE` (20) and `FILL_FEE_ALLOWANCE` (22.17) (Medicaid's average fill, [decision 94](DECISIONS.md#94-owner-call-medicaids-average-fill-n4)), `genericGap(brandRec, genericRec)`, `unitWordFor(s, unit)`, `unitRangeWords(s, range, dp)` and `unitGroupsWords(s, groups)` (per-unit prices in the card's words: the one copy the card, My list and the drug pages share, [decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where)) |
 | `search.js` | `normalizeQuery`, `groupProducts(rows)`, `searchTables(doc)` (FDA's names and the negotiated-price drugs NADAC has no row for), `buildIndex(products, { aliases, negotiated, nadacAsOf })` (and `buildIndexSteps`, the same as a generator that pauses every 500 items, which the page runs a slice at a time), `search(index, query, { limit })`, `enterChoice(results)` (what Enter may open, or null to stay on the list), `suggest(index, query, { limit })`, `editDistance` |
-| `related.js` | drug pages' links and the card's generic row: `cmpNatural(a, b)`, `epcName`, `epcClasses(product)`, `classIndex(products)`, `nonproprietaryNames(product)`, `siblings(product, products)`, `partDClaims`, `SIBLING_LIMIT` (24), `CLASS_STANDING_MIN` (3), `classStanding(product, classProducts)`, `related(product, products, index, n)`, `exactGenericSiblings(product, siblings)` (the products FDA and NADAC's names make an exact generic of a brand), `genericOption(product, siblings, qty, opts)` (the generic row: `null`, `none`, `filed` or `linked`; [decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1)) |
+| `related.js` | drug pages' links and the card's generic row: `cmpNatural(a, b)`, `epcName`, `epcClasses(product)`, `classIndex(products)`, `nonproprietaryNames(product)`, `siblings(product, products)`, `partDClaims`, `SIBLING_LIMIT` (24), `CLASS_STANDING_MIN` (3), `classStanding(product, classProducts)`, `related(product, products, index, n)`, `exactGenericSiblings(product, siblings)` (the products FDA and NADAC's names make an exact generic of a brand), `cardGeneric(product, siblings, summary, qty)` (the row at the card's quantity: per unit at Medicaid's average fill, decision 94), `genericOption(product, siblings, qty, opts)` (the generic row: `null`, `none`, `filed` or `linked`; [decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1)) |
 | `counter.js` | what to ask at the counter, on the card and the drug pages alike: `counterQuestions(summary, generic, { insulin })` (the questions in their fixed order, each `{ key, text }`), `askAtCounter(summary, generic, { insulin })` (`{ heading, context, questions, not_advice, copy }`; `copy` is the text "Copy these questions" puts on the clipboard, with no argument that could carry the reader's amount), `nadacFileDate(summary)` ([decision 85](DECISIONS.md#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2)) |
 | `cite.js` | "Use this number", on the card and the drug pages alike: `citeNumber(summary, { build_id, page_url })` (`{ summary, intro, quote: { lines, text }, can, cannot, link: { url, note }, footnote, apa, bibtex, checks }`: the card's figures as sentences with state and dates, what they show and do not, a dated link, three citations and the government records to check), `asofView(summary, asof)` (what a dated link's `&asof=` says: `same`, `differs` or `bad`), `datedLink(summary)`, `CANNOT_KEYS`, `bibtexEscape`, `bibtexKey`, `queryValue` (RFC 3986), `nadacQueryUrl(dataset, ndc, asOf)`, `fdaNdcUrl(packageNdc)`, `partDRowUrl(dataset, brand, generic)` ([decision 87](DECISIONS.md#87-use-this-number-a-quote-that-survives-scrutiny-n8)) |
 | `hash.js` | `parseHash(hash, { isName })` → `{ kind: 'default' \| 'card' \| 'anchor' \| 'bad' \| 'list' \| 'add', ... }`, the one reader of the address after `#` (`list`: the `#list=` value as written, for `parseList()`; `add`: a name and amount from a drug page's "Add to my list"); `hashFor(name, qty, paid, ndc, asof)`, `HASH_KEYS` (with `list` and `add`), `QUERY_MAX_CHARS`, `cleanName`, `clipText`, `nameKey`, `caselessNames` |
@@ -516,7 +529,27 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   product per ML or GM without one agreed amount, NDCs priced in different units) is a
   **placeholder** (FX-01): the card says it does not know how much one package holds and asks for
   the amount on the label, and shows no multiple, no estimate and no paid difference until the
-  reader sets one.
+  reader sets one. A placeholder whose product has **Medicaid's average fill** starts at that fill
+  instead (`start: 'fill'`, below), held in the same way.
+- **Medicaid's average fill** (rule `medicaid-fill`, `medicaidFill()`,
+  [decision 94](DECISIONS.md#94-owner-call-medicaids-average-fill-n4)): units reimbursed ÷
+  prescriptions, each summed over the product's NDCs in State Drug Utilization Data's national rows
+  of the newest four quarters (`medicaidFillInputs()`), a `derived` record through `deriveRecord()`
+  that keeps the exact quotient. An NDC counts when its one rebate program unit type maps to NADAC's
+  unit (`MDRP_UNIT_FOR`: TAB, CAP, TDP, SUP and EA are each, ML and GM themselves); there is no fill
+  when the NDCs that disagree carry more than a tenth of the prescriptions (`FILL_AGREE_SHARE`),
+  under 11 prescriptions, under 0.1 of the unit, under half of FDA's smallest package in NADAC's
+  unit (not for oral solids; per EA the smallest is 1), over 10 times FDA's largest or over
+  `FILL_CEILING_UNITS` (1,000 each, 5,000 mL, 1,000 g), or when the amount reimbursed is under a
+  quarter of NADAC's price for the same units or, less $22.17 a prescription
+  (`FILL_FEE_ALLOWANCE`), over 20 times it. Each refusal is a Missing with a `code` and a reason;
+  with no fill the card says "We don't know yet" and why. A card that starts at it shows the chip
+  "11.6 g, average Medicaid fill" (one decimal), the line "This is Medicaid's average fill, not your
+  prescription. Check your label.", the fill with its `derived` chip and sources, its two totals
+  set smaller, and its generic per unit; nothing is compared until the reader taps a chip or types
+  an amount. An oral solid keeps 30 / 60 / 90 and shows "Medicaid's average fill for this product:
+  52.0 tablets" on a line of its own. A static drug page keeps its start and gives a second total at
+  the fill.
 - **Coinsurance:** payment limit × the coinsurance percentage printed in the Part B file.
 - **A brand's generic on file** (rule `generic-gap`; [decision 84](DECISIONS.md#84-a-brands-generic-on-file-under-its-name-n1)):
   a row under a brand card's title. `genericOnFile()` reads `row.generic_nadac`, NADAC's column
@@ -580,6 +613,12 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
 - Generates `methodology.html` from `src/build/methodology.js` (`renderMethodology(ctx) →
   { title, description, bodyHtml }`, wrapped by build.js in the shared shell) and
   `docs/DATA-QUALITY.md` from `src/build/quality.js` (`renderDataQuality(doc) → markdown`).
+- The page's data is `pageDoc(data/drugs.json)`: Part D's totals cut to what the page shows
+  ([decision 92](DECISIONS.md#92-owner-call-what-part-d-spent-under-a-name-n7)), and the rows
+  without `medicaid_use`; instead the lowest NDC of each product whose card uses Medicaid's average
+  fill carries `medicaid_fill`, its two summed records without their reasons (or, for a placeholder
+  with data and no fill, `{ missing, code, reason }`), from `pageFills()`
+  ([decision 94](DECISIONS.md#94-owner-call-medicaids-average-fill-n4)).
 - Exports `buildAll() → { files: { [path]: content } }` with no side effects on import, so
   `tests/build.test.js` can check the committed files are in sync.
 
@@ -650,7 +689,9 @@ GitHub prefills issue forms from the URL only for text fields, so every id below
 NDC join); `spotchecks.test.js` driven by `tests/spotchecks.json` (each entry names the
 source file and how it was independently verified; at least ten must apply to the current
 data, and a floor per source: 5 NADAC, 5 Part D, 3 Part B limits, 2 crosswalk, 3 negotiated
-prices, 3 Medicaid fees); `pipeline.test.js`
+prices, 3 Medicaid fees, 8 State Drug Utilization Data, 2 rebate program unit types); `fill.test.js`
+(Medicaid's average fill: every refusal at its boundary, the page's copy, and the four
+hand-checked products on the real data); `pipeline.test.js`
 (every fetcher and `build_drugs.py`, `check_refresh.py` and `reverify_spotchecks.py` on the tiny
 files in `tests/fixtures/pipeline/`, with the network stubbed); `workflows.test.js` (Actions pinned
 by SHA, required check names, the deploy gate, the CSP strings in `SECURITY.md`); `png.test.js` (the

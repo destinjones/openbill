@@ -10,6 +10,22 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Added
 
+- A card for a product that is not a tablet or capsule, with no one package amount, starts at
+  Medicaid's average fill instead of a placeholder 1: the units state Medicaid programs reimbursed
+  for it over the four quarters 2025 Q3 to 2026 Q2, divided by its prescriptions, from CMS State
+  Drug Utilization Data. The chip reads "11.6 g, average Medicaid fill" and the card says "This is
+  Medicaid's average fill, not your prescription. Check your label." 982 cards start there; 188 stay
+  placeholders, each saying why there is no fill (decision 94).
+- At Medicaid's average fill nothing is compared until you tap a number or type the amount on your
+  label: no multiple, no estimate and no paid difference. The two totals are set smaller, and a
+  brand's generic is given per unit (decision 94).
+- An oral tablet or capsule keeps 30, 60 and 90 and says "Medicaid's average fill for this product:
+  52.0 tablets" on a line of its own, with its `derived` chip and sources: 3,285 cards (decision 94).
+- Drug pages show a second total, at Medicaid's average fill, beside the card's own (decision 94).
+- methodology.html: "Medicaid's average fill" (`#medicaid-fill`) and the two new sources;
+  `data/drugs.json` keeps each NDC's Medicaid units, prescriptions and amount reimbursed, and its
+  rebate program unit types (`medicaid_use`), fetched by `tools/fetch_sdud.py` (decision 94).
+
 - A card for a drug whose name CMS files on one row of its own shows Medicare Part D's total cost
   under that name for 2024, after the card's figures: every strength and form, gross, before
   rebates, including what patients paid, with "Medicare's price is not your price." 2,403 cards show
