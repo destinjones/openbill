@@ -344,14 +344,17 @@ function sourceLines(rows, asOf) {
  * quarter, and state; or "We don't know yet"). A row at a stand-in amount (its card's placeholder
  * quantity: a 1 nothing on a package backs) keeps its figures, as its card does, and carries
  * `standin` (list.qty.standin), which the printed sheet and the copied text put after its amount.
+ * Only a row with no amount of its own is at a stand-in: an amount in the entry is the reader's,
+ * typed in its box or kept in the list's link, even a 1 that equals the stand-in (decision 90).
  * `sum` is listTotal() of the rows with a total for an amount that is not a stand-in, with the
  * spec's label ("N of M medicines"): a stand-in total is held back from it as the card holds back
  * every figure built on one (decision 63, decision 89). Medicare's figures are never added up.
  *
  * @param {readonly { name: string, qty: string|null }[]} entries the list as resolveList() leaves it
  * @param {{ find: Function, summarize: Function, asOf: string, today?: string, buildId?: string }} opts
- *   find(name) → product or null; summarize(product, qty) → summarizeProduct() of the product at qty
- *   (undefined: no quantity); asOf: the NADAC file's date; today: for the freshness chips
+ *   find(name) → product or null; summarize(product, qty, set) → summarizeProduct() of the product
+ *   at qty (undefined: no quantity), with set true for the reader's own amount, as the card's
+ *   opts.set; asOf: the NADAC file's date; today: for the freshness chips
  * @returns {Readonly<object>}
  */
 export function listView(entries, opts) {
@@ -361,13 +364,14 @@ export function listView(entries, opts) {
     if (!product) {
       return freeze({ kind: 'gone', i, name: e.name, qty: e.qty, line: line('list.gone', say('list.gone', { name: clipText(e.name), nadac_asof: asOf })) });
     }
-    const start = e.qty === null || e.qty === undefined ? summarize(product, undefined).default_quantity.qty : null;
-    const qty = e.qty === null || e.qty === undefined ? (start === null || start === undefined ? '' : String(start)) : e.qty;
-    const s = summarize(product, qty === '' ? undefined : qty);
+    const own = e.qty !== null && e.qty !== undefined;
+    const start = own ? null : summarize(product, undefined).default_quantity.qty;
+    const qty = own ? e.qty : start === null || start === undefined ? '' : String(start);
+    const s = summarize(product, qty === '' ? undefined : qty, own);
     const q = s.quantity;
     const words = s.unit ? s.unit_words : null;
     const nadac = nadacOf(s, asOf, today);
-    const placeholder = Boolean(q.placeholder);
+    const placeholder = !own && Boolean(q.placeholder);
     return freeze({
       kind: 'drug',
       i,

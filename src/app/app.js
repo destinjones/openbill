@@ -11,7 +11,7 @@ import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../c
 import { formatNdc, formatNdcCode, isNdc11, normalizeNdc, readNdc } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
 import { issueUrl } from '../core/report.js';
-import { REPO_URL, SITE_URL } from '../core/config.js';
+import { REPO_URL, SITE_URL, OFFLINE_WORKER, MANIFEST_FILE } from '../core/config.js';
 import { siteSlugs } from '../core/slug.js';
 import { isoDate, isIsoDate, localIsoDate, parsePeriod } from '../core/dates.js';
 import { sha256Hex } from '../core/sha256.js';
@@ -507,17 +507,50 @@ function genericHtml(g, qty) {
 /**
  * The class A row's do-not-switch line (decision 89, H7): it stays in the row, after the link, unless
  * there it would push "Medicare's price is not your price." below the first screen (decisions 70
- * and 86); then it goes first in the notes, where decision 84 put it. Run once the card is in the
- * page and before it is painted, so nothing moves on screen. At 360×780 that is 2 of 452 class A
- * cards (SPIRIVA HANDIHALER 18 MCG CAP, TRUVADA 200 MG-300 MG TABLET).
+ * and 86); then it goes first in the notes, where decision 84 put it. It moves only when moving it
+ * brings that line onto the first screen: on a screen too short for the line either way, it stays
+ * by the link (decision 90). Run once the card is in the page and before it is painted, and again
+ * when the screen's width or orientation changes (watchAskPlace), so nothing moves on screen in
+ * between. At 360×780 that is 2 of 452 class A cards (SPIRIVA HANDIHALER 18 MCG CAP, TRUVADA 200
+ * MG-300 MG TABLET).
  */
 function placeGenericAsk() {
-  const ask = document.querySelector('#generic .generic-ask');
-  const line = document.querySelector('.fig-medicare .not-yours');
+  const row = document.querySelector('#generic[data-generic="linked"]');
   const notes = document.querySelector('#after .generic-source');
-  if (!ask || !line || !notes) return;
-  if (line.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight) return;
+  const line = document.querySelector('.fig-medicare .not-yours');
+  if (!row || !notes || !line) return;
+  const ask = row.querySelector(':scope > .generic-ask') || notes.querySelector(':scope > .generic-ask');
+  if (!ask) return;
+  const fold = window.innerHeight;
+  const bottom = () => line.getBoundingClientRect().bottom + window.scrollY;
+  if (ask.parentElement !== row) row.append(ask);
+  if (bottom() <= fold) return;
   notes.prepend(ask);
+  if (bottom() > fold) row.append(ask);
+}
+
+/**
+ * placeGenericAsk() again when the screen turns or its width changes (decision 90): in the resize
+ * event itself, before the next paint, so the line is never drawn in the wrong place first. A change
+ * of height alone is left alone: on a phone that is the browser's toolbar sliding away as the reader
+ * scrolls, or the keyboard, and moving the line then would shift the card under the reader's thumb.
+ */
+function watchAskPlace() {
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  // Turning fires both events; the second finds the size it was placed for and does nothing.
+  const again = (turned) => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w === width && (!turned || h === height)) return;
+    width = w;
+    height = h;
+    if (app.current && app.current.generic && app.current.generic.kind === 'linked') placeGenericAsk();
+  };
+  window.addEventListener('resize', () => again(false));
+  const portrait = window.matchMedia ? window.matchMedia('(orientation: portrait)') : null;
+  if (portrait && portrait.addEventListener) portrait.addEventListener('change', () => again(true));
+  else if (portrait && portrait.addListener) portrait.addListener(() => again(true));
 }
 
 /**
@@ -1584,7 +1617,11 @@ function packageLines(row) {
   return `${words ? `<p>${esc(words)}</p>` : ''}<p>${nadacLine(row)}</p>`;
 }
 
-/** The NDC the reader came with, above the figures for the product as a whole (decision 54). */
+/**
+ * The NDC the reader came with, right after the figures for the product as a whole. Above them
+ * (decision 54) it pushed "Medicare's price is not your price." below a 360×780 screen on the
+ * showcase (805 px); it moved as a dated link's note did (decisions 89 and 90).
+ */
 function yourNdcHtml(entered) {
   if (!entered) return '';
   if (entered.note) return `<p id="your-ndc" class="your-ndc">${esc(entered.note)}</p>`;
@@ -1683,8 +1720,8 @@ function renderCard({ focus = false, scroll = true } = {}) {
   dropAnnouncements();
   card.innerHTML = `${headHtml(s)}
 ${genericHtml(app.current.generic, qty)}
-${yourNdcHtml(app.current.ndc)}
 <div id="figures" class="figures">${f.html}</div>
+${yourNdcHtml(app.current.ndc)}
 ${asofHtml(s)}
 ${qtyControls(s, qty)}
 ${othersHtml(product, s)}
@@ -1956,13 +1993,16 @@ function setListAddress(entries) {
   app.shownHash = hash;
 }
 
-/** A row's figures at an amount: as its card computes them, kept for the screen's next change. */
-function listSummary(product, qty) {
+/**
+ * A row's figures at an amount: as its card computes them, kept for the screen's next change. `set`
+ * is true for an amount of the reader's own (listView(), decision 90), as a card's typed quantity.
+ */
+function listSummary(product, qty, set = false) {
   if (qty === undefined) return summaryWithoutQty(product);
-  const key = `${product.name}\u0000${qty}`;
+  const key = `${product.name}\u0000${qty}\u0000${set ? 1 : 0}`;
   let s = app.listCache.get(key);
   if (!s) {
-    s = summarizeProduct(product.rows, qty, cardOpts(false));
+    s = summarizeProduct(product.rows, qty, cardOpts(set));
     if (app.listCache.size >= 200) app.listCache.clear();
     app.listCache.set(key, s);
   }
@@ -2012,7 +2052,7 @@ function listRowHtml(r) {
   }
   const invalid = listQtyFault(r) ? ' aria-invalid="true"' : '';
   return `<li id="list-row-${r.i}" class="list-row">
-<h2 class="list-name"><a id="list-link-${r.i}" href="${esc(r.href)}">${esc(r.name)}</a></h2>
+<h2 class="list-name"><a id="list-link-${r.i}" href="${esc(r.href)}" data-name="${esc(r.name)}"${r.qty === null ? '' : ' data-set=""'}>${esc(r.name)}</a></h2>
 <div class="list-qty"><label class="list-qty-label" for="list-qty-${r.i}">${esc(say('list.qty.label'))}</label><input id="list-qty-${r.i}" class="qty-input list-qty-input" type="number" inputmode="decimal" min="0.001" max="9999" step="any" data-i="${r.i}" value="${esc(qtyBoxValue(r.qty_text))}" aria-label="${esc(say('list.qty.aria', { name: r.name, unit_plural: r.unit_plural }))}"${invalid}><span class="qty-unit">${esc(r.unit_plural)}</span></div>
 <div id="list-fig-${r.i}" class="list-figs">${listFigsHtml(r)}</div>
 <div class="list-row-actions"><button type="button" class="ask-button list-remove" data-i="${r.i}" aria-label="${esc(say('list.remove.aria', { name: r.name }))}">${esc(say('list.remove'))}</button></div>
@@ -2185,11 +2225,17 @@ function routeAdd(h, focus, scroll) {
   sayListChange({ name, full: r.full, updated: r.updated });
 }
 
-/** The card's "Add to my list": to the list screen, with this drug at the card's amount. Back returns to the card. */
+/**
+ * The card's "Add to my list": to the list screen, with this drug at the card's amount. Back returns
+ * to the card. A stand-in amount the reader did not set goes on as the card's start, with no amount
+ * of its own, so the list still calls it a stand-in; an amount on the list is the reader's
+ * (decision 90).
+ */
 function addFromCard() {
   const c = app.current;
   if (!c) return;
-  const r = addToList(app.list, c.product.name, listQty(c.qty));
+  const standin = Boolean(c.summary && c.summary.quantity.placeholder);
+  const r = addToList(app.list, c.product.name, standin ? null : listQty(c.qty));
   app.listSay = { name: c.product.name, full: r.full, updated: r.updated };
   const hash = listHash(listEntries(r.entries));
   if (location.hash === hash) renderFromHash({ focus: true });
@@ -2212,7 +2258,10 @@ function setListQty(i, value) {
     const figs = $(`list-fig-${i}`);
     if (figs) figs.innerHTML = listFigsHtml(r);
     const a = $(`list-link-${i}`);
-    if (a) a.setAttribute('href', r.href);
+    if (a) {
+      a.setAttribute('href', r.href);
+      a.toggleAttribute('data-set', r.qty !== null);
+    }
     const box = $(`list-qty-${i}`);
     if (box && listQtyFault(r)) box.setAttribute('aria-invalid', 'true');
     else if (box) box.removeAttribute('aria-invalid');
@@ -2645,11 +2694,12 @@ function bind() {
         box.focus({ preventScroll: true });
       }
     }
-    // J17: a quantity carried to another strength stays the reader's there (decision 89).
-    const other = e.target.closest('#others a[data-other]');
+    // J17: a quantity carried to another strength stays the reader's there (decision 89). So does an
+    // amount of the reader's own on My list, carried to its card (decision 90).
+    const other = e.target.closest('#others a[data-other], .list-name a[data-set]');
     if (other && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
       const q = new URLSearchParams((other.getAttribute('href') || '').replace(/^#/, '')).get('qty');
-      app.setNext = q === null ? null : { name: other.dataset.other, qty: q.trim() };
+      app.setNext = q === null ? null : { name: other.dataset.other || other.dataset.name, qty: q.trim() };
     }
     if (e.target.closest('button#ask-copy')) copyQuestions();
     if (e.target.closest('button#ask-share')) shareQuestions();
@@ -2766,6 +2816,7 @@ function bind() {
     if (app.index) clearResults();
     renderFromHash({ focus: true, scroll: !stamped });
   });
+  watchAskPlace();
 }
 
 /** An error whose message was written for readers. Any other error's words stay out of the card. */
@@ -3045,6 +3096,38 @@ async function finishRead(s, descriptor) {
   }
 }
 
+/**
+ * On the website, a copy of this page for when there is no network (J21, decision 90): the service
+ * worker (src/site/sw.js) keeps the last copy this browser loaded and gives it back only offline, so
+ * an online reader always gets the newest deploy. Never from a file: a saved copy or a clone works
+ * offline already, and has no worker beside it. Registered once the page is ready and the browser
+ * is idle, so the first card does not wait for it; where it is refused or missing (an old browser,
+ * a local server with no sw.js), nothing changes. The manifest's link is added only once the worker
+ * is registered, so a page with no manifest beside it never asks for one.
+ */
+function keepForOffline() {
+  if (location.protocol === 'file:' || !window.isSecureContext || !('serviceWorker' in navigator)) return;
+  const later = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 5000 }) : (f) => setTimeout(f, 2000);
+  later(() => {
+    let registered;
+    try {
+      registered = navigator.serviceWorker.register(OFFLINE_WORKER, { updateViaCache: 'none' });
+    } catch {
+      return;
+    }
+    registered.then(
+      () => {
+        if (document.querySelector('link[rel="manifest"]')) return;
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = MANIFEST_FILE;
+        document.head.append(link);
+      },
+      () => {},
+    );
+  });
+}
+
 /** Resolves once the parser has reached the end of the page (and so of the data block). */
 function pageParsed() {
   if (document.readyState !== 'loading') return Promise.resolve();
@@ -3154,6 +3237,7 @@ async function start() {
       ...timings,
     });
     root.dataset.ready = 'true';
+    keepForOffline();
   } catch (err) {
     renderFatal(err);
     document.documentElement.dataset.ready = 'error';

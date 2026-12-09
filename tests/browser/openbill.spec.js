@@ -443,6 +443,73 @@ test('the generic row, class A: the do-not-switch line leaves the row only where
   await seen.check();
 });
 
+// Stage 3's open issue (decision 90): placeGenericAsk() ran only when the card was drawn, so turning a
+// phone or narrowing a window left the line where the old screen wanted it. It runs again in the
+// resize event, before the next paint: nothing is drawn in the wrong place first and nothing shifts.
+// A change of height alone (a phone's toolbar or keyboard) moves nothing. On a screen too short for
+// the not-your-price line either way (a phone on its side), the line stays by the link.
+test('the class A do-not-switch line is placed again when the width or orientation changes, with no layout shift', async ({ page, browserName }) => {
+  const name = 'SPIRIVA HANDIHALER 18 MCG CAP';
+  skipIfGone(name);
+  const g = genericRow(name);
+  test.skip(!g || g.kind !== 'linked', `${name} links no generic in this data`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const seen = await open(page, `${PAGE}${hashFor(name)}`);
+  await expect(page.locator('#card-title')).toHaveText(name);
+  const where = () =>
+    page.evaluate(() => ({
+      h: window.innerHeight,
+      notYours: document.querySelector('.fig-medicare .not-yours').getBoundingClientRect().bottom + window.scrollY,
+      inRow: document.querySelectorAll('#generic > .generic-ask').length,
+      inNotes: document.querySelectorAll('#after .generic-source > .generic-ask:first-child').length,
+      moves: window.__askMoves,
+    }));
+  await page.evaluate(() => {
+    window.__askMoves = 0;
+    window.__shifts = [];
+    const moved = (list) => list.some((m) => [...m.addedNodes].some((n) => n.classList && n.classList.contains('generic-ask')));
+    new MutationObserver((list) => {
+      if (moved(list)) window.__askMoves += 1;
+    }).observe(document.getElementById('card'), { childList: true, subtree: true });
+    if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
+      new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().map((e) => ({ value: e.value, input: e.hadRecentInput })))).observe({ type: 'layout-shift' });
+    }
+  });
+  let at = await where();
+  expect(at.inRow, 'at 1280×800, in the row').toBe(1);
+  expect(at.notYours).toBeLessThanOrEqual(at.h);
+  // Narrowed to a phone's width: first in the notes, and the line on the first screen.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect.poll(async () => (await where()).inNotes).toBe(1);
+  at = await where();
+  expect(at.inRow).toBe(0);
+  expect(at.notYours, `"Medicare's price is not your price." ends at ${at.notYours}`).toBeLessThanOrEqual(at.h);
+  expect(at.moves).toBe(1);
+  // The height alone changes (a toolbar slides away, and back): nothing moves.
+  await page.setViewportSize({ width: 360, height: 700 });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  at = await where();
+  expect(at.moves, 'a change of height alone moves nothing').toBe(1);
+  expect(at.inNotes).toBe(1);
+  // Turned on its side: 360 high is too short for the line either way, so the line stays by the link.
+  await page.setViewportSize({ width: 780, height: 360 });
+  await expect.poll(async () => (await where()).inRow).toBe(1);
+  // Upright again, and back to a wide window.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect.poll(async () => (await where()).inNotes).toBe(1);
+  expect((await where()).notYours).toBeLessThanOrEqual(780);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await where()).inRow).toBe(1);
+  expect((await where()).inNotes).toBe(0);
+  if (browserName === 'chromium') {
+    const shifts = await page.evaluate(() => window.__shifts);
+    const unexpected = shifts.filter((x) => !x.input).reduce((a, x) => a + x.value, 0);
+    expect(unexpected, `layout shift not caused by the resize: ${JSON.stringify(shifts)}`).toBe(0);
+  }
+  await seen.check();
+});
+
 // BLL-4 (decision 89): "Told a price?" gets its 44px target from padding that reaches down, over the
 // first figure's label, never up over the generic row's link.
 test('a tap anywhere along the bottom of a class A row’s link opens the generic, not the paid box', async ({ page }) => {
@@ -2328,9 +2395,10 @@ test('Use this number: a clipboard that refuses falls back to the older copy com
 /**
  * BLL-2 (decision 89): a dated link's note comes after the figures, so on a phone the first figure,
  * the Medicare figure and "Medicare's price is not your price." keep the first screen (decision 70).
+ * "Your NDC" (id your-ndc) does the same since decision 90.
  */
-async function foldWithNote(page, info) {
-  const box = await page.evaluate(() => {
+async function foldWithNote(page, info, id = 'asof') {
+  const box = await page.evaluate((noteId) => {
     const bottom = (sel) => {
       const el = document.querySelector(sel);
       return el ? el.getBoundingClientRect().bottom + window.scrollY : null;
@@ -2340,9 +2408,9 @@ async function foldWithNote(page, info) {
       hero: bottom('[data-figure="pharmacy"]') ?? bottom('[data-figure="pharmacy-unit"]'),
       medicare: bottom('[data-figure="medicare"]') ?? bottom('.fig-medicare .unknown'),
       notYours: bottom('.fig-medicare .not-yours'),
-      after: Boolean(document.getElementById('figures').compareDocumentPosition(document.getElementById('asof')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      after: Boolean(document.getElementById('figures').compareDocumentPosition(document.getElementById(noteId)) & Node.DOCUMENT_POSITION_FOLLOWING),
     };
-  });
+  }, id);
   expect(box.after, 'the note comes after the figures').toBe(true);
   if (!info.project.name.includes('mobile')) return;
   for (const k of ['hero', 'medicare', 'notYours']) expect(box[k], `${k} ends at ${box[k]}`).toBeLessThanOrEqual(box.h);
@@ -2395,6 +2463,23 @@ test('a dated link naming another NADAC file: both dates, "We don’t know yet w
   await expect(note).toHaveCount(0);
   await expect.poll(async () => (await hashParams(page)).get('qty')).toBe('60');
   expect((await hashParams(page)).has('asof')).toBe(false);
+  await seen.check();
+});
+
+// Stage 3's open issue (decision 90): "Your NDC" above the figures pushed the showcase's
+// "Medicare's price is not your price." to about 805 px on a 360×780 phone.
+test('the showcase opened with &ndc=: "Your NDC" after the figures, and the first screen keeps the figures and the not-your-price line', async ({ page }, info) => {
+  const row = byName.get(DEFAULT).rows.find((r) => r.identity) || byName.get(DEFAULT).rows[0];
+  const seen = await open(page, `${PAGE}${hashFor(DEFAULT, DEFAULT_QTY)}&ndc=${row.ndc}`);
+  const note = page.locator('#your-ndc');
+  await expect(note).toContainText(`Your NDC: ${formatNdc(row.ndc)}`);
+  await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(expected(DEFAULT, DEFAULT_QTY).pharmacy);
+  await foldWithNote(page, info, 'your-ndc');
+  expect(await page.evaluate(() => document.getElementById('figures').nextElementSibling.id)).toBe('your-ndc');
+  // An NDC that is not this drug's is said after the figures too.
+  await followHash(page, `${hashFor(DEFAULT, DEFAULT_QTY)}&ndc=${byName.get(METFORMIN).rows[0].ndc}`);
+  await expect(note).toHaveText(`NDC ${formatNdc(byName.get(METFORMIN).rows[0].ndc)} in this link is not a package of this drug, so it was left out.`);
+  await foldWithNote(page, info, 'your-ndc');
   await seen.check();
 });
 
@@ -3525,15 +3610,26 @@ test('a saved copy, alone in a folder, has no link that needs a file beside it',
   expect(relative(await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))))).toEqual([]);
 });
 
-test('on the website the same links stay relative, so they follow the site that serves them', async ({ page }) => {
-  const html = readFileSync(path.join(ROOT, 'openbill.html'), 'utf8');
-  await page.route(`${SITE_URL}**`, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
-  await page.goto(`${SITE_URL}openbill.html`);
-  await pageReady(page);
-  await openPanel(page);
-  const body = page.locator('#panel-body');
-  await expect(body.locator('ul.rules a[href="methodology.html#spread"]')).toHaveCount(1);
-  await expect(page.locator('a[href="methodology.html"]').first()).toBeAttached();
+test.describe('on the website', () => {
+  // On https the page registers the website's offline helper once it is ready (decision 90). A
+  // worker's script is fetched past page.route(), so it would reach the real website: workers are
+  // blocked here, where the test is about links. tests/browser/offline.spec.js tests the worker.
+  test.use({ serviceWorkers: 'block' });
+  test('on the website the same links stay relative, so they follow the site that serves them', async ({ page }) => {
+    const html = readFileSync(path.join(ROOT, 'openbill.html'), 'utf8');
+    const outside = [];
+    page.on('request', (r) => {
+      if (!r.url().startsWith(SITE_URL) && !/^(data|about):/.test(r.url())) outside.push(r.url());
+    });
+    await page.route(`${SITE_URL}**`, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+    await page.goto(`${SITE_URL}openbill.html`);
+    await pageReady(page);
+    await openPanel(page);
+    const body = page.locator('#panel-body');
+    await expect(body.locator('ul.rules a[href="methodology.html#spread"]')).toHaveCount(1);
+    await expect(page.locator('a[href="methodology.html"]').first()).toBeAttached();
+    expect(outside, 'nothing asked of any other site').toEqual([]);
+  });
 });
 
 // A16: the stamp reloaded 1.8 MB, and a reader in a saved copy lost it altogether.
@@ -4007,7 +4103,9 @@ test('a press that began in the box is not a click outside, wherever it ended', 
   await seen.check();
 });
 
-test('an entered NDC stays with the card: named above the figures, in the address, across a reload', async ({ page }) => {
+// "Your NDC" sat above the figures (decision 54) and pushed "Medicare's price is not your price."
+// below a phone's first screen; it comes right after the figures now (decision 90).
+test('an entered NDC stays with the card: named after the figures, in the address, across a reload', async ({ page }) => {
   const seen = await open(page, PAGE);
   const row = byName.get(METFORMIN).rows.find((r) => r.identity);
   const input = page.locator('#q');
@@ -4026,7 +4124,7 @@ test('an entered NDC stays with the card: named above the figures, in the addres
     await expect(line.locator('.chip')).toHaveCount(1);
   };
   await check();
-  expect(await page.evaluate(() => document.getElementById('your-ndc').nextElementSibling.id)).toBe('figures');
+  expect(await page.evaluate(() => document.getElementById('figures').nextElementSibling.id)).toBe('your-ndc');
 
   // A quantity change keeps it in the address, and a reload brings it all back.
   await page.locator('.qty-chip[data-qty="60"]').click();

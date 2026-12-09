@@ -361,6 +361,49 @@ test('a stand-in amount keeps its figures, says so on paper and in the copied te
   assert.equal(set.sum.n, 1);
 });
 
+// Stage 3's open issue (decision 90): a 1 the reader typed for a stand-in product still read as the
+// stand-in. An amount on the list is the reader's: typed in the row's box or kept in the list's link,
+// even a 1. Only a row with no amount of its own is at its card's start, and so at a stand-in.
+test('an amount of the reader’s own is never a stand-in, even the stand-in’s 1; summarize is told it is the reader’s (decision 90)', () => {
+  const [name] = standIns(1);
+  assert.ok(name, 'a stand-in product with a total');
+  const start = String(summarize(byName.get(name), undefined).default_quantity.qty);
+  assert.equal(start, '1', `${name} starts at a stand-in 1`);
+  const calls = [];
+  const spy = (p, q, set) => {
+    calls.push({ q, set });
+    return summarizeProduct(p.rows, q, { ...opts, set: Boolean(set) });
+  };
+  const v = listView([{ name, qty: null }, { name: DEFAULT, qty: '30' }], { find, summarize: spy, asOf: AS_OF, today: TODAY });
+  assert.equal(v.rows[0].placeholder, true);
+  assert.ok(v.rows[0].standin);
+  assert.equal(v.sum.n, 1);
+  assert.ok(calls.some((c) => c.q === start && c.set === false), 'the start is not the reader’s');
+  calls.length = 0;
+  for (const typed of ['1', '1.0', ' 1 ']) {
+    const own = listView([{ name, qty: typed.trim() }, { name: DEFAULT, qty: '30' }], { find, summarize: spy, asOf: AS_OF, today: TODAY });
+    const r = own.rows[0];
+    assert.equal(r.placeholder, false, typed);
+    assert.equal(r.standin, null, typed);
+    assert.equal(r.nadac.total, true, typed);
+    // Summed, and the sum is the two totals.
+    assert.equal(own.sum.n, 2, typed);
+    assert.equal(own.sum.left, null, typed);
+    assert.ok(Math.abs(own.sum.min.value - (r.pack.min.value + own.rows[1].pack.min.value)) < 1e-9, typed);
+    assert.ok(!listText(own).includes(say('list.qty.standin')), `${typed}: the copied text calls it no stand-in`);
+  }
+  assert.ok(calls.length > 0 && calls.every((c) => c.q === undefined || c.set === true), 'an amount in the entry is passed as the reader’s');
+  // The same holds when summarize ignores the third argument, as a drug page's one-row sheet does.
+  const plain = view([{ name, qty: '1' }]);
+  assert.equal(plain.rows[0].placeholder, false);
+  assert.equal(plain.rows[0].standin, null);
+  assert.equal(plain.sum.n, 1);
+  // The link keeps the amount, and reading it back keeps the row the reader's.
+  const back = parseList(parseHash(listHash([{ name, qty: '1' }])).list).entries;
+  assert.deepEqual(back.map((e) => ({ ...e })), [{ name, qty: '1' }]);
+  assert.equal(view(back).rows[0].standin, null);
+});
+
 test('a list exactly at the cap is full; one under it is not', () => {
   const at = (n) => view(products.slice(0, n).map((p) => ({ name: p.name, qty: null })));
   assert.equal(at(LIST_MAX_ROWS).m, LIST_MAX_ROWS);

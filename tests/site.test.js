@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, appBuildId, ROOT, MARKER } from '../tools/site.mjs';
+import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, appBuildId, webManifest, ROOT, MARKER } from '../tools/site.mjs';
 import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts, appHash, addHash } from '../src/build/drugpage.js';
 import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
@@ -25,7 +25,7 @@ import { parseHash } from '../src/core/hash.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
 import { siblings, classStanding, SIBLING_LIMIT, genericOption } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
-import { SITE_URL } from '../src/core/config.js';
+import { SITE_URL, OFFLINE_WORKER, MANIFEST_FILE } from '../src/core/config.js';
 import { isInsulin, insulinView, INSULIN_LINE } from '../src/core/help.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -283,6 +283,21 @@ function checkLink(fromRel, href) {
 }
 
 // ---------------------------------------------------------------- tests
+
+// J21 (decision 90): the page's offline helper and its manifest, at the site's root, where the page
+// asks for them; the app itself is still the built page, byte for byte.
+test('the site has sw.js and manifest.webmanifest at its root, and the app byte for byte', () => {
+  const at = (rel) => fs.readFileSync(path.join(site.out, rel));
+  assert.ok(at(OFFLINE_WORKER).equals(fs.readFileSync(path.join(ROOT, 'src/site/sw.js'))), 'sw.js is src/site/sw.js');
+  assert.equal(at(MANIFEST_FILE).toString('utf8'), webManifest());
+  const app = fs.readFileSync(path.join(ROOT, 'openbill.html'));
+  for (const rel of ['index.html', 'openbill.html']) assert.ok(at(rel).equals(app), `${rel} is openbill.html`);
+  // The page names the worker and the manifest by the same names, and its CSP allows them from the site only.
+  const html = app.toString('utf8');
+  assert.match(html, /worker-src &#39;self&#39;; manifest-src &#39;self&#39;/);
+  assert.ok(html.includes(`'${OFFLINE_WORKER}'`) || html.includes(`"${OFFLINE_WORKER}"`), 'the page names sw.js');
+  assert.ok(html.includes(`'${MANIFEST_FILE}'`) || html.includes(`"${MANIFEST_FILE}"`), 'the page names the manifest');
+});
 
 test('the sample covers every case', () => {
   assert.deepEqual(uncovered, [], `no product in data/drugs.json for: ${uncovered.join(', ')}`);
@@ -613,17 +628,19 @@ test('every drug page: "Use this number" is core’s citeNumber() as plain text 
 
 // N3 (decision 88): a plain 44px "Add to my list" link to the app with #add=<name>&qty=<n>, and the
 // page on paper: a one-medicine sheet outside <main>, the row the list prints, with the two blank
-// columns. The page runs no script for either.
+// columns. The page runs no script for either. Decision 90: an amount on a list is the reader's,
+// so a stand-in start goes with no amount (#add=<name>), and the sheet calls it a stand-in.
 test('every drug page: "Add to my list" links to the app with the page’s drug and amount, and prints a sheet with blank columns', () => {
   let medicare = 0;
+  let standins = 0;
   const cols = ['Medicine', 'Amount', 'Average invoice price (NADAC)', 'Medicare figure', 'Cash price they quote', "My plan's copay"];
   for (const [name, { rel, html }] of pages) {
     const f = site.model.facts.get(name);
-    const href = `../../${addHash(name, f.qty)}`;
+    const href = `../../${addHash(name, f.placeholder ? null : f.qty)}`;
     assert.ok(html.includes(`<p class="card-cta card-add"><a href="${esc(href)}" class="button">${esc(say('list.add'))}</a></p>`), `${rel}: the link`);
-    // The app reads it as this drug at this amount.
+    // The app reads it as this drug at this amount, or, for a stand-in, at its card's start.
     const h = parseHash(href.slice('../../'.length));
-    assert.deepEqual({ ...h }, { kind: 'add', add: name, qty: String(f.qty) }, rel);
+    assert.deepEqual({ ...h }, { kind: 'add', add: name, qty: f.placeholder ? null : String(f.qty) }, rel);
     const end = html.indexOf('</main>');
     const at = html.indexOf('<div class="print-sheet">');
     assert.ok(end > 0 && at > end && at < html.indexOf('<footer class="site-footer">'), `${rel}: the sheet, after <main>`);
@@ -631,8 +648,13 @@ test('every drug page: "Add to my list" links to the app with the page’s drug 
     assert.doesNotMatch(sheet, /<script|<form|<input|\son[a-z]+\s*=/i, rel);
     assert.deepEqual([...sheet.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]), cols.map((c) => esc(c)), `${rel}: the columns`);
     assert.equal((sheet.match(/<td class="list-blank"><\/td>/g) || []).length, 2, `${rel}: two blank columns`);
-    const v = listView([{ name, qty: String(f.qty) }], { find: () => f.product, summarize: () => f.s, asOf: doc.sources.nadac.as_of_date, buildId: site.model.buildId });
+    const v = listView([{ name, qty: f.placeholder ? null : String(f.qty) }], { find: () => f.product, summarize: () => f.s, asOf: doc.sources.nadac.as_of_date, buildId: site.model.buildId });
     const r = v.rows[0];
+    assert.equal(Boolean(r.standin), Boolean(f.placeholder && r.nadac.total), `${rel}: a stand-in amount is said to be one`);
+    if (r.standin) {
+      standins += 1;
+      assert.ok(sheet.includes(esc(say('list.qty.standin'))), `${rel}: the sheet says the amount is a stand-in`);
+    }
     assert.ok(sheet.includes(`<th scope="row">${esc(name)}</th>`), rel);
     assert.ok(sheet.includes(`<span class="mono">${esc(r.nadac.text)}</span> <span class="chip chip-${r.nadac.state}">`), `${rel}: the average invoice price`);
     assert.ok(sheet.includes(esc(r.medicare.label)) && sheet.includes(esc(r.medicare.text)), `${rel}: Medicare's figure`);
@@ -643,6 +665,7 @@ test('every drug page: "Add to my list" links to the app with the page’s drug 
     assert.deepEqual(bannedIn(textOf(sheet)), [], rel);
   }
   assert.ok(medicare > 0, `${medicare} sheets with a Medicare figure`);
+  assert.ok(standins > 0, `${standins} sheets at a stand-in amount`);
   // On paper only: hidden on screen, shown in print in place of the page's prose.
   const css = fs.readFileSync(path.join(site.out, 'assets', 'site.css'), 'utf8');
   assert.match(css, /\.print-sheet \{\s*display: none;/);

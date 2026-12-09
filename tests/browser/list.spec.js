@@ -450,6 +450,63 @@ test('a stand-in amount: said on the row and on the sheet, and left out of the s
   await seen.check();
 });
 
+// Stage 3's open issue (decision 90): typing "1" for a stand-in product still read as the stand-in.
+// An amount on the list is the reader's own: typed, or kept in the link. The card's "Add to my list"
+// puts a stand-in start on with no amount, so it stays a stand-in there.
+test('a 1 typed for a stand-in product is the reader’s amount: no stand-in line, in the sum, kept in the link and carried to the card', async ({ page }) => {
+  const atStart = (x) => summarize(x, defaultQuantity(x).qty);
+  const p = products.find((x) => /^[A-Z]/.test(x.name) && atStart(x).quantity.placeholder && atStart(x).pack && !atStart(x).pack.missing && defaultQuantity(x).qty === 1);
+  test.skip(!p, 'no product with a stand-in amount of 1 in this data');
+  skipIfGone(DEFAULT);
+  // From the card: the stand-in goes on with no amount of its own.
+  const seen = await open(page, `${PAGE}${hashFor(p.name)}`);
+  await expect(page.locator('#card-title')).toHaveText(p.name);
+  await settledClick(page, page.locator('#list-add-card'));
+  await expect(page.locator('#card-title')).toHaveText('My list');
+  expect(await hashOf(page)).toBe(listHash([{ name: p.name, qty: null }]));
+  await expect(page.locator('#list-row-0')).toContainText(say('list.qty.placeholder'));
+  await expect(page.locator('#list-qty-0')).toHaveValue('1');
+  await expect(page.locator('#list-link-0')).not.toHaveAttribute('data-set', /.*/);
+  // With a second medicine, the stand-in is left out of the sum.
+  await page.goto(`${PAGE}${listHash([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: null }])}`);
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  const standin = view([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: null }]);
+  const own = view([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: '1' }]);
+  expect(standin.sum.n).toBe(1);
+  expect(own.sum.n).toBe(2);
+  expect(own.rows[1].standin).toBe(null);
+  await expect(page.locator('.list-total-amount')).toHaveText(standin.sum.text);
+  // The reader types 1: theirs now.
+  const box = page.locator('#list-qty-1');
+  await box.fill('1');
+  await expect(page.locator('#list-row-1')).not.toContainText(say('list.qty.placeholder'));
+  await expect(page.locator('.list-total-amount')).toHaveText(own.sum.text);
+  await expect(page.locator('.list-sum-label')).toHaveText(own.sum.label);
+  await expect.poll(() => hashOf(page)).toBe(listHash([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: '1' }]));
+  await expect(page.locator('#list-link-1')).toHaveAttribute('data-set', '');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.list-table tbody tr').nth(1)).not.toContainText(say('list.qty.standin'));
+  await page.emulateMedia({ media: null });
+  // A reload keeps it the reader's.
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  await expect(page.locator('.list-total-amount')).toHaveText(own.sum.text);
+  await expect(page.locator('#list-row-1')).not.toContainText(say('list.qty.placeholder'));
+  // Its card opens at the reader's amount, not "not a package".
+  await settledClick(page, page.locator('#list-link-1'));
+  await expect(page.locator('#card-title')).toHaveText(p.name);
+  const set = summarizeProduct(p.rows, '1', { ...opts, set: true });
+  expect(set.quantity.placeholder).toBe(false);
+  await expect(page.locator('#qty-kicker')).toHaveText(set.quantity.kicker);
+  // Emptied, the row goes back to its card's start: a stand-in again.
+  await page.goBack();
+  await expect(page.locator('#card-title')).toHaveText('My list');
+  await page.locator('#list-qty-1').fill('');
+  await expect(page.locator('#list-row-1')).toContainText(say('list.qty.placeholder'));
+  await expect(page.locator('.list-total-amount')).toHaveText(standin.sum.text);
+  await seen.check();
+});
+
 test('print: the sheet with two blank columns in place of the rows; 8 rows fit one letter page, 14 fit two', async ({ page, browserName }) => {
   const sheet = (n) => [{ name: DEFAULT, qty: '30' }, { name: ELIQUIS, qty: '60' }, { name: GONE, qty: '30' }, ...LONGEST.map((name) => ({ name, qty: '30' }))].slice(0, n);
   const seen = await open(page, `${PAGE}${listHash(sheet(8))}`);

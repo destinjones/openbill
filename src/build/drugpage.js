@@ -899,7 +899,7 @@ ${figCompare(f)}
 ${figF4(f)}
 ${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
-<p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.qty)}`, say('list.add'), ' class="button"')}</p>
+<p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.placeholder ? null : f.qty)}`, say('list.add'), ' class="button"')}</p>
 </section>`;
 }
 
@@ -912,9 +912,11 @@ ${ladderHtml(f, g)}
  */
 function sheetHtml(model, f) {
   const opts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources };
-  const v = listView([{ name: f.name, qty: String(f.qty) }], {
+  // A stand-in amount is the card's start, with no amount of its own, so the sheet says it is a
+  // stand-in (decision 90: an amount on a list is the reader's).
+  const v = listView([{ name: f.name, qty: f.placeholder ? null : String(f.qty) }], {
     find: () => f.product,
-    summarize: (p, q) => (q === String(f.qty) ? f.s : summarizeProduct(p.rows, q, opts)),
+    summarize: (p, q) => (q === undefined || q === String(f.qty) ? f.s : summarizeProduct(p.rows, q, opts)),
     asOf: model.doc.sources.nadac.as_of_date,
     buildId: model.buildId || undefined,
   });
