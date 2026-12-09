@@ -136,6 +136,9 @@ reason on the record says so.
 [decision 16](#16-schema-v3-part-d-and-part-b-figures-in-tables-keyed-the-way-cms-keys-them):
 `part_d.match` is gone. Later join rules are in decisions 22, 24 and 30.*
 
+*Amended by [decision 92](#92-owner-call-what-part-d-spent-under-a-name-n7): one figure, Part D's
+total under a name, is shown for the name, never for a product.*
+
 **Context.** Part D Spending by Drug has no NDCs. NADAC descriptions are not the names Part D
 uses: "METFORMIN HCL 500 MG TABLET" against brand and generic names with no strength or form.
 
@@ -2485,6 +2488,9 @@ decision and a site rebuild.
 
 ## 75. A drug name with no row in Part D's file does not say why CMS left it out
 
+*Amended by [decision 91](#91-part-d-names-cms-cut-at-30-characters): a name CMS cut at 30
+characters is now matched; the line's words stay.*
+
 **Context.** `reason.partd.no_row` said Part D's file has no row under the name and that the file
 leaves out over-the-counter drugs and drugs with fewer than 11 claims. The stage 2 review (claims
 F-B) found 17 products where CMS does have a row, filed under a name CMS cut at 30 characters
@@ -2551,6 +2557,9 @@ Credit: the stage 2 review.
 slot's comment names its facts. A change to the spec that covers these cases replaces this table.
 
 ## 78. Owner call: a load budget for the page
+
+*Amended by [decision 93](#93-owner-call-the-pages-gzip-budget-after-n7): the gzip budget is
+1,122,932 bytes, plus 5%; the phone bounds are unchanged.*
 
 *Amended by [decision 81](#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight): WebKit reads the block as it arrives too, in these checks; the fallback tests run in every engine that does, and CI also checks the sha256 comparison and the slices.*
 
@@ -4196,3 +4205,319 @@ audit plan's finding list. The sweeps above ran on this commit's `openbill.html`
 `sw.js` and `manifest.webmanifest`. Firefox is not run on this Windows machine. CI runs it on Linux,
 where `offline.spec.js` checks only where the page registers its worker, and the offline round trip
 is left to Chromium and WebKit (open issue).
+
+## 91. Part D names CMS cut at 30 characters
+
+**Context.** Decision 75 left one join for later. CMS writes `Brnd_Name` and `Gnrc_Name` at most
+30 characters long, or 31 when a brand name ends in CMS's `*`. In the 2024 file, 84 Overall rows
+have a `Brnd_Name` exactly that long and 510 have a `Gnrc_Name` exactly that long. A long name is cut
+mid-word, as in `Triamterene-Hydrochlorothiazid` and `Amoxicillin-Clavulanate Potass`. FDA and
+NADAC never cut a name that way, so the join by name found no row for those products. Their cards
+said "We found no row under this name in Medicare Part D's 2024 file" (`reason.partd.no_row`, 321
+cards on the 2026-12-02 build).
+
+**Decision.** A new join change, `cut_name` (`JOIN_CHANGES` in `tools/build_drugs.py`). A product
+that no Part D row carries by name may join a row whose name CMS cut, when all of these hold:
+- The row's `Brnd_Name` is exactly 30 characters long (31 with `*`), or its `Gnrc_Name` is exactly
+  30 (`cut_names()`).
+- That name is FDA's or NADAC's name for the product, word for word, with only its last word
+  shortened (`cut_prefix()`). Both names have the same number of words, every word but the last is
+  the same, and the full last word starts with the cut one. A cut that drops a whole word drops a
+  substance, so it does not count: `Drospirenone-Ethinyl Estradiol` is not FDA's
+  `Drospirenone/Ethinyl Estradiol/Levomefolate Calcium`. FDA's "and" between substances is read as
+  CMS's `-` or `/`. NADAC's name is read without its release markers and trailing form words, and
+  with no abbreviation expanded (`nadac_words()`).
+- For a generic product, the names are FDA's nonproprietary name and NADAC's. The row qualifies by
+  its `Brnd_Name`, which CMS then writes as the generic name. A generic-labelled row also qualifies
+  by its `Gnrc_Name`. A trade-name row whose `Gnrc_Name` is cut, such as Atacand HCT, never
+  qualifies. For a brand, the names are NADAC's and FDA's proprietary name, and only a trade-name
+  row's `Brnd_Name` counts.
+- The release markers are the same, and exactly one Overall row qualifies.
+- The row then passes every check that a row found by name must pass: route and the `*` rule; OTC
+  (an OTC NDC never joins this way); the substance and salt checks; the presentation and
+  salt-family rules; and the unit mix (rule 5: a unit that covers at least 90% of the name's NDCs).
+
+When more than one row qualifies, none is used, and the row records why: `ambiguous_cut_name`, "no
+Part D row carries this product's name, and more than one row whose name CMS cut at 30 characters
+could be it". No row in the 2026-12-02 build has this code.
+
+*What it joins.* On the 2026-12-02 build the change gains 95 rows under 5 names and loses 8 rows
+under 1 name. Each join below was read against the raw CSV
+(`DSD_PTD_RY26_P04_V10_DY24_BGM.csv`, the Overall row and its maker rows) and against FDA's product
+records. For each name, the table compares the labelers of the NDCs with CMS's makers under the
+name.
+
+| CMS's `Brnd_Name` and `Gnrc_Name` | OpenBill's names (NADAC; FDA nonproprietary) | NDCs (products) | FDA labelers and CMS's makers | 2024 average per unit; claims |
+|---|---|---|---|---|
+| `Triamterene-Hydrochlorothiazid`, `Triamterene/Hydrochlorothiazid` | TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG CP, 37.5-25 MG TB and 75-50 MG TAB; "Triamterene and Hydrochlorothiazide" | 30 (3) | 8 of the 9 labelers are among CMS's 10 makers; the ninth is American Health Packaging, a repackager; 3 NDCs have no FDA record | $0.1220538304 per tablet or capsule; 2,790,633 |
+| `Telmisartan-Hydrochlorothiazid`, `Telmisartan/Hydrochlorothiazid` | TELMISARTAN-HYDROCHLOROTHIAZIDE 40-12.5 MG TB, 80-12.5 MG TB and 80-25 MG TAB; "Telmisartan and Hydrochlorothiazide" | 18 (3) | all 4 labelers (Alembic, Aurobindo, Glenmark, Solco) are among CMS's 5 makers; 6 NDCs have no FDA record | $0.9571269017; 248,789 |
+| `Candesartan-Hydrochlorothiazid`, `Candesartan/Hydrochlorothiazid` | CANDESARTAN-HYDROCHLOROTHIAZIDE 16-12.5 MG TB, 32-12.5 MG TB and 32-25 MG TAB; "Candesartan Cilexetil and Hydrochlorothiazide" | 13 (3) | the 4 labelers are CMS's 4 makers (ANI, Macleods, Mylan, Solco) | $1.6770468594; 116,229 |
+| `Butalbital-Acetaminophen-Caffe`, `Butalb/Acetaminophen/Caffeine` | BUTALBITAL-ACETAMINOPHEN-CAFFEINE 50-300-40 MG CAPSULE, 50-325-40 MG CAPSULE and 50-325-40 MG TABLET; "Butalbital, Acetaminophen and Caffeine" | 33 (3) | 11 of the 16 labelers are among CMS's 19 makers; the others are Amici, Aurolife (Aurobindo's), AvPAK (a repackager), Dr. Reddy's and Sun; 3 NDCs have no FDA record | $0.5215981725; 777,029 |
+| `Bismuth-Metronidazole-Tetracyc`, `Bismuth/Metronid/Tetracycline` | BISMUTH-METRONIDAZOLE-TETRACYCLINE 140-125-125 MG CAPSULE; no FDA record for this NDC | 1 (1) | labeler code 61269, H2-Pharma's, one of CMS's 3 makers (H2 Pharma LLC) | $4.4374389573; 4,536 |
+
+The product's other three NDCs have FDA records, whose nonproprietary name, "Bismuth Subcitrate
+Potassium, Metronidazole and Tetracycline Hydrochloride", fails the substance check against
+`Bismuth/Metronid/Tetracycline`. They stay without a figure, now as `generic_name_disagrees`
+instead of `no_generic_name`. A card shows a Medicare figure when some of its NDCs have one, as
+before, so the capsule's card shows Part D's average.
+
+*What it loses.* The cream and the lotion share CMS's
+`Clotrimazole-Betamethasone|Clotrimazole/Betamethasone Dip` row:
+- Its `Gnrc_Name` is cut, and it is generic-labelled. So CLOTRIMAZOLE-BETAMETHASONE LOT (51672130803,
+  priced per mL) now joins it.
+- The NDCs joined to the name are 8 per GM and 1 per ML. GM covers 89% of them, under rule 5's 90%.
+  So all 9 NDCs get `mixed_units`, and CLOTRIMAZOLE-BETAMETHASONE CRM loses the Part D figure it had
+  (8 rows).
+- CMS's one average for the name already mixed grams of cream with millilitres of lotion. The rule
+  now sees that mix. See owner call 1.
+
+The 7 AMOX-CLAV products' 90 NDCs join `Amoxicillin-Clavulanate Potass|Amoxicillin/Potassium Clav`
+by its cut name. CMS's one average covers their tablets (EA) and suspensions (ML), so they get
+`mixed_units` and still show no figure. Their cards now give that reason instead of "no row".
+
+*The recount, on the 2026-12-02 build, before and after.*
+
+| | before | after |
+|---|---|---|
+| NADAC rows with a Part D figure | 19,937 (66.1%) | 20,024 (66.4%) |
+| Part D names in `part_d_names` | 1,554 | 1,558 |
+| Cards with no Medicare figure | 2,504 | 2,492 |
+| Of them `reason.partd.no_row` | 321 | 300 |
+| Of them `reason.partd.mixed_units` | 460 | 469 |
+| "Not compared" because there is no Medicare figure (`none`) | 2,504 | 2,492 |
+| Plain multiples at the start, then with the quantity set | 1,846, 2,291 | 1,856, 2,300 |
+| Name-wide cards, then with the quantity set | 865, 978 | 868, 981 |
+| Placeholder starts with no multiple | 583 | 582 |
+
+On these cards:
+- 13 cards gain a Part D figure: the three products of each of the four combinations, and the
+  bismuth capsule.
+- 8 move from `no_row` to `mixed_units`: the 7 AMOX-CLAV products and the clotrimazole lotion.
+- 1 card, the clotrimazole cream, moves from a Part D figure to `mixed_units`.
+
+All join changes together, on this build: +836 rows (125 names) and -44 rows (11 names); 19,232 rows
+before them and 20,024 after (`counts.part_d_join_changes`). `cut_name` alone: +95 (5 names), -8
+(1). The FX-05 name-wide test now tests 1,492 names and flags 270 (1,488 and 269 before).
+`tools/sweep_rules.mjs` gives the same FX-11 tally as `docs/DATA-QUALITY.md`: 2,492 cards, no
+`reason.fallback`, and the same 11 reason lines over their cap. `tools/fold_sweep.mjs` at 360×780,
+in Chromium and in WebKit, finds no card whose first figure, Medicare figure or not-your-price line
+is below the first screen. The lowest of each is 500, 737 and 777 px (778 in WebKit). The comparison
+is below the first screen on 1,437 cards, 1,425 at decision 90.
+
+*Spot checks (decision 12).* `tests/spotchecks.json` adds 13 checks. They were read on 2026-12-09
+through CMS's data API (dataset `7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b`, the same file as the CSV)
+and the NADAC API:
+- Each of the five names' 2024 average per unit and claims (`partd-cut-*`).
+- Three rows' joins (`join-cut-*`): triamterene-HCTZ capsule 00527163201, the bismuth capsule
+  61269038512, and clotrimazole-betamethasone cream 00168025815, now `mixed_units`.
+
+`tools/reverify_spotchecks.py` re-reads them on every refresh.
+
+**Owner calls.**
+1. The clotrimazole-betamethasone cream. Default: rule 5 holds, so the cream loses the Part D figure
+   that mixed its grams with the lotion's millilitres. Alternatives: bar a cut-name join onto a name
+   that rows already join by name, which keeps the cream's figure from an average that mixes units;
+   or leave the lotion out of the unit count, which hides the mix.
+2. Which names may be cut. Default: only a name exactly as long as CMS writes one (30, or 31 with
+   `*`), with only the last word shortened. Alternatives: any prefix, which would let
+   `Drospirenone-Ethinyl Estradiol` stand for a three-substance product; or an abbreviation table
+   (`Butalb`, `Metronid`), which would be a list kept by hand.
+3. Two possible rows. Default: none is used, and the row says so (`ambiguous_cut_name`).
+   Alternative: the one with more claims, which would guess.
+
+**Sources.** CMS Medicare Part D Spending by Drug, data year 2024
+(`DSD_PTD_RY26_P04_V10_DY24_BGM.csv`, published 2026-06-25), its Overall and maker rows; CMS's data
+API for the same dataset, read on 2026-12-09. The NADAC file of 2026-12-02. FDA NDC Directory of
+2026-12-02. Credit: the stage 2 review (claims F-B) and decision 75.
+
+**Consequences.** Amends [decision 75](#75-a-drug-name-with-no-row-in-part-ds-file-does-not-say-why-cms-left-it-out):
+a cut name is now matched, and `reason.partd.no_row` keeps its words.
+- `tools/build_drugs.py`: `CUT_NAME_LEN`, `cut_names()`, `cut_prefix()`, `nadac_words()` and
+  `PartD._cut_name()`; the reason code `ambiguous_cut_name`; and the join path `cut_name` in
+  `counts.part_d_by_join` (95 rows).
+- The methodology's join rules add the cut name (`#cut-names`).
+- `tests/data.test.js` and `tests/pipeline.test.js` test the rule on the real file and on the
+  pipeline fixture.
+- `tools/mutate_pipeline.mjs` adds five mutants (T01 to T05), all killed.
+
+## 92. Owner call: what Part D spent under a name (N7)
+
+*Amends [decision 8](#8-the-part-d-join-is-by-name-helped-by-the-fda-ndc-directory-precision-over-recall)
+for one figure: the name's total, never a figure for a product.*
+
+**Context.** Part D Spending by Drug gives each Overall row more than an average per dosage unit:
+- the year's total spending (`Tot_Spndng`), claims (`Tot_Clms`) and beneficiaries (`Tot_Benes`);
+- two averages, per claim and per beneficiary;
+- each of these for five data years side by side.
+
+OpenBill used only the newest year's average and claims. N7 asked what Part D spent under a name,
+including for a drug NADAC does not list. REVLIMID is one: CMS files $4,179,511,486.30 under it for
+2024, and the search said only that NADAC does not have it. Decision 8 ties every Part D figure to
+a product. A total is a figure for a name: every strength, form, maker and route CMS files under it.
+
+**Decision.**
+
+*The data (schema `openbill.drugs/5`).* `part_d_totals` holds one entry per Part D name, keyed by
+CMS's `Brnd_Name` exactly as written.
+- *Which names.* An entry is built only for a name that is exactly an FDA proprietary name (a key of
+  `fda_names`), or the FDA proprietary name of a prescription NDC in the NADAC file. "Exactly" means
+  letter for letter, spacing and case aside. The name must have exactly one Overall row and a
+  positive `Tot_Spndng` in the data year.
+- *Left out.* A name with several Overall rows (`several_rows`, 30 names, such as Cipro, Dilantin,
+  Geodon, Orencia and Zyvox) is left out: adding them up would be OpenBill's sum.
+- *Records.* Each entry holds `brand_name`, `generic_name` and five `filed` records for the data
+  year: `spending` (usd, no `per`), `claims` (per "claim"), `beneficiaries` (per "beneficiary"),
+  `per_claim` and `per_beneficiary`.
+- *Years.* `years` holds `[year, Tot_Spndng, Tot_Clms, Tot_Benes]` for each of the file's five years
+  as values, with `null` where CMS leaves a cell blank. `sources.partd.totals_columns` names those
+  columns.
+- *Today.* 2,021 names, 387 of them generic names, since CMS files a generic under its generic name.
+  105 names have no beneficiaries figure: CMS suppresses small counts.
+
+*The card.* `partDTotal(rows, totals)` in `src/core/rules.js` gives a product a total only when all
+of these hold:
+- every NDC on the card is a prescription drug;
+- every NDC with an FDA record carries the same FDA proprietary name, and an entry is under that
+  name;
+- every NDC joined to a Part D figure is joined to that same name;
+- not every NDC was first marketed after the data year.
+
+The block comes after the card's own figures, the comparison and the F4 estimate. It holds the label
+"Medicare Part D total cost, 2024", the amount as CMS files it with its `filed` chip, "Medicare's
+price is not your price.", "All strengths and forms under the name {name}. Gross, before rebates.
+Includes what patients paid.", and its source line.
+- Its `data-figure` is `partd-total`, never `medicare`.
+- It is never divided into a per-unit or per-pack figure, never in a multiple or the comparison,
+  never added up in My list, and never in a drug page's JSON-LD.
+- "Use this number" quotes it in one sentence with its state and the not-your-price line
+  (`cite.quote.partd_total`): "It is not a cost of this product or of any one fill."
+- Today 2,403 cards show a total, under 1,108 names. 381 of them have no Medicare figure of their
+  own. The showcase shows Aripiprazole's, $245,290,113.89. OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN shows
+  $12,970,296,347 under Ozempic.
+
+*The search.* For a name NADAC does not have (`search.absent`), when the name typed is exactly one
+in the table, the screen adds three lines after the absent line (`search.total`,
+`search.total.note`, `search.total.source`):
+
+> Medicare Part D total cost in 2024, under the name Revlimid: $4,179,511,486.30 (filed). Medicare's
+> price is not your price. All strengths and forms under the name Revlimid. Gross, before rebates.
+> Includes what patients paid. CMS Medicare Part D Spending by Drug,
+> DSD_PTD_RY26_P04_V10_DY24_BGM.csv, data year 2024, published 2026-06-25.
+
+The search shows "lenalidomide" with no total, because NADAC has products of that name.
+
+*The drug pages.* The static page shows the same block and a table of the name's five years:
+total cost, claims and people with a claim, with "not filed" where CMS leaves a cell blank. Under
+the table:
+- what the table is not: a year's total moves with how many people took the drug, so it is not a
+  price trend;
+- that 2024 and the years before it are not on the same footing, because CMS changed what a
+  claim's negotiated price is from January 1, 2024;
+- the table's one source file.
+
+Only the static pages show the five years and the claims and beneficiaries. `PAGES_REWRITTEN`
+moves to 2026-12-09.
+
+*The page carries less.* `pageDoc()` in `build.js` keeps the entries a card or the search shows
+(1,537 of 2,021: 1,108 card names and 429 names only the search shows), each with its spending
+record only. `tests/build.test.js` checks that the page's data unpacks to exactly
+`pageDoc(data/drugs.json)`. The packed table is the third of `TABLE_KEYS`, after `part_d_names`
+and `part_b_codes`. The cost to the page is in decision 93.
+
+*Spot checks (decision 12).* Seven checks, read on 2026-12-09 through CMS's data API
+(`partd-total-*`):
+- Ozempic's 2024 spending (12970296347), claims (10417182), beneficiaries (1952637), per claim
+  (1245.0868524) and per beneficiary (6642.451386);
+- Revlimid's spending (4179511486.3);
+- Eliquis's spending (20774929225).
+
+`tools/reverify_spotchecks.py` reads `part_d_totals` with the column of each field
+(`PARTD_TOTAL_FIELDS`).
+
+**Owner calls.**
+1. Widen decision 8 from product to name for this one figure. Default: show it, as a figure for the
+   name, labelled so on every screen and in every quote. Alternative: hold N7, so nothing is shown
+   at the name level and REVLIMID's screen says only that NADAC does not have it.
+2. Where the block goes. Default: after the card's own figures, on every card. Alternatives:
+   - In the Medicare figure's place on a card with none. This was tried. It reads as this product's
+     figure. At 360×780 it put the figure on the first screen of 381 cards, and its not-your-price
+     line below it on 6 (BANZEL 40 MG/ML SUSPENSION, CLEOCIN 2% VAGINAL CREAM, ENDOMETRIN 100 MG VAG
+     INSERT, FYCOMPA 0.5 MG/ML ORAL SUSP, IMITREX 100 MG TABLET, TAMIFLU 75 MG CAPSULE).
+   - In Sources and method only.
+3. Which names. Default: any name CMS files on one Overall row of its own, exactly an FDA
+   proprietary name, generic names included (387). Alternatives: trade names only, which leaves
+   out the showcase's Aripiprazole; or summing a name's several Overall rows, which OpenBill would
+   then be inventing.
+4. Per claim and per beneficiary. Default: kept in the data and spot-checked, shown nowhere. Each
+   averages every strength and form and reads like a price per fill. Alternative: show per claim
+   on the card.
+5. The five years. Default: on the static pages only, with the note that a total is not a price
+   trend. Alternative: on the card too, which costs the page about four times the bytes.
+
+**Sources.** CMS Medicare Part D Spending by Drug, data year 2024 and the four years before it
+(`DSD_PTD_RY26_P04_V10_DY24_BGM.csv`, published 2026-06-25), and its methodology and data dictionary
+(pd-01 to pd-05, pd-15, pd-20). CMS's data API, read on 2026-12-09. FDA NDC Directory of 2026-12-02.
+
+**Consequences.**
+- `src/core/totals.js` (`totalsName()`, `totalUnderName()`).
+- `partDTotal()`, and `summarizeProduct()`'s `partd_total` when `opts.totals` is given.
+- `formatFiledTotal()` in `src/core/money.js`.
+- `searchTables()` passes `totals`; `searchScreen()` gives `total` and the three lines.
+- `citeNumber()`'s `cite.quote.partd_total`.
+- app.js `totalBlock()`, and drugpage.js `figTotal()` and `totalsTable()`.
+- `pageDoc()` in build.js.
+- 15 slots in `src/core/words.js`, and the methodology's `#join-part-d-total`.
+- `tools/build_drugs.py` `part_d_totals()`, and `tools/fold_sweep.mjs` records `total` and
+  `total_top`. With the block after the figures, no card starts its total on the first screen in
+  Chromium or WebKit.
+- `tests/totals.test.js` is new.
+- The schema pins in `tests/data.test.js`, `tests/pack.test.js`, `tests/rules.test.js`,
+  `tests/quality.test.js` and `tests/pipeline.test.js` move to `/5`.
+
+## 93. Owner call: the page's gzip budget after N7
+
+*Amends [decision 78](#78-owner-call-a-load-budget-for-the-page) for its byte budget only.*
+
+**Context.** Decision 78 set `openbill.html` at 1,067,296 bytes gzipped, plus 5% (1,120,660 bytes),
+and said a bigger page has to be a decision. Decision 90's page was 1,104,059 bytes. N7's totals
+add a table the page must carry for the cards and the search that show one.
+
+**Decision.** `GZIP_BUDGET` in `tests/perf.test.js` becomes 1,122,932 bytes, this build's
+`openbill.html` gzipped at level 9. The test still fails at 5% over it. Decision 78's bounds on the
+phone are unchanged, and this build meets them.
+
+Measured from a local server that gzips like GitHub Pages, in Playwright's Chromium, median of 5,
+decision 90's page (`b3f3f13`) and this one in the same run, twice with the order swapped:
+
+| | Bound | Decision 90 | Now |
+|---|---|---|---|
+| `openbill.html` gzipped (level 9) | 1,120,660 B before, 1,179,078 B now | 1,104,059 B | 1,122,932 B |
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,249 and 7,392 ms | 7,349 and 7,774 ms |
+| Phone: longest task | 600 ms | 236 and 266 ms | 244 and 341 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| Phone, 6× CPU, no network: first card | | 2,663 and 3,094 ms | 3,023 and 2,966 ms |
+| Desktop, no slowdown: first card | | 364 and 374 ms | 367 and 376 ms |
+
+The page grows by 18,873 bytes gzipped (30,391 before gzip):
+- about 17,000 of them are the totals, measured by building the page's data with and without
+  `part_d_totals`;
+- the rest is the new code and wording.
+
+At slow 4G's 188,744 bytes a second, 18,873 bytes are about 100 ms. The first run's difference is
+that. The second run had the new page first and was slower for both pages. The table is packed and
+unpacked with the other two. The first card needs it, because the showcase shows Aripiprazole's
+total, so it cannot wait for an idle moment.
+
+**Owner calls.**
+1. Raise the byte budget. Default: re-baseline to this build, because the phone's first card,
+   longest task and CLS still meet decision 78. Alternatives:
+   - Move the wording the page never shows out of its bundle (the methodology, static page, README
+     and press slots, about 14.8 KB gzipped). That is a bundler change of its own.
+   - Carry fewer totals: the search's 429, say. Then REVLIMID's screen would lose its total.
+   - Hold N7.
+
+**Sources.** `tools/measure.mjs` and `tools/serve-gz.mjs` (outside the repository, as decision 78's
+measurements), run on 2026-12-09.
+
+**Consequences.** `tests/perf.test.js`: `GZIP_BUDGET` = 1,122,932, with this decision in its
+message. A later stage that adds bytes measures against this figure.

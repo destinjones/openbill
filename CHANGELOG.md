@@ -10,6 +10,19 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Added
 
+- A card for a drug whose name CMS files on one row of its own shows Medicare Part D's total cost
+  under that name for 2024, after the card's figures: every strength and form, gross, before
+  rebates, including what patients paid, with "Medicare's price is not your price." 2,403 cards show
+  one (decision 92).
+- Searching for a drug the NADAC file does not have, such as REVLIMID, shows Part D's 2024 total
+  under that name, with its source and "Medicare's price is not your price." (decision 92).
+- Drug pages show the same total, and a table of the name's total cost, claims and people with a
+  claim for each of Part D's five years, with "not filed" where CMS leaves a cell blank
+  (decision 92).
+- "Use this number" quotes the name's total as one sentence, with its state and "Medicare's price
+  is not your price.". My list never adds it up (decision 92).
+- methodology.html: "Medicare Part D totals: by exact name" (`#join-part-d-total`), and a join rule
+  for names CMS cuts at 30 characters (`#cut-names`) (decisions 91 and 92).
 - On the website, a browser that has opened the page once keeps a copy of it and opens that copy
   when there is no network. With a network it always loads the newest page. Only the page is kept,
   never anything you type, and a page opened from a file keeps nothing (decision 90).
@@ -170,6 +183,16 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Changed
 
+- 13 cards now show Medicare Part D's figure because a name CMS cut at 30 characters is matched,
+  such as TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB under "Triamterene-Hydrochlorothiazid"
+  (decision 91).
+- 7 AMOX-CLAV cards and the clotrimazole-betamethasone lotion now say Part D's one average mixes
+  units, instead of "no row" (decision 91).
+- CLOTRIMAZOLE-BETAMETHASONE CRM no longer shows a Part D figure: CMS's one average mixes its
+  grams with the lotion's millilitres (decision 91).
+- `data/drugs.json` is schema `openbill.drugs/5`, with Part D's totals by name (decision 92).
+- The page is 1.12 MB gzipped, up 19 KB, most of it the totals. On a slow phone the first card
+  still comes in under 8.4 s (decision 93).
 - A card opened from an NDC (`&ndc=`) says "Your NDC" after the figures, not above them, so the
   figures and "Medicare's price is not your price." stay on a phone's first screen (decision 90).
 - My list: an amount you type is yours, even a 1 for a medicine whose card starts at a stand-in

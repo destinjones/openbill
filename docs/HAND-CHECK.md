@@ -378,6 +378,49 @@ price. The expected values are OpenBill's transcription,
 A tiered state (14 of them) counts its lowest standard tier. On the highest tiers the median is
 $10.755, which the card's panel gives as "$10.76 (exactly $10.755)".
 
+## Stage 4: a name CMS cut, and Part D's total under a name
+
+Two checks for stage 4 ([decision 91](DECISIONS.md#91-part-d-names-cms-cut-at-30-characters) and
+[decision 92](DECISIONS.md#92-owner-call-what-part-d-spent-under-a-name-n7)), read the same way
+from the raw files, on 2026-12-09.
+
+### TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB (a Part D name CMS cut at 30 characters)
+
+**The card:** 12 NDCs, quantity 30. Average invoice price **$2.91** (30 × $0.09694 per tablet).
+Medicare Part D gross cost, 2024 **$3.66**, `filed` (30 × $0.12205 per tablet). How the two
+compare: **1.3×**. Before decision 91 the card had no Medicare figure and said "We found no row
+under this name in Medicare Part D's 2024 file." It shows no Part D total: FDA's proprietary name,
+"Triamterene and Hydrochlorothiazide", is not a name CMS files.
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| NDC count | NADAC, `TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB`, 12/02/2026 | 12 lines, all `0.09694`, `EA`, `11/18/2026`, Explanation Code `1`, OTC `N`, Classification `G` | ☐ | |
+| the cut name | Part D, Mftr_Name `Overall`, any Brnd_Name starting "Triamterene" (line 13265 of the CSV) | two rows: `Triamterene` and `Triamterene-Hydrochlorothiazid` (30 characters; Gnrc_Name `Triamterene/Hydrochlorothiazid`, also 30) | ☐ | |
+| Part D average | that row | Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 `0.1220538304`; Tot_Clms_2024 `2790633`; Outlier_Flag_2024 `0`; Tot_Mftr `10` | ☐ | |
+| the makers | the 10 maker rows under it | Zydus, Viona, Sandoz, Marlex, Lannett, Chartwell, Bluepoint, Apotex, Advagen, Actavis/Teva | ☐ | |
+| FDA's names | FDA `package.txt` → `product.txt` for the 12 NDCs | 11 have a package record: "Triamterene and Hydrochlorothiazide" (Zydus writes it in lower case), TABLET, ORAL, HUMAN PRESCRIPTION DRUG; labelers Actavis, Apotex, BluePoint, American Health Packaging, Zydus, Advagen | ☐ | |
+| arithmetic | | 30 × 0.09694 = 2.9082 → $2.91; 30 × 0.1220538304 = 3.6616… → $3.66; 0.1220538304 ÷ 0.09694 = 1.259 → 1.3× | ☐ | |
+
+### OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN, and a search for REVLIMID (Part D's total under a name)
+
+**The card:** after its own figures, "Medicare Part D total cost, 2024" **$12,970,296,347**,
+`filed`, "Medicare's price is not your price.", "All strengths and forms under the name Ozempic.
+Gross, before rebates. Includes what patients paid." It is never per pen and never compared.
+**The search** for REVLIMID, which NADAC does not list: "Medicare Part D total cost in 2024, under
+the name Revlimid: $4,179,511,486.30 (filed). Medicare's price is not your price."
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| one row | Part D, Brnd_Name `Ozempic`, Mftr_Name `Overall` (line 10106) | exactly one Overall row; Gnrc_Name `Semaglutide`; Tot_Mftr `1` | ☐ | |
+| the total | that row | Tot_Spndng_2024 `12970296347`; Tot_Clms_2024 `10417182`; Tot_Benes_2024 `1952637`; Avg_Spnd_Per_Clm_2024 `1245.0868524`; Avg_Spnd_Per_Bene_2024 `6642.451386` | ☐ | |
+| the five years (drug page) | same row, Tot_Spndng_2020 to _2023 | `1455812267.1`, `2621694348.3`, `4628160643.4`, `9194048435.1` | ☐ | |
+| the other names | Part D, Gnrc_Name `Semaglutide` | `Ozempic`, `Rybelsus` and `Wegovy`, each its own row: Ozempic's total is not theirs | ☐ | |
+| FDA's name | FDA `0169-4130-13` → `product.txt` | PROPRIETARYNAME `Ozempic`, HUMAN PRESCRIPTION DRUG | ☐ | |
+| REVLIMID | Part D, Brnd_Name `Revlimid`, Mftr_Name `Overall` (line 11456) | one row; Gnrc_Name `Lenalidomide`; Tot_Spndng_2024 `4179511486.3` | ☐ | |
+| not in NADAC | NADAC, 12/02/2026 | no description starts with REVLIMID or LENALIDOMIDE | ☐ | |
+| not the generic | Part D | `Lenalidomide` is a row of its own: the search for "lenalidomide" shows no total | ☐ | |
+| arithmetic | | none: the totals are shown as CMS files them, to the cent where CMS gives cents | ☐ | |
+
 ## What did not agree
 
 No number disagreed. Three things are worth a look:

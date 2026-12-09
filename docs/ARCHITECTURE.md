@@ -130,7 +130,7 @@ One exception: multiplying a unit price by the quantity the reader picked (60 ta
 reader's own arithmetic, not a rule. A pack total keeps the state and source fields of the unit
 price it scales, and its reason shows the multiplication ("60 × $0.01451 per EA, rounded to cents").
 
-## `data/drugs.json` — schema `openbill.drugs/4`
+## `data/drugs.json` — schema `openbill.drugs/5`
 
 Medicare Part D publishes one figure per drug **name** (all strengths and forms together) and
 Part B one payment limit per HCPCS **code**. So those figures live once, in tables keyed the way
@@ -140,13 +140,15 @@ negotiated price, which CMS sets per NDC-9 (labeler and product code) and every 
 code shares. The state dispensing fees are per state plan, not per drug: they are a table no row
 points at. `/4` is `/3` plus the negotiated prices, the fee table, the weekly NADAC history, a
 reason code on every row without a Part D or Part B figure, CMS's per-maker Part D rows and FDA's
-name table ([decision 57](DECISIONS.md#57-the-stage-2-refresh-schema-4-and-freshness-tiers));
-[DATA_SOURCES.md](DATA_SOURCES.md#how-datadrugsjson-stores-the-figures-schema-openbilldrugs4)
+name table ([decision 57](DECISIONS.md#57-the-stage-2-refresh-schema-4-and-freshness-tiers)).
+`/5` is `/4` plus `part_d_totals`, Part D's total for a name, which a card and the search show for
+the name and never for a product ([decision 92](DECISIONS.md#92-owner-call-what-part-d-spent-under-a-name-n7));
+[DATA_SOURCES.md](DATA_SOURCES.md#how-datadrugsjson-stores-the-figures-schema-openbilldrugs5)
 gives each field's source and today's counts.
 
 ```jsonc
 {
-  "schema": "openbill.drugs/4",
+  "schema": "openbill.drugs/5",
   "sources": {
     "nadac": {
       "name": "CMS NADAC",                // short label
@@ -162,7 +164,7 @@ gives each field's source and today's counts.
       "retrieved_date": "YYYY-MM-DD"
       // builders may add source-specific metadata fields here (not on records):
       // nadac.history = { weeks, series_from, series_columns } (the yearly file's As of Dates),
-      // partd.maker_columns, mfp.member (the CSV read from the zip), and medicaid_fees.quarter_ending,
+      // partd.maker_columns, partd.totals_columns (/5), mfp.member (the CSV read from the zip), and medicaid_fees.quarter_ending,
       // .effective_date and .transcription (the path of the CSV the fees come from)
     }
     // fda_ndc, partd, asp_limits, asp_crosswalk, mfp, medicaid_fees
@@ -212,6 +214,20 @@ gives each field's source and today's counts.
   },
   "fda_names": { "XTANDI": ["enzalutamide"] },  // FDA proprietary name -> the nonproprietary names FDA lists under it
                                            // (prescription records only), for search
+  "part_d_totals": {                       // /5: keyed by CMS's Brnd_Name exactly as written; only a name that is an
+                                           // FDA proprietary name, on one Overall row of its own
+    "Ozempic": {
+      "brand_name": "Ozempic", "generic_name": "Semaglutide",
+      "spending": <record usd, no per, period = data year>,           // Tot_Spndng: 12970296347
+      "claims": <record count, per = "claim">,                        // Tot_Clms: 10417182
+      "beneficiaries": <record count, per = "beneficiary">,           // Tot_Benes: 1952637 (left out where CMS leaves it blank)
+      "per_claim": <record usd, per = "claim">,                       // Avg_Spnd_Per_Clm: 1245.0868524
+      "per_beneficiary": <record usd, per = "beneficiary">,           // Avg_Spnd_Per_Bene: 6642.451386 (left out with beneficiaries)
+      "years": [[2020, 1455812267.1, 1204138, 269663], [2024, 12970296347, 10417182, 1952637]]
+                                           // every data year in the file: [year, Tot_Spndng, Tot_Clms, Tot_Benes],
+                                           // values, null where CMS leaves a cell blank (2021 to 2023 elided here)
+    }
+  },
   "rows": [ /* one per NDC in the newest NADAC week, sorted by name then ndc, one per line */ ]
 }
 ```

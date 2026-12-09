@@ -191,8 +191,8 @@ tools/
   png.mjs              the palette PNG encoder for preview images (no dependency)
   cache/               raw downloads + manifest.json (sha256). Never committed.
   sources/             medicaid_dispensing_fees.csv, the fee table transcribed by hand
-data/drugs.json        schema openbill.drugs/4: Part D, Part B, negotiated price, fee and FDA
-                       name tables, then one row per NDC, one per line
+data/drugs.json        schema openbill.drugs/5: Part D, Part B, negotiated price, fee, FDA
+                       name and Part D total tables, then one row per NDC, one per line
 src/core/              DOM-free ES modules, unit-tested:
                          provenance, money, ndc, dates, sources, words, rules,
                          search, pack, report, esc, sha256, config, slug, related
