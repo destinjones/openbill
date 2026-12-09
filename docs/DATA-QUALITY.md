@@ -26,8 +26,8 @@ The figures are recomputed from the rows and tables of `data/drugs.json`, and Me
 | --- | --- |
 | rows (one per NDC in the newest NADAC week) | 30,157 |
 | products (rows grouped by NADAC description) | 5,950 |
-| records (each shared table record counted once) | 110,035 |
-| records by state | filed 110,035, published 0, derived 0, estimated 0 |
+| records (each shared table record counted once) | 182,327 |
+| records by state | filed 182,327, published 0, derived 0, estimated 0 |
 | rows by state (the state of the row’s NADAC price) | filed 30,157, published 0, derived 0, estimated 0 |
 | records failing `validateRecord()` | 0 |
 | Part D names in `part_d_names` | 1,558 |
@@ -75,8 +75,8 @@ Comparisons (the Medicare figure per unit ÷ NADAC per unit) by state, one per r
 
 | Medicare figure | filed | published | derived | estimated | estimated at or beyond 20× or 0.2× (carry the caveat) |
 | --- | --- | --- | --- | --- | --- |
-| Medicare Part D | 0 | 0 | 0 | 19,167 | 383 |
-| Medicare Part B | 0 | 0 | 0 | 668 | 47 |
+| Medicare Part D | 0 | 0 | 0 | 19,168 | 383 |
+| Medicare Part B | 0 | 0 | 0 | 675 | 47 |
 
 Part B figures shown next to a Part D figure in the provenance panel: filed 0, published 0, derived 0, estimated 626.
 
@@ -138,16 +138,17 @@ What each card shows under “How the two compare” (`compare.form`), at its st
 
 | form | what the card shows | cards at the start | cards with the quantity set |
 | --- | --- | --- | --- |
-| `plain` | a multiple, with its caveats | 1,856 | 2,300 |
+| `plain` | a multiple, with its caveats | 1,856 | 2,302 |
 | `extreme` | a multiple under the headline that the figures may not measure the same thing | 103 | 124 |
 | `name_wide` | no multiple: the Part D average covers products too different to compare (FX-05) | 868 | 981 |
 | `time_gap` | no multiple: NADAC moved too much within the year to set against the Part D year (FX-04) | 12 | 14 |
 | `mfp` | no multiple: a Medicare negotiated price is shown, never compared | 37 | 37 |
-| `placeholder` | no multiple: the quantity is a placeholder until the reader sets one (FX-01) | 582 | 0 |
-| `tiny` | no multiple: the pack total rounds to $0.00 | 0 | 2 |
+| `placeholder` | no multiple: the quantity is a placeholder until the reader sets one (FX-01) | 56 | 0 |
+| `fill` | no multiple: the quantity is Medicaid’s average fill until the reader sets one (decision 94) | 526 | 0 |
+| `tiny` | no multiple: the pack total rounds to $0.00 | 0 | 0 |
 | `none` | no Medicare figure: the card gives the reason (FX-11) | 2,492 | 2,492 |
 
-**Starting quantity** ([the rule](../methodology.html#default-quantity)): 1,170 products start on a placeholder quantity (659 priced per EA, 283 priced per ML, 216 priced per GM, 12 with NDCs priced in different units). Such a card shows no multiple and no comparison with what the reader was charged until an amount is set: at the start that comparison is held back on 1,170 cards, 1,170 of them for a placeholder. 1,436 products start on an FDA package reading. Starts by unit and kind: EA rule30 3,344, ML package 982, EA placeholder 659, ML placeholder 283, GM package 231, EA package 223, GM placeholder 216, mixed placeholder 12.
+**Starting quantity** ([the rule](../methodology.html#default-quantity)): 188 products start on a placeholder quantity (130 priced per EA, 38 priced per ML, 12 with NDCs priced in different units, 8 priced per GM). Such a card shows no multiple and no comparison with what the reader was charged until an amount is set: at the start that comparison is held back on 1,170 cards, 188 of them for a placeholder and 982 for Medicaid’s average fill. 982 products that would start on a placeholder start at Medicaid’s average fill instead ([the rule](../methodology.html#medicaid-fill)): 529 priced per EA, 245 priced per ML, 208 priced per GM; it is held the same way. 1,436 products start on an FDA package reading. Starts by unit and kind: EA rule30 3,344, ML package 982, EA fill 529, ML fill 245, GM package 231, EA package 223, GM fill 208, EA placeholder 130, ML placeholder 38, mixed placeholder 12, GM placeholder 8.
 
 **Oral solids that start at one FDA package count instead of 30:** 223 products; by count, 1: 9, 2: 1, 3: 4, 4: 9, 6: 8, 7: 1, 8: 5, 9: 6, 10: 8, 12: 11, 14: 13, 15: 2, 16: 10, 18: 4, 20: 31, 21: 3, 24: 71, 25: 11, 28: 16.
 
@@ -295,6 +296,8 @@ Each source file, and its age on the day it was retrieved (the build reads no cl
 | `asp_crosswalk` | `october-2026-ndc-hcpcs-crosswalk-final.zip` | `e6bbf7c61e6d` | 2026-10-01/2026-12-31 | 2026-09-17 | 2026-10-18 | 17 days from the start of the quarter (2026-10-01) | 100 days |
 | `mfp` | `selected-drug-list-mfp-data-file-20261125.zip` | `70b90c5daa3e` | none | 2026-11-25 | 2026-12-03 | 8 days from the file date (2026-11-25) | 92 days |
 | `medicaid_fees` | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` | `37228fa0e1ae` | none | 2026-10-22 | 2026-11-08 | 17 days from the file date (2026-10-22) | 183 days |
+| `sdud` | `sdud-national-2025q3-2026q2.csv` | `6b5fcc1536d5` | 2025-07-01/2026-06-30 | 2026-11-24 | 2026-12-09 | 162 days from the end of the data year (2026-06-30) | 242 days |
+| `mdrp` | `mdrp-unit-types-2025q1-2026q3.csv` | `e96f69c9cf3c` | none | 2026-11-09 | 2026-12-09 | 30 days from the file date (2026-11-09) | 183 days |
 
 NADAC effective dates on the rows run from 2025-12-17 to 2026-12-02. A row’s effective date is the date its NADAC took effect; every row comes from the file as of 2026-12-02.
 
@@ -371,9 +374,9 @@ CI fails when a floor fails (`tests/quality.test.js`).
 | floor | result | detail |
 | --- | --- | --- |
 | At least 70% of rows are filed | PASS | 30,157 of 30,157 rows (100.0%) are filed; the floor is 70%. |
-| Every source has an https source\_url | PASS | All 7 sources have one. |
-| Every record has a source\_url | PASS | All 110,035 records have an https:// or methodology.html# source\_url. |
-| No usd record is 0 or less | PASS | All 100,118 usd records are above 0. |
-| No card shows a multiple on a placeholder quantity | PASS | 1,170 cards start on a placeholder quantity; 0 of them show a multiple. |
+| Every source has an https source\_url | PASS | All 9 sources have one. |
+| Every record has a source\_url | PASS | All 182,327 records have an https:// or methodology.html# source\_url. |
+| No usd record is 0 or less | PASS | All 124,210 usd records are above 0. |
+| No card shows a multiple on a placeholder quantity or at Medicaid’s average fill | PASS | 188 cards start on a placeholder quantity; 0 of them show a multiple. 982 cards start at Medicaid’s average fill; 0 of them show a multiple. |
 | Every Part D comparison names its data year | PASS | Every Part D comparison, with the quantity set, names the year of its figure. |
 | Every card with no Medicare figure says why | PASS | All 2,492 cards with no Medicare figure give their reason line. |
