@@ -523,3 +523,19 @@ export function genericOption(product, sibs, qty, opts) {
   const best = fits[0];
   return Object.freeze({ ...filed, kind: 'linked', sibling: best.p, sibling_span: best.span, lead: say('generic.lead', { generic_name: nameOf(best.p) }), why: null });
 }
+
+/**
+ * The card's generic row at the card's quantity, as the page shows it: genericOption() with the
+ * summary's quantity words. At Medicaid's average fill (decision 94) the figure is per unit and
+ * there is no gap line: the fill is this product's, not the generic's, and nothing is compared
+ * until the reader sets the amount. A held quantity (a placeholder or the fill) has no gap line.
+ * @param {object} product
+ * @param {object[]|function(): object[]} sibs the product's siblings, or a function that returns them
+ * @param {object} s summarizeProduct() at qty
+ * @param {*} qty the card's quantity; '' or undefined for none
+ * @returns {object|null}
+ */
+export function cardGeneric(product, sibs, s, qty) {
+  const atFill = s.quantity.start === 'fill';
+  return genericOption(product, sibs, atFill || qty === '' ? undefined : qty, { vars: atFill ? null : s.quantity.vars, words: s.unit_words, placeholder: s.quantity.held });
+}

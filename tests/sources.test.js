@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES, NADAC_STALE_AFTER_DAYS, NADAC_OUT_OF_DATE_AFTER_DAYS } from '../src/core/sources.js';
 import { say } from '../src/core/words.js';
 
-// Stage 2 adds the Medicare negotiated price file (F3) and the state Medicaid fee table (F4).
-const IDS = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
+// Stage 2 adds the Medicare negotiated price file (F3) and the state Medicaid fee table (F4); N4
+// (decision 94) adds State Drug Utilization Data and the rebate program's unit types.
+const IDS = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp'];
 
 test('SOURCE_INFO covers every contract source with complete entries', () => {
   assert.deepEqual(Object.keys(SOURCE_INFO).sort(), [...IDS].sort());
@@ -35,6 +36,10 @@ test('stale thresholds', () => {
   assert.equal(SOURCE_INFO.partd.age_from, 'period_end');
   assert.match(SOURCE_INFO.partd.stale_note, /18 months/);
   assert.equal(SOURCE_INFO.partd.cadence, 'annual');
+  // N4 (decision 94): a quarter is posted about 150 days after it ends, the next about 92 days later.
+  assert.equal(SOURCE_INFO.sdud.stale_after_days, 242);
+  assert.equal(SOURCE_INFO.sdud.cadence, 'quarterly');
+  assert.equal(SOURCE_INFO.mdrp.stale_after_days, 183);
 });
 
 // FX-03: NADAC is stale from 15 days and out of date past 60 (owner call: one constant each).
@@ -54,7 +59,7 @@ test('NADAC freshness tiers: stale after 14 days, out of date after 60', () => {
 test('age_from: NADAC file date, Part B quarter start, Part D data-year end', () => {
   assert.deepEqual(
     Object.fromEntries(Object.values(SOURCE_INFO).map((s) => [s.id, s.age_from])),
-    { nadac: 'as_of_date', fda_ndc: 'as_of_date', partd: 'period_end', asp_limits: 'period_start', asp_crosswalk: 'period_start', mfp: 'as_of_date', medicaid_fees: 'as_of_date' },
+    { nadac: 'as_of_date', fda_ndc: 'as_of_date', partd: 'period_end', asp_limits: 'period_start', asp_crosswalk: 'period_start', mfp: 'as_of_date', medicaid_fees: 'as_of_date', sdud: 'period_end', mdrp: 'as_of_date' },
   );
 });
 

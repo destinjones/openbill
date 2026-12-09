@@ -13,7 +13,7 @@
 // figures are never added up, since a total of them would read like a bill, and nothing is
 // multiplied out to a year.
 
-import { say, NOT_YOUR_PRICE, HONESTY, qtyWords, unitWords } from './words.js';
+import { say, NOT_YOUR_PRICE, HONESTY, qtyWords, unitWords, fillNumber } from './words.js';
 import { cleanName, nameKey, clipText, hashFor, QUERY_MAX_CHARS } from './hash.js';
 import { formatMoney, formatCount, sumDecimal, QTY_MAX_CHARS } from './money.js';
 import { deriveRecord, STATE_INFO } from './provenance.js';
@@ -344,6 +344,7 @@ function sourceLines(rows, asOf) {
  * quarter, and state; or "We don't know yet"). A row at a stand-in amount (its card's placeholder
  * quantity: a 1 nothing on a package backs) keeps its figures, as its card does, and carries
  * `standin` (list.qty.standin), which the printed sheet and the copied text put after its amount.
+ * A row at Medicaid's average fill (decision 94) is held the same way, with list.qty.fill.
  * Only a row with no amount of its own is at a stand-in: an amount in the entry is the reader's,
  * typed in its box or kept in the list's link, even a 1 that equals the stand-in (decision 90).
  * `sum` is listTotal() of the rows with a total for an amount that is not a stand-in, with the
@@ -371,17 +372,19 @@ export function listView(entries, opts) {
     const q = s.quantity;
     const words = s.unit ? s.unit_words : null;
     const nadac = nadacOf(s, asOf, today);
-    const placeholder = !own && Boolean(q.placeholder);
+    // At Medicaid's average fill (decision 94) a row is at a stand-in too: the reader did not set it.
+    const placeholder = !own && Boolean(q.held);
     return freeze({
       kind: 'drug',
       i,
       name: product.name,
       qty: e.qty,
       qty_text: qty,
-      qty_phrase: words && Number.isFinite(q.qty) ? qtyWords('rule30', q.qty, words).qty_phrase : null,
+      // At Medicaid's average fill, its one decimal as the card's chip shows it ("12.0 grams").
+      qty_phrase: words && Number.isFinite(q.qty) ? (placeholder && q.start === 'fill' ? `${fillNumber(q.qty)} ${words.plural}` : qtyWords('rule30', q.qty, words).qty_phrase) : null,
       unit_plural: words ? words.plural : s.units.map((u) => unitWords(u).plural).join(' or '),
       placeholder,
-      standin: placeholder && nadac.total ? line('list.qty.standin', say('list.qty.standin')) : null,
+      standin: placeholder && nadac.total ? (q.placeholder ? line('list.qty.standin', say('list.qty.standin')) : line('list.qty.fill', say('list.qty.fill'))) : null,
       href: hashFor(product.name, q.qty === null ? '' : String(q.qty)),
       nadac,
       medicare: medicareOf(s, today),

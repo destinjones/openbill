@@ -124,6 +124,33 @@ export const SOURCE_INFO = Object.freeze({
     // facts: mcd-14, mcd-16, mcd-18
     measures: say('method.source.fees.measures'),
   }),
+  // N4 (decision 94): Medicaid's average fill, from the national rows of the newest four quarters.
+  sdud: Object.freeze({
+    id: 'sdud',
+    label: 'CMS State Drug Utilization Data',
+    publisher: 'Centers for Medicare & Medicaid Services, on data.medicaid.gov',
+    cadence: 'quarterly',
+    // CMS posts a quarter about five months after it ends (2026 Q2, ended 2026-06-30, was posted
+    // on 2026-11-24: 147 days) and the next one about a quarter later: 150 + 92 days.
+    stale_after_days: 242,
+    age_from: 'period_end',
+    stale_note:
+      'CMS posts each quarter of State Drug Utilization Data about five months after the quarter ends, and the next quarter about three months after that. So the newest four quarters should end no more than about 242 days ago; older than that, a newer quarter should exist.',
+    // facts: sdud-01, sdud-02
+    measures: say('method.source.sdud.measures'),
+  }),
+  mdrp: Object.freeze({
+    id: 'mdrp',
+    label: 'CMS Medicaid Drug Rebate Program product data',
+    publisher: 'Centers for Medicare & Medicaid Services, on data.medicaid.gov',
+    cadence: 'quarterly',
+    stale_after_days: 183,
+    age_from: 'as_of_date',
+    stale_note:
+      'CMS updates the rebate program product file each quarter. It only supplies the unit each NDC is counted in, which rarely changes, so it is shown as stale only after two quarters (183 days).',
+    // facts: sdud-03
+    measures: say('method.source.mdrp.measures'),
+  }),
 });
 
 /**

@@ -136,6 +136,8 @@ test('RULES: one entry per rule the page applies, all fields in plain words', ()
     [
       'unit-total',
       'default-quantity',
+      // N4 (decision 94): Medicaid's average fill, a start for what is not a tablet
+      'medicaid-fill',
       'reference-price',
       'negotiated-price',
       'part-b-per-nadac-unit',
@@ -199,7 +201,8 @@ test('RULES: abbreviations are explained where they first appear; thresholds mat
   assert.ok(byId['default-quantity'].description.includes('with buttons for 30, 60, 90'));
   // FX-01, FX-02: the count in one FDA package first, 30 otherwise; a 1 nothing backs is a placeholder.
   assert.match(byId['default-quantity'].summary, /for an oral tablet or capsule priced per EA, the count in one package when every FDA-listed NDC gives the same count under 30, otherwise 30/);
-  assert.match(byId['default-quantity'].summary, /anything else starts at 1 unit, a placeholder/);
+  // Decision 94: anything else starts at Medicaid's average fill when it is known, else at a placeholder 1.
+  assert.match(byId['default-quantity'].summary, /anything else starts at Medicaid's average fill for the product when it is known, otherwise at 1 unit, a placeholder/);
   assert.ok(byId['unit-total'].description.includes('<$0.01'));
 });
 
@@ -1070,7 +1073,14 @@ test('defaultQuantity: 30 per EA for an oral tablet or capsule; one package per 
     fda_chip: null,
     form: ea.form,
     unit_words: ea.unit_words,
+    // N4 (decision 94): an oral solid keeps 30 and would show Medicaid's average fill as a line; this
+    // fixture has no State Drug Utilization Data, so there is none, and nothing is held.
+    held: false,
+    fill: ea.fill,
+    fill_chip: null,
+    fill_use: null,
   });
+  assert.deepEqual({ ...ea.fill }, { missing: true, code: 'no_data', reason: say('fill.missing.no_data') });
   assert.equal(ea.note.text, '30 is a starting number, not your prescription. Change it to match your label.');
   assert.equal(ea.unit_words.plural, 'tablets');
   assert.equal(ea.chips, QUANTITY_CHIPS.oral);
@@ -2652,9 +2662,13 @@ test('sweep_rules: the stage 2 rules over every product of the real data, as mea
   }
   const { sweep } = await import('../tools/sweep_rules.mjs');
   const s = sweep(doc);
-  // FX-01: 1,170 placeholder starts; none shows a multiple, and the reader's number is held on every one.
-  assert.deepEqual([s.fx01.placeholder, s.fx01.placeholder_by_unit], [1170, { EA: 659, GM: 216, ML: 283, mixed: 12 }]);
-  assert.deepEqual([s.fx01.multiple_shown_on_placeholder, s.fx01.paid_held_on_placeholder], [0, 1170]);
+  // FX-01: 188 placeholder starts; none shows a multiple, and the reader's number is held on every one.
+  // 1,170 (EA 659, GM 216, ML 283, mixed 12) before decision 94: 982 of them now start at Medicaid's
+  // average fill, held the same way.
+  assert.deepEqual([s.fx01.placeholder, s.fx01.placeholder_by_unit], [188, { EA: 130, GM: 8, ML: 38, mixed: 12 }]);
+  assert.deepEqual([s.fx01.multiple_shown_on_placeholder, s.fx01.paid_held_on_placeholder], [0, 188]);
+  assert.deepEqual([s.fx01.fill, s.fx01.fill_by_unit, s.fx01.multiple_shown_on_fill, s.fx01.paid_held_on_fill], [982, { EA: 529, GM: 208, ML: 245 }, 0, 982]);
+  assert.equal(s.fx01.paid_held_at_start, 188 + 982);
   assert.equal(s.fx01.is_package, 223 + 1213, 'FX-02 counts and the 1,213 ML or GM package readings');
   // FX-02: 223 oral solids start at one FDA package count, with this build's spread of counts.
   assert.equal(s.fx02.package_count_starts, 223);
@@ -2682,11 +2696,23 @@ test('sweep_rules: the stage 2 rules over every product of the real data, as mea
   real.context = real.context || partDNameContext(products.flatMap((p) => p.rows));
   const rowsOf = (name) => products.find((p) => p.name === name).rows;
   const at = (name, qty, set) => summarizeProduct(rowsOf(name), qty, { partDContext: real.context, set, sources: doc.sources, date: '2026-12-02' });
-  // ADVAIR 250-50 DISKUS: a placeholder (one inhaler priced per EA); $400 is held until a count is set.
-  const advair = at('ADVAIR 250-50 DISKUS', defaultQuantity(rowsOf('ADVAIR 250-50 DISKUS')).qty, false);
-  assert.deepEqual([advair.quantity.start, advair.compare.form, advair.compare.shown, advair.spread.suppressed], ['placeholder', 'placeholder', false, 'placeholder']);
+  // ADVAIR 250-50 DISKUS was a placeholder (priced per EA, one blister). Since decision 94 it starts at
+  // Medicaid's average fill, 30,670,978 EA over 457,464 prescriptions = 67.0 each (about one Diskus
+  // of 60), and $400 is held the same way until a count is set.
+  const dqAdvair = defaultQuantity(rowsOf('ADVAIR 250-50 DISKUS'));
+  assert.deepEqual([dqAdvair.start, dqAdvair.qty, dqAdvair.fill.value], ['fill', 67, 30670978 / 457464]);
+  const advair = at('ADVAIR 250-50 DISKUS', dqAdvair.qty, false);
+  assert.deepEqual([advair.quantity.start, advair.compare.form, advair.compare.shown, advair.spread.suppressed], ['fill', 'fill', false, 'fill']);
   const held = paidComparison(400, advair);
-  assert.deepEqual([held.held, held.diff, held.sentence], [true, null, "We don't know how much one package holds. Enter the count on your label to compare."]);
+  assert.deepEqual([held.held, held.diff, held.sentence], [true, null, say('qty.fill.held')]);
+  // ASMANEX TWISTHALER 220 MCG #30 stays a placeholder: the rebate program counts its prescriptions
+  // in another unit than NADAC's EA.
+  const dqAsmanex = defaultQuantity(rowsOf('ASMANEX TWISTHALER 220 MCG #30'));
+  assert.deepEqual([dqAsmanex.start, dqAsmanex.fill.code], ['placeholder', 'units_disagree']);
+  const asmanex = at('ASMANEX TWISTHALER 220 MCG #30', dqAsmanex.qty, false);
+  assert.deepEqual([asmanex.quantity.start, asmanex.compare.form, asmanex.compare.shown, asmanex.spread.suppressed], ['placeholder', 'placeholder', false, 'placeholder']);
+  const heldP = paidComparison(400, asmanex);
+  assert.deepEqual([heldP.held, heldP.diff, heldP.sentence], [true, null, "We don't know how much one package holds. Enter the count on your label to compare."]);
   // At 60: a dollar difference against the NADAC total of 60 × $3.12138 = $187.2828, no multiple
   // ($3.12178 in the 2026-11-04 file).
   const advair60 = at('ADVAIR 250-50 DISKUS', 60, true);
@@ -2905,15 +2931,24 @@ test('defaultQuantity on the real data: kits, pens and syringes priced per EA no
     const avonex = defaultQuantity(kit);
     assert.deepEqual([avonex.qty, avonex.form.oral_solid], [1, false]);
     assert.match(avonex.reason, /dosage form “KIT”/);
+    // Decision 94: Medicaid counts it per syringe where NADAC prices the kit of four, which its
+    // dollars show (a quarter of NADAC's price for the units), so it has no fill and stays at 1.
+    assert.deepEqual([avonex.start, avonex.fill.code], ['placeholder', 'dollars_disagree']);
   } else t.diagnostic('AVONEX 30 MCG/0.5 ML SYRINGE KIT (4 PACK) has left the data, so its check did not run');
   assert.equal(defaultQuantity(byName.get('ARIPIPRAZOLE 10 MG TABLET')).qty, 30);
+  // Since decision 94 they start at Medicaid's average fill when it is known (start 'fill'), else at 1.
+  let fills = 0;
   for (const p of products) {
     const d = defaultQuantity(p);
     if (d.unit !== 'EA') continue;
     const forms = p.rows.filter((r) => r.identity).map((r) => String(r.identity.dosage_form));
-    if (forms.some((f) => /^(KIT|INJECTION|PATCH|SUPPOSITORY|RING|POWDER|SPRAY|INHALANT|AEROSOL|SOLUTION)\b/.test(f))) assert.equal(d.qty, 1, p.name);
-    if (d.qty === 30) assert.ok(d.form.oral_solid, p.name);
+    if (forms.some((f) => /^(KIT|INJECTION|PATCH|SUPPOSITORY|RING|POWDER|SPRAY|INHALANT|AEROSOL|SOLUTION)\b/.test(f))) {
+      if (d.start === 'fill') fills += 1;
+      else assert.equal(d.qty, 1, p.name);
+    }
+    if (d.qty === 30 && d.start !== 'fill') assert.ok(d.form.oral_solid, p.name);
   }
+  assert.ok(fills > 300, `${fills} start at Medicaid's average fill`);
 });
 
 // What decision 49 records of the 2026-10-14 build, kept here so this does not stop being checked

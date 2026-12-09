@@ -360,6 +360,10 @@
   },
   {
    "unit_word": "mL"
+  },
+  {
+   "qty": "11.6",
+   "unit_plural": "grams"
   }
  ],
  "qty.reason.rule30": {},
@@ -1562,5 +1566,59 @@
   "amount": "$12,970,296,347.30",
   "state": "filed",
   "pd_asof": "2026-06-25"
- }
+ },
+ "qty.kicker.fill": {
+  "qty": "12.3",
+  "unit_plural": "suppositories"
+ },
+ "qty.chip.fill": {
+  "amount": "4,099.7 mL"
+ },
+ "qty.chip.fill.aria": {
+  "amount_spelled": "4,099.7 milliliters"
+ },
+ "qty.reason.fill": {},
+ "qty.fill.held": {},
+ "qty.fill.info": {
+  "amount": "581.2 capsules"
+ },
+ "static.fill.label": {
+  "amount": "4,099.7 mL"
+ },
+ "qty.fill.label": {},
+ "fill.missing.no_data": {},
+ "fill.missing.few": {},
+ "fill.missing.under_tenth": {
+  "unit": "mL"
+ },
+ "fill.missing.mixed_units": {},
+ "fill.missing.suppressed": {},
+ "fill.missing.units_disagree": {
+  "unit": "EA"
+ },
+ "fill.missing.below_package": {
+  "fill": "35.9 mL",
+  "smallest": "118.0 mL"
+ },
+ "fill.missing.above_ceiling": {
+  "fill": "5,210.4 mL",
+  "times": "10",
+  "largest": "480.0 mL"
+ },
+ "fill.missing.above_units": {
+  "fill": "1,204.0 each",
+  "cap": "1,000.0 each"
+ },
+ "fill.missing.dollars_low": {},
+ "fill.missing.dollars_high": {},
+ "method.qty.fill": {},
+ "method.rule.fill.title": {},
+ "method.rule.fill.summary": {},
+ "method.rule.fill.formula": {},
+ "method.rule.fill.description": {},
+ "method.source.sdud.measures": {},
+ "method.source.mdrp.measures": {},
+ "method.source.sdud": {},
+ "list.qty.fill": {},
+ "list.qty.fill.long": {}
 }

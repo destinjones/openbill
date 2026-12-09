@@ -19,7 +19,7 @@ import { daysBetween, isIsoDate, parsePeriod } from './dates.js';
 import { SOURCE_INFO } from './sources.js';
 import { totalsName, totalUnderName } from './totals.js';
 import { formatNdc, isNdc11 } from './ndc.js';
-import { SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, fill, swap, quarterText, unitWords, qtyWords, dayWords } from './words.js';
+import { SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, fill, swap, quarterText, unitWords, qtyWords, dayWords, fillNumber } from './words.js';
 
 /** Starting quantity for oral tablets and capsules NADAC prices per EA (see defaultQuantity). */
 export const DEFAULT_EA_QUANTITY = 30;
@@ -206,10 +206,18 @@ export const RULES = Object.freeze([
     title: 'Starting quantity',
     // FX-01, FX-02; facts: none (a rule of this page)
     summary: say('method.qty.summary'),
-    formula: `per EA, an oral tablet, capsule, lozenge or troche, or a tablet or film taken under the tongue or against the cheek: the count in one package when every FDA-listed NDC gives the same count under ${DEFAULT_EA_QUANTITY}, else ${DEFAULT_EA_QUANTITY}; anything else per EA: ${DEFAULT_EA_OTHER_QUANTITY}, a placeholder; per ML or GM: the amount in one package (in one inner unit of a wholesale case or multi-pack), when every package description of the product agrees; otherwise 1, a placeholder`,
+    formula: `per EA, an oral tablet, capsule, lozenge or troche, or a tablet or film taken under the tongue or against the cheek: the count in one package when every FDA-listed NDC gives the same count under ${DEFAULT_EA_QUANTITY}, else ${DEFAULT_EA_QUANTITY}; anything else per EA: ${DEFAULT_EA_OTHER_QUANTITY}, a placeholder; per ML or GM: the amount in one package (in one inner unit of a wholesale case or multi-pack), when every package description of the product agrees; otherwise 1, a placeholder; a placeholder that is not an oral tablet or capsule starts at Medicaid’s average fill instead when it is known (medicaid-fill, decision 94)`,
     // FX-01, FX-02; facts: nadac-25 (the NADAC gloss); the rest is a rule of this page
     // The first rule methodology.html shows, so it spells out the abbreviations the spec's texts use.
-    description: `Before you type a quantity, each card fills one in for you. Below, CMS is the Centers for Medicare & Medicaid Services, FDA is the U.S. Food and Drug Administration, and an NDC (National Drug Code) is the number that identifies one drug package. ${say('method.qty.nadac_gloss')} prices each drug per EA (each: one tablet, capsule, patch or other single unit), per ML (milliliter) or per GM (gram). For an oral tablet or capsule priced per EA ${say('method.qty.rule30')}, with buttons for ${QUANTITY_CHIPS.oral.join(', ')}. ${say('method.qty.fda_count')} An oral tablet or capsule means that every NDC of the product the FDA NDC Directory (the U.S. Food and Drug Administration’s list of drug packages, each identified by its NDC, the National Drug Code printed on the package) lists has a tablet or capsule dosage form of any kind (film coated, extended or delayed release, orally disintegrating, chewable), or is a lozenge or troche, with the route ORAL, or is a tablet or film with the route SUBLINGUAL or BUCCAL (taken under the tongue or against the cheek, and counted like one that is swallowed). When more than half of those NDCs are such a form and the product’s NADAC description says tablet or capsule, the others are treated as errors in FDA’s listing: the card starts at ${DEFAULT_EA_QUANTITY} and its explanation names each of them. For a product FDA does not list, its NADAC description must name such a form (TABLET, CAPSULE, CAPLET, SOFTGEL, ODT …) and no other form or route, except SL, SUBLINGUAL or BUCCAL next to a tablet or film. Anything else priced per EA, such as a kit, pen, syringe, vial, patch, inhaler or suppository, starts at ${DEFAULT_EA_OTHER_QUANTITY}, with buttons for ${QUANTITY_CHIPS.other.join(', ')}: ${DEFAULT_EA_QUANTITY} of them could be many months of supply, and for some of them NADAC’s EA is the whole package, for others one dose in it. When neither FDA nor the NADAC description says what the product is, the card starts at ${DEFAULT_EA_OTHER_QUANTITY} too and says so. For ML and GM it starts at the amount in one package, read from the package description in the FDA NDC Directory: “5 SYRINGE in 1 CARTON / 3 mL in 1 SYRINGE” is 15 mL. When that package is a wholesale pack (a shipping case, or a carton, box, package or tray of at least ${WHOLESALE_MIN_UNITS} identical bottles, tubes, vials, jars or ampules), it counts the amount in one of them instead: “40 CARTON in 1 CASE / 1 BOTTLE in 1 CARTON / 60 g in 1 BOTTLE” is 60 g, not 2,400 g. That is used only when every NDC of the product listed there gives the same amount; otherwise the whole packages decide, and when those differ too the card starts at 1. ${say('method.qty.placeholder')} It is a starting point, not your prescription: change it to match what you were given.`,
+    description: `Before you type a quantity, each card fills one in for you. Below, CMS is the Centers for Medicare & Medicaid Services, FDA is the U.S. Food and Drug Administration, and an NDC (National Drug Code) is the number that identifies one drug package. ${say('method.qty.nadac_gloss')} prices each drug per EA (each: one tablet, capsule, patch or other single unit), per ML (milliliter) or per GM (gram). For an oral tablet or capsule priced per EA ${say('method.qty.rule30')}, with buttons for ${QUANTITY_CHIPS.oral.join(', ')}. ${say('method.qty.fda_count')} An oral tablet or capsule means that every NDC of the product the FDA NDC Directory (the U.S. Food and Drug Administration’s list of drug packages, each identified by its NDC, the National Drug Code printed on the package) lists has a tablet or capsule dosage form of any kind (film coated, extended or delayed release, orally disintegrating, chewable), or is a lozenge or troche, with the route ORAL, or is a tablet or film with the route SUBLINGUAL or BUCCAL (taken under the tongue or against the cheek, and counted like one that is swallowed). When more than half of those NDCs are such a form and the product’s NADAC description says tablet or capsule, the others are treated as errors in FDA’s listing: the card starts at ${DEFAULT_EA_QUANTITY} and its explanation names each of them. For a product FDA does not list, its NADAC description must name such a form (TABLET, CAPSULE, CAPLET, SOFTGEL, ODT …) and no other form or route, except SL, SUBLINGUAL or BUCCAL next to a tablet or film. Anything else priced per EA, such as a kit, pen, syringe, vial, patch, inhaler or suppository, starts at ${DEFAULT_EA_OTHER_QUANTITY}, with buttons for ${QUANTITY_CHIPS.other.join(', ')}: ${DEFAULT_EA_QUANTITY} of them could be many months of supply, and for some of them NADAC’s EA is the whole package, for others one dose in it. When neither FDA nor the NADAC description says what the product is, the card starts at ${DEFAULT_EA_OTHER_QUANTITY} too and says so. For ML and GM it starts at the amount in one package, read from the package description in the FDA NDC Directory: “5 SYRINGE in 1 CARTON / 3 mL in 1 SYRINGE” is 15 mL. When that package is a wholesale pack (a shipping case, or a carton, box, package or tray of at least ${WHOLESALE_MIN_UNITS} identical bottles, tubes, vials, jars or ampules), it counts the amount in one of them instead: “40 CARTON in 1 CASE / 1 BOTTLE in 1 CARTON / 60 g in 1 BOTTLE” is 60 g, not 2,400 g. That is used only when every NDC of the product listed there gives the same amount; otherwise the whole packages decide, and when those differ too the card starts at 1. ${say('method.qty.placeholder')} ${say('method.qty.fill')} It is a starting point, not your prescription: change it to match what you were given.`,
+  }),
+  Object.freeze({
+    id: 'medicaid-fill',
+    // N4 (decision 94); facts: sdud-01, sdud-02, sdud-03
+    title: say('method.rule.fill.title'),
+    summary: say('method.rule.fill.summary'),
+    formula: say('method.rule.fill.formula'),
+    description: say('method.rule.fill.description'),
   }),
   Object.freeze({
     id: 'reference-price',
@@ -746,6 +754,8 @@ export function paidComparison(paidUsd, summary) {
   const held = (key, text) =>
     Object.freeze({ valid: true, paid: p.value, held: true, form: null, diff: null, sentence: text, check_rule: null, context, how: null, lines: Object.freeze([line(key, text), line('paid.context', context)]) });
   if (q.placeholder) return held(q.placeholder_key === 'qty.placeholder.count' ? 'qty.placeholder.count' : 'paid.held', q.placeholder_line);
+  // N4 (decision 94): at Medicaid's average fill, held as on a placeholder until the reader sets the amount.
+  if (q.held) return held(q.held_key, q.held_line);
   const pack = summary.pack;
   if (!pack || pack.missing) return held('pack.missing', (pack && pack.reason) || 'No quantity entered.');
   const qty = decimalString(pack.qty);
@@ -918,8 +928,12 @@ export function paidLadder(paid, summary, generic) {
     });
   if (p && !p.valid) return out({ valid: false, problem: p.problem, code: p.code });
   const pack = summary.pack;
-  if (q.placeholder || !pack || pack.missing) {
-    const heldLine = q.placeholder ? line(q.placeholder_key || 'qty.placeholder', q.placeholder_line) : line('pack.missing', (pack && pack.reason) || 'No quantity entered.');
+  if (q.held || !pack || pack.missing) {
+    const heldLine = q.placeholder
+      ? line(q.placeholder_key || 'qty.placeholder', q.placeholder_line)
+      : q.held
+        ? line(q.held_key, q.held_line)
+        : line('pack.missing', (pack && pack.reason) || 'No quantity entered.');
     return out({ held: true, held_line: heldLine, lines: Object.freeze([heldLine]) });
   }
   const qty = decimalString(pack.qty);
@@ -2788,14 +2802,57 @@ function fdaChipWords(qty, amountUnitCode, form, inner) {
   return Object.freeze({ qty, text, aria: `${text}: ${more}` });
 }
 
-export function defaultQuantity(product) {
+export function defaultQuantity(product, opts = {}) {
   const rows = Array.isArray(product) ? product : product && Array.isArray(product.rows) ? product.rows : null;
+  // opts.fill false: never start at Medicaid's average fill (the static pages keep their start and
+  // show a second total at the fill beside it; decision 94).
+  const startAtFill = !(opts && opts.fill === false);
   if (!rows || rows.length === 0) throw new Error('defaultQuantity needs a product with at least one row');
   const units = distinctSorted(rows.map((r) => r.unit));
   const unit = units.length === 1 ? units[0] : null;
   const form = unit === 'EA' ? eaForm(rows) : null;
   const words = unitWords(unit, form && form.oral_solid ? form.one : null);
+  // N4 (decision 94): Medicaid's average fill, looked at where it can start the card (anything but an
+  // oral solid, when the card would start at a placeholder) or give an oral solid its info line.
+  let fillRec = null;
+  const fillOf = () => {
+    if (fillRec === null) fillRec = medicaidFill(rows, { oralSolid: Boolean(form && form.oral_solid) });
+    return fillRec;
+  };
   const result = (qty, reason, { start, chips = QUANTITY_CHIPS.none, packageQty = null, amount = null, inner = null } = {}) => {
+    if (startAtFill && start === 'placeholder' && !fillOf().missing) {
+      // The card starts at the fill instead of at the placeholder's 1, with the fill as its first chip.
+      const f = fillOf();
+      const q = roundHalfUp(f.value, 1);
+      const amountText = formatFillAmount(f.value, unit);
+      const spelled = `${fillNumber(f.value)} ${words.plural}`;
+      const text = say('qty.chip.fill', { amount: amountText });
+      const fillChip = Object.freeze({ qty: q, text, aria: `${text}: ${say('qty.chip.fill.aria', { amount_spelled: spelled })}` });
+      const p = parsePeriod(f.period);
+      const why = `${reason} Instead of that 1, the card starts at Medicaid’s average fill for this product, ${amountText}: ${formatCount(fillInputsOf(f).units)} ${unit} over ${formatCount(fillInputsOf(f).prescriptions)} Medicaid prescriptions in CMS State Drug Utilization Data, ${p ? `${p.start} to ${p.end}` : f.effective_date}. It is an average, not your prescription; change it to match your label.`;
+      const fillChips = Object.freeze([q, ...chips.filter((c) => c !== q)]);
+      return Object.freeze({
+        qty: q,
+        unit,
+        start: 'fill',
+        is_package: false,
+        placeholder: false,
+        held: true,
+        placeholder_key: null,
+        placeholder_line: null,
+        package_qty: null,
+        inner: null,
+        note: Object.freeze({ key: 'qty.reason.fill', text: say('qty.reason.fill') }),
+        reason: why,
+        chips: fillChips,
+        fda_chip: null,
+        fill_chip: fillChip,
+        fill: f,
+        fill_use: 'start',
+        form,
+        unit_words: words,
+      });
+    }
     const placeholder = start === 'placeholder';
     const placeholderKey = placeholder ? (unit === 'ML' || unit === 'GM' ? 'qty.placeholder' : 'qty.placeholder.count') : null;
     const placeholderLine = placeholder ? say(placeholderKey, { unit_plural: words.plural }) : null;
@@ -2815,12 +2872,17 @@ export function defaultQuantity(product) {
     // chip shows reaches it (WCAG 2.5.3; stage 2 review S2C-13).
     const isPackage = start === 'package';
     const fdaChip = isPackage ? fdaChipWords(qty, amount ? unit : null, form, inner) : null;
+    // An oral solid keeps its start and shows the fill on a line of its own; a placeholder keeps why
+    // there is no fill, for the details panel.
+    const oral = Boolean(form && form.oral_solid);
+    const fillShown = oral || placeholder ? fillOf() : null;
     return Object.freeze({
       qty,
       unit,
       start,
       is_package: isPackage,
       placeholder,
+      held: placeholder,
       placeholder_key: placeholderKey,
       placeholder_line: placeholderLine,
       package_qty: packageQty,
@@ -2829,6 +2891,9 @@ export function defaultQuantity(product) {
       reason,
       chips,
       fda_chip: fdaChip,
+      fill_chip: null,
+      fill: fillShown,
+      fill_use: oral && fillShown && !fillShown.missing ? 'info' : null,
       form,
       unit_words: words,
     });
@@ -2930,6 +2995,268 @@ function fdaPackageCount(rows) {
   if (counts.size !== 1) return null;
   const [count] = counts;
   return count !== null && count < DEFAULT_EA_QUANTITY ? count : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Medicaid's average fill (N4, decision 94)
+
+/**
+ * The unit NADAC prices in, for each unit type of the Medicaid Drug Rebate Program. State Drug
+ * Utilization Data counts an NDC's units in its rebate program unit type, so an NDC's units are
+ * NADAC's only when its one unit type in the period maps to the row's NADAC unit here. Tablets,
+ * capsules, transdermal patches (TDP), suppositories (SUP) and EA are each one; ML and GM are
+ * themselves. Any other type (AHF, MCI, ...) agrees with nothing.
+ */
+export const MDRP_UNIT_FOR = Object.freeze({ TAB: 'EA', CAP: 'EA', TDP: 'EA', SUP: 'EA', EA: 'EA', ML: 'ML', GM: 'GM' });
+
+/** The fewest prescriptions a fill is worked out from: CMS suppresses a cell under 11. */
+export const FILL_MIN_PRESCRIPTIONS = 11;
+
+/**
+ * The share of a product's prescriptions that NDCs whose unit agrees must carry (owner call 94-2).
+ * The NDCs that disagree are left out of the sums; past this share the product's units are in doubt
+ * and there is no fill. The same 0.9 as the Part D join's majority unit (MAJORITY_UNIT_SHARE).
+ */
+export const FILL_AGREE_SHARE = 0.9;
+
+/**
+ * A fill below this share of the smallest FDA package, in NADAC's unit, is refused: a tube, bottle
+ * or inhaler is dispensed whole, so half of the smallest one means the units do not match. Per ML
+ * or GM only for products that are not oral solids, whose FDA packages are stock bottles; per EA
+ * the smallest package is one EA (owner call 94-3).
+ */
+export const FILL_FLOOR_SHARE = 0.5;
+
+/**
+ * The ceiling (owner call 94-3): a fill above FILL_CEILING_PACKAGES times the largest FDA package in
+ * NADAC's unit, or above FILL_CEILING_UNITS in its unit, is refused. Every real fill measured on the
+ * 2026-12-09 files is under both; a unit counted ten times too small or too large is not.
+ */
+export const FILL_CEILING_PACKAGES = 10;
+export const FILL_CEILING_UNITS = Object.freeze({ EA: 1000, ML: 5000, GM: 1000 });
+
+/**
+ * Medicaid's dollars against NADAC's (owner call 94-4). State Drug Utilization Data also files what
+ * was reimbursed for each NDC's units, and units that are not NADAC's show there even when the rebate
+ * program's unit type is NADAC's: Avonex is counted per syringe where NADAC prices the kit of four,
+ * Xcopri's dose packs per pack where NADAC prices one tablet. So the fill is refused when the amount
+ * reimbursed for the units is under 1/FILL_DOLLARS_BELOW of NADAC's price for the same units (no fee
+ * makes it lower), or when, less FILL_FEE_ALLOWANCE for each prescription, it is over
+ * FILL_DOLLARS_ABOVE times NADAC's price (wide, because Medicaid reimburses new generics and
+ * clinic-given injectables at several times NADAC).
+ */
+export const FILL_DOLLARS_BELOW = 4;
+export const FILL_DOLLARS_ABOVE = 20;
+/**
+ * The highest professional dispensing fee in CMS's table of state Medicaid reimbursement for the
+ * quarter ending September 2026: Alaska's upper tier (fact mcd-14). tests/rules.test.js checks it
+ * against data/drugs.json → medicaid_dispensing_fees, so a new table moves it.
+ */
+export const FILL_FEE_ALLOWANCE = 22.17;
+
+const FILL_SUM_REASON = Object.freeze({
+  units: (n, of) => `Units Reimbursed, summed over the national (State XX) rows of ${n === of ? (of === 1 ? 'this product’s NDC' : `all ${formatCount(of)} of this product’s NDCs with Medicaid prescriptions`) : `${formatCount(n)} of this product’s ${formatCount(of)} NDCs with Medicaid prescriptions (the others are counted in a different unit)`} in the period, in NADAC’s unit.`,
+  prescriptions: (n, of) => `Number of Prescriptions, summed over the same rows of ${n === 1 ? 'one NDC' : `${formatCount(n)} NDCs`}${n === of ? '' : ` of ${formatCount(of)}`}.`,
+});
+
+// The page's medicaid_fill blocks read back once each, so a fill's records keep one identity.
+const PAGE_FILLS = new WeakMap();
+
+// A whole number of thousandths, so sums of filed units are exact.
+const milli = (v) => Math.round(Number(v) * 1000);
+
+/**
+ * The two filed inputs of Medicaid's average fill for one product, or Missing with a `code`.
+ *
+ * From data/drugs.json each row may carry medicaid_use (tools/build_drugs.py): its units reimbursed
+ * and prescriptions, summed over four quarters of State Drug Utilization Data's national rows, and
+ * its rebate program unit types. An NDC counts when it has prescriptions, units and one unit type
+ * that MDRP_UNIT_FOR maps to the product's NADAC unit; the others are left out, and when they carry
+ * more than 1 − FILL_AGREE_SHARE of the prescriptions there is no fill. The page's data carries the
+ * result instead, on one row of the product, as medicaid_fill (build.js pageDoc()): the two records
+ * without their reasons, which name only how many NDCs were summed, so they are written again here
+ * from `ndcs` and `of` (12 KB less on the page, gzipped); or, for a placeholder, { missing, code,
+ * reason }, medicaidFill()'s own.
+ *
+ * From data/drugs.json `dollars` is also given, for medicaidFill's check (FILL_DOLLARS_BELOW): over
+ * the NDCs summed that have an amount reimbursed, that amount, NADAC's price for their units (each
+ * NDC's units times its NADAC per unit) and their prescriptions. The page's data has no dollars: a
+ * fill they refuse is carried as missing.
+ *
+ * Codes: 'no_data' (no NDC in the data), 'suppressed' (every row under 11 prescriptions), 'mixed_units'
+ * (NADAC prices the NDCs in different units), 'units_disagree', 'few_prescriptions'.
+ * @param {object[]} rows a product's rows
+ * @returns {{ units: object, prescriptions: object, unit: string, ndcs: number, of: number, dollars?: { paid: number, nadac: number, prescriptions: number }|null }|Missing}
+ */
+export function medicaidFillInputs(rows) {
+  const packed = rows.filter((r) => r.medicaid_fill);
+  if (packed.length > 1) throw new Error('medicaidFillInputs: more than one row carries medicaid_fill');
+  if (packed.length) {
+    const f = packed[0].medicaid_fill;
+    // The page carries why a placeholder has no fill (build.js pageFills()).
+    if (f.missing === true) return missing(String(f.reason), { code: String(f.code) });
+    if (PAGE_FILLS.has(f)) return PAGE_FILLS.get(f);
+    if (!Number.isInteger(f.ndcs) || !Number.isInteger(f.of) || f.ndcs < 1 || f.ndcs > f.of) throw new Error('medicaid_fill: ndcs and of must be whole numbers, 1 ≤ ndcs ≤ of');
+    const withReason = (rec, reason) => (rec && typeof rec === 'object' && rec.reason === undefined ? makeRecord({ ...rec, reason }) : rec);
+    const units = withReason(f.units, FILL_SUM_REASON.units(f.ndcs, f.of));
+    const prescriptions = withReason(f.prescriptions, FILL_SUM_REASON.prescriptions(f.ndcs, f.of));
+    assertRecord(units, 'quantity', 'medicaid_fill.units');
+    assertRecord(prescriptions, 'count', 'medicaid_fill.prescriptions');
+    const out = Object.freeze({ units, prescriptions, unit: units.per, ndcs: f.ndcs, of: f.of });
+    PAGE_FILLS.set(f, out);
+    return out;
+  }
+  const used = [...rows].filter((r) => r.medicaid_use).sort((a, b) => cmp(a.ndc, b.ndc));
+  if (!used.length) return missing(say('fill.missing.no_data'), { code: 'no_data' });
+  const units = distinctSorted(rows.map((r) => r.unit));
+  if (units.length !== 1) return missing(say('fill.missing.mixed_units'), { code: 'mixed_units' });
+  const unit = units[0];
+  const withRx = used.filter((r) => r.medicaid_use.prescriptions);
+  if (!withRx.length) return missing(say('fill.missing.suppressed'), { code: 'suppressed' });
+  const agree = withRx.filter((r) => {
+    const m = r.medicaid_use;
+    return m.units && m.unit_types.length === 1 && MDRP_UNIT_FOR[m.unit_types[0]] === unit;
+  });
+  const rxOf = (list) => list.reduce((n, r) => n + r.medicaid_use.prescriptions.value, 0);
+  const rxAll = rxOf(withRx);
+  const rx = rxOf(agree);
+  if (!agree.length || rx < rxAll * FILL_AGREE_SHARE) return missing(say('fill.missing.units_disagree', { unit }), { code: 'units_disagree' });
+  if (rx < FILL_MIN_PRESCRIPTIONS) return missing(say('fill.missing.few'), { code: 'few_prescriptions' });
+  const u = agree.reduce((n, r) => n + milli(r.medicaid_use.units.value), 0) / 1000;
+  const paidRows = agree.filter((r) => r.medicaid_use.reimbursed);
+  const dollars = paidRows.length
+    ? Object.freeze({
+        paid: paidRows.reduce((n, r) => n + Math.round(r.medicaid_use.reimbursed.value * 100), 0) / 100,
+        nadac: paidRows.reduce((n, r) => n + r.medicaid_use.units.value * r.nadac.value, 0),
+        prescriptions: rxOf(paidRows),
+      })
+    : null;
+  const base = agree[0].medicaid_use.prescriptions;
+  const common = {
+    state: 'filed',
+    source_name: base.source_name,
+    source_url: base.source_url,
+    source_file: base.source_file,
+    effective_date: base.effective_date,
+    retrieved_date: base.retrieved_date,
+    as_of_date: base.as_of_date,
+    period: base.period,
+  };
+  return Object.freeze({
+    units: makeRecord({ ...common, value: u, kind: 'quantity', per: unit, reason: FILL_SUM_REASON.units(agree.length, withRx.length) }),
+    prescriptions: makeRecord({ ...common, value: rx, kind: 'count', per: 'prescription', reason: FILL_SUM_REASON.prescriptions(agree.length, withRx.length) }),
+    unit,
+    ndcs: agree.length,
+    of: withRx.length,
+    dollars,
+  });
+}
+
+/**
+ * The FDA NDC Directory's package amounts of a product's rows in NADAC's unit, for the fill's floor
+ * and ceiling: per ML or GM, the amount packageStart() reads (one inner unit of a wholesale pack);
+ * per EA, nothing (FDA's count may be of doses, as an inhaler's 200 actuations, not of NADAC's EA).
+ * @param {object[]} rows
+ * @param {string} unit
+ * @returns {number[]}
+ */
+function fdaAmountsInUnit(rows, unit) {
+  if (unit !== 'ML' && unit !== 'GM') return [];
+  const out = [];
+  for (const r of rows) {
+    if (!r.identity) continue;
+    const a = packageStart(r.identity.package_description);
+    if (a && a.unit === unit && a.amount > 0) out.push(a.amount);
+  }
+  return out;
+}
+
+// The fill record's two input values, read back from medicaidFill's record (kept on it, not enumerable
+// in the record's own fields, so the record stays the provenance contract's shape).
+const FILL_INPUTS = new WeakMap();
+function fillInputsOf(rec) {
+  const x = FILL_INPUTS.get(rec);
+  if (!x) throw new Error('fillInputsOf needs a record medicaidFill() made');
+  return x;
+}
+
+/**
+ * Medicaid's average fill for a product (rule medicaid-fill, decision 94): the units Medicaid
+ * reimbursed for it divided by its prescriptions, over four quarters of State Drug Utilization
+ * Data's national rows, in NADAC's unit. A derived quantity record, per NADAC's unit, with the
+ * exact quotient as its value; or Missing with a `code` (medicaidFillInputs' codes, and
+ * 'below_package', 'above_ceiling' and 'dollars_disagree'). The fill is refused below FILL_FLOOR_SHARE
+ * of the smallest FDA package (not for oral solids), above the ceiling (FILL_CEILING_PACKAGES,
+ * FILL_CEILING_UNITS), and when Medicaid's dollars for the units stand too far from NADAC's
+ * (FILL_DOLLARS_BELOW, FILL_DOLLARS_ABOVE).
+ * @param {object[]} rows a product's rows
+ * @param {{ oralSolid?: boolean }} [opts]
+ * @returns {object|Missing}
+ */
+export function medicaidFill(rows, opts = {}) {
+  const inputs = medicaidFillInputs(rows);
+  if (inputs.missing) return inputs;
+  const { units, prescriptions, unit } = inputs;
+  const value = units.value / prescriptions.value;
+  const shown = formatFillAmount(value, unit);
+  const fda = fdaAmountsInUnit(rows, unit);
+  if (fda.length) {
+    const lo = Math.min(...fda);
+    const hi = Math.max(...fda);
+    if (!(opts && opts.oralSolid) && value < lo * FILL_FLOOR_SHARE) {
+      return missing(say('fill.missing.below_package', { fill: shown, smallest: formatFillAmount(lo, unit) }), { code: 'below_package' });
+    }
+    if (value > hi * FILL_CEILING_PACKAGES) {
+      return missing(say('fill.missing.above_ceiling', { fill: shown, times: FILL_CEILING_PACKAGES, largest: formatFillAmount(hi, unit) }), { code: 'above_ceiling' });
+    }
+  }
+  // Per EA the smallest package is at least one EA, so the floor is half of one.
+  if (unit === 'EA' && value < FILL_FLOOR_SHARE) {
+    return missing(say('fill.missing.below_package', { fill: shown, smallest: formatFillAmount(1, unit) }), { code: 'below_package' });
+  }
+  if (roundHalfUp(value, 1) < 0.1) return missing(say('fill.missing.under_tenth', { unit }), { code: 'below_package' });
+  if (!(value <= FILL_CEILING_UNITS[unit])) {
+    return missing(say('fill.missing.above_units', { fill: shown, cap: formatFillAmount(FILL_CEILING_UNITS[unit], unit) }), { code: 'above_ceiling' });
+  }
+  const d = inputs.dollars;
+  if (d && d.paid * FILL_DOLLARS_BELOW < d.nadac) return missing(say('fill.missing.dollars_low'), { code: 'dollars_disagree' });
+  if (d && d.paid - d.prescriptions * FILL_FEE_ALLOWANCE > d.nadac * FILL_DOLLARS_ABOVE) return missing(say('fill.missing.dollars_high'), { code: 'dollars_disagree' });
+  const rec = deriveRecord({
+    value,
+    kind: 'quantity',
+    per: unit,
+    rule: ruleFor('medicaid-fill'),
+    inputs: [units, prescriptions],
+    labels: ['units reimbursed', 'prescriptions'],
+    comparable: true,
+    detail: `${formatCount(units.value)} ${unit} ÷ ${formatCount(prescriptions.value)} prescriptions = ${formatDecimal(roundHalfUp(value, 4))} ${unit} per prescription, shown as ${shown}`,
+  });
+  FILL_INPUTS.set(rec, Object.freeze({ units: units.value, prescriptions: prescriptions.value, records: Object.freeze([units, prescriptions]), ndcs: inputs.ndcs, of: inputs.of }));
+  return rec;
+}
+
+/**
+ * The two filed records a fill was worked out from (medicaidFill), for its provenance lines.
+ * @param {object} rec a record medicaidFill() returned
+ * @returns {readonly object[]}
+ */
+export function fillInputRecords(rec) {
+  return fillInputsOf(rec).records;
+}
+
+/**
+ * A fill or package amount as the card shows it: one decimal, with the unit as a symbol: "11.6 g",
+ * "159.1 mL", "26.7 each" (EA, not an oral solid), or "67.6 tablets" given the form's plural.
+ * @param {number} value
+ * @param {string} unit 'EA', 'ML' or 'GM'
+ * @param {string} [plural] for EA, the form's plural ("tablets")
+ * @returns {string}
+ */
+export function formatFillAmount(value, unit, plural) {
+  const n = fillNumber(value);
+  if (unit === 'ML') return `${n} mL`;
+  if (unit === 'GM') return `${n} g`;
+  return `${n} ${plural || 'each'}`;
 }
 
 /**
@@ -3281,10 +3608,11 @@ function compareSummary(kind, perNdc, pack, ctx) {
   // given only where the amount on the label would let the card compare: a Part D or Part B figure.
   // With no Medicare figure, or a negotiated price (never compared as a multiple), it would promise
   // a comparison that no amount brings, so those sections keep their own lines (decision 86).
-  const held = ctx.quantity.placeholder ? [line(ctx.quantity.placeholder_key, ctx.quantity.placeholder_line)] : [];
+  // At Medicaid's average fill (decision 94) the same: held until the reader sets the amount, with its own line.
+  const held = ctx.quantity.held ? [line(ctx.quantity.held_key, ctx.quantity.held_line)] : [];
   if (kind === null) return done('none', [line('compare.none', say('compare.none'))]);
   if (kind === 'mfp') return done('mfp', mfpCompareLines(perNdc));
-  if (ctx.quantity.placeholder) return done('placeholder', held);
+  if (ctx.quantity.held) return done(ctx.quantity.placeholder ? 'placeholder' : 'fill', held);
   if (!pack.missing && pack.max.value < 0.005) {
     return done('tiny', [line('qty.tiny', say('qty.tiny', { unit_word: ctx.unitWord, nadac_unit: formatUnitPrice(ctx.nadac.max.value) }))]);
   }
@@ -3491,9 +3819,10 @@ export function startingGeneric(rows) {
   if (!Array.isArray(rows) || rows.length === 0) throw new Error('startingGeneric needs at least one row');
   if (!rows.some((r) => r.generic_nadac)) return null;
   const dq = defaultQuantity([...rows].sort((a, b) => cmp(a.ndc, b.ndc)));
-  const usable = dq.qty !== null && !quantityProblem(dq.qty);
+  // At Medicaid's average fill (decision 94) the generic's figure is per unit, as on the card.
+  const usable = dq.start !== 'fill' && dq.qty !== null && !quantityProblem(dq.qty);
   const vars = usable ? qtyWords(dq.start, dq.qty, dq.unit_words, dq.start === 'package' ? dq.inner : null) : null;
-  const g = genericOnFile(rows, usable ? dq.qty : undefined, { vars, words: dq.unit_words, placeholder: dq.start === 'placeholder' });
+  const g = genericOnFile(rows, usable ? dq.qty : undefined, { vars, words: dq.unit_words, placeholder: dq.held });
   if (!g || g.kind !== 'filed') return null;
   const text = g.pack.missing ? say('result.generic.unit', { generic_unit: g.amount }) : say('result.generic', { generic_pack: g.amount, qty_phrase: vars.qty_phrase });
   return Object.freeze({ text, state: g.state });
@@ -3674,7 +4003,8 @@ export function genericOnFile(rows, qty, opts = {}) {
  * @param {{ partDContext?: Map, date?: string, fees?: object, set?: boolean, sources?: object }} [opts]
  *   partDContext: partDNameContext(all linked rows); date: YYYY-MM-DD for the negotiated price
  *   (today on the card; omit on static pages to use the NADAC file date); fees: data/drugs.json →
- *   medicaid_dispensing_fees; set: the reader set the quantity; sources: data/drugs.json → sources
+ *   medicaid_dispensing_fees; set: the reader set the quantity; sources: data/drugs.json → sources;
+ *   fillStart: false for a card that never starts at Medicaid's average fill (the static pages)
  * @returns {object}
  */
 export function summarizeProduct(rows, qty, opts = {}) {
@@ -3689,7 +4019,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
   const nadacDate = sorted.map((r) => r.nadac && (r.nadac.as_of_date || r.nadac.effective_date)).filter(isIsoDate).sort(cmp).pop();
   const date = o.date || nadacDate;
   if (o.date !== undefined && !isIsoDate(o.date)) throw new RangeError(`summarizeProduct: opts.date must be YYYY-MM-DD, got ${JSON.stringify(o.date)}`);
-  const dq = defaultQuantity(sorted);
+  const dq = defaultQuantity(sorted, { fill: o.fillStart !== false });
   const words = dq.unit_words;
   const unitWord = words.word;
 
@@ -3697,7 +4027,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
   const generics = sorted.map((r) => r.generic_nadac).filter(Boolean);
 
   // The quantity and how it was reached (FX-01, FX-02).
-  let quantity = Object.freeze({ qty: null, start: null, is_package: false, vars: null, placeholder: false, placeholder_key: null, placeholder_line: null, kicker: null, note: null });
+  let quantity = Object.freeze({ qty: null, start: null, is_package: false, vars: null, placeholder: false, held: false, held_key: null, held_line: null, placeholder_key: null, placeholder_line: null, kicker: null, note: null });
   let pack;
   if (qty === undefined || qty === null || qty === '') {
     pack = missing('No quantity entered.');
@@ -3711,12 +4041,18 @@ export function summarizeProduct(rows, qty, opts = {}) {
       const inner = start === 'package' ? dq.inner : null;
       const vars = qtyWords(start, q, words, inner);
       const placeholder = start === 'placeholder';
+      // Held (no multiple, no F4 estimate, no paid difference or ladder) on a placeholder and at
+      // Medicaid's average fill (decision 94), until the reader sets the amount.
+      const held = placeholder || start === 'fill';
       quantity = Object.freeze({
         qty: q,
         start,
         is_package: start === 'package',
         vars,
         placeholder,
+        held,
+        held_key: placeholder ? dq.placeholder_key : held ? 'qty.fill.held' : null,
+        held_line: placeholder ? dq.placeholder_line : held ? say('qty.fill.held') : null,
         placeholder_key: placeholder ? dq.placeholder_key : null,
         placeholder_line: placeholder ? dq.placeholder_line : null,
         kicker: inner ? say('qty.kicker.package.inner', { ...vars, inner_word: inner.word }) : say(`qty.kicker.${start}`, vars),
@@ -3851,7 +4187,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
   // FX-01 (3), (6) and owner call 14: on a placeholder quantity, or a total under a cent, no
   // multiple at all, not even the per-unit one, so `spread` and each NDC's own spreads are Missing
   // with the card's line (counts.with_spread still counts the NDCs that have one).
-  const withheld = compare.form === 'placeholder' || compare.form === 'tiny';
+  const withheld = compare.form === 'placeholder' || compare.form === 'fill' || compare.form === 'tiny';
   const hold = (s) => (s && !s.missing ? missing(compare.lines[0].text, { suppressed: compare.form }) : s);
   const perNdcOut = withheld ? perNdc.map((x) => Object.freeze({ ...x, spread: hold(x.spread), alternate_spread: hold(x.alternate_spread) })) : perNdc;
   if (!spreadSummary.missing && withheld) {
@@ -3881,7 +4217,7 @@ export function summarizeProduct(rows, qty, opts = {}) {
     nadac_by_unit: rangesByUnit(sorted.map((r) => r.nadac)),
     generic_nadac: generics.length ? rangeOf(generics) : null,
     pack,
-    medicaid_fee: o.fees ? medicaidFormula(pack, o.fees, { placeholder: quantity.placeholder, otc: sorted.some((r) => r.otc === true) }) : missing('No state fee table was given.'),
+    medicaid_fee: o.fees ? medicaidFormula(pack, o.fees, { placeholder: quantity.held, otc: sorted.some((r) => r.otc === true) }) : missing('No state fee table was given.'),
     reference,
     mfp: mfpSummary(perNdc, kind, ctx),
     compare,

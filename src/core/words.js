@@ -25,9 +25,9 @@
 // (quarterText). A multiple is "13.1×" only as a hero value and in mono arithmetic; sentences and
 // screen-reader text say "13.1 times" ({multiple} is the bare number before " times").
 // {qty_phrase} is qtyWords().qty_phrase: "the 60 tablets you set" | "1 package (8 tablets)" |
-// "30 tablets" | "1 mL", in that order of precedence; never "this pack".
+// "30 tablets" | "1 mL" | "Medicaid's average fill of 11.6 grams"; never "this pack".
 
-import { formatCount } from './money.js';
+import { formatCount, formatDecimal, roundHalfUp } from './money.js';
 import { parsePeriod } from './dates.js';
 
 const M = true;
@@ -285,8 +285,10 @@ export const SLOTS = Object.freeze({
   "qty.kicker.rule30": slot("For 30 {unit_plural}, our starting number", 40),
   // FX-01; facts: none (no factual claim)
   "qty.kicker.reader": slot("For the {qty} {unit_plural} you set", 40),
+  // N4 (decision 94): the kicker on a card that starts at Medicaid's average fill; facts: sdud-01
+  "qty.kicker.fill": slot("For {qty} {unit_plural}, Medicaid's average fill", 56),
   // FX-01; facts: none (no factual claim)
-  "qty.phrase": slot("the {qty} {unit_plural} you set | 1 package ({qty} {unit_plural}) | {qty} {unit_plural} | 1 {unit_word}", 60),
+  "qty.phrase": slot("the {qty} {unit_plural} you set | 1 package ({qty} {unit_plural}) | {qty} {unit_plural} | 1 {unit_word} | Medicaid's average fill of {qty} {unit_plural}", 60),
   // Not in the spec (stage 2 review F-E, decision 77): qty.phrase's package alternative for one
   // inner unit of an FDA wholesale pack; facts: none (no factual claim)
   "qty.phrase.inner": slot("1 {inner_word} ({qty} {unit_plural})", 60),
@@ -316,6 +318,47 @@ export const SLOTS = Object.freeze({
   // N2 (decision 85): PAID_PRIVACY, verbatim, for the quantity the reader sets, which rides in the
   // address after # (&qty=) as the amount does; facts: none (no factual claim)
   "qty.privacy": slot("OpenBill never sends or saves it; it is kept in this page’s address after the #, so your browser’s history keeps it like any other page you visit.", 160),
+
+  // Card: Medicaid's average fill (N4, decision 94)
+  // N4: the chip a card that is not an oral tablet or capsule starts at; facts: sdud-01
+  "qty.chip.fill": slot("{amount}, average Medicaid fill", 40),
+  // variant: qty.chip.fill's aria-label, after the visible text; facts: sdud-01
+  "qty.chip.fill.aria": slot("{amount_spelled}, the average amount of one Medicaid prescription of this product", 120),
+  // N4: the line under the chips while the card is at the fill (the spec's words); facts: sdud-01
+  "qty.reason.fill": slot("This is Medicaid's average fill, not your prescription. Check your label.", 140),
+  // N4: why there is no multiple, estimate or paid difference at the fill, until the reader sets the
+  // amount (the placeholder rules, decision 86); facts: none (no factual claim)
+  "qty.fill.held": slot("This is Medicaid's average fill, not your amount. Enter the amount on your label to compare.", 140),
+  // N4: an oral tablet or capsule keeps its 30, 60 and 90 and gets this line; it never moves the
+  // chip; facts: sdud-01
+  "qty.fill.info": slot("Medicaid's average fill for this product: {amount}", 80),
+  // N4: a static page's second total, at Medicaid's average fill, beside the card's own; facts: sdud-01
+  "static.fill.label": slot("At Medicaid's average fill, {amount}", 60),
+  // N4: the details panel's label for the fill, known or not; facts: sdud-01
+  "qty.fill.label": slot("Medicaid's average fill", 40),
+  // N4: why there is no fill; facts: sdud-02 (suppression), sdud-03 (unit type)
+  "fill.missing.no_data": slot("State Drug Utilization Data has no Medicaid prescriptions of this product's NDCs in its four quarters.", 140),
+  // N4; facts: sdud-01
+  "fill.missing.few": slot("Medicaid's counts for this product come to fewer than 11 prescriptions in State Drug Utilization Data's four quarters.", 140),
+  // N4; facts: none (no factual claim)
+  "fill.missing.under_tenth": slot("Medicaid's units come to under 0.1 {unit} a prescription, too little to start a card at.", 140),
+  // N4; facts: none (no factual claim)
+  "fill.missing.mixed_units": slot("NADAC prices this product's NDCs in different units, so there is no one fill to show.", 140),
+  // N4; facts: sdud-02
+  "fill.missing.suppressed": slot("CMS suppresses counts under 11 prescriptions, and every count for this product's NDCs was suppressed.", 140),
+  // N4; facts: sdud-03
+  "fill.missing.units_disagree": slot("The rebate program counts too many of this product's prescriptions in a unit other than NADAC's {unit}, so the two cannot be divided.", 160),
+  // N4; facts: sdud-01
+  "fill.missing.below_package": slot("Medicaid's units come to {fill} a prescription, under half of FDA's smallest package ({smallest}), so they do not match NADAC's unit.", 160),
+  // N4; facts: sdud-01
+  "fill.missing.above_ceiling": slot("Medicaid's units come to {fill} a prescription, more than {times} times FDA's largest package ({largest}), so they do not match NADAC's unit.", 160),
+  // N4; facts: sdud-01
+  "fill.missing.above_units": slot("Medicaid's units come to {fill} a prescription, more than {cap}, so they do not match NADAC's unit.", 160),
+  // N4: Medicaid's dollars for the units against NADAC's (FILL_DOLLARS_BELOW, FILL_DOLLARS_ABOVE in
+  // rules.js); facts: sdud-04
+  "fill.missing.dollars_low": slot("What was reimbursed for Medicaid's units is under a quarter of NADAC's price for them, so its unit may be part of NADAC's, as one syringe of a kit.", 160),
+  // N4; facts: sdud-04, mcd-14 (the highest state fee)
+  "fill.missing.dollars_high": slot("What was reimbursed for Medicaid's units is over 20 times NADAC's price for them, even less any state's fee, so its unit may be a pack where NADAC's is a tablet.", 180),
   // FX-01; facts: none (no factual claim)
   "qty.tiny": slot("This total is under 1 cent. Compare the price for 1 {unit_word} instead: {nadac_unit}.", 140),
 
@@ -699,13 +742,23 @@ export const SLOTS = Object.freeze({
   // FX-03; facts: nadac-14, nadac-31, pb-17, mfp-35, mfp-37
   "method.rule.freshness": slot("A NADAC figure is stale after 14 days, because CMS posts a new file every week, and out of date after 60 days, when the card says not to rely on it. Part B limits are stale 100 days after their quarter starts; a Part D data year is stale 913 days after it ends. A negotiated price is shown only on the dates its file row covers.", null),
   // FX-01, FX-02; facts: none (no factual claim)
-  "method.qty.summary": slot("Starting quantity: for an oral tablet or capsule priced per EA, the count in one package when every FDA-listed NDC gives the same count under 30, otherwise 30; for a product priced per ML or GM, the amount in one package when every FDA package description agrees; anything else starts at 1 unit, a placeholder: the card then asks for the amount on your label and shows no comparison until you set it.", null),
+  "method.qty.summary": slot("Starting quantity: for an oral tablet or capsule priced per EA, the count in one package when every FDA-listed NDC gives the same count under 30, otherwise 30; for a product priced per ML or GM, the amount in one package when every FDA package description agrees; anything else starts at Medicaid's average fill for the product when it is known, otherwise at 1 unit, a placeholder; at either, the card asks for the amount on your label and shows no comparison until you set it.", null),
   // F1; facts: nadac-25, nadac-14
   "method.qty.nadac_gloss": slot("NADAC (National Average Drug Acquisition Cost, CMS's survey average of retail pharmacies' invoice prices, posted weekly)", null),
   // FX-01; facts: none (no factual claim)
   "method.qty.rule30": slot("it starts at 30, a starting number, not your prescription", null),
   // FX-02; facts: none (no factual claim)
   "method.qty.fda_count": slot("When every NDC of the product that FDA's NDC Directory lists gives the same count in one package, and that count is under 30, the card starts at that count instead and offers it first, before 30, 60 and 90.", null),
+  // N4 (decision 94); facts: sdud-01
+  "method.qty.fill": slot("A product that is not an oral tablet or capsule, with no one package amount to start from, starts at Medicaid's average fill instead when it is known (see Medicaid's average fill below), rounded to one decimal. The card says it is Medicaid's average and not your prescription, and, as on a placeholder, shows no multiple, no NADAC + median Medicaid fee estimate and no paid difference until you tap a number or type the amount on your label. Until then its two totals are set smaller, and a brand's generic is given per unit, because the fill is the brand's own and not the generic's; the link to the generic opens it at its own start. An oral tablet or capsule keeps 30, 60 and 90 and shows the fill on a line of its own, which never changes the quantity.", null),
+  // N4 (decision 94); facts: none (no factual claim)
+  "method.rule.fill.title": slot("Medicaid's average fill", 40),
+  // N4; facts: sdud-01, sdud-03
+  "method.rule.fill.summary": slot("Medicaid's average fill: the units state Medicaid programs reimbursed for a product, divided by its prescriptions, over the newest four quarters of CMS State Drug Utilization Data.", null),
+  // N4; facts: sdud-01, sdud-02, sdud-03
+  "method.rule.fill.formula": slot("average fill = units reimbursed ÷ prescriptions, each summed over the national rows (State XX) of the newest four quarters for the product's NDCs whose rebate program unit type is NADAC's unit; no fill under 11 prescriptions, when NDCs in another unit carry more than a tenth of the prescriptions, under half of FDA's smallest package (not for oral tablets and capsules), or over 10 times FDA's largest package or 1,000 each, 5,000 mL or 1,000 g; and none when the amount reimbursed for the units is under a quarter of NADAC's price for the same units, or, less $22.17 a prescription (the highest state dispensing fee in CMS's table), over 20 times it", null),
+  // N4; facts: sdud-01, sdud-02, sdud-03
+  "method.rule.fill.description": slot("State Medicaid programs report to CMS, for every NDC they reimburse, how many units they paid for and on how many prescriptions, each quarter; CMS publishes this as State Drug Utilization Data, with national totals on the rows whose state is XX. For each product OpenBill adds up the units and the prescriptions of its NDCs over the newest four quarters and divides one by the other: the average amount of one Medicaid prescription of that product. It is an average over many people's prescriptions, not yours, and the card says so. CMS hides any count under 11 prescriptions, so those rows add nothing. CMS counts each NDC's units in its unit type in the Medicaid Drug Rebate Program, which is not always NADAC's pricing unit: an inhaler may be counted per inhaler or in grams, a cream in tubes or in grams. So an NDC counts only when its one unit type in those quarters is NADAC's unit (tablets, capsules, patches and suppositories count as each). The others are left out, and when they carry more than a tenth of the product's prescriptions there is no fill. A fill under half of the smallest package FDA's NDC Directory lists (for anything but oral tablets and capsules, whose packages are pharmacy stock bottles), over 10 times the largest, or over 1,000 each, 5,000 mL or 1,000 g is taken as a unit mismatch and not shown. CMS files the amount reimbursed too, and it shows units that are not NADAC's even when the unit type matches: Avonex is counted per syringe where NADAC prices the kit of four. So there is no fill when that amount is under a quarter of NADAC's price for the same units (no fee makes it lower), or, after setting aside the highest state dispensing fee for each prescription ($22.17, Alaska's upper tier), over 20 times it; the factor is wide because Medicaid reimburses new generics and clinic-given injectables at several times NADAC. The card shows the fill to one decimal; the record keeps the exact quotient. With no fill the card says We don't know yet.", null),
   // FX-01; facts: none (no factual claim)
   "method.qty.placeholder": slot("When the card starts at 1 because nothing says how much one package holds, that 1 is a placeholder: the card says so, shows the price for 1 unit, and shows no multiple, no NADAC + median Medicaid fee estimate and no paid difference until you set the amount on your label.", null),
   // FX-06; facts: none (no factual claim)
@@ -776,6 +829,12 @@ export const SLOTS = Object.freeze({
   "method.source.mfp.measures": slot("The maximum fair price Medicare negotiated for each selected drug, per unit for each NDC-9, with the dates each price applies.", 200),
   // F4; facts: mcd-14, mcd-16, mcd-17, mcd-18
   "method.source.fees": slot("CMS's table of Medicaid outpatient drug reimbursement by state, updated each quarter, gives each state plan's ingredient-cost basis and professional dispensing fee for fee-for-service payment. This build uses the quarter ending September 2026.", null),
+  // N4 (decision 94): what the State Drug Utilization Data measures; facts: sdud-01, sdud-02
+  "method.source.sdud.measures": slot("How many units of each NDC state Medicaid programs reimbursed, and in how many prescriptions, each quarter. OpenBill reads the national rows (State XX) of the newest four quarters.", 220),
+  // N4: what the rebate program product file supplies here; facts: sdud-03
+  "method.source.mdrp.measures": slot("Each NDC's unit type in the Medicaid Drug Rebate Program (tablet, capsule, each, milliliter or gram, and a few more), the unit the utilization data counts it in.", 200),
+  // N4: the methodology's source paragraph for SDUD; facts: sdud-01, sdud-02, sdud-03
+  "method.source.sdud": slot("A quarter's row for an NDC is left blank when it covers fewer than 11 prescriptions, so a product sold in small numbers can have no average fill. Units are counted in the NDC's rebate program unit type, so OpenBill uses a product's fill only when its NDCs' unit types agree with NADAC's unit.", 300),
   // F4; facts: mcd-14, mcd-16, mcd-18
   "method.source.fees.measures": slot("Each state's Medicaid professional dispensing fee for fee-for-service fills, from CMS's quarterly table of state reimbursement methods.", 200),
   // F4; facts: mcd-14
@@ -1146,6 +1205,10 @@ export const SLOTS = Object.freeze({
   "list.qty.placeholder": slot("A stand-in amount, not read from a package: enter the amount on your label.", 100),
   // N3, FX-01: the same, after the amount on the printed sheet and in copied text (decision 89); facts: none (no factual claim)
   "list.qty.standin": slot("a stand-in amount, not read from a package", 60),
+  // N4 (decision 94): list.qty.standin for a row at Medicaid's average fill; facts: sdud-01
+  "list.qty.fill": slot("Medicaid's average fill, not your prescription", 60),
+  // N4: list.qty.placeholder for a row at Medicaid's average fill; facts: sdud-01
+  "list.qty.fill.long": slot("Medicaid's average fill, not your prescription: enter the amount on your label.", 100),
   // N3; facts: none (no factual claim)
   "list.remove": slot("Remove", 20),
   // N3; facts: none (no factual claim)
@@ -1419,18 +1482,30 @@ export function unitWords(unit, noun) {
   return Object.freeze({ word: 'each', plural: 'each' });
 }
 
-/** How a card's quantity was reached, in qty.phrase's order of precedence. */
-export const QTY_STARTS = Object.freeze(['reader', 'package', 'rule30', 'placeholder']);
+/** How a card's quantity was reached, in qty.phrase's order. */
+export const QTY_STARTS = Object.freeze(['reader', 'package', 'rule30', 'placeholder', 'fill']);
+
+/**
+ * A fill as the card shows it (decision 94): one decimal, half up, with thousands separators and the
+ * decimal kept even when it is 0: 11.6496 → "11.6", 12 → "12.0", 1534.41 → "1,534.4".
+ * @param {number} value
+ * @returns {string}
+ */
+export function fillNumber(value) {
+  const t = formatDecimal(roundHalfUp(value, 1));
+  return t.includes('.') ? t : `${t}.0`;
+}
 
 /**
  * The words for an amount: { qty, unit_word, unit_plural, qty_phrase }, ready for fill().
  * `start` is how the quantity was reached (QTY_STARTS): 'reader' (typed, tapped or from &qty=,
  * and not an FDA package reading), 'package' (an FDA package reading, unchanged), 'rule30' (the
- * stated 30 start, unchanged) or 'placeholder' (a 1 nothing backs). unit_plural is the singular
- * for 1; qty has thousands separators. `inner` is defaultQuantity().inner: on a 'package' start that
+ * stated 30 start, unchanged), 'placeholder' (a 1 nothing backs) or 'fill' (Medicaid's average
+ * fill, unchanged; decision 94). unit_plural is the singular for 1; qty has thousands separators,
+ * and on a 'fill' start one decimal (fillNumber). `inner` is defaultQuantity().inner: on a 'package' start that
  * counts one inner unit of an FDA wholesale pack, the phrase names that unit ("1 vial (1 mL)"), not
  * "1 package" (qty.phrase.inner; stage 2 review F-E).
- * @param {'reader'|'package'|'rule30'|'placeholder'} start
+ * @param {'reader'|'package'|'rule30'|'placeholder'|'fill'} start
  * @param {number} qty
  * @param {{ word: string, plural: string }} words unitWords()
  * @param {{ word: string }|null} [inner]
@@ -1441,7 +1516,7 @@ export function qtyWords(start, qty, words, inner) {
   if (i < 0) throw new RangeError(`qtyWords: unknown start ${JSON.stringify(start)}`);
   if (!words || typeof words.word !== 'string') throw new TypeError('qtyWords needs unitWords()');
   const n = Number(qty);
-  const vars = { qty: formatCount(n), unit_word: words.word, unit_plural: n === 1 ? words.word : words.plural };
+  const vars = { qty: start === 'fill' ? fillNumber(n) : formatCount(n), unit_word: words.word, unit_plural: n === 1 && start !== 'fill' ? words.word : words.plural };
   const phrase = start === 'package' && inner ? say('qty.phrase.inner', { ...vars, inner_word: inner.word }) : say('qty.phrase', vars, i);
   return Object.freeze({ ...vars, qty_phrase: phrase });
 }

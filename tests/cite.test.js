@@ -259,7 +259,7 @@ test('a product whose name carries TeX specials: the title is escaped, the dated
 // ---------------------------------------------------------------- every product
 
 test('every product: a state and a date, no multiple the card does not show, the honesty line, no banned phrase, links well-formed', () => {
-  const seen = { plain: 0, extreme: 0, mfp: 0, name_wide: 0, partb: 0, links: 0, placeholder: 0 };
+  const seen = { plain: 0, extreme: 0, mfp: 0, name_wide: 0, partb: 0, links: 0, placeholder: 0, fill: 0 };
   for (const p of REAL) {
     const s = card(p);
     const c = citeNumber(s, { build_id: BUILD });
@@ -289,8 +289,18 @@ test('every product: a state and a date, no multiple the card does not show, the
       seen.placeholder += 1;
       assert.doesNotMatch(c.link.url, /[&]qty=/, `${p.name}: a placeholder quantity stays out of the dated link`);
     }
-    // F4 is never quoted as a figure, and never a multiple.
-    assert.doesNotMatch(c.quote.text, /Medicaid/, `${p.name}: the estimate is not quoted`);
+    // Medicaid's average fill (decision 94) is not the reader's amount either: no total for it is
+    // quoted, it stays out of the link, and the quote says why it compares nothing.
+    if (s.quantity.start === 'fill') {
+      seen.fill += 1;
+      assert.doesNotMatch(c.link.url, /[&]qty=/, `${p.name}: the fill stays out of the dated link`);
+      assert.ok(form !== 'plain' && form !== 'extreme', `${p.name}: ${form}, never a multiple at the fill`);
+      if (form === 'fill') assert.ok(c.quote.text.includes(say('qty.fill.held')), `${p.name}: why it is not compared`);
+      assert.doesNotMatch(c.quote.lines[0].text, / for \d/, `${p.name}: no total at the fill`);
+    }
+    // F4 is never quoted as a figure, and never a multiple. (The one sentence about the fill above
+    // names Medicaid too; it is not the estimate.)
+    assert.doesNotMatch(c.quote.text.split(say('qty.fill.held')).join(''), /Medicaid/, `${p.name}: the estimate is not quoted`);
     assert.deepEqual(bannedIn(allText(c)), [], p.name);
     assert.ok(balanced(c.bibtex), `${p.name}: ${c.bibtex}`);
     assert.doesNotMatch(c.link.url, /paid=/);

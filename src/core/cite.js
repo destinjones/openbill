@@ -142,10 +142,13 @@ function stateOf(min, max, fallback) {
   return min && max && min.state === max.state ? min.state : fallback;
 }
 
-/** "30 tablets" for the card's quantity, or null when it has no total (no pack, or a placeholder). */
+/**
+ * "30 tablets" for the card's quantity, or null when it has no total (no pack, or a quantity the
+ * reader has not set yet: a placeholder, or Medicaid's average fill, decision 94).
+ */
 function qtyText(s) {
   const q = s.quantity;
-  if (!q || q.placeholder || isMissing(s.pack) || !s.unit_words || !Number.isFinite(Number(q.qty))) return null;
+  if (!q || q.held || isMissing(s.pack) || !s.unit_words || !Number.isFinite(Number(q.qty))) return null;
   return qtyWords('rule30', Number(q.qty), s.unit_words).qty_phrase;
 }
 
@@ -382,7 +385,7 @@ function checkLinks(s, nf, m) {
 export function datedLink(s) {
   const asOf = nadacFileDate(s);
   const q = s.quantity;
-  const qty = q && !q.placeholder && Number.isFinite(Number(q.qty)) ? String(q.qty) : '';
+  const qty = q && !q.held && Number.isFinite(Number(q.qty)) ? String(q.qty) : '';
   return `${SITE_URL}${hashFor(s.name, qty, '', '', isIsoDate(asOf) ? asOf : '')}`;
 }
 

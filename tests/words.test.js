@@ -191,7 +191,9 @@ test('say: one slot filled; a slot with alternatives needs which one', () => {
   assert.equal(say('compare.mfp.none'), 'We show no multiple against a negotiated price.');
   assert.throws(() => say('qty.phrase', { qty: 30, unit_plural: 'tablets', unit_word: 'tablet' }), /alternatives/);
   assert.equal(say('qty.phrase', { qty: 60, unit_plural: 'tablets' }, 0), 'the 60 tablets you set');
-  assert.throws(() => say('qty.phrase', {}, 4), RangeError);
+  // Five alternatives since N4 (decision 94): the fifth is Medicaid's average fill; a sixth is out of range.
+  assert.equal(say('qty.phrase', { qty: '11.6', unit_plural: 'grams' }, 4), "Medicaid's average fill of 11.6 grams");
+  assert.throws(() => say('qty.phrase', {}, 5), RangeError);
   assert.throws(() => say('no.such.slot'), /no wording slot/);
   assert.equal(say('compare.extreme.record_reason', { threshold: 20 }, 0), 'the Medicare figure is 20 or more times the average invoice price');
   assert.equal(say('compare.extreme.record_reason', { threshold: 0.2 }, 1), 'the Medicare figure is 0.2 times the average invoice price or less');
@@ -240,11 +242,16 @@ test('unitWords: tablet, capsule, mL, gram or each', () => {
 
 test('qtyWords: the qty.phrase alternative for each start, singular for 1', () => {
   const tab = unitWords('EA', 'tablet');
-  assert.deepEqual(QTY_STARTS, ['reader', 'package', 'rule30', 'placeholder']);
+  assert.deepEqual(QTY_STARTS, ['reader', 'package', 'rule30', 'placeholder', 'fill']);
   assert.equal(qtyWords('reader', 60, tab).qty_phrase, 'the 60 tablets you set');
   assert.equal(qtyWords('package', 8, tab).qty_phrase, '1 package (8 tablets)');
   assert.equal(qtyWords('rule30', 30, tab).qty_phrase, '30 tablets');
   assert.equal(qtyWords('placeholder', 1, unitWords('ML')).qty_phrase, '1 mL');
+  // Medicaid's average fill (decision 94): one decimal, kept when it is .0, and always the plural.
+  assert.equal(qtyWords('fill', 11.649648, unitWords('GM')).qty_phrase, "Medicaid's average fill of 11.6 grams");
+  assert.equal(qtyWords('fill', 1, unitWords('EA', 'tablet')).qty_phrase, "Medicaid's average fill of 1.0 tablets");
+  assert.equal(qtyWords('fill', 26.7, unitWords('EA')).qty_phrase, "Medicaid's average fill of 26.7 each");
+  assert.equal(qtyWords('fill', 159.15, unitWords('ML')).qty, '159.2');
   assert.equal(qtyWords('reader', 1, tab).qty_phrase, 'the 1 tablet you set');
   assert.equal(qtyWords('reader', 1500, unitWords('GM')).qty_phrase, 'the 1,500 grams you set');
   assert.deepEqual({ ...qtyWords('rule30', 30, tab) }, { qty: '30', unit_word: 'tablet', unit_plural: 'tablets', qty_phrase: '30 tablets' });

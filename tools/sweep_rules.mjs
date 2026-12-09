@@ -3,7 +3,8 @@
 // Prints how many products each card rule changes in data/drugs.json, with the current core
 // (src/core), so a rule's reach can be checked against the stage 2 measurement after a data
 // refresh or a rule change:
-//   FX-01  placeholder starts (no multiple, no paid comparison until the reader sets an amount)
+//   FX-01  placeholder starts (no multiple, no paid comparison until the reader sets an amount), and
+//          the starts at Medicaid's average fill, held the same way (decision 94)
 //   FX-02  oral solids that start at one FDA package count under 30
 //   FX-04  products whose NADAC moved TIME_GAP_FACTOR times or more in the year's weekly files
 //   FX-05  Part D names whose one average covers products too different to compare one by one
@@ -58,6 +59,7 @@ export function sweep(doc, opts = {}) {
   // FX-01, FX-02: the starting quantity.
   const starts = new Map();
   const placeholderByUnit = new Map();
+  const fillByUnit = new Map();
   const packageCounts = new Map();
   const fx02 = [];
   let isPackage = 0;
@@ -68,6 +70,7 @@ export function sweep(doc, opts = {}) {
     const dq = defaultQuantity(p.rows);
     tally(starts, `${unitOf(p)}:${dq.start}`);
     if (dq.start === 'placeholder') tally(placeholderByUnit, unitOf(p));
+    if (dq.start === 'fill') tally(fillByUnit, unitOf(p));
     if (dq.is_package) isPackage++;
     if (dq.start === 'package' && dq.unit === 'EA') {
       tally(packageCounts, dq.qty);
@@ -82,6 +85,8 @@ export function sweep(doc, opts = {}) {
     starts: sorted(starts),
     placeholder: [...placeholderByUnit.values()].reduce((a, b) => a + b, 0),
     placeholder_by_unit: sorted(placeholderByUnit),
+    fill: [...fillByUnit.values()].reduce((a, b) => a + b, 0),
+    fill_by_unit: sorted(fillByUnit),
     is_package: isPackage,
   };
   out.fx02 = {
@@ -125,6 +130,8 @@ export function sweep(doc, opts = {}) {
   let paidHeld = 0;
   let paidHeldPlaceholder = 0;
   let placeholderShown = 0;
+  let fillShown = 0;
+  let paidHeldFill = 0;
   let mfpCards = 0;
   let mfpSome = 0;
   for (const p of products) {
@@ -135,10 +142,12 @@ export function sweep(doc, opts = {}) {
     tally(formsSet, `${s1.compare.kind}:${s1.compare.form}`);
     if (s0.spread && s0.spread.suppressed) tally(suppressed, s0.spread.suppressed);
     if (dq.start === 'placeholder' && s0.compare.shown) placeholderShown++;
+    if (dq.start === 'fill' && s0.compare.shown) fillShown++;
     const paid = paidComparison(12, s0);
     if (paid.held) {
       paidHeld++;
       if (dq.start === 'placeholder') paidHeldPlaceholder++;
+      if (dq.start === 'fill') paidHeldFill++;
     }
     if (s1.compare.kind === 'part_d') {
       // Every Part D sentence keeps its data year (FX-04): the years line, or the time-gap body.
@@ -164,6 +173,8 @@ export function sweep(doc, opts = {}) {
   out.fx01.multiple_shown_on_placeholder = placeholderShown;
   out.fx01.paid_held_at_start = paidHeld;
   out.fx01.paid_held_on_placeholder = paidHeldPlaceholder;
+  out.fx01.multiple_shown_on_fill = fillShown;
+  out.fx01.paid_held_on_fill = paidHeldFill;
   out.fx05.cards_name_wide_set = formsSet.get('part_d:name_wide') || 0;
   out.fx05.cards_few_claims_set = fewClaims;
   out.fx04 = {
@@ -190,6 +201,7 @@ function report(o) {
   lines.push(`  is_package (an FDA package reading): ${o.fx01.is_package}`);
   lines.push(`  a multiple shown on a placeholder: ${o.fx01.multiple_shown_on_placeholder}`);
   lines.push(`  paid comparison held at the start: ${o.fx01.paid_held_at_start}, of them on a placeholder: ${o.fx01.paid_held_on_placeholder}`);
+  lines.push(`Starts at Medicaid's average fill: ${o.fx01.fill} (${kv(o.fx01.fill_by_unit)}); a multiple shown on one: ${o.fx01.multiple_shown_on_fill}; paid comparison held on one: ${o.fx01.paid_held_on_fill}`);
   lines.push(`FX-02 oral solids starting at one FDA package count: ${o.fx02.package_count_starts}`);
   lines.push(`  by count: ${kv(o.fx02.by_count)}`);
   lines.push(`  longest FDA chip: ${JSON.stringify(o.fx02.fda_chip_longest)}; over the cap: ${o.fx02.fda_chip_over_cap.length}`);

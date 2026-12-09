@@ -326,7 +326,9 @@ const standIns = (n) => {
 };
 
 test('a stand-in amount keeps its figures, says so on paper and in the copied text, and is left out of the sum (decision 89)', () => {
-  const named = ['ADVAIR HFA 115-21 MCG INHALER', 'ALPHAGAN P 0.1% DROPS'].filter((n) => byName.has(n));
+  // ADVAIR HFA and ALPHAGAN P were the stand-ins here until N4: they start at Medicaid's average fill
+  // now (the next test). These two have no fill, so they stay at the stand-in 1.
+  const named = ['ALCOHOL 70% PREP PADS', 'BETADINE 10% SOLUTION'].filter((n) => byName.has(n));
   const names = named.length === 2 ? named : standIns(2);
   assert.equal(names.length, 2, 'two stand-in products with a total');
   const v = view([...names.map((name) => ({ name, qty: null })), { name: DEFAULT, qty: '30' }]);
@@ -356,6 +358,32 @@ test('a stand-in amount keeps its figures, says so on paper and in the copied te
   assert.equal(only.sum.text, say('list.sum.none'));
   // The same product at a counted amount is added up, with no stand-in line.
   const set = view([{ name: names[0], qty: '2' }]);
+  assert.equal(set.rows[0].placeholder, false);
+  assert.equal(set.rows[0].standin, null);
+  assert.equal(set.sum.n, 1);
+});
+
+// N4 (decision 94): a row at Medicaid's average fill is not the reader's amount either. It keeps its
+// figure, says it is Medicaid's average fill on paper and in the copied text, with the chip's one
+// decimal, and is left out of the sum; an amount the reader sets is counted.
+test('a row at Medicaid’s average fill keeps its figure, says so, and is left out of the sum (decision 94)', () => {
+  const names = ['ADVAIR HFA 115-21 MCG INHALER', 'ALPHAGAN P 0.1% DROPS'];
+  for (const n of names) assert.ok(byName.has(n), n);
+  const v = view([...names.map((name) => ({ name, qty: null })), { name: DEFAULT, qty: '30' }]);
+  const [a, b, real] = v.rows;
+  for (const r of [a, b]) {
+    assert.equal(r.placeholder, true, r.name);
+    assert.equal(r.nadac.total, true, r.name);
+    assert.deepEqual({ ...r.standin }, { key: 'list.qty.fill', text: say('list.qty.fill') });
+    assert.doesNotMatch(r.standin.text, /this pack/i);
+  }
+  assert.equal(a.qty_phrase, '12.8 grams');
+  assert.equal(b.qty_phrase, '8.3 mL');
+  assert.equal(v.sum.n, 1);
+  assert.equal(v.sum.min.value, real.pack.min.value);
+  const text = listText(v);
+  assert.ok(text.includes(`${a.name}, 12.8 grams (${say('list.qty.fill')}): average invoice price`), text);
+  const set = view([{ name: names[0], qty: '13' }]);
   assert.equal(set.rows[0].placeholder, false);
   assert.equal(set.rows[0].standin, null);
   assert.equal(set.sum.n, 1);
