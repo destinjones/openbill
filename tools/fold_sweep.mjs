@@ -1,9 +1,12 @@
 // The phone fold sweep (decision 86, review F-C): node tools/fold_sweep.mjs [--engine=chromium]
 //   [--width=360] [--height=780] [--out=file.json] [--today=YYYY-MM-DD] [--suffix=&asof=YYYY-MM-DD]
+//   [--ndc=own|foreign]
 //
 // Opens openbill.html from a file:// URL and visits every product's card by changing
 // location.hash, as a link would, at its starting quantity. --suffix is added to each card's
-// address, so a dated link (&asof=) or an NDC (&ndc=) can be swept too (decision 89). WebKit blocks
+// address, so a dated link (&asof=) can be swept too (decision 89). --ndc adds each card's own
+// first NDC (&ndc=, so the card shows "Your NDC" with its package), or with --ndc=foreign another
+// product's NDC (so the card says the NDC was left out); decision 90. WebKit blocks
 // every navigation after the 200th in one page ("Excessive navigation attempts blocked."), so a
 // fresh page is opened every RELOAD cards (decision 89, BLL-7). For each card it records
 // where, in CSS px from the top of the page, these end: the first figure (the average invoice
@@ -36,8 +39,8 @@ function arg(name, fallback) {
 }
 
 /** Where each part of the card ends, in page px, for each name: run in the page. */
-async function measureBatch(page, names, suffix) {
-  return page.evaluate(async ([batch, suffix]) => {
+async function measureBatch(page, names, suffix, ndcs) {
+  return page.evaluate(async ([batch, suffix, ndcs]) => {
     const out = [];
     const bottom = (sel) => {
       const el = document.querySelector(sel);
@@ -45,10 +48,10 @@ async function measureBatch(page, names, suffix) {
       const r = el.getBoundingClientRect();
       return r.width === 0 && r.height === 0 ? null : Math.round(r.bottom + window.scrollY);
     };
-    for (const name of batch) {
+    for (const [k, name] of batch.entries()) {
       await new Promise((resolve) => {
         window.addEventListener('hashchange', () => resolve(), { once: true });
-        location.hash = `#drug=${encodeURIComponent(name)}${suffix}`;
+        location.hash = `#drug=${encodeURIComponent(name)}${suffix}${ndcs ? `&ndc=${ndcs[k]}` : ''}`;
       });
       const title = document.getElementById('card-title');
       out.push({
@@ -59,11 +62,12 @@ async function measureBatch(page, names, suffix) {
         not_yours: bottom('.fig-medicare .not-yours'),
         compare: bottom('[data-figure="spread"]'),
         told: bottom('#told'),
+        ndc: Boolean(document.getElementById('your-ndc')),
         sideways: document.documentElement.scrollWidth > window.innerWidth,
       });
     }
     return out;
-  }, [names, suffix]);
+  }, [names, suffix, ndcs]);
 }
 
 async function main() {
@@ -73,11 +77,17 @@ async function main() {
   const out = arg('out', null);
   const suffix = arg('suffix', '');
   if (suffix && !/^(&[a-z]+=[\w.-]*)+$/.test(suffix)) throw new Error(`not an address suffix: ${suffix}`);
+  const ndcMode = arg('ndc', process.argv.includes('--ndc') ? 'own' : null);
+  if (ndcMode !== null && ndcMode !== 'own' && ndcMode !== 'foreign') throw new Error(`--ndc is own or foreign, not ${ndcMode}`);
+  if (ndcMode && /&ndc=/.test(suffix)) throw new Error('--ndc and a --suffix with &ndc= cannot both be given');
   const doc = JSON.parse(readFileSync(path.join(ROOT, 'data', 'drugs.json'), 'utf8'));
   const today = arg('today', doc.sources.nadac.retrieved_date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error(`not an ISO date: ${today}`);
   if (!ENGINES[engine]) throw new Error(`no such engine: ${engine}`);
-  const names = groupProducts(linkRows(doc)).map((p) => p.name);
+  const products = groupProducts(linkRows(doc));
+  const names = products.map((p) => p.name);
+  // Each card's own first NDC, or the next product's (never one of its own: two products never share an NDC).
+  const ndcOf = ndcMode === 'own' ? products.map((p) => p.rows[0].ndc) : ndcMode === 'foreign' ? products.map((p, i) => products[(i + 1) % products.length].rows[0].ndc) : null;
   const phone = width < 700;
   const browser = await ENGINES[engine].launch();
   try {
@@ -96,7 +106,7 @@ async function main() {
     const rows = [];
     for (let i = 0; i < names.length; i += BATCH) {
       if (i % RELOAD === 0) await fresh();
-      rows.push(...(await measureBatch(page, names.slice(i, i + BATCH), suffix)));
+      rows.push(...(await measureBatch(page, names.slice(i, i + BATCH), suffix, ndcOf && ndcOf.slice(i, i + BATCH))));
       process.stderr.write(`${rows.length} of ${names.length}\r`);
     }
     await page.close();
@@ -105,7 +115,8 @@ async function main() {
     if (out) writeFileSync(out, `${JSON.stringify(rows)}\n`);
     const over = (k) => rows.filter((r) => r[k] !== null && r[k] > height);
     const worst = (k) => rows.reduce((w, r) => (r[k] !== null && (!w || r[k] > w[k]) ? r : w), null);
-    console.log(`${rows.length} cards at ${width}×${height} in ${engine}${suffix ? ` with ${suffix}` : ''}; not shown ${rows.filter((r) => !r.shown).length}; sideways ${rows.filter((r) => r.sideways).length}`);
+    const ndcWords = ndcMode ? ` with ${ndcMode === 'own' ? 'its own' : 'another product’s'} &ndc= (the note on ${rows.filter((r) => r.ndc).length})` : '';
+    console.log(`${rows.length} cards at ${width}×${height} in ${engine}${suffix ? ` with ${suffix}` : ''}${ndcWords}; not shown ${rows.filter((r) => !r.shown).length}; sideways ${rows.filter((r) => r.sideways).length}`);
     for (const k of ['hero', 'medicare', 'not_yours', 'compare', 'told']) {
       const w = worst(k);
       const o = over(k);
