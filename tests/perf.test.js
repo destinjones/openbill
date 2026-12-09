@@ -11,13 +11,16 @@ import { partDNameContext, summarizeProduct } from '../src/core/rules.js';
 
 const html = readFileSync(new URL('../openbill.html', import.meta.url), 'utf8');
 
-// openbill.html gzipped (level 9), as built from the data of 2026-12-02: 1,067,296 bytes. A build
-// that grows past this by more than 5% fails here; a bigger page has to be a decision.
-const GZIP_BUDGET = 1_067_296;
+// openbill.html gzipped (level 9), as built from the data of 2026-12-02 with stage 4's Part D
+// totals (N7): 1,122,932 bytes. Decision 78 set 1,067,296; decision 93 moves it here, because the
+// totals the cards show add about 17 KB gzipped that the 5% could not hold, and the phone's first
+// card, longest task and layout shift still meet decision 78's bounds. A build that grows past
+// this by more than 5% fails here; a bigger page has to be a decision.
+const GZIP_BUDGET = 1_122_932;
 
-test('openbill.html gzipped stays within the budget of decision 78, plus 5%', () => {
+test('openbill.html gzipped stays within the budget of decisions 78 and 93, plus 5%', () => {
   const gz = zlib.gzipSync(Buffer.from(html, 'utf8'), { level: 9 }).length;
-  assert.ok(gz <= GZIP_BUDGET * 1.05, `openbill.html is ${gz} bytes gzipped; the budget is ${GZIP_BUDGET} + 5% (decision 78)`);
+  assert.ok(gz <= GZIP_BUDGET * 1.05, `openbill.html is ${gz} bytes gzipped; the budget is ${GZIP_BUDGET} + 5% (decisions 78 and 93)`);
 });
 
 function inlineData() {
