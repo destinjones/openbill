@@ -119,6 +119,7 @@ const FORM_LABEL = Object.freeze({
   time_gap: 'no multiple: NADAC moved too much within the year to set against the Part D year (FX-04)',
   mfp: 'no multiple: a Medicare negotiated price is shown, never compared',
   placeholder: 'no multiple: the quantity is a placeholder until the reader sets one (FX-01)',
+  fill: 'no multiple: the quantity is Medicaid’s average fill until the reader sets one (decision 94)',
   tiny: 'no multiple: the pack total rounds to $0.00',
   none: 'no Medicare figure: the card gives the reason (FX-11)',
 });
@@ -379,6 +380,9 @@ export function analyzeDoc(doc) {
   const forms = { start: {}, set: {} };
   const starts = {};
   const placeholderByUnit = {};
+  const fillByUnit = {};
+  let fillMultiples = 0;
+  let paidHeldFill = 0;
   const packageCounts = {};
   let isPackage = 0;
   let placeholderMultiples = 0;
@@ -405,18 +409,21 @@ export function analyzeDoc(doc) {
     // `set` changes only the quantity's start (summarizeProduct: 'reader' instead of the default
     // start), and the start changes the comparison only on a placeholder (FX-01). So the second
     // summary is needed only there; it leaves out the fee table, which only F4 at the start reads.
-    const s = nadacValid && dq.start === 'placeholder' ? summarizeProduct(p.rows, dq.qty, { ...opts, fees: undefined, set: true }) : s0;
+    const s = nadacValid && dq.held ? summarizeProduct(p.rows, dq.qty, { ...opts, fees: undefined, set: true }) : s0;
     const unit = unitOf(p.rows);
     bump(starts, `${unit}|${dq.start}`);
     if (dq.start === 'placeholder') bump(placeholderByUnit, unit);
+    if (dq.start === 'fill') bump(fillByUnit, unit);
     if (dq.is_package) isPackage += 1;
     if (dq.start === 'package' && dq.unit === 'EA') bump(packageCounts, String(dq.qty));
     bump(forms.start, `${s0.compare.kind}|${s0.compare.form}`);
     bump(forms.set, `${s.compare.kind}|${s.compare.form}`);
     if (dq.start === 'placeholder' && s0.compare.shown) placeholderMultiples += 1;
+    if (dq.start === 'fill' && s0.compare.shown) fillMultiples += 1;
     if (paidComparison(12, s0).held) {
       paidHeld += 1;
       if (dq.start === 'placeholder') paidHeldPlaceholder += 1;
+      if (dq.start === 'fill') paidHeldFill += 1;
     }
     if (s.compare.kind === 'part_d') {
       // Every Part D comparison keeps its data year (FX-04); the tiny form says only that the
@@ -712,6 +719,10 @@ export function analyzeDoc(doc) {
     starts,
     placeholderByUnit,
     placeholders: sumValues(placeholderByUnit),
+    fillByUnit,
+    fills: sumValues(fillByUnit),
+    fillMultiples,
+    paidHeldFill,
     packageCounts,
     isPackage,
     placeholderMultiples,
@@ -841,10 +852,11 @@ function floorsOf(doc, a) {
 /**
  * The floors on the cards themselves (stage 2): what the page's own rules must never do, counted
  * over every product. Exported so the test can make each one fail.
- * - placeholder-no-multiple (FX-01): no card shows a multiple while its quantity is a placeholder.
+ * - placeholder-no-multiple (FX-01): no card shows a multiple while its quantity is a placeholder,
+ *   or Medicaid's average fill (decision 94), which holds it the same way.
  * - part-d-year (FX-04): every Part D comparison names its data year.
  * - medicare-reason (FX-11): every card with no Medicare figure gives its reason line.
- * @param {{ placeholders: number, placeholderMultiples: number, reasons: object, noReason: number }} cards
+ * @param {{ placeholders: number, placeholderMultiples: number, fills?: number, fillMultiples?: number, reasons: object, noReason: number }} cards
  * @param {{ noYear: string[] }} timeGap
  * @returns {readonly { id: string, label: string, pass: boolean, detail: string }[]}
  */
@@ -854,9 +866,11 @@ export function cardFloors(cards, timeGap) {
   return Object.freeze([
     Object.freeze({
       id: 'placeholder-no-multiple',
-      label: 'No card shows a multiple on a placeholder quantity',
-      pass: cards.placeholderMultiples === 0,
-      detail: `${plural(cards.placeholders, 'card')} start on a placeholder quantity; ${formatCount(cards.placeholderMultiples)} of them show a multiple.`,
+      label: 'No card shows a multiple on a placeholder quantity or at Medicaid’s average fill',
+      pass: cards.placeholderMultiples === 0 && !(cards.fillMultiples > 0),
+      detail:
+        `${plural(cards.placeholders, 'card')} start on a placeholder quantity; ${formatCount(cards.placeholderMultiples)} of them show a multiple.` +
+        (cards.fills === undefined ? '' : ` ${plural(cards.fills, 'card')} start at Medicaid’s average fill; ${formatCount(cards.fillMultiples || 0)} of them show a multiple.`),
     }),
     Object.freeze({
       id: 'part-d-year',
@@ -1275,7 +1289,9 @@ export function renderDataQuality(doc) {
     `**Starting quantity** ([the rule](../methodology.html#default-quantity)): ${plural(cr.placeholders, 'product')} start on a placeholder ` +
       `quantity (${md(sortedReasons(cr.placeholderByUnit).map(([k, v]) => `${formatCount(v)} ${unitText(k)}`).join(', ') || 'none')}). Such a card ` +
       'shows no multiple and no comparison with what the reader was charged until an amount is set: at the start that comparison is ' +
-      `held back on ${plural(cr.paidHeld, 'card')}, ${formatCount(cr.paidHeldPlaceholder)} of them for a placeholder. ` +
+      `held back on ${plural(cr.paidHeld, 'card')}, ${formatCount(cr.paidHeldPlaceholder)} of them for a placeholder and ${formatCount(cr.paidHeldFill)} for Medicaid’s average fill. ` +
+      `${plural(cr.fills, 'product')} that would start on a placeholder start at Medicaid’s average fill instead ([the rule](../methodology.html#medicaid-fill)): ` +
+      `${md(sortedReasons(cr.fillByUnit).map(([k, v]) => `${formatCount(v)} ${unitText(k)}`).join(', ') || 'none')}; it is held the same way. ` +
       `${plural(cr.isPackage, 'product')} start on an FDA package reading. Starts by unit and kind: ${md(pairs(cr.starts) || 'none')}.`,
     '',
     `**Oral solids that start at one FDA package count instead of 30:** ${plural(sumValues(cr.packageCounts), 'product')}` +

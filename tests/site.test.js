@@ -39,8 +39,10 @@ const products = groupProducts(rows);
 const context = partDNameContext(rows);
 const summaries = new Map();
 function sum(p) {
-  // The options drugFacts() (src/build/drugpage.js) gives it: the fee table for F4 (mcd-25), and the sources.
-  if (!summaries.has(p.name)) summaries.set(p.name, summarizeProduct(p.rows, defaultQuantity(p).qty, { partDContext: context, fees: doc.medicaid_dispensing_fees, sources: doc.sources }));
+  // The options drugFacts() (src/build/drugpage.js) gives it: the fee table for F4 (mcd-25), and the
+  // sources; and a static page keeps its start, never Medicaid's average fill, which it shows as a
+  // second total (decision 94), so fill: false and fillStart: false.
+  if (!summaries.has(p.name)) summaries.set(p.name, summarizeProduct(p.rows, defaultQuantity(p, { fill: false }).qty, { partDContext: context, fees: doc.medicaid_dispensing_fees, sources: doc.sources, fillStart: false }));
   return summaries.get(p.name);
 }
 

@@ -17,7 +17,7 @@ import { packDrugs, packedText, linkRows } from './src/core/pack.js';
 import { esc, safeHref } from './src/core/esc.js';
 import { REPO_URL, APP_NAME, SITE_URL } from './src/core/config.js';
 import { STATE_INFO, PRICE_STATES } from './src/core/provenance.js';
-import { RULES, summarizeProduct, partDNameContext, partDTotal } from './src/core/rules.js';
+import { RULES, summarizeProduct, partDNameContext, partDTotal, defaultQuantity, medicaidFillInputs } from './src/core/rules.js';
 import { groupProducts, buildIndex, searchTables, searchScreen } from './src/core/search.js';
 import { totalUnderName } from './src/core/totals.js';
 import { say, SLOTS, fill as fillSlot, HONESTY } from './src/core/words.js';
@@ -1304,7 +1304,7 @@ function periodText(p) {
 }
 
 function sourceLines(doc) {
-  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
+  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp'];
   const ids = [...order.filter((k) => doc.sources[k]), ...Object.keys(doc.sources).filter((k) => !order.includes(k)).sort()];
   return ids
     .map((id) => {
@@ -1423,6 +1423,13 @@ function sourceDates(doc) {
  * its spending record. Claims, beneficiaries, the per-claim and per-beneficiary averages and the
  * five years are for the static drug pages, which read data/drugs.json itself. Every other key is
  * the doc's own, in its order. A doc without the table is returned as it is.
+ *
+ * The rows lose medicaid_use (decision 94): its per-NDC sums are for the static pages. Instead the
+ * lowest NDC of a product whose card uses Medicaid's average fill (it starts there, or it is an oral
+ * solid with the fill's line) carries medicaid_fill, the fill's two summed records as
+ * medicaidFillInputs() makes them from the full rows; a product that stays a placeholder although it
+ * has data carries why there is no fill ({ missing, code, reason }), for its details panel. The card
+ * reads these where the first card reads its rows, so nothing else is decoded for them.
  * @param {object} doc
  * @returns {object}
  */
@@ -1431,6 +1438,7 @@ export function pageDoc(doc) {
   if (!totals || typeof totals !== 'object' || Array.isArray(totals)) return doc;
   const keep = new Set();
   const products = groupProducts(linkRows(doc));
+  const fills = pageFills(products);
   for (const p of products) {
     const t = partDTotal(p.rows, totals);
     if (t) keep.add(t.key);
@@ -1443,7 +1451,46 @@ export function pageDoc(doc) {
   }
   const out = {};
   for (const k of Object.keys(doc)) {
-    out[k] = k === 'part_d_totals' ? Object.fromEntries(Object.keys(totals).filter((n) => keep.has(n)).map((n) => [n, { spending: totals[n].spending }])) : doc[k];
+    if (k === 'part_d_totals') out[k] = Object.fromEntries(Object.keys(totals).filter((n) => keep.has(n)).map((n) => [n, { spending: totals[n].spending }]));
+    else if (k === 'rows') out[k] = doc.rows.map((r) => pageRow(r, fills.get(r.ndc)));
+    else out[k] = doc[k];
+  }
+  return out;
+}
+
+/** A row as the page carries it: without medicaid_use, with the product's medicaid_fill on its lowest NDC. */
+function pageRow(r, fillBlock) {
+  if (!r || typeof r !== 'object' || (!('medicaid_use' in r) && !fillBlock)) return r;
+  const o = {};
+  for (const k of Object.keys(r)) if (k !== 'medicaid_use') o[k] = r[k];
+  if (fillBlock) o.medicaid_fill = fillBlock;
+  return o;
+}
+
+/**
+ * NDC → medicaid_fill (decision 94), for each product whose card shows Medicaid's average fill (an
+ * oral tablet or capsule, or a placeholder that starts at it) or says why it has none: the two summed
+ * records without their reasons, or { missing, code, reason }. A product with no block reads as
+ * 'no_data' on the page (medicaidFillInputs), so that code needs none.
+ * @param {{ rows: object[] }[]} products groupProducts() of the full doc
+ * @returns {Map<string, object>}
+ */
+export function pageFills(products) {
+  const out = new Map();
+  for (const p of products) {
+    if (!p.rows.some((r) => r.medicaid_use)) continue;
+    const rows = [...p.rows].sort((a, b) => (a.ndc < b.ndc ? -1 : a.ndc > b.ndc ? 1 : 0));
+    const f = defaultQuantity(rows).fill;
+    if (!f) continue;
+    if (!f.missing) {
+      const x = medicaidFillInputs(rows);
+      // The two reasons say only how many NDCs were summed; the page writes them again from ndcs
+      // and of (medicaidFillInputs), so they are left out here.
+      const bare = (rec) => Object.fromEntries(Object.entries(rec).filter(([k]) => k !== 'reason'));
+      out.set(rows[0].ndc, { units: bare(x.units), prescriptions: bare(x.prescriptions), ndcs: x.ndcs, of: x.of });
+    } else if (f.code !== 'no_data') {
+      out.set(rows[0].ndc, { missing: true, code: f.code, reason: f.reason });
+    }
   }
   return out;
 }

@@ -4,7 +4,7 @@
 import { esc, safeHref } from '../core/esc.js';
 import { createUnpacker, packedTextReader, linkRows } from '../core/pack.js';
 import { groupProducts, buildIndexSteps, enterChoice, normalizeQuery, searchScreen, searchTables } from '../core/search.js';
-import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, unitRangeWords, unitGroupsWords, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, freshness, inputDates, rangesByUnit, unitRangeWords, unitGroupsWords, formatSpreadMultiple, multipleWords, paidLadder, parsePaid, mfpVsPartDText, startingPrice, startingGeneric, RULES, fillInputRecords, formatFillAmount } from '../core/rules.js';
 import { say, fill, swap, choices, strongParts, quarterText, unitWords, SLOTS, HONESTY, NOT_YOUR_PRICE } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatDecimal, decimalString, quantityProblem, QTY_MAX_CHARS, QTY_UNREADABLE } from '../core/money.js';
 import { formatValue, formatRecordPrice, validateRecord, STATE_INFO } from '../core/provenance.js';
@@ -17,7 +17,7 @@ import { isoDate, isIsoDate, localIsoDate, parsePeriod } from '../core/dates.js'
 import { sha256Hex } from '../core/sha256.js';
 import { parseHash, hashFor, nameKey, caselessNames, clipText, QUERY_MAX_CHARS } from '../core/hash.js';
 import { helpView, insulinView, isInsulin, insulinNames, isHelpHost } from '../core/help.js';
-import { siblings, genericOption, SIBLING_LIMIT } from '../core/related.js';
+import { siblings, cardGeneric, SIBLING_LIMIT } from '../core/related.js';
 import { askAtCounter } from '../core/counter.js';
 import { citeNumber, asofView } from '../core/cite.js';
 import { LIST_MAX_ROWS, listHash, listLink, parseList, listNotes, resolveList, addToList, removeFromList, listView, listText, listCount } from '../core/list.js';
@@ -350,9 +350,18 @@ ${provLines(s.nadac.records)}</section>`;
   const hero = p.notes.find((n) => n.key === 'note.nadac.hero');
   return `<section class="fig fig-pharmacy" aria-labelledby="fig-ph">
 <h2 id="fig-ph" class="fig-label">${esc(p.label)}</h2>
-<p class="fig-value"><span class="amount" data-figure="pharmacy">${esc(moneyRange(p.min, p.max, p.same))}</span> ${chip(state)}${fresh ? ` ${fresh}` : ''}</p>
+<p class="fig-value"><span class="amount${fillSize(s)}" data-figure="pharmacy">${esc(moneyRange(p.min, p.max, p.same))}</span> ${chip(state)}${fresh ? ` ${fresh}` : ''}</p>
 <p class="arith mono">${esc(p.arith)}</p>
 ${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${provLines(s.nadac.records)}</section>`;
+}
+
+/**
+ * At Medicaid's average fill (decision 94) the two totals are set smaller (1.5rem): they are for an
+ * amount the reader did not set, and so the figures and "Medicare's price is not your price." stay
+ * on a 360×780 screen (decision 70). Full size once the reader sets the amount.
+ */
+function fillSize(s) {
+  return s.quantity.start === 'fill' ? ' amount-fill' : '';
 }
 
 /** The NADAC records the F4 estimate is built from (its range's ends), dated. */
@@ -436,7 +445,7 @@ function figureMedicare(s, refPack) {
   const future = ref.kind === 'mfp' ? s.mfp.notes.filter((n) => FUTURE_MFP.has(n.key)) : [];
   return `<section class="fig fig-medicare" aria-labelledby="fig-md">
 <h2 id="fig-md" class="fig-label">${esc(medicareLabel(ref, refPack))}</h2>
-<p class="fig-value"><span class="amount${refPack ? '' : ' amount-unit'}" data-figure="medicare">${esc(medicareValue(s, ref, refPack))}</span> ${chip(r.state)}${fresh ? ` ${fresh}` : ''}${ended}</p>
+<p class="fig-value"><span class="amount${refPack ? fillSize(s) : ' amount-unit'}" data-figure="medicare">${esc(medicareValue(s, ref, refPack))}</span> ${chip(r.state)}${fresh ? ` ${fresh}` : ''}${ended}</p>
 ${ref.arith ? `<p class="arith mono">${esc(ref.arith)}</p>\n` : ''}${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${future.map((n) => `<p class="fig-note fig-note-small" data-note="${esc(n.key)}">${esc(n.text)}</p>\n`).join('')}${notYoursHtml()}
 ${provLines(r.records, ref.inputs)}</section>`;
 }
@@ -491,20 +500,17 @@ function datesWords(dates) {
 }
 
 /**
- * The generic row under a brand's name (N1, decision 84): genericOption() for the card's quantity,
+ * The generic row under a brand's name (N1, decision 84): cardGeneric() for the card's quantity,
  * or null for a generic or a biologic. The siblings are looked up only when CMS files a figure.
  */
 function genericFor(product, s, qty) {
-  return genericOption(product, () => siblings(product, app.products), qty === '' ? undefined : qty, {
-    vars: s.quantity.vars,
-    words: s.unit_words,
-    placeholder: s.quantity.placeholder,
-  });
+  return cardGeneric(product, () => siblings(product, app.products), s, qty);
 }
 
 /**
  * The row itself, kept short so the figures stay on a phone's first screen (decision 70): class A
- * is one link to the generic's card at the same quantity, with the do-not-switch line right after
+ * is one link to the generic's card at the same quantity (at Medicaid's average fill, at the
+ * generic's own start: genericQty, decision 94), with the do-not-switch line right after
  * it, outside the link, so a reader who follows the link has passed it (decision 89, H7); class B
  * the same figure, unlinked, and why; class C one line. The brand-lower line stays in the row, by
  * the figure it qualifies. Class B's do-not-switch line, the figure's source line and the multiple
@@ -512,6 +518,15 @@ function genericFor(product, s, qty) {
  * "Medicare's price is not your price." past a 360×780 screen on cards that kept it there before
  * (decision 84).
  */
+/**
+ * The quantity the class A link carries: the card's, except Medicaid's average fill, which is this
+ * product's own start and not the generic's (decision 94), as a starting quantity is not carried to
+ * another strength (otherHash).
+ */
+function genericQty(s, qty) {
+  return s.quantity.start === 'fill' ? '' : qty;
+}
+
 function genericHtml(g, qty) {
   if (!g) return '<div id="generic" hidden></div>';
   if (g.kind === 'none') return `<div id="generic" class="generic generic-none" data-generic="none"><p>${esc(g.text)}</p></div>`;
@@ -531,8 +546,8 @@ function genericHtml(g, qty) {
  * brings that line onto the first screen: on a screen too short for the line either way, it stays
  * by the link (decision 90). Run once the card is in the page and before it is painted, and again
  * when the screen's width or orientation changes (watchAskPlace), so nothing moves on screen in
- * between. At 360×780 that is 2 of 452 class A cards (SPIRIVA HANDIHALER 18 MCG CAP, TRUVADA 200
- * MG-300 MG TABLET).
+ * between. At 360×780 that is 1 of 452 class A cards, TRUVADA 200 MG-300 MG TABLET (decision 94:
+ * SPIRIVA HANDIHALER 18 MCG CAP, the other, now starts at Medicaid's average fill and fits).
  */
 function placeGenericAsk() {
   const row = document.querySelector('#generic[data-generic="linked"]');
@@ -1085,6 +1100,7 @@ function panelHtml(s, refPack) {
 
   parts.push('<h3>Starting quantity</h3>');
   parts.push(`<p>${esc(s.default_quantity.reason)}</p>`);
+  parts.push(fillPanelHtml(s));
 
   const prop = uniqueCaseless(s.names.proprietary);
   const nonprop = uniqueCaseless(s.names.nonproprietary);
@@ -1106,6 +1122,20 @@ function panelHtml(s, refPack) {
       .join('')}</ul>`,
   );
   return parts.filter(Boolean).join('\n');
+}
+
+/**
+ * The details panel's Medicaid's average fill (decision 94), where the card looks at it: the figure
+ * with its record's reason and sources, or "We don't know yet" and why.
+ */
+function fillPanelHtml(s) {
+  const dq = s.default_quantity;
+  const f = dq.fill;
+  if (!f) return '';
+  const label = `<span class="k">${esc(say('qty.fill.label'))}:</span>`;
+  if (f.missing) return `<p>${label} ${esc(say('value.unknown'))}. ${esc(f.reason)}</p>`;
+  const plural = dq.form && dq.form.oral_solid ? dq.unit_words.plural : undefined;
+  return `<p>${label} <span class="mono">${esc(formatFillAmount(f.value, dq.unit, plural))}</span> ${chip(f.state)}</p><p class="why">${esc(f.reason)}</p>`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1150,12 +1180,37 @@ function syncQtyField(qty, fault) {
 function qtyNoteHtml(s) {
   const q = s.quantity;
   const note = q.note && !q.placeholder ? `<p class="why qty-note">${esc(q.note.text)}</p>` : '';
-  return `<p class="qty-hint">${esc(say('qty.chips.hint'))} <span class="qty-privacy">${esc(say('qty.privacy'))}</span></p>${note}`;
+  return `<p class="qty-hint">${esc(say('qty.chips.hint'))} <span class="qty-privacy">${esc(say('qty.privacy'))}</span></p>${note}${fillInfoHtml(s)}`;
 }
 
-/** A chip's label: the number, or for FDA's own package reading "1 (FDA package)" (qty.chip.fda). */
+/**
+ * Medicaid's average fill (decision 94). On a card that starts at it: its derived chip and where it
+ * comes from, beside the chips, while the fill is offered. On an oral tablet or capsule: one line,
+ * "Medicaid's average fill for this product: 67.6 tablets", with its chip and source, under the
+ * chips; it never changes the quantity. On a placeholder with no fill: "We don't know yet" and why.
+ */
+function fillInfoHtml(s) {
+  const dq = s.default_quantity;
+  const f = dq.fill;
+  // A placeholder with no fill: "We don't know yet" and why, beside the placeholder's own sentence.
+  if (dq.start === 'placeholder' && f && f.missing) {
+    return `<p class="fill-line fill-missing"><span class="fill-label">${esc(say('qty.fill.label'))}:</span> ${esc(say('value.unknown'))}. <span class="why">${esc(f.reason)}</span></p>`;
+  }
+  if (!dq.fill_use || !f || f.missing) return '';
+  const src = `<div class="fill-src">${provLines([f], inputDates(fillInputRecords(f).map((record, i) => ({ label: i === 0 ? 'units reimbursed' : 'prescriptions', record }))))}</div>`;
+  if (dq.fill_use === 'start') return `<p class="fill-line"><span class="fill-label">${esc(say('qty.fill.label'))}</span> <span class="mono">${esc(formatFillAmount(f.value, dq.unit))}</span> ${chip(f.state)}</p>${src}`;
+  const amount = formatFillAmount(f.value, dq.unit, dq.unit_words.plural);
+  return `<p class="fill-line fill-info">${esc(say('qty.fill.info', { amount }))} ${chip(f.state)}</p>${src}`;
+}
+
+/**
+ * A chip's label: the number, or for FDA's own package reading "1 (FDA package)" (qty.chip.fda), or
+ * for Medicaid's average fill "11.6 g, average Medicaid fill" (qty.chip.fill).
+ */
 function chipLabel(s, c) {
   const fda = s.default_quantity.fda_chip;
+  const fillChip = s.default_quantity.fill_chip;
+  if (fillChip && String(fillChip.qty) === c) return { text: fillChip.text, aria: fillChip.aria, fill: true };
   return fda && String(fda.qty) === c ? { text: fda.text, aria: fda.aria } : { text: c, aria: null };
 }
 
@@ -1167,7 +1222,7 @@ function qtyControls(s, qty) {
     ? `<div class="qty-chips">${offered
         .map((c) => {
           const l = chipLabel(s, c);
-          return `<button type="button" class="qty-chip${l.aria ? ' qty-chip-fda' : ''}" data-qty="${esc(c)}"${l.aria ? ` aria-label="${esc(l.aria)}"` : ''} aria-pressed="${c === qty ? 'true' : 'false'}">${esc(l.text)}</button>`;
+          return `<button type="button" class="qty-chip${l.fill ? ' qty-chip-fill' : l.aria ? ' qty-chip-fda' : ''}" data-qty="${esc(c)}"${l.aria ? ` aria-label="${esc(l.aria)}"` : ''} aria-pressed="${c === qty ? 'true' : 'false'}">${esc(l.text)}</button>`;
         })
         .join('')}</div>`
     : '';
@@ -1739,7 +1794,7 @@ function renderCard({ focus = false, scroll = true } = {}) {
   const share = pageUrl(product.name);
   dropAnnouncements();
   card.innerHTML = `${headHtml(s)}
-${genericHtml(app.current.generic, qty)}
+${genericHtml(app.current.generic, genericQty(s, qty))}
 <div id="figures" class="figures">${f.html}</div>
 ${yourNdcHtml(app.current.ndc)}
 ${asofHtml(s)}
@@ -1773,7 +1828,7 @@ function renderFigures() {
   app.current.generic = genericFor(product, s, qty);
   const f = figuresHtml(s);
   const fault = quantityFault(s, qty);
-  $('generic').outerHTML = genericHtml(app.current.generic, qty);
+  $('generic').outerHTML = genericHtml(app.current.generic, genericQty(s, qty));
   $('figures').innerHTML = f.html;
   $('ask').outerHTML = askHtml(s, app.current.generic, product);
   $('after').innerHTML = f.after;
@@ -2057,7 +2112,7 @@ function listFigsHtml(r) {
   const medicare = m.unknown
     ? `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount">${esc(m.text)}</span></p>`
     : `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount mono">${esc(m.text)}</span> ${chip(m.state)}${fresh(m.fresh)}</p>`;
-  const placeholder = r.standin ? `<p class="why">${esc(say('list.qty.placeholder'))}</p>` : '';
+  const placeholder = r.standin ? `<p class="why">${esc(say(r.standin.key === 'list.qty.fill' ? 'list.qty.fill.long' : 'list.qty.placeholder'))}</p>` : '';
   return nadac + medicare + placeholder;
 }
 
@@ -2254,7 +2309,8 @@ function routeAdd(h, focus, scroll) {
 function addFromCard() {
   const c = app.current;
   if (!c) return;
-  const standin = Boolean(c.summary && c.summary.quantity.placeholder);
+  // Medicaid's average fill (decision 94) goes on as a stand-in does: the reader did not set it.
+  const standin = Boolean(c.summary && c.summary.quantity.held);
   const r = addToList(app.list, c.product.name, standin ? null : listQty(c.qty));
   app.listSay = { name: c.product.name, full: r.full, updated: r.updated };
   const hash = listHash(listEntries(r.entries));

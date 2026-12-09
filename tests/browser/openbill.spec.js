@@ -13,7 +13,7 @@ import zlib from 'node:zlib';
 import { linkRows, packDrugs, unpackDrugs } from '../../src/core/pack.js';
 import { groupProducts, buildIndex, search, enterChoice, searchScreen, searchTables, searchText } from '../../src/core/search.js';
 import { summarizeProduct, partDTotal, partDNameContext, freshness, inputDates, rangesByUnit, formatSpreadMultiple, isExtremeSpread, paidLadder, parsePaid, startingPrice, startingGeneric, defaultQuantity, RULES, EXTREME_LOW, EXTREME_HIGH } from '../../src/core/rules.js';
-import { siblings, genericOption, SIBLING_LIMIT } from '../../src/core/related.js';
+import { siblings, cardGeneric, SIBLING_LIMIT } from '../../src/core/related.js';
 import { askAtCounter, nadacFileDate } from '../../src/core/counter.js';
 import { citeNumber, asofView } from '../../src/core/cite.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, PAID_PRIVACY, say, strongParts, unitWords } from '../../src/core/words.js';
@@ -362,7 +362,7 @@ function genericRow(name, qty, set = false) {
   const p = byName.get(name);
   const q = qty === undefined ? defaultQuantity(p).qty : qty;
   const s = summarizeProduct(p.rows, q, coreOpts({ set }));
-  return genericOption(p, () => siblings(p, products), q, { vars: s.quantity.vars, words: s.unit_words, placeholder: s.quantity.placeholder });
+  return cardGeneric(p, () => siblings(p, products), s, q);
 }
 
 /** The row's box, whether the page scrolls sideways, and where the row sits among the card's parts. */
@@ -426,9 +426,11 @@ test('the generic row, class A: one link of 44px or more under the title, to the
 
 // H7 (decision 89): the do-not-switch line leaves a class A row only where it would push "Medicare's
 // price is not your price." off the first screen; there it waits first in the notes, where decision
-// 84 put it. At 360×780 that is SPIRIVA HANDIHALER 18 MCG CAP (tools/fold_sweep.mjs, decision 89).
+// 84 put it. At 360×780 that is TRUVADA 200 MG-300 MG TABLET (tools/fold_sweep.mjs, decisions 89 and
+// 94). SPIRIVA HANDIHALER 18 MCG CAP was the other until decision 94 started it at Medicaid's
+// average fill, with its generic's figure per unit, so the line fits with it in the row.
 test('the generic row, class A: the do-not-switch line leaves the row only where it would push "Medicare’s price is not your price." off the first screen', async ({ page }, info) => {
-  const name = 'SPIRIVA HANDIHALER 18 MCG CAP';
+  const name = 'TRUVADA 200 MG-300 MG TABLET';
   skipIfGone(name);
   const g = genericRow(name);
   test.skip(!g || g.kind !== 'linked', `${name} links no generic in this data`);
@@ -454,7 +456,7 @@ test('the generic row, class A: the do-not-switch line leaves the row only where
 // A change of height alone (a phone's toolbar or keyboard) moves nothing. On a screen too short for
 // the not-your-price line either way (a phone on its side), the line stays by the link.
 test('the class A do-not-switch line is placed again when the width or orientation changes, with no layout shift', async ({ page, browserName }) => {
-  const name = 'SPIRIVA HANDIHALER 18 MCG CAP';
+  const name = 'TRUVADA 200 MG-300 MG TABLET';
   skipIfGone(name);
   const g = genericRow(name);
   test.skip(!g || g.kind !== 'linked', `${name} links no generic in this data`);
@@ -591,7 +593,9 @@ const FOLD_CARDS = [
   ['name-wide', ['LIPITOR 20 MG TABLET', 'ABILIFY 10 MG TABLET'], (s) => s.compare.form === 'name_wide'],
   ['Part B', ['CELESTONE SOLUSPAN 30 MG/5 ML', 'CELLCEPT 500 MG TABLET'], (s) => s.compare.kind === 'part_b'],
   ['negotiated price', ['FARXIGA 10 MG TABLET', 'ELIQUIS 5 MG TABLET'], (s) => s.compare.form === 'mfp'],
-  ['placeholder', ['ADVAIR 250-50 DISKUS', 'ADVAIR 100-50 DISKUS'], (s) => s.compare.form === 'placeholder'],
+  ['placeholder', ['ASMANEX TWISTHALER 220 MCG #30', 'ASMANEX TWISTHALER 110 MCG #30', 'ADVAIR 250-50 DISKUS'], (s) => s.compare.form === 'placeholder'],
+  // Decision 94: the Advair Diskus cards start at Medicaid's average fill.
+  ['Medicaid’s average fill', ['ADVAIR 250-50 DISKUS', 'ADVAIR 100-50 DISKUS'], (s) => s.compare.form === 'fill'],
 ];
 for (const [form, names, isForm] of FOLD_CARDS) {
   test(`the generic row keeps a ${form} card’s first figure and its Medicare line on the first screen`, async ({ page }) => {
@@ -633,6 +637,10 @@ const FORM_CARDS = [
   ['Part B placeholder', (s) => s.compare.kind === 'part_b' && s.compare.form === 'placeholder'],
   ['negotiated price', (s) => s.compare.form === 'mfp' && !s.quantity.placeholder],
   ['negotiated price, placeholder', (s) => s.compare.form === 'mfp' && s.quantity.placeholder],
+  // Decision 94: a card that starts at Medicaid's average fill, with each kind of Medicare figure.
+  ['Part D at Medicaid’s average fill', (s) => s.compare.kind === 'part_d' && s.compare.form === 'fill'],
+  ['Part B at Medicaid’s average fill', (s) => s.compare.kind === 'part_b' && s.compare.form === 'fill'],
+  ['no Medicare figure, at Medicaid’s average fill', (s) => s.reference.missing && s.quantity.start === 'fill'],
   ['GLUCAGON 1 MG EMERGENCY KIT', null],
 ];
 for (const [form, isForm] of FORM_CARDS) {
@@ -4404,5 +4412,127 @@ test('every disclosure on the card is named by its words alone, with no + or −
   }
   await page.locator('#others > summary').click();
   await expect(page.locator('#others > summary')).toHaveAccessibleName(names.find(([s]) => s === '#others')[1]);
+  await seen.check();
+});
+
+// ---------------------------------------------------------------------------------------------
+// N4 (decision 94): Medicaid's average fill. A card that is not a tablet starts at it, says it is
+// Medicaid's average and not the reader's prescription, and compares nothing until the reader taps or
+// types; an oral solid keeps 30, 60 and 90 and says the fill on a line; with none, "We don't know yet".
+
+const FILL_CARDS = [
+  ['ALBUTEROL HFA 90 MCG INHALER', 'GM'],
+  ['AMOXICILLIN 400 MG/5 ML SUSP', 'ML'],
+  ['DICLOFENAC SODIUM 1% GEL', 'GM'],
+];
+for (const [name, unit] of FILL_CARDS) {
+  test(`N4: ${name} starts at Medicaid’s average fill: the pressed 44px chip, the line, the derived chip and its sources; no "this pack"`, async ({ page }) => {
+    const p = byName.get(name);
+    test.skip(!p, `${name} is not in this data`);
+    const d = defaultQuantity(p);
+    test.skip(d.start !== 'fill', `${name} has no fill in this data`);
+    const amount = `${d.fill.value.toFixed(1)} ${unit === 'GM' ? 'g' : 'mL'}`;
+    const seen = await open(page, `${PAGE}${hashFor(name)}`);
+    await expect(page.locator('#card-title')).toHaveText(name);
+    const chip = page.locator('.qty-chip-fill');
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toHaveText(`${amount}, average Medicaid fill`);
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip).toHaveAttribute('aria-label', d.fill_chip.aria);
+    const box = await chip.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('#qty')).toHaveValue(String(d.qty));
+    const note = page.locator('#qty-note-box');
+    await expect(note).toContainText("This is Medicaid's average fill, not your prescription. Check your label.");
+    const line = note.locator('.fill-line');
+    await expect(line).toContainText("Medicaid's average fill");
+    await expect(line).toContainText(amount);
+    await expect(line.locator('.chip')).toHaveText(STATE_INFO_LABEL('derived'));
+    const src = note.locator('.fill-src');
+    await expect(src).toContainText('sdud-national-');
+    await expect(src).toContainText('units reimbursed');
+    await expect(src).toContainText('prescriptions');
+    // Nothing is compared at the fill: no multiple, and the reason where a Medicare figure would compare.
+    await expect(page.locator('[data-figure="spread"].multiple')).toHaveCount(0);
+    const s = summarizeProduct(p.rows, d.qty, coreOpts());
+    if (s.compare.form === 'fill') await expect(page.locator('main')).toContainText(say('qty.fill.held'));
+    expect(await page.locator('main').innerText()).not.toMatch(/this pack/i);
+    await seen.check();
+  });
+}
+
+test('N4: at the fill the multiple and the reader’s number wait; once the reader types an amount, they are theirs', async ({ page }) => {
+  const name = 'ALBUTEROL HFA 90 MCG INHALER';
+  const p = byName.get(name);
+  test.skip(!p || defaultQuantity(p).start !== 'fill', `${name} has no fill in this data`);
+  const set = summarizeProduct(p.rows, 18, { ...coreOpts(), set: true });
+  const seen = await open(page, `${PAGE}${hashFor(name)}`);
+  await expect(page.locator('[data-figure="spread"].multiple')).toHaveCount(0);
+  await expect(page.locator('[data-figure="spread"]')).toHaveText(say('value.not_compared'));
+  // The two totals are set smaller at the fill, an amount the reader did not set.
+  await expect(page.locator('[data-figure="pharmacy"]')).toHaveClass(/amount-fill/);
+  await expect(page.locator('[data-figure="medicare"]')).toHaveClass(/amount-fill/);
+  await page.locator('#qty').fill('18');
+  await expect(page.locator('#qty')).toHaveValue('18');
+  await expect(page.locator('.qty-chip-fill')).toHaveAttribute('aria-pressed', 'false');
+  if (set.compare.shown) await expect(page.locator('[data-figure="spread"].multiple')).toHaveCount(1);
+  await expect(page.locator('main')).not.toContainText(say('qty.fill.held'));
+  await expect(page.locator('[data-figure="pharmacy"]')).not.toHaveClass(/amount-fill/);
+  // Tapping the fill's chip is the reader choosing that amount: it is theirs then, and compared.
+  const tapped = summarizeProduct(p.rows, defaultQuantity(p).qty, { ...coreOpts(), set: true });
+  await page.locator('.qty-chip-fill').click();
+  await expect(page.locator('.qty-chip-fill')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-figure="spread"].multiple')).toHaveCount(tapped.compare.shown ? 1 : 0);
+  await expect(page.locator('main')).not.toContainText(say('qty.fill.held'));
+  await seen.check();
+});
+
+test('N4: an oral solid keeps 30, 60 and 90, and says Medicaid’s average fill on a line with its chip', async ({ page }) => {
+  const name = 'ATORVASTATIN 20 MG TABLET';
+  const p = byName.get(name);
+  const d = p && defaultQuantity(p);
+  test.skip(!d || d.fill_use !== 'info', `${name} has no fill line in this data`);
+  const seen = await open(page, `${PAGE}${hashFor(name)}`);
+  await expect(page.locator('.qty-chip')).toHaveText(['30', '60', '90']);
+  await expect(page.locator('.qty-chip-fill')).toHaveCount(0);
+  const line = page.locator('#qty-note-box .fill-info');
+  await expect(line).toContainText(`Medicaid's average fill for this product: ${d.fill.value.toFixed(1)} tablets`);
+  await expect(line.locator('.chip')).toHaveText(STATE_INFO_LABEL('derived'));
+  await seen.check();
+});
+
+test('N4: a card with no fill says "We don\'t know yet" and why, beside the placeholder\'s own sentence', async ({ page }) => {
+  const name = 'FLUTICASONE PROP 50 MCG SPRAY';
+  const p = byName.get(name);
+  const d = p && defaultQuantity(p);
+  test.skip(!d || d.start !== 'placeholder' || !d.fill || !d.fill.missing, `${name} is not a placeholder without a fill in this data`);
+  const seen = await open(page, `${PAGE}${hashFor(name)}`);
+  const line = page.locator('#qty-note-box .fill-missing');
+  await expect(line).toContainText("Medicaid's average fill: We don't know yet.");
+  await expect(line.locator('.why')).toHaveText(d.fill.reason);
+  // The placeholder's own words stay: its kicker, and nothing compared.
+  await expect(page.locator('main')).toContainText(summarizeProduct(p.rows, d.qty, coreOpts()).quantity.kicker);
+  await expect(page.locator('[data-figure="spread"].multiple')).toHaveCount(0);
+  await expect(page.locator('.qty-chip-fill')).toHaveCount(0);
+  await seen.check();
+});
+
+test('N4: at the fill a brand’s generic row is per unit and its link carries no quantity; once the reader sets one, both follow it', async ({ page }) => {
+  const name = 'SPIRIVA HANDIHALER 18 MCG CAP';
+  skipIfGone(name);
+  const p = byName.get(name);
+  const d = defaultQuantity(p);
+  const g = genericRow(name);
+  test.skip(d.start !== 'fill' || !g || g.kind !== 'linked', `${name} does not start at the fill with a linked generic in this data`);
+  const seen = await open(page, `${PAGE}${hashFor(name)}`);
+  const link = page.locator('#generic .generic-link');
+  await expect(link.locator('.generic-figure')).toHaveText(g.figure);
+  expect(g.pack.missing).toBeTruthy();
+  await expect(link).toHaveAttribute('href', hashFor(g.sibling.name));
+  await page.locator('#qty').fill('30');
+  const set = genericRow(name, '30', true);
+  await expect(link.locator('.generic-figure')).toHaveText(set.figure);
+  await expect(link).toHaveAttribute('href', hashFor(g.sibling.name, '30'));
   await seen.check();
 });

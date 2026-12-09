@@ -503,6 +503,7 @@ html[data-ready="error"] .try {
 
 .qty-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -561,6 +562,20 @@ html[data-ready="error"] .try {
   margin: 4px 0 0;
   font-size: 0.75rem;
   color: var(--ink-2);
+}
+
+/* Medicaid's average fill (decision 94): the line under the chips, with its chip and source. */
+.fill-line {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+.fill-label {
+  font-weight: 600;
+}
+
+.fill-src .prov {
+  margin: 2px 0 0;
 }
 
 /* "For 30 tablets, our starting number": what amount the figures below are for, and "Told a
@@ -689,6 +704,12 @@ html[data-ready="error"] .try {
 }
 
 .amount-unit {
+  font-size: 1.5rem;
+}
+
+/* A total at Medicaid's average fill (decision 94): an amount the reader did not set, set smaller
+   until they do. Two classes, so the phone and desktop sizes of .amount below do not undo it. */
+.fig-value .amount-fill {
   font-size: 1.5rem;
 }
 

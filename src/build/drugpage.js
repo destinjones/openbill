@@ -10,9 +10,9 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES, medicaidFill, fillInputRecords, formatFillAmount } from '../core/rules.js';
 import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText } from '../core/words.js';
-import { formatMoney, formatUnitPrice, formatCount, formatPercent, formatFiledTotal } from '../core/money.js';
+import { formatMoney, formatUnitPrice, formatCount, formatPercent, formatFiledTotal, roundHalfUp } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
 import { formatNdc, isNdc11 } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
@@ -593,8 +593,11 @@ function f4Facts(s) {
  */
 export function drugFacts(model, product) {
   if (model.facts.has(product.name)) return model.facts.get(product.name);
-  const dq = defaultQuantity(product);
-  const s = summarizeProduct(product.rows, dq.qty, { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources, totals: model.doc.part_d_totals });
+  // A static page keeps its start and shows Medicaid's average fill as a second total beside it
+  // (decision 94): it runs no script, so its figures stay where its title and preview put them.
+  const dq = defaultQuantity(product, { fill: false });
+  const sumOpts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources, totals: model.doc.part_d_totals, fillStart: false };
+  const s = summarizeProduct(product.rows, dq.qty, sumOpts);
   const qty = dq.qty;
   const vars = s.quantity.vars;
   const qtyText = vars ? vars.qty_phrase : formatCount(qty);
@@ -649,6 +652,7 @@ export function drugFacts(model, product) {
     // page then needs no more than the one-month sentence; otherwise it gives the full reason
     // (sublingual and buccal tablets and films, an outlier NDC; decision 49).
     plainStart: Boolean(dq.form && dq.form.plain),
+    fill: fillFacts(product, dq, sumOpts),
   };
   f.genericName = missingGenericName(f);
   model.facts.set(product.name, f);
@@ -838,6 +842,47 @@ ${joinHtml(rows, '\n')}
  * F4, "NADAC + median Medicaid fee": our estimate for one fill, always estimated, never a cash
  * price; nothing is compared with it as a multiple. Withheld on a placeholder quantity (f4.held).
  */
+/**
+ * Medicaid's average fill on a static page (decision 94), or null: the fill record, the NADAC total
+ * at it (one decimal, as the card's chip), and that total's arithmetic and records. Only for a
+ * product whose fill is known and whose pack has one unit.
+ */
+function fillFacts(product, dq, sumOpts) {
+  const rec = dq.fill || medicaidFill(product.rows, { oralSolid: Boolean(dq.form && dq.form.oral_solid) });
+  if (!rec || rec.missing || !dq.unit) return null;
+  const qty = roundHalfUp(rec.value, 1);
+  const s = summarizeProduct(product.rows, qty, { ...sumOpts, set: true });
+  if (isMissing(s.pack)) return null;
+  const plural = dq.form && dq.form.oral_solid ? dq.unit_words.plural : undefined;
+  return {
+    record: rec,
+    inputs: inputDates(fillInputRecords(rec).map((record, i) => ({ label: i === 0 ? 'units reimbursed' : 'prescriptions', record }))),
+    amount: formatFillAmount(rec.value, dq.unit, plural),
+    text: moneyRange(s.pack.min, s.pack.max, s.pack.same),
+    state: s.pack.min.state === s.pack.max.state ? s.pack.min.state : s.nadac.state,
+    arith: s.pack.arith,
+    records: s.nadac.records,
+  };
+}
+
+/**
+ * The second total (decision 94): the average invoice price at Medicaid's average fill, beside the
+ * card's own, each with its provenance, and the fill's own line, chip and sources.
+ */
+function figFill(f) {
+  const x = f.fill;
+  if (!x) return '';
+  return html`<section class="fig fig-fill" aria-labelledby="fig-fill">
+<h2 id="fig-fill" class="fig-label">${say('static.fill.label', { amount: x.amount })}</h2>
+<p class="fig-value"><span class="amount" data-figure="fill-total">${x.text}</span> ${chip(x.state)}</p>
+<p class="arith mono">${x.arith}</p>
+<p class="fig-note">${say('qty.reason.fill')}</p>
+${provLines('fill-total', x.records)}
+<p class="fig-note" data-figure="fill">${say('qty.fill.info', { amount: x.amount })} ${chip(x.record.state)}</p>
+${provLines('fill', [x.record], x.inputs)}
+</section>`;
+}
+
 function figF4(f) {
   const c = f.f4;
   const label = say('label.f4');
@@ -939,6 +984,7 @@ ${figPharmacy(f)}
 ${figMedicare(f)}
 <hr class="rule">
 ${figCompare(f)}
+${figFill(f)}
 ${figF4(f)}
 ${figTotal(f)}${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
@@ -954,7 +1000,7 @@ ${figTotal(f)}${ladderHtml(f, g)}
  * <main>, so the unique-prose measure (decision 52) reads the page as before.
  */
 function sheetHtml(model, f) {
-  const opts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources };
+  const opts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources, fillStart: false };
   // A stand-in amount is the card's start, with no amount of its own, so the sheet says it is a
   // stand-in (decision 90: an amount on a list is the reader's).
   const v = listView([{ name: f.name, qty: f.placeholder ? null : String(f.qty) }], {

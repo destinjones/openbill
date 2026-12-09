@@ -31,9 +31,11 @@ import {
   socialMeta,
   showcaseDescription,
   pageDoc,
+  pageFills,
 } from '../build.js';
 import { unpackDrugs, linkRows } from '../src/core/pack.js';
-import { RULES, summarizeProduct, partDNameContext } from '../src/core/rules.js';
+import { groupProducts } from '../src/core/search.js';
+import { RULES, summarizeProduct, partDNameContext, defaultQuantity, medicaidFill } from '../src/core/rules.js';
 import { formatMoney } from '../src/core/money.js';
 import { SITE_URL } from '../src/core/config.js';
 import { say } from '../src/core/words.js';
@@ -180,11 +182,64 @@ test('the inline data unpacks to exactly pageDoc(data/drugs.json)', () => {
   const back = unpackDrugs(JSON.parse(text.toString('utf8')));
   // Compare as text first: a deep diff of two 80 MB docs runs out of memory before it can report.
   assert.ok(JSON.stringify(back) === JSON.stringify(doc), 'the inline data is pageDoc(data/drugs.json), same key order');
-  const { part_d_totals: kept, ...rest } = back;
-  const { part_d_totals: all, ...fullRest } = full;
-  assert.ok(JSON.stringify(rest) === JSON.stringify(fullRest), 'everything but part_d_totals is as in the data file');
+  const { part_d_totals: kept, rows: backRows, ...rest } = back;
+  const { part_d_totals: all, rows: fullRows, ...fullRest } = full;
+  assert.ok(JSON.stringify(rest) === JSON.stringify(fullRest), 'everything but part_d_totals and the rows is as in the data file');
   assert.ok(Object.keys(kept).length > 0 && Object.keys(kept).length < Object.keys(all).length, 'the page keeps some totals, not all');
   for (const [k, e] of Object.entries(kept)) assert.ok(JSON.stringify(e) === JSON.stringify({ spending: all[k].spending }), k);
+  // N4 (decision 94): each row is the data file's without medicaid_use; a product's lowest NDC adds
+  // medicaid_fill when its card shows Medicaid's average fill or says why it has none.
+  const fills = pageFills(groupProducts(linkRows(full)));
+  assert.equal(backRows.length, fullRows.length);
+  let withFill = 0;
+  for (let i = 0; i < fullRows.length; i += 1) {
+    const r = Object.fromEntries(Object.entries(fullRows[i]).filter(([k]) => k !== 'medicaid_use'));
+    const { medicaid_fill: fill, ...b } = backRows[i];
+    assert.ok(JSON.stringify(b) === JSON.stringify(r), `${r.ndc}: as in the data file, less medicaid_use`);
+    assert.ok(!('medicaid_use' in backRows[i]), r.ndc);
+    assert.ok(JSON.stringify(fill) === JSON.stringify(fills.get(r.ndc)), r.ndc);
+    if (fill !== undefined) withFill += 1;
+  }
+  assert.equal(withFill, fills.size);
+  assert.ok(withFill > 4000, `${withFill} products carry a fill or its reason`);
+});
+
+// N4 (decision 94): the page's medicaid_fill gives each card the very fill the full data gives it:
+// the same value, state, reason and inputs, or the same "We don't know yet" and why.
+test('every product: Medicaid’s average fill from the page’s data equals the one from data/drugs.json', () => {
+  const full = JSON.parse(read('data/drugs.json'));
+  const page = pageDoc(full);
+  const byName = (doc) => new Map(groupProducts(linkRows(doc)).map((p) => [p.name, p]));
+  const a = byName(full);
+  const b = byName(page);
+  assert.equal(a.size, b.size);
+  const tally = { start: 0, info: 0, missing: 0 };
+  for (const [name, p] of a) {
+    const q = b.get(name);
+    const da = defaultQuantity(p);
+    const db = defaultQuantity(q);
+    assert.equal(db.start, da.start, name);
+    assert.equal(db.qty, da.qty, name);
+    assert.equal(db.fill_use, da.fill_use, name);
+    if (!da.fill) {
+      assert.equal(db.fill, da.fill, name);
+      continue;
+    }
+    const oralSolid = Boolean(da.form && da.form.oral_solid);
+    const fa = medicaidFill(p.rows, { oralSolid });
+    const fb = medicaidFill(q.rows, { oralSolid });
+    if (fa.missing) {
+      tally.missing += 1;
+      assert.ok(fb.missing, name);
+      assert.equal(fb.reason, fa.reason, name);
+      assert.equal(fb.code, fa.code, name);
+      continue;
+    }
+    tally[da.fill_use] += 1;
+    assert.deepEqual(fb, fa, name);
+    assert.deepEqual(db.fill, da.fill, name);
+  }
+  assert.ok(tally.start > 900 && tally.info > 3000 && tally.missing > 300, JSON.stringify(tally));
 });
 
 test('the build block carries the build id, the source dates, the default card and the Try list', () => {
@@ -521,7 +576,8 @@ test('the bundler refuses imports outside the entry folder and a bundle that fai
 });
 
 // Decision 84: the card uses siblings() and genericOption() from src/core/related.js, which also
-// holds the drug pages' class tables; the page carries only what the card reaches.
+// holds the drug pages' class tables; the page carries only what the card reaches. Decision 94: the
+// card reaches genericOption() through cardGeneric().
 test('a pruned module keeps only the declarations its importers reach', () => {
   const reader = (map) => (rel) => {
     if (!(rel in map)) throw new Error('no such file');
@@ -597,9 +653,9 @@ test('a pruned module keeps only the declarations its importers reach', () => {
   const from = page.indexOf('// ---- src/core/related.js');
   const rel = page.slice(from, page.indexOf('\n// ---- src/', from + 1));
   // SIBLING_LIMIT is kept since the card lists other strengths up to it (J17, decision 86).
-  for (const kept of ['function siblings(', 'function genericOption(', 'function exactGenericSiblings(', 'function cmpNatural(', 'const SIBLING_LIMIT']) assert.ok(rel.includes(kept), kept);
+  for (const kept of ['function siblings(', 'function genericOption(', 'function cardGeneric(', 'function exactGenericSiblings(', 'function cmpNatural(', 'const SIBLING_LIMIT']) assert.ok(rel.includes(kept), kept);
   for (const gone of ['function classStanding(', 'function related(', 'function classIndex(', 'function partDClaims(']) assert.ok(!rel.includes(gone), gone);
-  assert.match(rel, /return \{ cmpNatural, epcName, siblings, SIBLING_LIMIT, exactGenericSiblings, genericOption \};/);
+  assert.match(rel, /return \{ cmpNatural, epcName, siblings, SIBLING_LIMIT, exactGenericSiblings, genericOption, cardGeneric \};/);
 });
 
 // Decision 53: one lookbehind stopped the whole page from parsing in Safari below 16.4, which then

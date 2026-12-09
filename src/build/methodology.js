@@ -70,6 +70,7 @@ const SOURCE_SLOTS = Object.freeze({
   asp_limits: 'method.source.partb',
   mfp: 'method.source.mfp',
   medicaid_fees: 'method.source.fees',
+  sdud: 'method.source.sdud',
 });
 
 /** What happened to a row whose * route came from FDA's product record but kept no Part D figure. */
