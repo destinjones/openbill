@@ -2,7 +2,7 @@
   "title": "OpenBill",
   "upload_type": "software",
   "version": "0.1.0",
-  "description": "<p>One page that tells a person what their medical care and drugs actually cost, with a source and a date on every single number.</p><p>Phase 1 covers drugs: what US pharmacies pay (CMS NADAC) beside what Medicare pays (Medicare Part D Spending by Drug, Medicare Part B payment limits), with the state, source file, effective date and retrieved date of every figure. The code is MIT-licensed; the data is derived from US government sources listed in docs/DATA_SOURCES.md.</p><p>Not medical advice. No warranty. Other people's data can be wrong.</p>",
+  "description": "<p>OpenBill is one offline page that sets public US drug price figures side by side, each with a source, a state (filed, published, derived or estimated) and a date.</p><p>Phase 1 covers drugs: CMS's average pharmacy invoice price (NADAC) beside Medicare's figures (Medicare negotiated prices, Medicare Part D Spending by Drug, Medicare Part B payment limits), with the state, source file, effective date and retrieved date of every figure. Medicare's price is not your price. The code is MIT-licensed; the data is derived from US government sources listed in docs/DATA_SOURCES.md.</p><p>Not medical advice. No warranty. Other people's data can be wrong.</p>",
   "creators": [
     { "name": "Jones, Destin" }
   ],

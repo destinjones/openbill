@@ -262,6 +262,38 @@ a:hover {
   color: var(--ink-2);
 }
 
+/* A brand's generic on file (N1, decision 84): a bordered row at the top of the card, a plain link
+   to the generic's page when one product is linked, with its source line. */
+.generic {
+  margin: 0 0 10px;
+  padding: 4px 10px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.generic p {
+  margin: 0;
+}
+
+.generic-link {
+  display: block;
+  min-height: 44px;
+  padding: 2px 0;
+}
+
+.generic-lead {
+  font-weight: 600;
+}
+
+.generic-why,
+.generic-lower,
+.generic-ask,
+.generic-none {
+  color: var(--ink-2);
+}
+
 .fig,
 .spread {
   padding: 10px 0 8px;
@@ -323,8 +355,17 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.arith-note {
-  font-family: var(--sans);
+/* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.f4.hero). */
+.fig-note {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.fig-note-small {
+  color: var(--ink-2);
+}
+
+.not-compared {
   color: var(--ink-2);
 }
 
@@ -364,11 +405,6 @@ a:hover {
   font-size: 0.875rem;
 }
 
-.caveat-extreme {
-  padding-left: 10px;
-  border-left: 2px solid var(--rule-strong);
-}
-
 .fresh {
   margin: 8px 0 0;
   font-size: 0.875rem;
@@ -376,6 +412,65 @@ a:hover {
 
 .fresh-stale {
   font-weight: 600;
+}
+
+/* N2, the ladder without the reader's row (decision 85): every row alike, none coloured or
+   marked by its place. */
+.ladder {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-rows,
+.ladder-missing {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-label {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+
+.ladder-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ladder-prov {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-src-label {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ladder-missing li {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+
+.ladder-cta {
+  margin: 10px 0 0;
 }
 
 .card-cta {
@@ -450,11 +545,29 @@ a:hover {
   padding: 0 6px;
 }
 
-.chip-stale {
+.chip-stale,
+.chip-out-of-date {
   background: var(--ink);
   color: var(--inverse-ink);
   border-color: var(--ink);
   font-weight: 600;
+}
+
+/* The second freshness tier (owner call 8): very old, so told apart by a double border too. */
+.chip-out-of-date {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Read out, not shown: the comparison's words ("13.1 times") beside its "×" figure. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---- Prose ---- */
@@ -490,6 +603,11 @@ a:hover {
 
 .ask li + li {
   margin-top: 6px;
+}
+
+.ask-note {
+  font-size: 0.875rem;
+  color: var(--ink-2);
 }
 
 .faq dl {
@@ -649,6 +767,103 @@ details.ndcs > summary {
   cursor: pointer;
 }
 
+/* ---- Use this number (N8, decision 87): closed after the questions; long lines wrap at 360px ---- */
+
+details.cite {
+  margin: 28px 0 0;
+}
+
+details.cite > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rule-strong);
+  cursor: pointer;
+}
+
+details.cite > summary h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cite-body {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.cite-body h4 {
+  margin: 14px 0 4px;
+  font-size: 0.9375rem;
+}
+
+.cite-list {
+  padding-left: 1.2em;
+}
+
+.cite-list li + li {
+  margin-top: 6px;
+}
+
+.cite-text {
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+pre.cite-bibtex {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-checks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.cite-says {
+  display: block;
+  color: var(--ink-2);
+}
+
+/* ---- Help paying for a drug (help/index.html, and the insulin line on insulin pages; decision 79) ---- */
+
+.help-insulin-box {
+  margin: 14px 0 0;
+}
+
+.help-insulin {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.help-insulin-box a,
+.help-phone a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.help-table caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.help-table tbody th {
+  font-weight: 400;
+}
+
+.help-table thead th {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 /* ---- Footer ---- */
 
 .site-footer {
@@ -704,6 +919,137 @@ details.ndcs > summary {
 @media (min-width: 40rem) {
   .page-title {
     font-size: 1.875rem;
+  }
+}
+
+/* ---- "Add to my list" and the page on paper (N3, decision 88) ---- */
+
+.card-add {
+  margin: 8px 0 0;
+}
+
+/* The one-medicine sheet: printed in place of the page's prose, never seen on screen. */
+.print-sheet {
+  display: none;
+}
+
+.list-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.25;
+}
+
+.list-table th,
+.list-table td {
+  padding: 2pt 4pt;
+  text-align: left;
+  vertical-align: top;
+  border: 0.75pt solid #000;
+  overflow-wrap: anywhere;
+}
+
+.list-table thead th {
+  font-weight: 600;
+}
+
+/* Medicine, amount, the two figures, then the two blank columns for the reader's pen. */
+.list-table th:nth-child(1) {
+  width: 27%;
+}
+
+.list-table th:nth-child(2) {
+  width: 9%;
+}
+
+.list-table th:nth-child(3) {
+  width: 14%;
+}
+
+.list-table th:nth-child(4) {
+  width: 22%;
+}
+
+.list-table th:nth-child(5),
+.list-table th:nth-child(6) {
+  width: 14%;
+}
+
+.list-table tbody tr {
+  height: 0.6in;
+}
+
+.list-table .chip {
+  font-size: 7pt;
+  padding: 0 3pt;
+}
+
+.list-sheet-note,
+.list-build {
+  margin: 4pt 0 0;
+  font-size: 8pt;
+}
+
+@media print {
+  /* Paper is white whatever the screen's scheme: without this, a phone in dark mode prints the dark
+     scheme's near-white ink on white paper (decision 89, BLL-1). The light scheme's values, after
+     the dark block in the cascade. */
+  :root {
+    --paper: #fff;
+    --surface: #fff;
+    --ink: #1b1b19;
+    --ink-2: #4c4a44;
+    --rule: #cdc8bd;
+    --rule-strong: #1b1b19;
+    --accent: #b3261e;
+    --chip-ink: #1b1b19;
+    --inverse-ink: #fbfaf6;
+    color-scheme: light;
+  }
+
+  body:has(> .print-sheet) {
+    page: list-sheet;
+  }
+
+  body:has(> .print-sheet) .skip,
+  body:has(> .print-sheet) .crumbs,
+  body:has(> .print-sheet) main > :not(.page-title),
+  body:has(> .print-sheet) .footer-who,
+  body:has(> .print-sheet) .footer-links {
+    display: none;
+  }
+
+  .print-sheet {
+    display: block;
+    margin-top: 8pt;
+  }
+
+  .print-sheet .not-yours {
+    margin: 6pt 0 0;
+  }
+
+  body:has(> .print-sheet) .site-footer {
+    margin-top: 12pt;
+    font-size: 8.5pt;
+  }
+
+  body:has(> .print-sheet) .site-footer p,
+  body:has(> .print-sheet) .footer-sources li {
+    margin: 2pt 0;
+  }
+
+  body:has(> .print-sheet) .footer-sources a {
+    min-height: 0;
+  }
+
+  .list-table tr {
+    break-inside: avoid;
+  }
+
+  @page list-sheet {
+    size: letter;
+    margin: 0.5in;
   }
 }
 

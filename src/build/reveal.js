@@ -5,12 +5,14 @@
 // DOM-free and pure, like renderOgHtml(): the timeline is a list of states, and each state is
 // rendered as a whole page with no script, so the same data always gives the same frames. Every
 // figure comes from drugFacts() (src/build/drugpage.js), the numbers the showcase's drug page and
-// preview card show. The spread counts up from 1.0× (the two prices equal) before it settles; the
-// in-between frames are animation, 80 ms each, and the value it settles and holds on is core's,
-// shown with its state chip and sentence (decision 51).
+// preview card show. "How the two compare" counts up from 1.0× (the two figures equal) before it
+// settles; the in-between frames are animation, 80 ms each, and the value it settles and holds on
+// is core's, shown with its state chip and sentence (decision 51). The labels are the card's
+// (reveal.labels: label.nadac and label.compare; the Medicare label is the card's own).
 
 import { html, joinHtml, chip, honestyText, provTexts, drugFacts, quantityKicker } from './drugpage.js';
 import { formatSpreadMultiple } from '../core/rules.js';
+import { say } from '../core/words.js';
 import { APP_NAME, SITE_URL } from '../core/config.js';
 
 /** Each frame lasts 8 hundredths of a second: 12.5 frames a second. */
@@ -32,8 +34,8 @@ export function revealQuery(name) {
 
 /**
  * The figures the clip shows, from drugFacts(). The clip needs a pack total, a Medicare figure and
- * a spread that is not extreme; a product without them stops the build (choose another showcase,
- * decision 45) rather than animating a gap.
+ * a comparison the card shows as a multiple that is not extreme; a product without them stops the
+ * build (choose another showcase, decision 45) rather than animating a gap.
  * @param {object} model buildModel()
  * @param {{ name: string, rows: object[] }} product
  */
@@ -42,19 +44,19 @@ export function revealFacts(model, product) {
   const why = [];
   if (f.pharmacy.kind !== 'pack') why.push('it has no single pack total');
   if (f.medicare.missing) why.push('it has no Medicare figure');
-  if (f.spread.missing) why.push('it has no spread');
-  else if (f.spread.extreme) why.push('its spread is extreme, so the two figures may not measure the same thing');
+  if (!f.compare.shown) why.push('its card shows no multiple');
+  else if (f.compare.form === 'extreme') why.push('its comparison is extreme, so the two figures may not measure the same thing');
   if (why.length) throw new Error(`the reveal clip cannot show ${product.name}: ${why.join('; ')}. Choose another showcase (decision 45).`);
-  const max = f.s.spread.range.max.value;
-  if (!Number.isFinite(max)) throw new Error(`the reveal clip cannot show ${product.name}: its spread has no value`);
+  const max = f.compare.multiple.max.value;
+  if (!Number.isFinite(max)) throw new Error(`the reveal clip cannot show ${product.name}: its comparison has no value`);
   return f;
 }
 
 /**
  * The frames of the clip, in order: [{ state, delay }], delay in hundredths of a second. The beats:
- * an empty search box; the query typed a letter a frame; the card resolves; what pharmacies pay
- * appears; the rule draws; what Medicare paid lands; the spread counts up from 1.0× to core's
- * value, then its chip and sentence show; the source lines fade in; it holds; the GIF loops.
+ * an empty search box; the query typed a letter a frame; the card resolves; the average invoice
+ * price appears; the rule draws; the Medicare figure lands; the comparison counts up from 1.0× to
+ * core's value, then its chip and sentence show; the source lines fade in; it holds; the GIF loops.
  * @param {object} f revealFacts()
  * @returns {{ state: object, delay: number }[]}
  */
@@ -78,13 +80,13 @@ export function revealTimeline(f) {
   ramp(4, (p) => (st.pharmacy = p));
   ramp(5, (p) => (st.rule = p));
   ramp(4, (p) => (st.medicare = p));
-  const end = f.s.spread.range.max.value;
+  const end = f.compare.multiple.max.value;
   const steps = 12;
   for (let j = 0; j < steps; j++) {
     const last = j === steps - 1;
     const p = j / (steps - 1);
     const eased = 1 - (1 - p) ** 3;
-    st.spread = last ? f.spread.text : formatSpreadMultiple(1 + (end - 1) * eased);
+    st.spread = last ? f.compare.hero : formatSpreadMultiple(1 + (end - 1) * eased);
     st.settled = last;
     push();
   }
@@ -121,16 +123,20 @@ export function renderRevealHtml(model, f, { css, layout, state }) {
   const ruleStyle = st.rule >= 1 ? null : `transform:${layout === 'wide' ? 'scaleY' : 'scaleX'}(${num(st.rule)})`;
   const hidden = (show) => (show ? '' : html` style="visibility:hidden"`);
   const sources = [...provTexts(f.pharmacy.records), ...provTexts(m.records, m.inputs)];
+  const c = f.compare;
+  // The comparison's sentence, then who keeps the difference (compare.f2) when the card says it.
+  const sentence = c.lines[0] ? c.lines[0].text : '';
+  const caveat = (c.lines.find((l) => l.key === 'compare.f2') || c.lines[1] || { text: '' }).text;
   const body = html`<div class="scene">
-<div class="top"><span class="stamp"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></span><span class="week">NADAC week of ${model.doc.sources.nadac.as_of_date}</span></div>
+<div class="top"><span class="stamp"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></span><span class="week">${say('og.week', { nadac_asof: model.doc.sources.nadac.as_of_date })}</span></div>
 <div class="search"><p class="search-label">Drug name or the NDC on your label</p><div class="search-box"><span class="typed" data-reveal="typed">${st.typed}</span></div></div>
 <div class="card">
 <div class="head"${attr(st.head > 0 ? motion(st.head, 6) : 'opacity:0')}><p class="kicker">${quantityKicker(f)}</p><h1 class="name">${f.name}</h1></div>
 <div class="figs">
-<section class="fig fig-pharmacy"${attr(st.pharmacy > 0 ? motion(st.pharmacy, 10) : 'opacity:0')}><h2 class="label">Pharmacies pay</h2><p class="value-line"><span class="value" data-reveal="pharmacy">${f.pharmacy.text}</span> ${chip(f.pharmacy.state)}</p><p class="arith">${f.pharmacy.arith}</p></section>
+<section class="fig fig-pharmacy"${attr(st.pharmacy > 0 ? motion(st.pharmacy, 10) : 'opacity:0')}><h2 class="label">${say('reveal.labels', {}, 0)}</h2><p class="value-line"><span class="value" data-reveal="pharmacy">${f.pharmacy.text}</span> ${chip(f.pharmacy.state)}</p><p class="arith">${f.pharmacy.arith}</p></section>
 <div class="rule"${attr(ruleStyle)}></div>
 <section class="fig fig-medicare"${attr(st.medicare > 0 ? motion(st.medicare, -16) : 'opacity:0')}><h2 class="label">${m.label}</h2><p class="value-line"><span class="value" data-reveal="medicare">${m.text}</span> ${chip(m.state)}</p><p class="arith">${m.arith}</p><p class="note">${m.year ? `Data year ${m.year}` : `Period ${m.period}`}, every strength and form together</p><p class="not-yours">${honestyText('not-your-price', { firstSentenceOnly: true })}</p></section>
-<section class="fig fig-spread"${attr(st.spread === null ? 'opacity:0' : null)}><h2 class="label">The spread</h2><p class="value-line"><span class="value multiple" data-reveal="spread">${st.spread === null ? f.spread.text : st.spread}</span> <span${hidden(st.settled)}>${chip(f.spread.state)}</span></p><p class="sentence"${hidden(st.settled)}>${f.spread.sentence}</p>${f.spread.caveats.first ? html`<p class="caveat"${hidden(st.settled)}>${f.spread.caveats.first}</p>` : ''}</section>
+<section class="fig fig-spread"${attr(st.spread === null ? 'opacity:0' : null)}><h2 class="label">${say('reveal.labels', {}, 1)}</h2><p class="value-line"><span class="value multiple" data-reveal="spread">${st.spread === null ? c.hero : st.spread}</span> <span${hidden(st.settled)}>${chip(c.multiple.state)}</span></p><p class="sentence"${hidden(st.settled)}>${sentence}</p>${caveat ? html`<p class="caveat"${hidden(st.settled)}>${caveat}</p>` : ''}</section>
 </div>
 <div class="sources"${attr(st.sources >= 1 ? null : `opacity:${num(st.sources)}`)}>${joinHtml(
     sources.map((t) => html`<p class="prov">${t}</p>`),

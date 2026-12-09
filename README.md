@@ -1,43 +1,38 @@
-# One page that tells a person what their medical care and drugs actually cost, with a source and a date on every single number.
-[![A six-second clip of the OpenBill card: the search box types aripiprazole, the card for ARIPIPRAZOLE 10 MG TABLET resolves, what pharmacies pay appears, a rule draws, what Medicare Part D paid lands, the spread between them counts up, and the source lines fade in. It is rendered from the live site's data on every deploy.](https://destinjones.github.io/openbill/press/openbill-reveal.gif)](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30)
+# OpenBill: public US drug price figures on one offline page, each with a source, a state and a date
+[![A six-second clip of the OpenBill card: the search box types aripiprazole, the card for ARIPIPRAZOLE 10 MG TABLET resolves, the average invoice price (NADAC) appears, a rule draws, Medicare Part D's 2024 gross cost lands, the comparison between them counts up, and the source lines fade in. It is rendered from the live site's data on every deploy.](https://destinjones.github.io/openbill/press/openbill-reveal.gif)](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30)
 
-**Pharmacies pay $3.35 for 30 aripiprazole 10 mg tablets. Medicare Part D paid $46.50: 13.9×.**
-Medicare's figure is its 2024 average spending per dosage unit on generic aripiprazole, all
-strengths together, so the multiple is `estimated`. What pharmacies pay is CMS's NADAC, effective
-2026-09-23. Medicare's price is not your price. [See the card](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30).
+**For 30 aripiprazole 10 mg tablets, the average invoice price is $3.71 (CMS NADAC, file of 2026-12-02). Medicare Part D's 2024 gross cost, one average per tablet across all strengths, comes to $46.50 for 30: 12.5 times as much, `estimated`.** The two figures are from different years. Part D's includes the dispensing fee, sales tax and the patient's share, before drug-maker rebates; NADAC leaves out discounts and rebates paid off the invoice. No public file says who keeps the difference. Medicare's price is not your price. [See the card](https://destinjones.github.io/openbill/#drug=ARIPIPRAZOLE%2010%20MG%20TABLET&qty=30).
 
 **Open it: [destinjones.github.io/openbill](https://destinjones.github.io/openbill/)** · Writing about it? The [press kit](https://destinjones.github.io/openbill/press/) has the numbers, pictures, this clip and a paragraph to paste.
 
-OpenBill is one offline page that puts what US pharmacies pay for a drug next to what Medicare pays for it. Data as of: NADAC week of 2026-10-14; Medicare Part D data year 2024; Medicare Part B October 2026 quarter.
+OpenBill is one offline page that sets CMS's average invoice price for a drug (NADAC) beside Medicare's figures for it. Data as of: NADAC file of 2026-12-02; Medicare Part D data year 2024; Medicare Part B Oct 1 to Dec 31, 2026; Medicare negotiated prices, CMS file of 2026-11-25.
 
 [![CI](https://github.com/destinjones/openbill/actions/workflows/ci.yml/badge.svg)](https://github.com/destinjones/openbill/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Data as of 2026-10-14](https://img.shields.io/badge/data%20as%20of-2026--10--14-informational)](docs/DATA-QUALITY.md)
+[![Data as of 2026-12-02](https://img.shields.io/badge/data%20as%20of-2026--12--02-informational)](docs/DATA-QUALITY.md)
 ![Runtime dependencies: none](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23457871.svg)](https://doi.org/10.5281/zenodo.23457871)
 
 Not medical advice. Not a lead-gen funnel. No account, no ads, no tracking, no paywall.
 
-![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 NDCs, priced per each. Pharmacy pays $3.35, filed: 30 × $0.11173 per EA, CMS NADAC, effective 2026-09-23, file as of 2026-10-14. Medicare Part D paid $46.50, filed: 30 × $1.54994 per EA, the Part D average for 2024, with the line "Medicare's price is not your price." Cost-plus estimate $8.85, estimated: $3.35 (NADAC) × 1.15 + $5.00 fee, what a pharmacy that paid NADAC and charged cost + 15% + a $5.00 fee would charge; not a price anyone quoted. The spread: 13.9×, estimated.](docs/img/card-360.png)
+![The OpenBill card on a 360px-wide phone screen, light theme: ARIPIPRAZOLE 10 MG TABLET, 31 package codes (NDCs), priced per tablet, for 30 tablets. Average invoice price (NADAC) $3.71, filed: 30 × $0.12366 per tablet, CMS NADAC, file of 2026-12-02. Medicare Part D gross cost, 2024: $46.50, filed: 30 × $1.54994 per tablet, 2024 average, with the line “Medicare's price is not your price.” How the two compare: 12.5 times, estimated.](docs/img/card-360.png)
 
 ## What it shows
 
 Search a drug. The card shows:
 
-1. what pharmacies pay: CMS NADAC, the national average drug acquisition cost
-2. Medicare's reference price: Part D, or Part B when there is no usable Part D figure
-3. the spread: the multiple between the two, stated plainly
-4. a cost-plus estimate: what pharmacies pay, plus 15%, plus a $5.00 fee, always `estimated`
-5. if you type what you were charged, that amount as a multiple of the two figures above
-6. the state, source, file, effective date and retrieved date of every number
-7. "Wrong? Tell us", a link that opens a prefilled GitHub issue
+1. the average invoice price: CMS NADAC, a survey average of retail pharmacies' invoice prices, without discounts and rebates paid off the invoice
+2. Medicare's figure: the negotiated price where every NDC of the product has one, otherwise Part D's gross cost per unit for its latest data year, otherwise Part B's payment limit
+3. how the two compare: Medicare's figure divided by NADAC, always `estimated`, with both dates, or the reason no multiple is shown; never against a negotiated price
+4. NADAC plus the median state Medicaid dispensing fee ($10.50), always `estimated`, never a cash price
+5. if you type what you were quoted or charged, where it sits among those figures for the same amount, lowest first, and how many dollars it is above or below the average invoice price
+6. what to ask at the pharmacy counter about that product and amount, with a button that copies the questions
+7. the state of every number, and for each figure read from a file its source, file, effective date and retrieved date (see below)
+8. "Wrong? Tell us", a link that opens a prefilled GitHub issue
+9. "Use this number": the figures as sentences you can quote, what they do not show, a dated link, a footnote, an APA reference and a BibTeX entry, and links to the government records that hold each figure ([decision 87](docs/DECISIONS.md#87-use-this-number-a-quote-that-survives-scrutiny-n8))
+10. "Add to my list": up to 20 medicines on one screen, each at its own amount, with one sum of their average invoice prices, and a printed sheet with two blank columns for what the pharmacy quotes and your plan's copay. The list lives only in the page's address ([decision 88](docs/DECISIONS.md#88-my-list-one-list-one-sheet-to-bring-n3))
 
-**The cost-plus estimate is not a cash price.** No source of cash prices may be reused: the
-companies and pharmacies that publish them forbid storing or copying them. So OpenBill works
-out what a pharmacy would charge if it priced the way Cost Plus Drugs describes (its cost plus
-a 15% markup and a $5.00 fee) and paid NADAC. It copies no price from anyone, and it is not
-compared with NADAC as a spread, because it is built from NADAC
-([decision 39](docs/DECISIONS.md#39-no-cash-prices-a-cost-plus-estimate-from-nadac-instead)).
+**NADAC + median Medicaid fee is not a cash price.** No source of cash prices may be reused: the companies and pharmacies that publish them forbid storing or copying them. So OpenBill adds one public figure to NADAC: $10.50, the median professional dispensing fee that state Medicaid programs set (49 states and DC; Texas has no dollar figure), from CMS's table for the quarter ending September 2026. It follows the shape of a Medicaid fee-for-service payment: an ingredient cost, with a fee added for each fill. It copies no price from anyone, and it is not compared with NADAC or with Medicare's figure as a multiple, because it is built from NADAC ([decision 61](docs/DECISIONS.md#61-nadac-plus-the-median-state-medicaid-dispensing-fee-in-place-of-decision-39s-estimate)).
 
 **What you were charged stays with you.** The amount is worked out in your browser. OpenBill
 never sends or saves it. It is kept after the `#` in the address, so you can share your own card
@@ -77,7 +72,7 @@ Every number is in one of four states, shown on the card:
 
 - `filed`: read from a published government file (NADAC, ASP, a fee schedule). Strongest.
 - `published`: from a payer's or provider's own published rate.
-- `derived`: computed from a published rule (e.g. Medicare pays 80% of the fee schedule).
+- `derived`: worked out from filed figures by a stated rule (for example, quantity × price per unit).
 - `estimated`: inferred, with the reason recorded.
 
 ## Accuracy and provenance
@@ -88,9 +83,13 @@ Every number is in one of four states, shown on the card:
 - If a source is stale or a file is empty, show that rather than a zero.
 - Disclaimer footer: not medical advice, no warranty, other people's data can be wrong.
 
-Every number on the card shows its state, source, file, effective date and retrieved date,
-always visible. The provenance panel adds the reason, the NADAC explanation codes, the NDCs
-and the formula. A blank or unreadable cell in a source file is never shown as zero: the
+The card's NADAC figure and its Medicare figure each show their state, source, file, effective
+date and retrieved date, always visible. On a brand's card, the generic's figure CMS lists shows
+its state under the name, and its source, file and dates at the top of the notes below the figures.
+A figure OpenBill calculates from them, such as how the two compare or the estimate with a
+dispensing fee, shows its state and each input's own date or period. Search results and the reader's own row ("your number") show a state and leave the dates to
+the card. The provenance panel adds the reason, the NADAC explanation codes, the NDCs and the
+formula. A blank or unreadable cell in a source file is never shown as zero: the
 card says "We don't know yet" and explains why.
 
 The sources, their licences and terms are in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
@@ -105,7 +104,7 @@ and makes no network requests. Its data is inlined compressed, unpacked by the b
 own `DecompressionStream` and checked against the sha256 the build recorded, so it needs Chrome or Edge 103+, Firefox 113+ or Safari 16.4+; an
 older browser gets a plain message saying it cannot unpack the data, and no figures.
 
-`openbill.html` is an ordinary file, but the data it is built from, `data/drugs.json` (~38 MB),
+`openbill.html` is an ordinary file, but the data it is built from, `data/drugs.json` (~76 MB),
 is stored with [Git LFS](https://git-lfs.com) so each weekly refresh doesn't add a full copy to
 the repository's history. Install Git LFS before you clone, or run `git lfs install && git lfs pull`
 afterwards; without it the file is a small pointer and `node build.js` and the tests say so.

@@ -1,5 +1,5 @@
 /* OpenBill: a receipt, done properly. One family (IBM Plex), hairline rules, tabular numbers,
-   one accent colour reserved for the spread. No style="" anywhere: the CSP allows only this
+   one accent colour reserved for the comparison's multiple. No style="" anywhere: the CSP allows only this
    stylesheet, by hash. The @font-face rules are prepended by build.js. */
 
 :root {
@@ -285,6 +285,12 @@ pre {
   font-size: 0.875rem;
 }
 
+/* The total the card opens with leads the row (J11); the per-unit prices follow, smaller. */
+.result-pack {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .result-price,
 .result-ndc,
 .result-via {
@@ -307,6 +313,62 @@ button.suggest {
   background: var(--surface);
   border: 1px solid var(--rule-strong);
   cursor: pointer;
+}
+
+/* ---- A brand's generic on file (N1, decision 84): a bordered row under the card's title. Class A
+   is one link, at least 44px tall, to the generic's card; the row is kept short so the figures keep
+   the phone's first screen (decision 70). Its do-not-switch line follows the link in the row
+   (decision 89); class B's, and the source lines, wait below the figures. ---- */
+
+.generic {
+  margin: 6px 0 0;
+  padding: 3px 10px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.generic p {
+  margin: 0;
+}
+
+.generic-link {
+  display: block;
+  min-height: 44px;
+  padding: 1px 0;
+}
+
+.generic-lead {
+  font-weight: 600;
+}
+
+.generic-figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.generic-why,
+.generic-lower,
+.generic-none {
+  color: var(--ink-2);
+}
+
+/* The row's do-not-switch line: in a class A row, right after its link (decision 89); class B's
+   first in the notes. */
+.generic-ask {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.generic .generic-ask {
+  padding-bottom: 2px;
+  font-size: 0.75rem;
+}
+
+.result-generic {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
 }
 
 /* ---- The NDC the reader came with ---- */
@@ -495,6 +557,92 @@ html[data-ready="error"] .try {
   font-size: 0.8125rem;
 }
 
+.qty-hint {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+}
+
+/* "For 30 tablets, our starting number": what amount the figures below are for, and "Told a
+   price?" after it on the same line (decision 85). Both stay inline, so the link adds no line. */
+.kicker-row {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.qty-kicker {
+  display: inline;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Padding gives the link a 44 px target without growing the line it is on (as .card-loading a).
+   At 12 px it shares the line with the longest common kicker, "For 30 capsules, our starting
+   number" (743 cards), at 360 px: 221.6 + 3.1 + 67.8 of 294 px in Chromium and WebKit. The extra
+   height goes down, over the first figure's label, which takes no taps: reaching up, it covered the
+   bottom of a class A generic row's link (decision 89, BLL-4). */
+.card a.told {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding-block: 2px calc(44px - 1em - 2px);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+/* One line under a figure saying what it is (note.nadac.hero, note.partd.hero, note.mfp.hero). */
+.fig-note {
+  margin: 1px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.fig-note-small {
+  font-size: 0.75rem;
+}
+
+/* The tag beside the default card's title (tag.example). */
+.tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  color: var(--ink);
+}
+
+.not-compared {
+  color: var(--ink);
+}
+
+.about,
+.mfp-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.panel-about {
+  margin: 6px 0 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.paid-line,
+.paid-context {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.paid-context {
+  color: var(--ink-2);
+}
+
 /* Figures */
 
 .fig,
@@ -561,11 +709,6 @@ html[data-ready="error"] .try {
   font-size: 0.875rem;
 }
 
-.arith-note {
-  font-family: var(--sans);
-  color: var(--ink-2);
-}
-
 .prov {
   margin: 2px 0 0;
   font-size: 0.75rem;
@@ -609,27 +752,27 @@ html[data-ready="error"] .try {
   margin-top: 2px;
 }
 
-/* The cost-plus estimate: a model, set smaller than the two filed figures above it. */
+/* NADAC + median Medicaid fee (F4): our estimate, set smaller than the two filed figures above it. */
 
-.costplus {
+.f4 {
   padding: 8px 0 8px;
   border-top: 1px solid var(--rule);
 }
 
-.cp-row {
+.f4-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 10px;
 }
 
-.cp-label {
+.f4-label {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
 }
 
-.cp-value {
+.f4-value {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -639,7 +782,7 @@ html[data-ready="error"] .try {
   max-width: 100%;
 }
 
-.cp-amount {
+.f4-amount {
   font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.15;
@@ -650,7 +793,7 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
-.cp-what {
+.f4-note {
   margin: 0;
   font-size: 0.75rem;
   line-height: 1.4;
@@ -672,11 +815,6 @@ html[data-ready="error"] .try {
 .caveat {
   margin: 6px 0 0;
   font-size: 0.875rem;
-}
-
-.caveat-extreme {
-  padding-left: 10px;
-  border-left: 2px solid var(--rule-strong);
 }
 
 .input-date {
@@ -775,25 +913,165 @@ html[data-ready="error"] .try {
   font-weight: 600;
 }
 
-.paid-list {
-  margin: 4px 0 0;
+/* N2, the ladder (decision 85): the card's figures for its quantity, lowest first, with the
+   reader's number among them. Every row looks alike: none is coloured, weighted or marked by its
+   place, and the reader's own row differs only by its "your number" tag. */
+.ladder:empty {
+  display: none;
+}
+
+.ladder-title {
+  margin: 10px 0 2px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ladder-rows,
+.ladder-missing {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.paid-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 8px;
-  padding: 2px 0;
+.ladder-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-label {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ladder-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ladder-note {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.ladder-prov {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
+
+.ladder-src-label {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ladder-missing li {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+/* J17 (decision 86): other strengths, forms and brands, closed after the quantity; its summary is
+   the help panel's 44px bar (below), and each link a 44px row. */
+.others {
+  margin-top: 12px;
+}
+
+.others-intro,
+.others-more {
+  margin: 6px 0 0;
   font-size: 0.875rem;
 }
 
-.paid-multiple {
-  font-size: 1.375rem;
+.others-list {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.others-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* N2, what to ask (decision 85): on every card, with or without an amount. */
+.ask {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ask-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ask-context {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.ask-list {
+  margin: 6px 0 0;
+  padding-left: 1.4em;
+}
+
+.ask-list li {
+  margin: 4px 0 0;
+}
+
+.ask-note {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ask-button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  font: inherit;
   font-weight: 600;
-  line-height: 1.2;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.ask-button:hover {
+  text-decoration: underline;
+}
+
+.ask-status {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ask-status:empty {
+  display: none;
+}
+
+/* The older way to copy needs a text box to select; it is never seen. */
+.copy-buffer {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
 /* State chips: neutral, told apart by their text and border style, never by colour. */
@@ -831,17 +1109,131 @@ html[data-ready="error"] .try {
   padding: 0 6px;
 }
 
-/* Not a provenance state: marks a multiple worked out from the reader's own number. */
+/* Not a provenance state: marks the reader's own number on the ladder. */
 .chip-yours {
   border-radius: 999px;
   padding: 1px 9px;
 }
 
-.chip-stale {
+.chip-stale,
+.chip-out-of-date {
   background: var(--ink);
   color: var(--inverse-ink);
   border-color: var(--ink);
   font-weight: 600;
+}
+
+/* The second freshness tier (owner call 8): very old, so told apart by a double border too. */
+.chip-out-of-date {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Help paying for this (N6, decision 79): official routes in a closed block after the figures,
+   its summary the same 44px bar as the panel's. On an insulin card the $35 line shows above it. */
+
+.help {
+  margin-top: 16px;
+}
+
+.help-insulin {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.help-panel > summary,
+.others > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 14px;
+  font-weight: 600;
+  border: 1px solid var(--rule-strong);
+  cursor: pointer;
+  list-style: none;
+}
+
+.help-panel > summary::-webkit-details-marker,
+.others > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The + and − are decoration: the empty alternative text keeps them out of the summary's name
+   (decision 89, BLL-8). A browser without the "/ ''" form keeps the first declaration. */
+.help-panel > summary::after,
+.others > summary::after {
+  content: '+';
+  content: '+' / '';
+  font-family: var(--mono);
+  font-size: 1.25rem;
+}
+
+.help-panel[open] > summary::after,
+.others[open] > summary::after {
+  content: '\2212';
+  content: '\2212' / '';
+}
+
+.help-body {
+  padding: 4px 0 8px;
+}
+
+.help-body p {
+  margin: 4px 0;
+  font-size: 0.875rem;
+}
+
+.help-body .help-intro {
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+
+.help-route h3 {
+  margin: 20px 0 8px;
+  padding-top: 12px;
+  font-size: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.help-table {
+  width: 100%;
+  margin: 8px 0 2px;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.help-table caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.help-table th,
+.help-table td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 1px solid var(--rule);
+}
+
+.help-table thead th {
+  font-weight: 600;
+}
+
+.help-table tbody th {
+  font-weight: 400;
+}
+
+.help-table td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.help-links {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* Card foot: the two controls */
@@ -854,7 +1246,8 @@ html[data-ready="error"] .try {
   margin-top: 16px;
 }
 
-.panel > summary {
+.panel > summary,
+.cite > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -866,18 +1259,96 @@ html[data-ready="error"] .try {
   list-style: none;
 }
 
-.panel > summary::-webkit-details-marker {
+.panel > summary::-webkit-details-marker,
+.cite > summary::-webkit-details-marker {
   display: none;
 }
 
-.panel > summary::after {
+.panel > summary::after,
+.cite > summary::after {
   content: '+';
+  content: '+' / '';
   font-family: var(--mono);
   font-size: 1.25rem;
 }
 
-.panel[open] > summary::after {
+.panel[open] > summary::after,
+.cite[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
+}
+
+/* Use this number (N8): sentences, citations and links that run long; every line wraps at 360px. */
+.cite-body {
+  padding: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.cite-body h3 {
+  margin: 20px 0 8px;
+  padding-top: 12px;
+  font-size: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.cite-body h4 {
+  margin: 14px 0 4px;
+  font-size: 0.9375rem;
+}
+
+.cite-body p,
+.cite-list {
+  margin: 4px 0;
+  font-size: 0.875rem;
+}
+
+.cite-list {
+  padding-left: 1.25rem;
+}
+
+.cite-list li {
+  margin: 6px 0;
+}
+
+.cite-quote {
+  padding: 8px 10px;
+  border-left: 3px solid var(--rule-strong);
+}
+
+.cite-text {
+  margin: 4px 0;
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+pre.cite-bibtex {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cite-checks a {
+  font-weight: 600;
+}
+
+.cite-says {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+}
+
+/* A dated link's file date, right after the figures (decision 89). */
+.asof {
+  margin: 8px 0;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+  border-left: 3px solid var(--rule-strong);
+  overflow-wrap: anywhere;
+}
+
+.asof p {
+  margin: 2px 0;
 }
 
 .report,
@@ -1030,6 +1501,7 @@ html[data-ready="error"] .try {
 .rec-more > summary::after,
 .ndc-more > summary::after {
   content: '+';
+  content: '+' / '';
   position: absolute;
   right: 4px;
   top: 8px;
@@ -1039,6 +1511,7 @@ html[data-ready="error"] .try {
 .rec-more[open] > summary::after,
 .ndc-more[open] > summary::after {
   content: '\2212';
+  content: '\2212' / '';
 }
 
 .ndc-labeler {
@@ -1240,6 +1713,273 @@ html[data-ready="error"] .try {
   outline-offset: 4px;
 }
 
+/* ---- My list (N3, decision 88) ---- */
+
+/* "My list (n)" sits beside the search box, in the flow: it narrows the box and never covers the
+   card or moves it down (owner call 88.1). Hidden while the list is empty. */
+.search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.search-row .search-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.my-list {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  text-decoration: none;
+}
+
+.my-list:hover {
+  text-decoration: underline;
+}
+
+.my-list[hidden] {
+  display: none;
+}
+
+.my-list[aria-current='page'] {
+  background: var(--ink);
+  color: var(--inverse-ink);
+}
+
+.list-add-card {
+  margin: 8px 0 0;
+}
+
+.list-privacy {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+}
+
+.list-note {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-add {
+  margin-top: 12px;
+}
+
+.list-add-hint {
+  margin: 4px 0 0;
+}
+
+.list-count {
+  margin: 16px 0 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-empty {
+  margin: 8px 0 0;
+}
+
+.list-rows {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.list-row {
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.list-name {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.list-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.list-qty-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.list-figs {
+  margin-top: 4px;
+}
+
+.list-fig {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.list-fig-label {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.list-amount {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-when {
+  font-size: 0.75rem;
+}
+
+.list-gone {
+  margin: 4px 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.list-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.list-after > .not-yours {
+  margin: 12px 0 0;
+}
+
+.list-sum {
+  margin-top: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.list-sum-h,
+.list-foot-h {
+  margin: 0;
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.list-total {
+  margin: 4px 0 0;
+}
+
+.list-total-amount {
+  font-size: 1.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.list-sum-label {
+  margin: 2px 0 0;
+  color: var(--ink);
+}
+
+.list-foot {
+  margin-top: 16px;
+}
+
+.list-sources {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.list-build,
+.list-honesty {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+.list-result-line {
+  display: inline;
+}
+
+.list-result-add {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border: 1px solid var(--rule-strong);
+}
+
+/* The printed sheet: on paper only. */
+.list-sheet {
+  display: none;
+}
+
+.list-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  line-height: 1.25;
+}
+
+.list-table th,
+.list-table td {
+  padding: 2pt 4pt;
+  text-align: left;
+  vertical-align: top;
+  border: 0.75pt solid #000;
+  overflow-wrap: anywhere;
+}
+
+.list-table thead th {
+  font-weight: 600;
+}
+
+/* Medicine, amount, the two figures, then the two blank columns for the reader's pen. */
+.list-table th:nth-child(1) {
+  width: 27%;
+}
+
+.list-table th:nth-child(2) {
+  width: 9%;
+}
+
+.list-table th:nth-child(3) {
+  width: 14%;
+}
+
+.list-table th:nth-child(4) {
+  width: 22%;
+}
+
+.list-table th:nth-child(5),
+.list-table th:nth-child(6) {
+  width: 14%;
+}
+
+.list-table tbody tr {
+  height: 0.42in;
+}
+
+.list-table .chip {
+  font-size: 7pt;
+  padding: 0 3pt;
+}
+
+.list-sheet-note {
+  margin: 3pt 0 0;
+  font-size: 8pt;
+}
+
 @media (min-width: 640px) {
   .card {
     padding: 20px 28px 20px;
@@ -1267,7 +2007,8 @@ html[data-ready="error"] .try {
     align-items: flex-start;
   }
 
-  .card-foot .panel {
+  .card-foot .panel,
+  .card-foot .cite {
     flex: 1 1 100%;
   }
 }
@@ -1289,12 +2030,36 @@ html[data-ready="error"] .try {
 }
 
 @media print {
+  /* Paper is white whatever the screen's scheme: without this, a phone in dark mode prints the dark
+     scheme's near-white ink on white paper (decision 89, BLL-1). The light scheme's values, after
+     the dark block in the cascade. */
+  :root {
+    --paper: #fff;
+    --surface: #fff;
+    --ink: #1b1b19;
+    --ink-2: #4c4a44;
+    --rule: #cdc8bd;
+    --rule-strong: #1b1b19;
+    --accent: #b3261e;
+    --chip-ink: #1b1b19;
+    --inverse-ink: #fbfaf6;
+    color-scheme: light;
+  }
+
+  /* Controls that do nothing on paper. "Told a price?" is named as the screen rule names it
+     (.card a.told), so this rule wins; Add to my list and Other strengths, forms and brands are
+     links and buttons for the screen (decision 89, BLL-3). */
   .search,
   .try,
   .report,
   .share,
   .paid,
-  .skip {
+  .card a.told,
+  .list-add-card,
+  .others,
+  .ask-actions,
+  .skip,
+  .cite:not([open]) {
     display: none;
   }
 
@@ -1304,6 +2069,84 @@ html[data-ready="error"] .try {
 
   details::details-content {
     content-visibility: visible;
+  }
+
+  /* My list on paper (N3, decision 88): a letter sheet, the table with its two blank columns in
+     place of the screen's rows, then the sum, the sources, the build and the honesty lines. The
+     search, the controls and the legend stay on the screen. */
+  html[data-screen='list'] body {
+    page: list-sheet;
+    padding: 0;
+  }
+
+  html[data-screen='list'] .howto,
+  html[data-screen='list'] .list-privacy,
+  html[data-screen='list'] .list-note,
+  html[data-screen='list'] .list-add,
+  html[data-screen='list'] .list-count,
+  html[data-screen='list'] .list-rows,
+  html[data-screen='list'] .list-actions,
+  html[data-screen='list'] #list-copy-status,
+  html[data-screen='list'] .site-footer > :not(.disclaimer) {
+    display: none;
+  }
+
+  html[data-screen='list'] .card {
+    margin: 4pt 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  html[data-screen='list'] .list-sheet {
+    display: block;
+    margin-top: 6pt;
+  }
+
+  html[data-screen='list'] .card-title {
+    font-size: 15pt;
+  }
+
+  html[data-screen='list'] .list-after,
+  html[data-screen='list'] .site-footer {
+    font-size: 8.5pt;
+    line-height: 1.3;
+  }
+
+  html[data-screen='list'] .list-after p,
+  html[data-screen='list'] .list-sources {
+    margin-top: 2pt;
+    font-size: 8pt;
+  }
+
+  html[data-screen='list'] .list-sum {
+    margin-top: 4pt;
+    padding: 3pt 0;
+  }
+
+  html[data-screen='list'] .list-total-amount {
+    font-size: 12pt;
+  }
+
+  html[data-screen='list'] .list-foot {
+    margin-top: 4pt;
+  }
+
+  html[data-screen='list'] .site-footer {
+    margin-top: 4pt;
+    padding-top: 0;
+  }
+
+  .list-table tr {
+    break-inside: avoid;
+  }
+
+  .list-table thead {
+    display: table-header-group;
+  }
+
+  @page list-sheet {
+    size: letter;
+    margin: 0.5in;
   }
 }
 
@@ -1322,7 +2165,7 @@ html[data-ready="error"] .try {
 }
 
 /* Phones: the masthead stays one line and the spacing is tighter, so the card starts higher and
-   both prices, the cost-plus line and the spread fit the first screen at 360×780. */
+   both prices and the comparison, with their notes, fit the first screen at 360×780 (decision 70). */
 @media (max-width: 399px) {
   .masthead {
     padding: 4px 0;
@@ -1354,7 +2197,7 @@ html[data-ready="error"] .try {
     padding: 8px 0 6px;
   }
 
-  .costplus {
+  .f4 {
     padding: 6px 0;
   }
 

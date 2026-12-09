@@ -54,7 +54,8 @@ test('PRICE_STATES strongest first; STATE_INFO rank, label and the brief wording
   });
   assert.equal(STATE_INFO.filed.summary, 'Read from a published government file (NADAC, ASP, a fee schedule). Strongest.');
   assert.equal(STATE_INFO.published.summary, "From a payer's or provider's own published rate.");
-  assert.equal(STATE_INFO.derived.summary, 'Computed from a published rule (e.g. Medicare pays 80% of the fee schedule).');
+  // The spec's method.state.derived: the old example said "Medicare pays", a banned phrase (F1).
+  assert.equal(STATE_INFO.derived.summary, 'Worked out from filed figures by a stated rule (for example, quantity × price per unit).');
   assert.equal(STATE_INFO.estimated.summary, 'Inferred, with the reason recorded.');
 });
 

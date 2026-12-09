@@ -7,6 +7,8 @@
 // a floor per source must apply (decisions 12 and 55): a data refresh that changes a source's file
 // has to re-verify that source's facts against the new file. tools/reverify_spotchecks.py does
 // NADAC and Part D through their APIs; Part B has no API, so a person does those at the new quarter.
+// Schema /4 adds two more without an API: Medicare's negotiated price file (a person reads the new
+// zip's CSV) and CMS's state reimbursement PDF (a new quarter needs a new transcription anyway).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,8 +21,8 @@ const checks = JSON.parse(readFileSync(new URL('./spotchecks.json', import.meta.
 
 const MIN_APPLYING = 10;
 // A total alone passed with no NADAC check at all, on the source that moves every week (INFRA-06).
-const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2 });
-const WHERE = ['row', 'part_d_names', 'part_b_codes'];
+const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3 });
+const WHERE = ['row', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees'];
 const FIELDS = ['id', 'where', 'ndc', 'key', 'path', 'value', 'source_file', 'verified_via', 'verified_on', 'note'];
 
 const hasOwn = (o, k) => o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
@@ -132,7 +134,12 @@ for (const [source, floor] of Object.entries(MIN_PER_SOURCE)) {
   test(`at least ${floor} spot checks apply to the ${source} file data/drugs.json was built from`, () => {
     const file = doc.sources[source].source_file;
     const applying = checks.filter((e) => e.source_file === file && applies(e));
-    const how = source === 'nadac' || source === 'partd' ? 'Run python tools/reverify_spotchecks.py, which reads each fact from the government API and rewrites it' : 'This source has no API: a person re-verifies them against the new file (docs/HAND-CHECK.md)';
+    const how =
+      source === 'nadac' || source === 'partd'
+        ? 'Run python tools/reverify_spotchecks.py, which reads each fact from the government API and rewrites it'
+        : source === 'mfp' || source === 'medicaid_fees'
+          ? 'This source has no API: a person re-verifies them against the new file (docs/DATA_SOURCES.md)'
+          : 'This source has no API: a person re-verifies them against the new file (docs/HAND-CHECK.md)';
     assert.ok(applying.length >= floor, `Only ${applying.length} spot checks are pinned to ${file}; at least ${floor} must be. ${how} (docs/DECISIONS.md, decisions 12 and 55).`);
   });
 }

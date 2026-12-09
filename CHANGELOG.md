@@ -10,6 +10,30 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Added
 
+- Medicare negotiated prices (CMS's maximum fair prices) on the card, from CMS's file of 2026-11-02,
+  joined through each NADAC row's own NDC-9: per unit to six decimals as CMS files it, and times the
+  quantity. A card leads with the price in force only when every NDC on it has one (37 cards on
+  2026-11-04; 76 NDCs in 39 products have one), and no multiple is shown against it (decision 60).
+- When a product's NADAC moved threefold or more across this year's weekly files, the card says "Not
+  compared", gives the lowest and highest weekly values with their dates, and keeps the multiple in
+  Sources and method only. 34 products are flagged (decision 65).
+- When one Part D average does not fit a name's products (they read in opposite directions against
+  it, their NADACs are 3 times or more apart, or it is 1.5 times or more the average of the maker at
+  the claims median), the card says "Not compared" with that reason: 267 names, 978 cards with the
+  quantity set. `data/drugs.json` keeps CMS's per-maker rows for the test (decision 66).
+- Every card without a Medicare figure says why in one line, the reason most of its NDCs share,
+  with each NDC's own reason in Sources and method: 2,513 cards, each with its reason (decision 68).
+- A brand that NADAC prices only under its generic name lists the generic's products through FDA's
+  names and says so, and Enter never opens one ("epipen" finds epinephrine). A drug no NADAC product
+  has is said to be missing, with a line when a negotiated price is in force for it, as for
+  IMBRUVICA (decision 67).
+- methodology.html: "Who keeps the difference" (`#who-keeps`), negotiated prices (`#join-mfp`), the
+  fee estimate (`#medicaid-fee-estimate`, `#limit-medicaid-fee`), the name-wide average
+  (`#name-wide-average`) and the time gap (`#time-gap`). `docs/DATA-QUALITY.md` adds the
+  negotiated-price joins, the fee table and its median, the card forms and three card floors.
+- `tools/fetch_mfp.py` and `tools/fetch_medicaid_fees.py`, the fee table transcribed by hand in
+  `tools/sources/medicaid_dispensing_fees.csv`, and `tools/sweep_rules.mjs`, which counts how many
+  products each card rule reaches.
 - Tools for a data refresh: `tools/check_refresh.py` compares new data with the previous data,
   `tools/reverify_spotchecks.py` re-checks NADAC and Part D spot checks against the government
   APIs, `tools/showcase.mjs` prints the showcase's figures, and `--require-online` fails a fetch
@@ -26,17 +50,20 @@ Data refreshes are listed too, with the source dates they bring in.
   for v0.1.0.
 - The website, `destinjones.github.io/openbill`, deployed from `main` by
   `.github/workflows/pages.yml` with the real data file (decision 38).
-- A cost-plus estimate on every card that has a pack total (5,924 of 5,936 products): the pack
-  at NADAC, plus 15% rounded to the cent, plus $5.00 per fill, shipping not included. It is
-  always `estimated`, and it is a model, not a price any pharmacy quoted. OpenBill copies no
-  price from Cost Plus Drugs or anyone else, and no spread is computed against the estimate.
-  `COST_PLUS`, `costPlusEstimate()` and the `cost-plus` rule are in `src/core/rules.js`
-  (decision 39).
-- "What were you charged?": an optional amount on the card, shown as a multiple of what
-  pharmacies pay and of the cost-plus estimate and labelled as the reader's own number. It is
-  never sent or saved by OpenBill; it rides in the URL hash (`&paid=`), so the browser's history
-  keeps it, and the card says so. `parsePaid()`,
-  `paidComparison()` and the `what-you-paid` rule are in `src/core/rules.js` (decision 40).
+- "NADAC + median Medicaid fee" on every card whose quantity is not a placeholder (4,785 of 5,955
+  products at their starting quantity): the NADAC total for the amount shown plus $10.50 once per
+  fill, the median professional dispensing fee of the states and DC in CMS's table for the quarter
+  ending September 2026 (50 fees; Texas gives only a formula). It is always `estimated`, never
+  called a cash price, and nothing is compared with it as a multiple. It replaces the
+  markup-and-flat-fee model first added here (decision 39). OpenBill copies, stores and shows no
+  price from any cash-price company or pharmacy site. `medicaidFeeMedian()`, `medicaidFormula()` and the `medicaid-fee-estimate` rule are in
+  `src/core/rules.js` (decision 61).
+- "What were you charged?": an optional amount on the card, shown as a difference in dollars from
+  the average invoice price for the stated quantity ("For 30 tablets, $12.00 is $8.29 more than the
+  average invoice price ($3.71).") and labelled as the reader's own number. It is held back on a
+  placeholder quantity. It is never sent or saved by OpenBill; it rides in the URL hash (`&paid=`),
+  so the browser's history keeps it, and the card says so. `parsePaid()`, `paidComparison()` and
+  the `what-you-paid` rule are in `src/core/rules.js` (decisions 40 and 63).
 - Static drug pages on the website, built on deploy by `tools/site.mjs` and not committed: one
   per product with its numbers in the HTML, one per FDA pharmacologic class, an A–Z index, a
   preview image per product, and `sitemap.xml`. They run no script and use the same core rules
@@ -46,17 +73,172 @@ Data refreshes are listed too, with the source dates they bring in.
   package. Present on 24,902 of the 27,083 rows with an FDA identity, 329 established classes,
   with the new counts `identity_with_pharm_classes`, `identity_pharm_classes_ambiguous` and
   `epc_classes` (decision 43).
-- methodology.html: the cost-plus parameters, their sources and what the estimate is not;
-  what happens to the amount a reader types; a section on the drug pages; a limitation on the
-  cost-plus model. `docs/DATA-QUALITY.md`: pharmacologic class coverage and cost-plus coverage.
+- methodology.html: what happens to the amount a reader types, and a section on the drug pages.
+  `docs/DATA-QUALITY.md`: pharmacologic class coverage.
 - `docs/HAND-CHECK.md`: a worksheet for checking ten products by hand against the raw
   government files, with where each figure is and the value to expect.
 - Product names that share a slug each get a suffix from their own name (`siteSlugs()`,
   decision 46); CI builds the site's pages in the required `test` job. The site has a
   `404.html`.
+- An OTC product's fee estimate says the $10.50 median leaves out over-the-counter fees, which can
+  be lower (Minnesota's is $3.65): 962 cards (decision 77).
+- Each card has a "Help paying for this" block after the figures, closed until opened: Extra Help
+  with its 2026 limits, the Part D out-of-pocket limit and highest deductible for 2026 and 2027, the
+  Medicare Prescription Payment Plan, free SHIP counseling, Medicaid and asking for a generic. Each
+  route links the government page it was read on, on 2026-12-02. It asks nothing and decides nothing
+  about who qualifies (decision 79).
+- Insulin cards and drug pages say Medicare limits covered insulin to no more than $35 for a
+  one-month supply of each product, and that other costs may apply, with "Medicare's price is not
+  your price.": 75 products, 72 by FDA class and the 3 Afrezza kits by FDA's name, never a GIP
+  agonist (decisions 79 and 81).
+- The site has a help page, `/help/`, with the same routes. Every drug page and the footer link it,
+  and it is in the sitemap (decision 79).
+- Every page's footer says who runs OpenBill: "OpenBill is an independent open-source project by
+  Destin Jones, not a government site. No account, no ads, no tracking, no paywall. Not a lead-gen
+  funnel." (decision 83).
+- A card whose negotiated price is the drug's last says when the drug leaves Medicare's negotiation
+  program, in any year: Entresto, NovoLog, Fiasp, Stelara and Xarelto on 2027-01-01, and Farxiga,
+  Januvia and Janumet on 2028-01-01. After that day it says the drug left, with no out-of-date chip
+  (decision 82).
+- A brand's card opens with a row under its name for the generic CMS lists on its NADAC rows:
+  "Generic, a different product: ATORVASTATIN 20 MG TABLET. Average invoice price (NADAC) $0.85 for
+  30 tablets", a link to that generic's card at the same quantity when one product in the file
+  matches it exactly (452 brands), the figure without a link when none does (232), and a line saying
+  the file lists none (987). Generics and biologics get no row (decision 84).
+- Below a brand's figures: "Ask your pharmacist or prescriber; do not switch on your own.", where the
+  generic's figure comes from, and the brand's lowest average invoice price as a multiple of the
+  generic's highest ("671 times" for LIPITOR 20 MG), never on a placeholder quantity; when the brand
+  is lower, the row says so (decision 84).
+- Search results for a brand with a generic figure add a second line with it (decision 84).
+- Drug pages show the same row under the title, with a plain link to the generic's page, and give
+  the multiple after the generic's paragraph (decision 84).
+- methodology.html: "A brand's generic on file" (`#generic-gap`), which says no pharmacist has yet
+  read the pairs it links.
+- `docs/GENERIC-CHECK.md`: thirty linked pairs for a pharmacist to read, drawn by
+  `tools/generic_check.mjs` with seed 84. No clinical review has been done (decision 84).
+- "Told a price?" under a card's title jumps to the field, now "What were you quoted or charged?"
+  (decision 85).
+- An amount typed on the card is listed among the card's figures for the same quantity, lowest
+  first, with each figure's state and "your number" on the reader's own. One sentence gives the
+  difference in dollars from this product's average invoice price, and from the generic's on a
+  brand that has one. There is still no multiple (decision 85).
+- "What to ask" on every card: questions for the pharmacy about that product and quantity, with
+  "Copy these questions" and, where the browser can share, "Share these questions". The copied
+  text never includes the amount typed (decision 85).
+- Drug pages list the card's figures lowest first under the card, with "Check a price you were
+  told", a link to the app card at the same quantity, and "What to ask" right after the card
+  (decision 85).
+- "How to read a card" spells out NADAC and NDC once (decision 86).
+- "Other strengths, forms and brands" on the card, closed after the quantity: links to the products
+  that share its generic name, which keep a quantity and an amount you set when they are priced in
+  the same unit (decision 86).
+- methodology.html: "What to ask at the counter" says which question is asked when; each drug
+  page's questions link to it (decision 85).
+- The press kit gives the base rate: of the 1,847 products with a Part D multiple, the middle one is
+  1.3 times; 2% are at or above the showcase's 12.5 times, and 397 are below 0.95 times (decision 86).
+- `tools/fold_sweep.mjs` counts the cards whose figures or "Medicare's price is not your price."
+  end below a 360×780 phone's first screen (decision 86).
+- "Use this number" on every card, after "Wrong? Tell us": the card's figures as sentences with
+  their state and file dates, what you can and cannot say from them, a dated link, a footnote, an
+  APA reference and a BibTeX entry, each with a copy button, and links to the government's own
+  records to check each figure (decision 87).
+- A dated link (`&asof=`) says whether the page still holds the NADAC file it names. When it holds
+  another, it gives both dates, says "We don't know yet what this file said." and links that file's
+  record on data.medicaid.gov (decision 87).
+- Drug pages have "Use this number" too, closed after "What to ask", as plain text and links
+  (decision 87).
+- methodology.html: "Use this number" (`#use-this-number`) gives its parts and every claim the
+  figures do not support, with its reason (decision 87).
+- "Add to my list" on every card, and "My list (n)" beside the search box once the list holds
+  anything (decision 88).
+- The list screen: up to 20 medicines, each with its amount, its average invoice price total and
+  Medicare's figure with their states and dates, and Remove; one sum of the average invoice prices
+  only; "Copy link", "Copy text" and "Print". The list lives only in the page's address (decision 88).
+- A name no longer in the NADAC file stays on the list as "We don't know yet: … is not in the NADAC
+  file of …", with a search link, and is left out of the sum (decision 88).
+- The list prints as one letter sheet with two blank columns to fill in at the pharmacy, "Cash price
+  they quote" and "My plan's copay", then the sources, file dates and build id (decision 88).
+- Drug pages: an "Add to my list" link to the app, and a one-medicine sheet with the same blank
+  columns when printed (decision 88).
+- methodology.html: "My list" (`#my-list`) says where the list lives, what it holds and how its sum
+  is worked out, with the rule "My list's sum" (`#list-total`) (decision 88).
 
 ### Changed
 
+- "Other strengths, forms and brands" carries a quantity you set to the other card, never the amount
+  you typed, and that card keeps the quantity as yours (decision 89).
+- On a brand card whose generic row links to the generic's card, "Ask your pharmacist or prescriber;
+  do not switch on your own." is in the row, under the link. On 2 cards it stays in the notes, so
+  "Medicare's price is not your price." stays on a 360×780 screen (decision 89).
+- The line that insurance, coupons and discounts change what people pay comes right under the list
+  of figures with your number, as well as in "What to ask" (decision 89).
+- A dated link's note ("This link names the NADAC file of ...") comes after the figures, not above
+  them, so "Medicare's price is not your price." stays on a phone's first screen (decision 89).
+- "You can say" gives a negotiated price's last day: "... per tablet from 2026-01-01 through
+  2026-12-31." (37 cards; decision 89).
+- "You cannot say" no longer says no government file publishes cash prices; it says none of the
+  files OpenBill uses does (decision 89).
+- My list leaves a medicine at a stand-in amount out of the sum, and the printed sheet and copied
+  text say "a stand-in amount, not read from a package" after its amount (decision 89).
+- The README says every number has a state, and gives the source and dates for each figure read
+  from a file, not for every number (decision 89).
+- On a quantity we can't read, "We don't know how much one package holds…" is in "How the two
+  compare", not a line above the figures, and only on a card with a Part D or Part B figure, where
+  the amount on the label lets the card compare. "Medicare's price is not your price." now ends on
+  the first screen of every card on a 360×780 phone (decision 86).
+- The quantity's hint says OpenBill never sends or saves the quantity either (decision 85).
+- methodology.html: the what-you-paid rule describes the list of figures, and "What OpenBill shows"
+  adds what to ask at the counter.
+- The press kit no longer says the multiple is "not so large that the two may not measure the same
+  thing" (decision 86).
+- Search results lead with the total the card opens with, for its quantity ("$0.44 for 30 tablets"),
+  then NADAC per unit in the card's words ("per tablet", "per mL"), not "per EA" (decision 83).
+- The FDA line on the card says what OpenBill takes from FDA's file: "FDA NDC Directory file of
+  2026-12-02: 1 day old. OpenBill takes only names, forms and package sizes from it." (decision 83).
+- Part D's caveat says its average is "not specific to any one product or package code (NDC)",
+  not "this NDC" (decision 83).
+- The README's screenshot alt text describes only what the picture shows, and says the multiple in
+  words: "12.5 times" (decision 83).
+- The README and the methodology page say which figures carry their file and dates on the card,
+  rather than every number (decision 83).
+- The panel's line on Part D's older figure gives CMS's estimate for the 2028 prices too (thirteen
+  prices, 45% lower net spending), and keeps its warning for any cycle (decision 82).
+- Data refresh: the NADAC file of 2026-12-02 (was 2026-11-04), 30,157 NDCs in 5,950 products (was
+  30,102 in 5,955), the FDA NDC Directory of 2026-12-02 and Medicare's negotiated price file of
+  2026-11-25 (was 2026-11-02), which adds the prices from 2028-01-01. Part D (data year 2024), the
+  Part B limits (October 2026 quarter) and the fee table (quarter ending September 2026) did not
+  change.
+- A card with a negotiated price lists every later price beside it, each from its own start
+  date ("Medicare's negotiated price from 2027-01-01: ...", then "... from 2028-01-01: ..."), and
+  never as today's price (decisions 81 and 82). The
+  line that said CMS had not posted the 2028 prices is gone; Xeljanz and Xolair, dropped before
+  CMS set a price, show none (decision 80).
+- Data refresh: the NADAC file of 2026-11-04 (was 2026-10-14), 30,102 NDCs in 5,955 products (was
+  30,031 in 5,936), and the FDA NDC Directory of 2026-11-06. Part D (data year 2024) and the Part B
+  limits (October 2026 quarter) did not change. Schema `openbill.drugs/4`; `data/drugs.json` is
+  about 75.5 MB (decision 57).
+- The masthead names the NADAC file and its date. A NADAC file is `stale` after 14 days and `out of
+  date` after 60, with a line not to rely on the price; the negotiated price file is stale after 92
+  days and the fee table after 183 (decision 57).
+- NADAC is called "Average invoice price (NADAC)" everywhere: a CMS survey average of retail
+  pharmacies' invoice prices, which leaves out off-invoice discounts (decision 58).
+- Medicare's figures are named for what they are, "Medicare Part D gross cost" with its year and
+  "Medicare Part B payment limit", and "Medicare's price is not your price." follows every Medicare
+  figure on every screen. Every Part B comparison is `estimated`, and an insulin pen under the
+  pump-insulin code has no Part B figure (decision 62).
+- The comparison is "How the two compare": a sentence naming both figures and both years, in
+  "times". It never says who keeps the difference; methodology.html says no public file does
+  (decision 59).
+- A start of 1 with nothing to say how much one package holds is a placeholder: the card shows the
+  price for 1 unit and asks for the amount on the label, with no multiple, no estimate and no paid
+  difference until then. 1,170 products (decision 63).
+- An oral tablet or capsule starts at FDA's package count when every NDC FDA lists gives one count
+  under 30, offered first, before 30, 60 and 90: 229 products (decision 64).
+- Part D joins 19,902 of 30,102 rows to 1,557 names (was 19,199 rows and 1,456 names), after six join
+  changes, each checked by hand (decision 68).
+- Search suggestions say what they are, and a different medicine is labelled as one; a suggestion
+  two edits away is offered only for words of 7 letters or more, so ADVIL no longer suggests ADVAIR.
+  A search with no match no longer says to try the generic name (decision 67).
 - Search lists the plain form first: "metformin", "amlodipine" and "naltrexone" start with the
   plain tablet, and strengths read in number order (sertraline 25, 50, 100). Release forms, vials
   and combinations follow, and naming one ("metformin er") still finds it first (decision 54).
@@ -89,17 +271,18 @@ Data refreshes are listed too, with the source dates they bring in.
   product's other strengths, forms and brands with their NADAC and Medicare figures per unit;
   where its NADAC price sits in each FDA class (`classStanding()`); for more than 6 NDCs, a
   labeler table and the dates its prices took effect. What every page shares (what NADAC and
-  Medicare measure, the spread, the cost-plus method, the starting quantity, the five honesty
-  rules) is now a link into methodology.html, and the questions answer only what the rest of
+  Medicare measure, how the two compare, the fee estimate's method, the starting quantity, the five
+  honesty rules) is now a link into methodology.html, and the questions answer only what the rest of
   the page does not. `node tools/uniqueness.mjs` measures it: the median page's own share of its
   prose went from 10.2% to 20.9% (10th percentile 7.2% to 13.6%), and the tests hold it to a floor.
 - Links into the website itself are checked against this commit's build of it, not the live
   deploy; the CI `links` job builds the pages first (decision 50).
 - The default card, the README and its screenshots show the showcase, ARIPIPRAZOLE 10 MG
-  TABLET at 30: pharmacies pay $3.35, Medicare Part D paid $46.50 (2024 average), 13.9×,
-  `estimated` (decision 45). They used to show metformin.
-- `data/drugs.json` is about 38 MB (was about 35 MB) with the pharmacologic classes. Every
-  other byte is unchanged.
+  TABLET at 30: average invoice price $3.71 in the NADAC file of 2026-12-02, Medicare Part D gross
+  cost for 2024 $46.50, 12.5 times, `estimated`; NADAC + median Medicaid fee $14.21 (decisions 45
+  and 57). They used to show metformin.
+- `data/drugs.json` grew from about 35 MB to about 38 MB with the pharmacologic classes, and to
+  about 75.5 MB with schema /4 (decision 57).
 - Starting quantity by dosage form: a product priced per EA starts at 30 only when it is an oral
   tablet or capsule (or lozenge or troche) by FDA's dosage form and route, or by its NADAC
   description when FDA does not list it; kits, pens, syringes, vials, patches, inhalers,
@@ -117,9 +300,56 @@ Data refreshes are listed too, with the source dates they bring in.
 - The preview images stay PNG (`og/<slug>.png`, `og/site.png`, `og:image:type` `image/png`).
   JPEG at quality 80 was tried and made them 14.4% larger (480.1 MiB against 419.5 MiB), so it
   was reverted (decision 48).
+- A name with no row in Part D's file now says "We found no row under this name … CMS shortens some
+  long names, and leaves out drugs with under 11 claims." It no longer calls the drug OTC or rare
+  (319 cards, decision 75).
+- NADAC explanation code 2 is shown as filed. Only code 4 counts as carried forward: 795 rows, down
+  from 851 (decision 76).
+- The page works out each Part D name's name-wide test when a card first needs it, not every name
+  at start (decision 78).
+- The page loads faster on a slow phone and no longer freezes while it loads: 1.07 MB gzipped
+  instead of 1.68 MB, the first card in 7.2 s instead of 11.5 s on slow 4G at 6× CPU, and no task
+  over 0.6 s; every card reads exactly as before (decision 78).
+- The archive descriptions in `.zenodo.json` and `CITATION.cff` use the stage 2 wording.
+- The wrong-price issue template names the figures with the card's own labels.
+- A Medicare negotiated price starts at the reader's own midnight: on the evening of 31 December in
+  US time zones the card no longer shows next year's price as today's (decision 81).
+- The README and its screenshots show the 2026-12-02 showcase: average invoice price $3.71, 12.5
+  times, NADAC + median Medicaid fee $14.21.
 
 ### Fixed
 
+- In dark mode, a printed list, a drug page's printed sheet and a printed card came out as pale text
+  on white paper. Every printed page now uses dark ink (decision 89).
+- A printed card no longer shows "Told a price?", "Add to my list" or "Other strengths, forms and
+  brands" (decision 89).
+- A tap at the bottom of a brand's link to its generic opens the generic's card, not the "What were
+  you quoted or charged?" box (decision 89).
+- Enter pressed in My list's "Add a medicine" box while the search was loading adds the medicine
+  once search is ready, as the main search box does (decision 89).
+- A list link too long to read whole says it had more medicines than a list can hold, with no count
+  of the part it never read (decision 89).
+- A list link with characters such as "!" or "," in its names comes back whole after the page
+  rewrites the address; it could lose rows on the next read (decision 89).
+- Screen readers hear "Use this number", "Other strengths, forms and brands (11)", "Help paying for
+  this" and "Sources and method" without a "+" or "−" after them (decision 89).
+- An amount you type that equals one end of a range by NDC says "the same, to the cent, as the low
+  end of" (or the high end), and a range whose ends show as one figure gives one difference: "$0.01
+  more", never "$0.01 to $0.01 more" (decision 89).
+- The fee estimate's working shows a NADAC total under half a cent as "<$0.01", never "$0.00"
+  (decision 89).
+- methodology.html's "What you were quoted or charged" example quotes the sentence the card says
+  (decision 89).
+- A drug page's questions at the counter name a generic only when its row links one. 41 pages no
+  longer name one: CMS lists no corresponding generic for 34 (EDLUAR 10 MG SL named a zolpidem
+  tablet that is swallowed), 5 have a figure no product matches (NEXIUM DR 20 MG named a store
+  brand), and 2 are biologics. 10 name the one whose prices match CMS's figure (MEDROL 4 MG, the
+  tablet, not the dose pack; decision 84).
+- A card's working ("30 × $72.1921665 per tablet") gives the unit price to as many decimals as it
+  takes to come to the total beside it; on 18 cards it was a cent off (decision 83).
+- One package code without the Medicare figure is "the other", in the singular: "The other's reason
+  is in Sources and method." (83 products; decision 83).
+- The methodology page says "Code 4 means", not "Codes 4 mean" (decision 83).
 - An arrow key pressed straight after typing stays in the search list; before, the list could be
   replaced under it and the focus lost.
 - Selecting the search text by dragging past the edge of the box no longer closes the list.
@@ -183,8 +413,6 @@ Data refreshes are listed too, with the source dates they bring in.
   refused (decision 47).
 - A very long `&paid=` in a link no longer stops the card in WebKit and Firefox: `parsePaid()`
   refuses over-long text before any arithmetic.
-- The cost-plus fee cites the company's site for the $5.00 and KFF Health News (2023, $3 fee) for
-  the method only.
 - Drug pages: a counter question names a generic only when FDA lists the same form, route and
   strength; kit and injectable titles give the unit price; the Part D figure is described as an
   all-strength average with "Medicare's price is not your price."; the preview cards' quantity,
@@ -192,6 +420,36 @@ Data refreshes are listed too, with the source dates they bring in.
 - The Pages build job has read-only permissions and a started deploy is never cancelled; the
   preview renderer runs with JavaScript off; `--out` is emptied only when it holds the
   `.openbill-site` marker.
+- A brand's Part D note names the brand CMS averages under ("sold as Abilify"), not the generic.
+- Negotiated prices show 6 decimals everywhere, as CMS files them ($4.145072, not $4.14507).
+- The negotiated price's freshness line no longer says "file file".
+- Part B cards no longer name a plan or PBM as keeping the difference; Part B pays the provider
+  (decision 77).
+- A wholesale case or multi-pack names its inner unit: "For 1 carton: 60 grams", not "1 package"
+  (92 products, decision 77).
+- A Part D card whose negotiated price is only an alternate says in Sources and method why it shows
+  no multiple against it.
+- Sources and method gives "Not compared" for a negotiated price, and one line with the Part D and
+  Part B reasons for an NDC with no Medicare figure.
+- The chip legend gives the spec's meaning for each state, and each chip on the card points to it.
+  The FDA package chip's spoken name starts with its visible text.
+- A multiple under 0.01 is read out as "less than 0.01 times".
+- A brand search that lists the generic's products says that first to a screen reader.
+- Name-wide and time-gap cards no longer show the source line of a multiple they do not show.
+- The Effective row in Sources and method no longer ends with a stray quote.
+- Drug pages say "(the N NDCs differ)" once, and the questions to ask use the card's own words
+  ("with my insurance").
+- Old comments with retired phrases are gone from the page's inline script.
+- The negotiated price's freshness line says new files "come out when CMS adds, changes or ends a
+  price"; it said "files come out as CMS updates it".
+- 991 drug pages that show another strength's Medicare figure, but none of their own, now say
+  "Medicare's price is not your price." on the page (decision 81).
+- methodology.html no longer says some negotiated prices are not published yet; it names only the
+  reasons this build has.
+- The help page's description says its programs may help you pay; it said they may lower what you
+  pay, which the Payment Plan does not.
+- The $35 insulin figure's source line no longer says the limit runs only through 2026: the page
+  gives no dates, so it shows the day it was read.
 
 ## [0.1.0] - 2026-10-18
 

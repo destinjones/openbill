@@ -370,3 +370,17 @@ test('money.js does not use Intl or toLocaleString', async () => {
   const src = await readFile(new URL('../src/core/money.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /\bIntl\.|\.toLocaleString\b/);
 });
+
+// F3: a Medicare negotiated price is filed with six decimals and the card keeps all of them
+// (the spec's arith.mfp: "60 × $4.145072 per tablet").
+test('formatUnitPrice: maxDp keeps a source filed with more decimals', () => {
+  assert.equal(formatUnitPrice(4.145072, 6), '$4.145072');
+  assert.equal(formatUnitPrice(4.145072), '$4.14507');
+  assert.equal(formatUnitPrice(4.257193, 6), '$4.257193');
+  assert.equal(formatUnitPrice(1.5, 6), '$1.50');
+  assert.equal(formatUnitPrice(0.0000004, 6), '<$0.000001');
+  assert.equal(formatUnitPrice(0.000004), '<$0.00001');
+  assert.throws(() => formatUnitPrice(1, 1), /maxDp/);
+  assert.throws(() => formatUnitPrice(1, 11), /maxDp/);
+  assert.throws(() => formatUnitPrice(1, 2.5), /maxDp/);
+});

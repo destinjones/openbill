@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isIsoDate, daysBetween, isoDate, parsePeriod } from '../src/core/dates.js';
+import { isIsoDate, daysBetween, isoDate, localIsoDate, parsePeriod } from '../src/core/dates.js';
 
 test('isIsoDate accepts only real calendar dates', () => {
   for (const d of ['2026-10-14', '2024-02-29', '2000-02-29', '1999-12-31', '2026-01-01', '2026-04-30']) {
@@ -31,6 +31,23 @@ test('isoDate formats in UTC', () => {
   assert.throws(() => isoDate(new Date('nope')), TypeError);
   assert.throws(() => isoDate('2026-10-17'), TypeError);
   assert.throws(() => isoDate(null), TypeError);
+});
+
+// Decision 81 (review NUM-01): the negotiated price in force is judged on the reader's own calendar
+// date. Dates built from local fields read back the same in every time zone this test runs in.
+test('localIsoDate gives the device calendar date, not the UTC one', () => {
+  assert.equal(localIsoDate(new Date(2026, 11, 31, 20, 0, 0)), '2026-12-31');
+  assert.equal(localIsoDate(new Date(2026, 11, 31, 23, 59, 59)), '2026-12-31');
+  assert.equal(localIsoDate(new Date(2027, 0, 1, 0, 0, 0)), '2027-01-01');
+  assert.equal(localIsoDate(new Date(2024, 1, 29, 12)), '2024-02-29');
+  // The two calendars differ by the offset: the local date of an instant is the UTC date of the
+  // instant moved by the offset.
+  const d = new Date('2026-12-31T20:00:00-06:00');
+  const shifted = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  assert.equal(localIsoDate(d), isoDate(shifted));
+  assert.throws(() => localIsoDate(new Date('nope')), TypeError);
+  assert.throws(() => localIsoDate('2026-12-31'), TypeError);
+  assert.throws(() => localIsoDate(null), TypeError);
 });
 
 test('parsePeriod', () => {

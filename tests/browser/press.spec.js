@@ -24,19 +24,24 @@ import { linkRows } from '../../src/core/pack.js';
 import { groupProducts } from '../../src/core/search.js';
 import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple } from '../../src/core/rules.js';
 import { formatMoney } from '../../src/core/money.js';
+import { NOT_YOUR_PRICE } from '../../src/core/words.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const dataBytes = readFileSync(path.join(ROOT, 'data/drugs.json'));
 const doc = JSON.parse(dataBytes.toString('utf8'));
 const rows = linkRows(doc);
 const show = groupProducts(rows).find((p) => p.name === SHOWCASE.drug);
-const s = summarizeProduct(show.rows, defaultQuantity(show).qty, { partDContext: partDNameContext(rows) });
+// As the static pages call it (drugFacts() in src/build/drugpage.js): the fee table and the sources.
+const s = summarizeProduct(show.rows, defaultQuantity(show).qty, { partDContext: partDNameContext(rows), fees: doc.medicaid_dispensing_fees, sources: doc.sources });
 const WANT = {
   pharmacy: formatMoney(s.pack.min.value),
+  medicareLabel: s.reference.label,
   medicare: formatMoney(s.reference.pack.min.value),
-  spread: formatSpreadMultiple(s.spread.range.min.value),
+  spread: formatSpreadMultiple(s.compare.multiple.min.value),
+  words: s.compare.words,
+  f4: formatMoney(s.medicaid_fee.min.value),
 };
-const ACCENT = [179, 38, 30]; // the spread's red, #b3261e in src/site/reveal.css
+const ACCENT = [179, 38, 30]; // the multiple's red, #b3261e in src/site/reveal.css
 
 /** PNG size and colour type, from its IHDR. */
 function pngHeader(buf) {
@@ -93,13 +98,14 @@ test.describe('the press kit', () => {
       await expect(page.locator('[data-figure="pharmacy"]')).toHaveText(WANT.pharmacy);
       await expect(page.locator('[data-figure="medicare"]')).toHaveText(WANT.medicare);
       await expect(page.locator('[data-figure="spread"]')).toHaveText(WANT.spread);
+      await expect(page.locator('[data-figure="f4"]')).toHaveText(WANT.f4);
       expect(await page.locator('script').count()).toBe(0);
     }
     expect(errors).toEqual([]);
     expect(outside).toEqual([]);
   });
 
-  test('the clips: looping GIFs of 6 seconds at their stated sizes, under 3 MB, from the empty search box to the red spread', async () => {
+  test('the clips: looping GIFs of 6 seconds at their stated sizes, under 3 MB, from the empty search box to the red multiple', async () => {
     const sha = crypto.createHash('sha256').update(dataBytes).digest('hex');
     for (const l of Object.values(REVEAL_LAYOUTS)) {
       const buf = readFileSync(path.join(press, l.file));
@@ -112,11 +118,12 @@ test.describe('the press kit', () => {
       expect(g.frames.at(-1).delay, 'it holds at the end').toBeGreaterThanOrEqual(100);
       // The comment names the figures, the data's sha256 and the site.
       const c = g.comments.join(' ');
-      expect(c).toContain(`Pharmacies pay ${WANT.pharmacy}`);
-      expect(c).toContain(`Medicare Part D paid ${WANT.medicare}`);
-      expect(c).toContain(`the spread ${WANT.spread.replace('×', 'x')} (estimated)`);
+      expect(c).toContain(`Average invoice price (NADAC) ${WANT.pharmacy}`);
+      expect(c).toContain(`${WANT.medicareLabel} ${WANT.medicare}`);
+      expect(c).toContain(`how the two compare, ${WANT.words} (estimated)`);
+      expect(c).toContain(NOT_YOUR_PRICE);
       expect(c).toContain(`sha256 ${sha}`);
-      // The spread is the only red: none in the first frame, plenty in the last.
+      // The multiple is the only red: none in the first frame, plenty in the last.
       expect(nearAccent(g.frames[0].rgb)).toBe(0);
       expect(nearAccent(g.frames.at(-1).rgb)).toBeGreaterThan(500);
       if (l.still) {

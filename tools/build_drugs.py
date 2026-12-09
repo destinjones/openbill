@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build data/drugs.json (schema openbill.drugs/3) from tools/cache/. Never touches the network.
+"""Build data/drugs.json (schema openbill.drugs/4) from tools/cache/. Never touches the network.
 
 Inputs (each verified against its sha256 in tools/cache/manifest.json before anything is read):
   nadac          NADAC weekly file: one row per NDC in the newest weekly file.
@@ -18,6 +18,16 @@ Inputs (each verified against its sha256 in tools/cache/manifest.json before any
                  (row.part_b), and the labelers billing under each code.
   asp_limits     Part B payment limit file: part_b_codes (HCPCS -> payment limit, coinsurance),
                  one entry per code some row points to.
+  mfp            Medicare negotiated price file (the "maximum fair price"): row.mfp, by NDC-9 (the
+                 first 9 digits of the row's NDC-11), with every price row of that NDC-9 that does
+                 not end before it starts (in force, from a later January 1, or a row CMS lists
+                 with a start date and no price yet); which one applies on a date is for src/core.
+                 A row with neither a start date nor a price ("MFP not established") is counted
+                 and left out. mfp_without_nadac lists the NDC-9s no NADAC row has, with the reason.
+  medicaid_fees  CMS's state Medicaid reimbursement table (PDF), cached only to check that
+                 tools/sources/medicaid_dispensing_fees.csv, a hand transcription, is of that file:
+                 medicaid_dispensing_fees, one entry per state, DC and territory, as transcribed.
+                 No median or other figure is computed from it here.
 
 Part D publishes one figure per drug name and Part B one limit per HCPCS code, so those figures
 are written once, in tables keyed the way CMS keys them; facts that are per NDC stay on the row.
@@ -57,18 +67,20 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "tools" / "cache"
 MANIFEST = CACHE / "manifest.json"
 OUT = ROOT / "data" / "drugs.json"
-SCHEMA = "openbill.drugs/3"
+SCHEMA = "openbill.drugs/4"
 
 # Mirrors PRICE_STATES in src/core/provenance.js, which is canonical.
 FILED = "filed"
 
-SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk")
+SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk", "mfp", "medicaid_fees")
 SOURCE_NAMES = {
     "nadac": "CMS NADAC",
     "fda_ndc": "FDA NDC Directory",
     "partd": "Medicare Part D",
     "asp_limits": "Medicare Part B",
     "asp_crosswalk": "Medicare Part B crosswalk",
+    "mfp": "CMS Medicare negotiated price file",
+    "medicaid_fees": "CMS state Medicaid reimbursement table",
 }
 STALE_AFTER_DAYS = 14  # NADAC is weekly; two missed weeks means something is wrong upstream.
 # A share of NADAC rows rejected above this stops the build, before data/drugs.json is touched: a
@@ -76,16 +88,22 @@ STALE_AFTER_DAYS = 14  # NADAC is weekly; two missed weeks means something is wr
 MAX_REJECT_SHARE = 0.005
 
 # From the NADAC data dictionary, "Explanation Code" (data.medicaid.gov data dictionary
-# de58d5ec-4515-494e-ae3f-620200f72989, read 2026-10-17).
+# de58d5ec-4515-494e-ae3f-620200f72989, read 2026-10-17), with codes 1 and 2 as CMS's current
+# methodology gives them: the stage 2 wording spec's panel.code1 and panel.code2 (src/core/words.js;
+# tests/data.test.js checks the two texts agree). Code 1: the most recent monthly survey (fact
+# nadac-32). Code 2: the methodology says it is not currently used (nadac-17); the old "within 2%,
+# carried forward" meaning is from an out-of-date PDF (nadac-18), and that rule was removed from
+# 2024-04-17 (nadac-19), so a code-2 row is not counted as carried forward.
 EXPLANATION = {
-    "1": "calculated from the most recently completed pharmacy survey",
-    "2": "the latest survey was within 2% of the current NADAC, so the NADAC was carried forward from the previous file",
+    "1": "calculated from the most recent monthly survey",
+    "2": "CMS's methodology says this code is not currently used, but the file still carries it, so we show it as filed",
     "3": "the survey-based NADAC was adjusted for changes in published pricing, or after a help-desk inquiry",
     "4": "carried forward from the previous file",
     "5": "calculated based on package size",
     "6": "the CMS Covered Outpatient Drug Product File S/I/N drug category was not applied when grouping drugs for the calculation",
 }
-CARRIED_FORWARD = {"2", "4"}
+# Code 4 only: "The NADAC was carried forward from the previous file" (nadac-16).
+CARRIED_FORWARD = {"4"}
 
 NDC_RE = re.compile(r"^\d{11}$")
 PRICE_RE = re.compile(r"^\d+(\.\d+)?$")
@@ -137,6 +155,11 @@ def num(d: Decimal) -> int | float:
 def period_start(period: str) -> str:
     """Period data is effective from the start of its period (docs/ARCHITECTURE.md, Price records)."""
     return period.split("/")[0]
+
+
+def period_end(period: str) -> str:
+    """The last day of a period written start/end ("2024-01-01/2024-12-31" -> "2024-12-31")."""
+    return period.split("/")[-1]
 
 
 def ndc11_from_fda(code: str) -> str | None:
@@ -280,6 +303,82 @@ def build_nadac_rows(raw: list[dict], src: dict) -> tuple[dict[str, dict], list,
     return rows, rejected, duplicates
 
 
+# ------------------------------------------------------------ NADAC history (FX-04)
+
+# The time-gap test (owner call 4, method.rule.time_gap) asks whether an NDC, or its product's weekly
+# lower median, moved this many times or more across the weekly files of the yearly NADAC file. The
+# core applies it; the build stores each NDC's lowest and highest filed weekly value, and the weekly
+# values themselves only for products whose lower median could move that much.
+HISTORY_SERIES_FROM = Decimal(3)
+# A weekly file carries the week's price changes (nadac-31), so a week's As of Date and a rate's
+# Effective Date can differ; each history record keeps both.
+HISTORY_LOW_REASON = ("The lowest NADAC per unit filed for this NDC, in its current pricing unit, across the weekly files "
+                      "the yearly NADAC file stacks; as_of_date is that weekly file and effective_date the rate's own date.")
+HISTORY_HIGH_REASON = ("The highest NADAC per unit filed for this NDC, in its current pricing unit, across the weekly files "
+                       "the yearly NADAC file stacks; as_of_date is that weekly file and effective_date the rate's own date.")
+
+
+def read_nadac_history(path: Path, ndcs: set) -> dict[str, dict[str, tuple]]:
+    """NDC -> {weekly As of Date: (Effective Date, NADAC Per Unit as written, Pricing Unit)} for the
+    NDCs in ndcs, from the yearly file that stacks every weekly file of the year (nadac-28: the
+    2026 file holds 44 As of Dates; od-06: the history needs a build-time reduction). Within one
+    week the row with the latest Effective Date counts, the first in the file on a tie, as in
+    build_nadac_rows()."""
+    out: dict[str, dict[str, tuple]] = defaultdict(dict)
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            ndc = r["NDC"].strip()
+            if ndc not in ndcs:
+                continue
+            week, eff = iso(r["As of Date"]), iso(r["Effective Date"])
+            known = out[ndc].get(week)
+            if known is None or eff > known[0]:
+                out[ndc][week] = (eff, r["NADAC Per Unit"].strip(), r["Pricing Unit"].strip())
+    return out
+
+
+def history_points(row: dict, weeks_of: dict) -> list[tuple]:
+    """(week, effective date, NADAC per unit) for each week the NDC is priced in its current unit."""
+    pts = []
+    for week in sorted(weeks_of):
+        eff, value, unit = weeks_of[week]
+        v = positive(value)
+        if unit == row["unit"] and v is not None:
+            pts.append((week, eff, v))
+    return pts
+
+
+def history_block(row: dict, pts: list, src: dict, week_index: dict | None) -> dict:
+    """row.nadac_history: the first week, the lowest and highest filed weekly values (the earliest
+    week of each on a tie), and, when week_index is given, the weekly values as runs
+    [first week index, last week index, value] over sources.nadac.history.weeks."""
+    lo = min(pts, key=lambda p: (p[2], p[0]))
+    hi = min(pts, key=lambda p: (-p[2], p[0]))
+    out = {
+        "from": pts[0][0],
+        "low": record(num(lo[2]), "usd", HISTORY_LOW_REASON, {**src, "as_of_date": lo[0]}, lo[1], row["unit"], source_key="nadac"),
+        "high": record(num(hi[2]), "usd", HISTORY_HIGH_REASON, {**src, "as_of_date": hi[0]}, hi[1], row["unit"], source_key="nadac"),
+    }
+    if week_index is not None:
+        runs = []
+        for week, _, v in pts:
+            i = week_index[week]
+            if runs and runs[-1][1] == i - 1 and runs[-1][2] == v:
+                runs[-1][1] = i
+            else:
+                runs.append([i, i, v])
+        out["series"] = [[a, b, num(v)] for a, b, v in runs]
+    return out
+
+
+def needs_series(points_by_ndc: list) -> bool:
+    """Could the lower median of a product's NDCs move HISTORY_SERIES_FROM times or more? Only when
+    it has two or more priced NDCs and its highest weekly value is that many times its lowest (a
+    single NDC's median is its own series, which low and high already settle)."""
+    vals = [v for pts in points_by_ndc for _, _, v in pts]
+    return sum(1 for pts in points_by_ndc if pts) >= 2 and max(vals) >= HISTORY_SERIES_FROM * min(vals)
+
+
 # ============================================================ FDA NDC Directory
 
 FDA_ENCODING = "cp1252"  # product.txt is not valid UTF-8; Windows-1252 decodes every byte
@@ -357,16 +456,37 @@ def load_identities(path: Path) -> tuple[dict[str, dict], dict[str, dict], dict]
         elif len(cands) > 1:
             ambiguous.add(n)
     rx_forms: dict[tuple, set] = defaultdict(set)
+    # The same table with the two corrections of the 2026-11 join review (JOIN_CHANGES
+    # "rx_forms_by_substance"): a record whose nonproprietary name leaves out one of its own
+    # active substances is not counted under that name, and a record in RELEASE_FORM_EXCEPTIONS
+    # counts in the release family its own label states.
+    rx_forms_checked: dict[tuple, set] = defaultdict(set)
     # Release families FDA lists under each prescription proprietary name (name tokens before the
     # strength), so a trade name whose every product is extended release can be told apart from
     # one FDA also lists as immediate release (Exelon capsules and the Exelon patch).
     rx_name_forms: dict[tuple, set] = defaultdict(set)
     for pr in products.values():
         if "PRESCRIPTION" in pr["PRODUCTTYPENAME"]:
-            rx_forms[(ingredients(pr["NONPROPRIETARYNAME"]), pr["ROUTENAME"].strip())].add(mr_class(pr["DOSAGEFORMNAME"]))
+            key = (ingredients(pr["NONPROPRIETARYNAME"]), pr["ROUTENAME"].strip())
+            rx_forms[key].add(mr_class(pr["DOSAGEFORMNAME"]))
+            if not names_fewer_substances(pr):
+                rx_forms_checked[key].add(release_family(pr))
             pname = " ".join(x for x in (pr["PROPRIETARYNAME"].strip(), pr["PROPRIETARYNAMESUFFIX"].strip()) if x)
             if pname:
                 rx_name_forms[trade_base(pname)].add(mr_class(pr["DOSAGEFORMNAME"]))
+    # NDC-11 -> the earliest STARTMARKETINGDATE FDA's package file gives it (ISO), for the unit
+    # count of the Part D join: a package FDA lists as first marketed after the Part D data year
+    # cannot be in that year's average (pd-15: the spending is the year's aggregate; JOIN_CHANGES
+    # "unit_count_in_data_year").
+    starts: dict[str, str] = {}
+    for pk in packages:
+        n = ndc11_from_fda(pk["NDCPACKAGECODE"])
+        s = pk["STARTMARKETINGDATE"].strip()
+        if n is None or not re.match(r"^\d{8}$", s):
+            continue
+        s = f"{s[:4]}-{s[4:6]}-{s[6:]}"
+        if n not in starts or s < starts[n]:
+            starts[n] = s
     # FDA product records by product code (the first 9 digits of a 5-4-2 NDC-11). A NADAC NDC
     # that is not in package.txt (often an inner package, such as one pouch of a carton) can still
     # be a package of a listed product; its product record is used for matching only, never as
@@ -397,8 +517,38 @@ def load_identities(path: Path) -> tuple[dict[str, dict], dict[str, dict], dict]
             if n is not None and m != own and n[:9] == code:
                 inner_of[n].add(own)
     return ident, raw, {"products": len(products), "packages": len(packages), "bad_ndc": bad,
-                        "ambiguous": ambiguous, "pharm_ambiguous": pharm_ambiguous, "rx_forms": rx_forms, "rx_name_forms": rx_name_forms,
-                        "by_product_code": by_code, "inner_of": inner_of}
+                        "ambiguous": ambiguous, "pharm_ambiguous": pharm_ambiguous, "rx_forms": rx_forms,
+                        "rx_forms_checked": rx_forms_checked, "rx_name_forms": rx_name_forms,
+                        "by_product_code": by_code, "inner_of": inner_of, "starts": starts,
+                        "product_records": list(products.values())}
+
+
+# FDA product records whose DOSAGEFORMNAME leaves out the release form their own label states, read
+# 2026-11-08 from FDA's label API (https://api.fda.gov/drug/label.json?search=openfda.product_ndc:"<code>").
+# PRODUCTNDC -> (release family, what the label says). Used, with JOIN_CHANGES "rx_forms_by_substance",
+# in the rx_forms table, which asks "does FDA list an immediate-release product of this generic by
+# this route?", and as the product's own release family in that same check (PartD._unmarked_ok).
+RELEASE_FORM_EXCEPTIONS = {
+    "27241-256": ("DR", "Ajanta, ANDA217416: label 'Pantoprazole Sodium For Delayed-Release Oral Suspension'; FDA dosage form 'FOR SUSPENSION'"),
+    "60687-767": ("DR", "American Health Packaging, ANDA217416: label 'Pantoprazole Sodium For Delayed-Release Oral Suspension'; FDA dosage form 'FOR SUSPENSION'"),
+    "70756-018": ("DR", "Lifestar, ANDA215880: label 'Pantoprazole Sodium Delayed-release Tablets, USP'; FDA dosage form 'TABLET'"),
+    "70756-019": ("DR", "Lifestar, ANDA215880: label 'Pantoprazole Sodium Delayed-release Tablets, USP'; FDA dosage form 'TABLET'"),
+    "69097-531": ("DR", "Cipla, ANDA217458: label 'pantoprazole sodium for delayed-release oral suspension'; FDA dosage form 'SUSPENSION'"),
+}
+
+
+def release_family(pr: dict) -> str:
+    """The release family of an FDA product record: its dosage form's, or the one its label states
+    when it is in RELEASE_FORM_EXCEPTIONS."""
+    return RELEASE_FORM_EXCEPTIONS.get(pr["PRODUCTNDC"].strip(), (mr_class(pr["DOSAGEFORMNAME"]),))[0]
+
+
+def names_fewer_substances(pr: dict) -> bool:
+    """Does FDA's nonproprietary name list fewer ingredients than the record's own SUBSTANCENAME?
+    (64380-182 'Omeprazole/Sodium Bicarbonate' is listed with the nonproprietary name 'omeprazole'
+    and the substances OMEPRAZOLE; SODIUM BICARBONATE: it is not an omeprazole-only product.)"""
+    subs = [s for s in pr["SUBSTANCENAME"].split(";") if s.strip()]
+    return len(subs) > len(ingredients(pr["NONPROPRIETARYNAME"]))
 
 
 # PHARM_CLASSES lists a product's FDA Established Pharmacologic Classes and the other class
@@ -690,23 +840,93 @@ def family(rel: frozenset) -> str:
 
 # ============================================================ Part D
 
+def read_part_d_csv(src: dict) -> list[dict]:
+    """Every row of the Part D by-drug CSV (the 'Overall' rows and the per-maker rows), in file order."""
+    text = src["path"].read_bytes().decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(text, newline="")))
+    y = int(src["data_year"])
+    need = ["Brnd_Name", "Gnrc_Name", "Mftr_Name", f"Avg_Spnd_Per_Dsg_Unt_Wghtd_{y}", f"Tot_Clms_{y}", f"Outlier_Flag_{y}",
+            f"Tot_Spndng_{y}"]
+    if not rows or any(c not in rows[0] for c in need):
+        sys.exit(f"{src['file']}: missing Part D columns {need}")
+    return rows
+
+
+# Changes to the Part D join from the 2026-11 review (docs/DATA_SOURCES.md, "Part D join changes").
+# Every build applies all of them, and also runs the join with each one alone on the earlier rules,
+# printing the rows each one gains and loses (counts.part_d_join_changes).
+JOIN_CHANGES = {
+    # Ozempic and Wegovy: 2026 tablets made their 2024 names look mixed-unit (od-05: the file's
+    # latest year is 2024).
+    "unit_count_in_data_year": "the unit count of a Part D name leaves out a unit that only NDCs FDA lists from after the data year are priced in",
+    # Omeprazole DR: one omeprazole + bicarbonate record listed as 'omeprazole'; pantoprazole: five records
+    # whose dosage form leaves out the delayed release their label states.
+    "rx_forms_by_substance": "FDA's immediate-release check ignores a record whose nonproprietary name leaves out one of its substances, and reads the release form of the records in RELEASE_FORM_EXCEPTIONS from their label",
+    # Meloxicam, Timolol, Desvenlafaxine ER: a same-named '/PF', premix or micronized row made the name ambiguous.
+    "exact_generic_name": "when several Part D rows carry the product's name, the one whose generic name is exactly FDA's nonproprietary name is used",
+    # OxyContin, Rinvoq, Concerta, Nexium, Zenpep: CMS names one trade-name row without NADAC's release
+    # marker (Creon too, whose generic name then disagrees: FDA 'Pancrelipase', CMS 'Lipase/Protease/Amylase').
+    "trade_name_release_marker": "a brand NDC whose NADAC name carries a release marker joins CMS's one unmarked trade-name row of that name when FDA's dosage form confirms the release family and FDA's proprietary name is that name, unless FDA lists the NDC only from after the data year",
+    # Biktarvy, Genvoya, Odefsey, Stribild: CMS truncates the generic name ('Bictegrav'; as written
+    # in the CSV, which facts-plus has no fact for).
+    "trade_name_substance_prefix": "a trade-name row's generic name may abbreviate FDA's substance words (a 3+ letter prefix)",
+    # Humira, Dupixent, Skyrizi, Novolog Mix: presentations collapse to one base name.
+    "presentation_words": "when several trade-name rows share the product's base name, the one whose every word is in the NADAC description (most words wins) is used, unless the NADAC prices joined to it differ by PRESENTATION_PRICE_GAP or more",
+    # Betadine spray: an OTC NDC with no FDA record skipped the OTC monograph check.
+    "otc_needs_fda_record": "an OTC NDC with no FDA record (package or product code) never joins",
+}
+ALL_JOIN_CHANGES = frozenset(JOIN_CHANGES)
+# FDA (nonproprietary name, dosage form) pairs the "exact_generic_name" pick never applies to, because
+# FDA's nonproprietary name leaves out what tells CMS's rows apart. Reviewed 2026-11-08.
+EXACT_GENERIC_EXCEPTIONS = {
+    # FDA lists meloxicam capsules (5 and 10 mg) only from Lupin (ANDA209487) and ANI (ANDA211398),
+    # nonproprietary name "Meloxicam". CMS's 2024 maker rows put those two makers under 'Meloxicam,
+    # Submicronized' (Lupin Pharmaceu 16,614 claims, Novitium/Ani Ph 5,100) and neither among the 15
+    # makers of plain 'Meloxicam' (tablets, $0.0843 per unit). The pick would read 0.01x.
+    ("MELOXICAM", "CAPSULE"): "submicronized meloxicam capsules: CMS's 'Meloxicam, Submicronized' row, not 'Meloxicam'",
+    # Fentanyl citrate vials (Hospira "INJECTION, SOLUTION"; Hikma, Civica, Phlow "INJECTION"). CMS's
+    # 'Fentanyl Citrate|Fentanyl Citrate' has one maker, Teva USA (510 claims, 121.75 units a claim,
+    # $13.755870612 per unit); the vials' makers are under 'Fentanyl Citrate*|Fentanyl Citrate/PF'
+    # (Hospira/Pfizer* 11,288 claims, West-Ward/Hikma 4,222; 2.13 units a claim, $1.6108356862).
+    # FDA's name does not say preservative-free. The pick would read 7.82x NADAC's $1.75935 per mL.
+    ("FENTANYL CITRATE", "INJECTION, SOLUTION"): "fentanyl citrate vials: CMS's 'Fentanyl Citrate/PF' makers, not Teva's 'Fentanyl Citrate'",
+    ("FENTANYL CITRATE", "INJECTION"): "fentanyl citrate vials: CMS's 'Fentanyl Citrate/PF' makers, not Teva's 'Fentanyl Citrate'",
+    # Zoledronic acid 5 mg/100 mL bottles (Dr. Reddy's, Fresenius, Mylan, Meitheal). CMS's plain
+    # 'Zoledronic Acid' is the 4 mg/5 mL concentrate (5.07 units a claim, $21.578787773 per unit); all
+    # four makers are under 'Zoledronic Acid/Mannitol-Water' (99.83 units a claim, $1.5434558978).
+    # FDA names both "Zoledronic Acid". The pick would read 46.3x NADAC's $0.46565 per mL.
+    ("ZOLEDRONIC ACID", "INJECTION, SOLUTION"): "zoledronic acid 100 mL bottles: CMS's 'Zoledronic Acid/Mannitol-Water' row, not the concentrate's",
+    # Solu-Cortef vials (Pharmacia & Upjohn). CMS has 'Hydrocortisone Sod Succinate' (1,790 claims) and
+    # 'Hydrocortisone Sodium Succ/PF' (13,384), and FDA's name does not say preservative-free. Both rows
+    # count mL (10,275.5 and 100,019.85 units), while NADAC prices the vial: the pick, $12.01811396,
+    # would read 0.23x-0.49x of NADAC's $24.68317-$51.43208 per vial.
+    ("HYDROCORTISONE SODIUM SUCCINATE", "INJECTION, POWDER, FOR SOLUTION"): "Solu-Cortef: FDA's name does not say which of CMS's plain and '/PF' rows, and CMS counts mL where NADAC prices the vial",
+}
+# A Part D name reached through "presentation_words" keeps those rows only while the NADAC per-unit
+# prices of every NDC joined to it are within this factor (HUMULIN R 500 UNIT/ML KWIKPEN would join
+# Humulin R at 0.04x; a Humira 80 mg starter pen would join Humira Pen at 0.5x).
+PRESENTATION_PRICE_GAP = Decimal("1.5")
+
+
 class PartD:
     """Index of the 'Overall' rows (all manufacturers) of the Part D file for one data year."""
 
-    def __init__(self, src: dict, rx_forms: dict, rx_name_forms: dict | None = None):
+    def __init__(self, src: dict, rx_forms: dict, rx_name_forms: dict | None = None, rows: list[dict] | None = None,
+                 changes: frozenset = ALL_JOIN_CHANGES, late: dict | None = None):
         self.src = src
+        # NDC-11 -> FDA start-marketing date, for the NDCs FDA lists only from after the data year.
+        self.late = late or {}
         self.year = int(src["data_year"])
         self.rx_forms = rx_forms
         self.rx_name_forms = rx_name_forms or {}
-        text = src["path"].read_bytes().decode("utf-8-sig")
-        rows = list(csv.DictReader(io.StringIO(text, newline="")))
-        y = self.year
-        need = ["Brnd_Name", "Gnrc_Name", "Mftr_Name", f"Avg_Spnd_Per_Dsg_Unt_Wghtd_{y}", f"Tot_Clms_{y}", f"Outlier_Flag_{y}"]
-        if not rows or any(c not in rows[0] for c in need):
-            sys.exit(f"{src['file']}: missing Part D columns {need}")
+        self.changes = frozenset(changes)
+        rows = rows if rows is not None else read_part_d_csv(src)
         self.entries = []
+        # (Brnd_Name, Gnrc_Name) -> the name's per-maker rows, in file order.
+        self.makers: dict[tuple, list] = defaultdict(list)
         for r in rows:
             if r["Mftr_Name"] != "Overall":
+                self.makers[(r["Brnd_Name"], r["Gnrc_Name"])].append(r)
                 continue
             base, rel = name_split(r["Brnd_Name"])
             g = ingredients(r["Gnrc_Name"])
@@ -741,7 +961,10 @@ class PartD:
             return False
         if any(q["rel"] for q in self.by_gs.get(e["gs"], [])):
             return False
-        if not fda or mr_class(fda["DOSAGEFORMNAME"]) != family(R):
+        if not fda:
+            return False
+        own = release_family(fda) if "rx_forms_by_substance" in self.changes else mr_class(fda["DOSAGEFORMNAME"])
+        if own != family(R):
             return False
         forms = self.rx_forms.get((ingredients(fda["NONPROPRIETARYNAME"]), fda["ROUTENAME"].strip()))
         return bool(forms) and "" not in forms
@@ -898,19 +1121,61 @@ class PartD:
             return False
         return self.rx_name_forms.get(base) == {mr_class(fda["DOSAGEFORMNAME"])}
 
-    def match(self, row: dict, fda: dict | None) -> tuple[dict | None, str, str, str]:
-        """(Part D entry or None, basis, join path, reason code when unmatched)."""
+    def _other_form(self, names: list, ings: tuple, R: frozenset) -> dict | None:
+        """For a product no Part D row matched by name and release form: the Part D row with the most
+        claims that carries its name (NADAC or FDA proprietary base) or its generic name and salt in
+        another release form, or None when Part D has no row of that name in any form."""
+        seen = {}
+        for k in names:
+            for e in self.by_base.get(k, []) if k else []:
+                if e["rel"] != R:
+                    seen[id(e)] = e
+        for s in ings:
+            if s:
+                for e in self.by_gs.get(strip_ions(s), []):
+                    if e["rel"] != R and ions_agree(s, e["g"]):
+                        seen[id(e)] = e
+        if not seen:
+            return None
+        y = self.year
+        return max(seen.values(), key=lambda e: (positive(e["row"][f"Tot_Clms_{y}"]) or 0, part_d_key(e)))
+
+    def _by_words(self, by_name: dict, words: set) -> dict | None:
+        """Among several trade-name rows that share the product's base name (Humira, Humira Pen), the
+        one whose every brand-name word is in the NADAC description; the one with the most words when
+        several fit. None when none fits or the best fit is tied."""
+        if any(e["generic"] for e in by_name.values()):
+            return None
+
+        def toks(q):
+            return [ABBREV.get(t, t) for t in _toks(q["row"]["Brnd_Name"])]
+
+        fits = [q for q in by_name.values() if all(any(_close(t, w) for w in words) for t in toks(q))]
+        if not fits:
+            return None
+        most = max(len(toks(q)) for q in fits)
+        best = [q for q in fits if len(toks(q)) == most]
+        return best[0] if len(best) == 1 else None
+
+    def match(self, row: dict, fda: dict | None) -> tuple[dict | None, str, str, str, dict | None]:
+        """(Part D entry or None, basis, join path, reason code when unmatched, and when unmatched the
+        Part D entry the reason is about, or None)."""
+        C = self.changes
         base, R = name_split(row["name"])
+        if "otc_needs_fda_record" in C and row["otc"] and fda is None:
+            # With no FDA record the OTC monograph check below cannot run (BETADINE 5% SPRAY, OTC,
+            # joined a prescription Betadine row at 8.8x), and Part D leaves OTC drugs out (pd-05).
+            return None, "", "", "otc_no_fda_record", None
         fda_mr = mr_class(fda["DOSAGEFORMNAME"]) if fda else ""
         brand_release = False
         if fda_mr and fda_mr != family(R):
             if not self._brand_release_ok(row, fda, base, R):
-                return None, "", "", "release_form_conflict"
+                return None, "", "", "release_form_conflict", None
             brand_release = True
         if row["otc"] and fda and fda["MARKETINGCATEGORYNAME"].upper().startswith("OTC MONOGRAPH"):
             # Sold under an OTC monograph: OTC only, and Part D excludes OTC drugs, so any Part D
             # row of the same name is a different (prescription) product.
-            return None, "", "", "otc_monograph"
+            return None, "", "", "otc_monograph", None
         ing = ingredients(fda["NONPROPRIETARYNAME"]) if fda and fda["NONPROPRIETARYNAME"].strip() else frozenset()
         name_ing = ingredients(" ".join(base)) if base else frozenset()
         product_salts = salt_words(name_ing) | salt_words(ing)
@@ -922,7 +1187,7 @@ class PartD:
         if fda_name:
             fbase, frel = name_split(fda_name)
             if frel and frel != R:
-                return None, "", "", "release_form_conflict"
+                return None, "", "", "release_form_conflict", None
             if not row["otc"]:
                 names.append(fbase)
 
@@ -930,7 +1195,12 @@ class PartD:
             if e["generic"]:
                 ref = ingredients(fda["NONPROPRIETARYNAME"], True) if ing else ingredients(" ".join(base), True)
                 return same_substance(ref, ingredients(e["row"]["Gnrc_Name"], True))
-            return not ing or bool(substance_words(e["g"]) & substance_words(ing))
+            if not ing or substance_words(e["g"]) & substance_words(ing):
+                return True
+            # CMS cuts generic names to 30 characters ('Bictegrav/Emtricit/Tenofov Ala', 'Amoxicillin-
+            # Clavulanate Potass': as written in the CSV, no fact id): every substance word on each
+            # side must then be a 3+ letter prefix of one on the other.
+            return "trade_name_substance_prefix" in C and _words_close(substance_words(e["g"]), substance_words(ing))
 
         # 1. Exact product name (NADAC description, FDA proprietary name) with the same release markers.
         by_name = {}
@@ -938,39 +1208,63 @@ class PartD:
             for e in self.by_base.get(k, []) if k else []:
                 if e["rel"] == R:
                     by_name[id(e)] = e
+        path = "name"
+        if (not by_name and "trade_name_release_marker" in C and R and fda and not row["otc"] and row["rate_class"] != "G"
+                and fda_mr and fda_mr == family(R) and fda_name and trade_base(fda_name) == base):
+            # NADAC's name carries a release marker CMS's one row of that trade name does not
+            # (MYRBETRIQ ER 25 MG TABLET, Part D 'Myrbetriq'; OXYCONTIN ER, Part D 'Oxycontin'). FDA's
+            # dosage form confirms the family and FDA's proprietary name is the base.
+            only = self.by_base.get(base, [])
+            if len(only) == 1 and not only[0]["generic"] and not only[0]["rel"]:
+                if row["ndc"] in self.late:
+                    # A marked presentation FDA lists only from after the data year (OTEZLA XR, 2025)
+                    # cannot be in the unmarked 2024 row, which is then the other product.
+                    return None, "", "", "not_in_data_year", only[0]
+                by_name, path = {id(only[0]): only[0]}, "release_marker"
         if brand_release:
             # The release-form exception holds only for the one trade-name row it was granted for.
             only = self.by_base.get(base, [])
             if len(by_name) != 1 or next(iter(by_name.values())) is not only[0]:
-                return None, "", "", "release_form_conflict"
+                return None, "", "", "release_form_conflict", None
+        if (len(by_name) > 1 and "exact_generic_name" in C and ing
+                and (fda["NONPROPRIETARYNAME"].strip().upper(), fda["DOSAGEFORMNAME"].strip().upper()) not in EXACT_GENERIC_EXCEPTIONS):
+            # Several rows share the name (Meloxicam and 'Meloxicam, Submicronized'): the one whose
+            # generic name is exactly FDA's nonproprietary name, if there is exactly one.
+            same = [e for e in by_name.values() if e["g"] == ing]
+            if len(same) == 1:
+                by_name = {id(same[0]): same[0]}
+        if len(by_name) > 1 and "presentation_words" in C and row["rate_class"] != "G" and not row["otc"]:
+            pick = self._by_words(by_name, words)
+            if pick is not None:
+                by_name, path = {id(pick): pick}, "presentation"
         if len(by_name) > 1:
-            return None, "", "", "ambiguous_name"
+            return None, "", "", "ambiguous_name", None
         if by_name:
             e = next(iter(by_name.values()))
             if row["otc"] and e["generic"]:
                 # Part D excludes OTC drugs: a Part D row named by the generic name is the
                 # prescription product (ibuprofen 400-800 mg, not the 200 mg OTC tablet).
-                return None, "", "", "otc_generic_name"
+                return None, "", "", "otc_generic_name", e
             if not substance_ok(e):
-                return None, "", "", "generic_name_disagrees"
+                return None, "", "", "generic_name_disagrees", e
             e = self._presentation(e, words)
             if e is None:
-                return None, "", "", "ambiguous_presentation"
+                return None, "", "", "ambiguous_presentation", None
             e = self._family_presentation(e, row["name"])
             if e is None:
-                return None, "", "", "ambiguous_presentation"
+                return None, "", "", "ambiguous_presentation", None
             e = self._salt_resolve(e, product_salts, routes)
             if e is None:
-                return None, "", "", "ambiguous_salt"
+                return None, "", "", "ambiguous_salt", None
             if not substance_ok(e):
-                return None, "", "", "generic_name_disagrees"
+                return None, "", "", "generic_name_disagrees", e
             # basis names the kind of Part D row: "generic" when CMS's brand name is the generic
             # name itself, "brand" when it is a trade name.
-            return e, ("generic" if e["generic"] else "brand"), "name", ""
+            return e, ("generic" if e["generic"] else "brand"), path, "", None
         if row["otc"]:
-            return None, "", "", "otc_no_exact_name"
+            return None, "", "", "otc_no_exact_name", None
         if row["rate_class"] != "G":
-            return None, "", "", "no_brand_name"
+            return None, "", "", "no_brand_name", self._other_form(names, (ing, name_ing), R)
 
         # 2. Generic rows only: the generic name (FDA nonproprietary name, or the NADAC name),
         #    against Part D rows whose brand name is the generic name itself.
@@ -996,25 +1290,29 @@ class PartD:
             first = next(iter(cands.values()))
             fam = {id(q) for q in self._family(first)}
             if not set(cands) <= fam:
-                return None, "", "", "ambiguous_generic"
+                return None, "", "", "ambiguous_generic", None
             plain = [q for q in cands.values() if not self._extra_words(q)]
             e = self._family_presentation(plain[0], row["name"]) if len(plain) == 1 else None
             # Only a row whose presentation words the description names settles it; the plain row
             # is not picked by default, because the candidates were ambiguous to begin with.
             if e is None or not self._extra_words(e):
-                return None, "", "", "ambiguous_generic"
+                return None, "", "", "ambiguous_generic", None
             cands = {id(e): e}
         if not cands:
-            return None, "", "", "no_generic_name"
+            return None, "", "", "no_generic_name", self._other_form(names, (ing, name_ing), R)
         e = self._family_presentation(next(iter(cands.values())), row["name"])
         if e is None:
-            return None, "", "", "ambiguous_presentation"
+            return None, "", "", "ambiguous_presentation", None
         e = self._salt_resolve(e, product_salts, routes)
         if e is None:
-            return None, "", "", "ambiguous_salt"
-        return e, "generic", "generic_name", ""
+            return None, "", "", "ambiguous_salt", None
+        return e, "generic", "generic_name", "", None
 
 
+# Why the join gives a row no Part D figure, one code per row (row.part_d_unmatched.code). The
+# file leaves OTC drugs out (pd-05), a * after a brand name marks an average over routes (pd-18),
+# a dosage unit is the drug's smallest dispensable amount (pd-16) and the average is the data
+# year's, over every strength and form of the name (pd-04, pd-15).
 PART_D_UNMATCHED = {
     "release_form_conflict": "FDA's dosage form or name states a release form the NADAC description does not (or the reverse)",
     "ambiguous_name": "more than one Part D row carries this product name and release form",
@@ -1032,6 +1330,10 @@ PART_D_UNMATCHED = {
     "multi_route_no_identity": "the Part D name carries CMS's * (an average over several routes of administration) and this NDC has no FDA identity with a route, and no accepted FDA product record for its product code with one, so its route is unknown",
     "multi_route_minority": "the Part D name carries CMS's * (an average over several routes of administration) and this NDC's FDA route is not the one most NDCs joined to the name share",
     "multi_route_tie": "the Part D name carries CMS's * (an average over several routes of administration) and the NDCs joined to it split evenly between routes, so no route is shared by most of them",
+    "not_in_data_year": "FDA lists this NDC as first marketed after the Part D data year, so CMS's average for the name cannot include it, and its unit (or its release-marked presentation) is not the name's",
+    "presentation_price_gap": f"the Part D row was picked by its presentation words among several rows of the same base name, and the NADAC per-unit prices of the NDCs joined to it differ by "
+                              f"{PRESENTATION_PRICE_GAP} times or more, so the pick is not trusted",
+    "otc_no_fda_record": "OTC product with no FDA record, so the check that it is not sold under an OTC monograph cannot run (Part D excludes OTC drugs)",
 }
 
 
@@ -1213,6 +1515,20 @@ def part_d_entry(e: dict, basis: str, unit: str, pd: PartD, mix: str | None = No
             src, eff, "claim", period, source_key="partd",
         )
     entry["outlier"] = outlier
+    # FX-05 rule d (owner call 1) compares the name's average with its makers'. The file gives one
+    # row per maker under each name besides 'Overall' (pd-14, pd-17: each is a claims-weighted
+    # average per dosage unit). Kept compact, in file order, as [Mftr_Name, claims, average per unit],
+    # the columns sources.partd.maker_columns names; a maker with no claims or no average in the year
+    # is left out and counted in makers_skipped.
+    makers, skipped = [], 0
+    for m in pd.makers.get((r["Brnd_Name"], r["Gnrc_Name"]), ()):
+        c, a = positive(m[f"Tot_Clms_{y}"]), positive(m[f"Avg_Spnd_Per_Dsg_Unt_Wghtd_{y}"])
+        if c is None or a is None:
+            skipped += 1
+            continue
+        makers.append([m["Mftr_Name"], num(c), num(a)])
+    entry["makers"] = makers
+    entry["makers_skipped"] = skipped
     return entry
 
 
@@ -1520,6 +1836,234 @@ class PartB:
         return b, code_entry, ""
 
 
+# ============================================================ Medicare negotiated prices (MFP)
+
+# CMS's negotiation-program file: one row per NDC-11 and price row (fetch_mfp.py checks the shape).
+MFP_COLUMNS = [
+    "IPAY", "Selected Drug Name", "Active Ingredient Name or Active Moiety Name", "NDC-9", "NDC-11",
+    "XREF NDC-11", "HCPCS Code", "MFP Effective Date", "MFP End Date", "Single MFP per 30 DES",
+    "NDC-9 MFP per Unit Price", "HCPCS Code Dosage", "HCPCS Code Dosage Price", "HCPCS MFP Effective Date",
+    "HCPCS MFP End Date", "As of Date", "Type of Update", "Remarks",
+]
+MFP_ENCODING = "utf-8-sig"
+MFP_NDC9_RE = re.compile(r"^\d{5}-\d{4}$")
+MFP_PER_UNIT = "unit"
+MFP_PER_30DAY = "30-day equivalent supply"
+MFP_NO_NADAC = {
+    "other_ndc9_in_nadac": "the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug",
+    "drug_not_in_nadac": "the NADAC file has no row with any NDC-9 of this selected drug",
+}
+
+
+def mfp_price(s: str, where: str) -> Decimal | None:
+    """'$4.145072' or '$8,979.645026' -> Decimal; a blank cell -> None; anything else stops the build."""
+    s = (s or "").strip()
+    if not s:
+        return None
+    d = positive(s[1:] if s.startswith("$") else "x")
+    if d is None:
+        sys.exit(f"MFP {where}: price {s!r} is not a dollar amount; refusing to guess.")
+    return d
+
+
+def read_mfp(src: dict) -> tuple[dict[str, dict], dict]:
+    """The negotiation-program file, one entry per NDC-9 with every row that does not end before it starts.
+
+    Rows of one NDC-9 that differ only in the NDC-11, the cross-referenced NDC-11, the HCPCS
+    columns, the row's as-of date, type of update or remarks carry the same price and dates and
+    become one price entry. One NDC-9 may be listed under two IPAYs of the same drug (TRADJENTA:
+    2027, and 2028 when CMS renegotiated its price): the entry's ipay is the first, and each price
+    names its own. A row with no start date has no price either (fetch_mfp.py checks): CMS lists a
+    drug deselected before its price was set that way, and the row never applies. Which entry is
+    in force on a date is decided in src/core, not here.
+    Returns ({NDC-9 digits: entry}, file counts).
+    """
+    with zipfile.ZipFile(src["path"]) as z:
+        csvs = [n for n in z.namelist() if n.lower().endswith(".csv")]
+        if len(csvs) != 1:
+            sys.exit(f"{src['file']}: expected one CSV member, found {csvs}. Re-run fetch_mfp.py.")
+        text = z.read(csvs[0]).decode(MFP_ENCODING)
+    reader = csv.reader(io.StringIO(text, newline=""))
+    header = [c.strip() for c in next(reader, [])]
+    if header != MFP_COLUMNS:
+        sys.exit(f"{csvs[0]}: unexpected header {header}. Re-run fetch_mfp.py.")
+    rows = [dict(zip(MFP_COLUMNS, (c.strip() for c in r))) for r in reader if any(c.strip() for c in r)]
+    by9: dict[str, dict] = {}
+    void = undated = 0
+    void9: set[str] = set()
+    undated9: set[str] = set()
+    for i, r in enumerate(rows, start=2):
+        where = f"{csvs[0]} line {i}"
+        n9 = r["NDC-9"]
+        if not MFP_NDC9_RE.match(n9) or not r["NDC-11"].startswith(n9 + "-"):
+            sys.exit(f"{where}: NDC-9 {n9!r} / NDC-11 {r['NDC-11']!r} not in the file's shape. Re-run fetch_mfp.py.")
+        if not r["MFP Effective Date"]:
+            # "MFP not established": no dates, no price, so the row never applies.
+            if r["MFP End Date"] or r["Single MFP per 30 DES"] or r["NDC-9 MFP per Unit Price"]:
+                sys.exit(f"{where}: no MFP Effective Date, but an end date or a price; refusing to guess when it applies.")
+            undated += 1
+            undated9.add(n9)
+            continue
+        start = iso(r["MFP Effective Date"])
+        end = iso(r["MFP End Date"]) if r["MFP End Date"] else None
+        if end is not None and end < start:
+            # CMS's way of withdrawing a row (Deselect, End Date): it never applies.
+            void += 1
+            void9.add(n9)
+            continue
+        unit = mfp_price(r["NDC-9 MFP per Unit Price"], where)
+        day30 = mfp_price(r["Single MFP per 30 DES"], where)
+        if (unit is None) != (day30 is None):
+            sys.exit(f"{where}: one negotiated price is blank and the other is not; refusing to pick one.")
+        key = n9.replace("-", "")
+        ipay = int(r["IPAY"])
+        e = by9.setdefault(key, {"ndc9": n9, "selected_drug": r["Selected Drug Name"],
+                                 "ingredient": r["Active Ingredient Name or Active Moiety Name"] or None,
+                                 "ipay": ipay, "ndc11": set(), "prices": {}})
+        if (e["selected_drug"], e["ingredient"] or "") != (r["Selected Drug Name"], r["Active Ingredient Name or Active Moiety Name"]):
+            sys.exit(f"{where}: NDC-9 {n9} is listed under two selected drugs; refusing to pick one.")
+        e["ipay"] = min(e["ipay"], ipay)
+        e["ndc11"].add(r["NDC-11"].replace("-", ""))
+        if e["prices"].setdefault((start, end, unit, day30), ipay) != ipay:
+            sys.exit(f"{where}: NDC-9 {n9} has the same price and dates under two IPAYs; refusing to pick one.")
+    # One NDC-9 must never have two different prices for the same day.
+    for key, e in by9.items():
+        spans = sorted(e["prices"], key=lambda p: (p[0], p[1] or "9999-12-31"))
+        for a, b in zip(spans, spans[1:]):
+            if a[1] is None or b[0] <= a[1]:
+                sys.exit(f"MFP NDC-9 {e['ndc9']}: rows from {a[0]} and {b[0]} overlap with different prices or dates; refusing to pick one.")
+        e["prices"] = [(*p, e["prices"][p]) for p in spans]
+    counts = {"file_rows": len(rows), "void_rows": void, "undated_rows": undated, "ndc9": len(by9),
+              "ndc9_void_only": len({n.replace("-", "") for n in void9} - set(by9)),
+              "ndc9_undated_only": len({n.replace("-", "") for n in undated9} - set(by9))}
+    return by9, counts
+
+
+def mfp_block(e: dict, src: dict, ndc: str | None) -> dict:
+    """An NDC-9's negotiated prices as written in data/drugs.json (on a row, or in mfp_without_nadac)."""
+    prices = []
+    for start, end, unit, day30, ipay in e["prices"]:
+        p = {"effective_date": start, "end_date": end}
+        span = f"from {start} to {end}" if end else f"from {start}, with no end date in the file"
+        if unit is not None:
+            p["unit_price"] = record(
+                num(unit), "usd",
+                f"Medicare negotiated price (maximum fair price) per unit for NDC-9 {e['ndc9']} ({e['selected_drug']}), "
+                f"{span}: column 'NDC-9 MFP per Unit Price' of CMS's negotiated price file. The file does not name the unit. "
+                f"Selected for initial price applicability year {ipay}.",
+                src, start, MFP_PER_UNIT, source_key="mfp")
+            p["price_30day"] = record(
+                num(day30), "usd",
+                f"Medicare negotiated price (maximum fair price) for a 30-day equivalent supply of {e['selected_drug']}, "
+                f"NDC-9 {e['ndc9']}, {span}: column 'Single MFP per 30 DES'. It is not the price of a package.",
+                src, start, MFP_PER_30DAY, source_key="mfp")
+        prices.append(p)
+    b = {"ndc9": e["ndc9"], "selected_drug": e["selected_drug"], "ingredient": e["ingredient"], "ipay": e["ipay"]}
+    if ndc is not None:
+        b["ndc11_listed"] = ndc in e["ndc11"]
+    b["prices"] = prices
+    return b
+
+
+# ============================================================ Medicaid dispensing fees (hand transcription)
+
+FEES_CSV_NAME = "tools/sources/medicaid_dispensing_fees.csv"  # as sources.medicaid_fees.transcription names it
+FEES_CSV = ROOT / FEES_CSV_NAME
+FEE_FIELDS = ["jurisdiction", "type", "fee_low", "fee_high", "tiered", "fee_text", "nadac_named", "nadac_basis", "formula", "page", "note"]
+FEE_TYPES = {"state", "DC", "territory"}
+FEE_RE = re.compile(r"^\d+\.\d\d$")
+FEE_PAGE_RE = re.compile(r"^\d+(?:-\d+)?$")
+FEE_HEADER_RE = re.compile(r"^#\s*([a-z][a-z0-9_]*):\s*(.*?)\s*$")
+FEE_PER = "prescription"
+
+
+def read_fees(src: dict, path: Path | None = None) -> tuple[dict[str, str], list[dict]]:
+    """(header, rows) of tools/sources/medicaid_dispensing_fees.csv, checked against the cached PDF.
+
+    The figures are a person's transcription of the PDF; the build refuses to run when the cached
+    PDF is not the file the header names (another quarter, or the same name with other bytes).
+    """
+    path = path or FEES_CSV
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    header: dict[str, str] = {}
+    for line in lines:
+        if not line.startswith("#"):
+            break
+        m = FEE_HEADER_RE.match(line.rstrip("\n"))
+        if m:
+            header[m.group(1)] = m.group(2)
+    for k in ("source_file", "quarter_ending", "effective_date", "posted_date", "sha256", "bytes"):
+        if not header.get(k):
+            sys.exit(f"{path.name}: the header has no {k}.")
+    if (header["source_file"], header["sha256"], header["bytes"]) != (src["file"], src["sha256"], str(src["bytes"])):
+        sys.exit(f"{path.name} was transcribed from {header['source_file']} (sha256 {header['sha256'][:12]}...), "
+                 f"the cache holds {src['file']} (sha256 {src['sha256'][:12]}...). Transcribe the new table first.")
+    if header["posted_date"] != src.get("as_of_date"):
+        sys.exit(f"{path.name} says CMS posted the table on {header['posted_date']}, the manifest says {src.get('as_of_date')}.")
+    dt.date.fromisoformat(header["effective_date"])
+    body = "".join(line for line in lines if not line.startswith("#"))
+    reader = csv.DictReader(io.StringIO(body, newline=""))
+    if reader.fieldnames != FEE_FIELDS:
+        sys.exit(f"{path.name}: columns {reader.fieldnames}, expected {FEE_FIELDS}.")
+    rows = list(reader)
+    seen = set()
+    for r in rows:
+        j = r["jurisdiction"]
+        bad = []
+        if not j or j in seen:
+            bad.append("a blank or repeated jurisdiction")
+        seen.add(j)
+        if r["type"] not in FEE_TYPES:
+            bad.append(f"type {r['type']!r}")
+        if r["tiered"] not in ("yes", "no") or r["nadac_named"] not in ("yes", "no", "partial"):
+            bad.append("tiered or nadac_named is not one of its words")
+        if not FEE_PAGE_RE.match(r["page"]):
+            bad.append(f"page {r['page']!r}")
+        if bool(r["fee_low"]) != bool(r["fee_high"]):
+            bad.append("one fee is blank and the other is not")
+        elif r["fee_low"]:
+            if not (FEE_RE.match(r["fee_low"]) and FEE_RE.match(r["fee_high"])):
+                bad.append("a fee is not dollars and cents")
+            elif Decimal(r["fee_low"]) > Decimal(r["fee_high"]) or Decimal(r["fee_low"]) <= 0:
+                bad.append("fee_low is above fee_high, or not above zero")
+            elif (r["fee_low"] != r["fee_high"]) != (r["tiered"] == "yes"):
+                bad.append("the tiered flag disagrees with the two fees")
+            if not r["fee_text"]:
+                bad.append("a fee with no fee_text")
+        elif not r["formula"]:
+            bad.append("no fee and no formula")
+        if bad:
+            sys.exit(f"{path.name}, {j or '?'}: " + "; ".join(bad) + ".")
+    return header, rows
+
+
+def fee_entries(header: dict, rows: list[dict], src: dict) -> dict[str, dict]:
+    """medicaid_dispensing_fees: one entry per jurisdiction, keyed by its name, as transcribed."""
+    out = {}
+    q = header["quarter_ending"]
+    eff = header["effective_date"]
+    for r in rows:
+        j = r["jurisdiction"]
+        e = {"jurisdiction": j, "type": r["type"], "tiered": r["tiered"] == "yes"}
+        if r["fee_low"]:
+            for k, which in (("fee_low", "lowest"), ("fee_high", "highest")):
+                what = (f"the {which} standard retail tier" if r["tiered"] == "yes" else "the standard retail fee")
+                e[k] = record(
+                    num(Decimal(r[k])), "usd",
+                    f"{j}'s Medicaid professional dispensing fee for a fee-for-service fill, {what}, per CMS's table of state "
+                    f"Medicaid reimbursement for the quarter ending {q} (PDF page {r['page']}), transcribed by hand. "
+                    "It is the fee the state plan sets for Medicaid fee-for-service fills; it is not a cash price.",
+                    src, eff, FEE_PER, source_key="medicaid_fees")
+        e["fee_text"] = r["fee_text"] or None
+        e["formula"] = r["formula"] or None
+        e["nadac_named"] = r["nadac_named"]
+        e["nadac_basis"] = r["nadac_basis"] or None
+        e["page"] = r["page"]
+        e["note"] = r["note"] or None
+        out[j] = e
+    return out
+
+
 # ============================================================ build
 
 def write_json(doc_head: dict, tables: dict[str, dict], rows: list[dict]) -> None:
@@ -1611,6 +2155,53 @@ def write_samples(out_rows: list[dict], pd_reasons: dict, pb_rows: list[dict], f
     return [str(d / "part_d_sample.tsv"), str(d / "part_b_sample.tsv")]
 
 
+def fda_name_table(products: list[dict]) -> dict[str, list]:
+    """PROPRIETARYNAME (upper case, spaces folded) -> the distinct NONPROPRIETARYNAMEs FDA lists under
+    it, each as FDA most often writes it, for human prescription product records whose
+    proprietary name is not their nonproprietary name. Sorted, so the table is the same every build."""
+    spell: dict[str, Counter] = defaultdict(Counter)
+    names: dict[str, set] = defaultdict(set)
+    for pr in products:
+        if pr["PRODUCTTYPENAME"].strip() not in FDA_NAME_TYPES:
+            continue
+        brand = " ".join(pr["PROPRIETARYNAME"].split()).upper()
+        generic = " ".join(pr["NONPROPRIETARYNAME"].split())
+        if not brand or not generic or brand == generic.upper():
+            continue
+        spell[generic.upper()][generic] += 1
+        names[brand].add(generic.upper())
+    best = {g: min(c.items(), key=lambda kv: (-kv[1], kv[0]))[0] for g, c in spell.items()}
+    return {b: sorted(best[g] for g in gs) for b, gs in sorted(names.items())}
+
+
+FDA_NAME_TYPES = {"HUMAN PRESCRIPTION DRUG"}
+PART_D_TOP_N = 100
+
+
+def part_d_top(pd: PartD, run: dict, n: int) -> dict:
+    """The n Part D Overall rows with the most claims and the n with the most spending in the data
+    year (Tot_Clms, Tot_Spndng: pd-15, the year's aggregate): [key, claims, spending, NADAC rows
+    joined, {code: NADAC rows the join refused for it}]."""
+    y = pd.year
+    joined, refused = Counter(), defaultdict(Counter)
+    for e, *_ in run["joined"].values():
+        joined[part_d_key(e)] += 1
+    for code, about, _ in run["unmatched"].values():
+        if about is not None:
+            refused[part_d_key(about)][code] += 1
+
+    def line(e):
+        k = part_d_key(e)
+        return [k, num(positive(e["row"][f"Tot_Clms_{y}"]) or Decimal(0)), num(positive(e["row"][f"Tot_Spndng_{y}"]) or Decimal(0)),
+                joined[k], dict(sorted(refused[k].items()))]
+
+    def top(col):
+        return [line(e) for e in sorted(pd.entries, key=lambda e: (-(positive(e["row"][col]) or Decimal(0)), part_d_key(e)))[:n]]
+
+    return {"n": n, "columns": ["key", f"Tot_Clms_{y}", f"Tot_Spndng_{y}", "rows_joined", "rows_refused_by_code"],
+            "by_claims": top(f"Tot_Clms_{y}"), "by_spending": top(f"Tot_Spndng_{y}")}
+
+
 def check_reject_share(rejected: list[tuple[str, str]], total: int) -> None:
     """Stop the build when more than MAX_REJECT_SHARE of the week's NADAC rows were rejected."""
     if len(rejected) <= MAX_REJECT_SHARE * total:
@@ -1632,15 +2223,17 @@ def build() -> int:
     check_reject_share(rejected, len(raw))
 
     identities, fda_raw, fda_info = load_identities(S["fda_ndc"]["path"])
-    pd = PartD(S["partd"], fda_info["rx_forms"], fda_info["rx_name_forms"])
+    pd_csv = read_part_d_csv(S["partd"])
     pb = PartB(S["asp_limits"], S["asp_crosswalk"])
+    pd_end = period_end(S["partd"]["period"])
+    # NDCs FDA lists only from after the Part D period (JOIN_CHANGES "unit_count_in_data_year").
+    late = {n: d for n, d in fda_info["starts"].items() if n in rows and d > pd_end}
 
-    pd_reasons: dict[str, str] = {}
-    pd_hits: dict[int, list] = defaultdict(list)
-    pd_unmatched = Counter()
     pb_unmatched = Counter()
+    pb_reason: dict[str, str] = {}
     pb_codes: dict[str, dict] = {}
-    by_code_rows = by_code_matched = 0
+    fda_for: dict[str, tuple] = {}
+    by_code_rows = 0
     # (NADAC description, product code) pairs with at least one NDC FDA lists exactly.
     listed = {(r["name"], n[:9]) for n, r in rows.items() if n in identities}
     for ndc, row in rows.items():
@@ -1657,115 +2250,273 @@ def build() -> int:
                 # The route of that same accepted record: a * name's route split may use it.
                 row["_code_route"] = blank_to_none(fda["ROUTENAME"])
                 row["_code_product_ndc"] = fda["PRODUCTNDC"].strip()
-        e, basis, path, code = pd.match(row, fda)
-        if from_code and e is not None:
-            row["_pd_by_code"] = True
-        if e is not None:
-            pd_hits[id(e)].append((row, e, basis, path))
-        else:
-            pd_reasons[ndc] = PART_D_UNMATCHED[code]
-            pd_unmatched[code] += 1
+        fda_for[ndc] = (fda, from_code)
         b, code_entry, why = pb.block(row, row["identity"])
         row["part_b"] = b
         if b is None:
             pb_unmatched[why] += 1
+            pb_reason[ndc] = why
             continue
         # One entry per HCPCS code. Every row that joins a code must describe it identically.
         known = pb_codes.setdefault(b["hcpcs"], code_entry)
         if known != code_entry:
             sys.exit(f"HCPCS {b['hcpcs']}: rows describe the code differently (e.g. NDC {ndc}); refusing to pick one.")
 
-    # CMS's "dosage unit" is not stated per drug. When NADAC prices the NDCs that joined one
-    # Part D name in more than one unit (capsules per EA, the solution per ML), CMS's average
-    # mixes units. Only NDCs in a unit that covers at least MAJORITY_UNIT_SHARE of those NDCs
-    # get the figure, with the mix stated; the others get none.
-    # part_d_names holds one entry per Part D row that at least one NDC references, priced per the
-    # NADAC unit those NDCs share (at most one unit can cover MAJORITY_UNIT_SHARE of them).
-    # A Part D name CMS marks with * averages several routes of administration. Only NDCs with a
-    # known FDA route that every NDC joined to the name shares keep it (docs/ARCHITECTURE.md): the
-    # route of the row's FDA identity, or, for an NDC whose package is not in the Directory, the
-    # route of the product-code record product_code_fda() accepted for it above.
-    # The unit rule below still counts every NDC the name join matched: it is about what CMS's
-    # average mixes, and dropping NDCs of other routes here does not change CMS's average.
-    pd_names: dict[str, dict] = {}
-    route_notes: dict[int, str] = {}
-    all_units = {k: Counter(row["unit"] for row, _, _, _ in hits) for k, hits in pd_hits.items()}
-    route_from_used = Counter()  # rows whose * route split used the product-code route, by outcome
-    for k in list(pd_hits):
-        hits = pd_hits[k]
-        if "*" not in hits[0][1]["row"]["Brnd_Name"]:
-            continue
-        kept, dropped, route = star_route_split(hits)
-        for row, why in dropped:
-            pd_reasons[row["ndc"]] = PART_D_UNMATCHED[why]
-            pd_unmatched[why] += 1
-            row.pop("_pd_by_code", None)
-            if why != "multi_route_no_identity" and row["identity"] is None:
-                route_from_used[why] += 1
-        if kept:
-            pd_hits[k] = kept
-            units, total = all_units[k], sum(all_units[k].values())
-            joined = [row for row, _, _, _ in kept if units[row["unit"]] / total >= MAJORITY_UNIT_SHARE]
-            route_notes[k] = star_route_note(route, len(kept), joined, len(hits))
-        else:
-            del pd_hits[k]
-    for k, hits in pd_hits.items():
-        units = all_units[k]
-        total = sum(units.values())
-        for row, e, basis, path in hits:
-            share = units[row["unit"]] / total
-            mix = route_notes.get(k)
-            if len(units) > 1:
-                others = ", ".join(f"{n} per {u}" for u, n in sorted(units.items()) if u != row["unit"])
-                unit_mix = f"{units[row['unit']]} of {total} NADAC NDCs joined to this name are priced per {row['unit']} ({others}): CMS's average mixes those units."
-                mix = f"{mix} {unit_mix}" if mix else unit_mix
-            entry = part_d_entry(e, basis, row["unit"], pd, mix) if share >= MAJORITY_UNIT_SHARE else None
-            if entry:
-                key = part_d_key(e)
-                known = pd_names.setdefault(key, entry)
-                if known != entry:
-                    sys.exit(f"Part D {key}: joined NDCs need different entries (e.g. NDC {row['ndc']}); refusing to pick one.")
-                row["part_d"] = {"key": key, "basis": basis}
-                if row.pop("_route_from", None) == ROUTE_FROM_PRODUCT:
-                    # This join depends on the route of the FDA product record: say so on the row.
-                    # product_ndc is FDA's own PRODUCTNDC ("50268-662"), so a reader can find the record;
-                    # inner_of lists the FDA packages of that product whose description prints this NDC
-                    # as an inner unit ([] when none does).
-                    row["part_d"].update(route_from=ROUTE_FROM_PRODUCT, route=row["_code_route"],
-                                         product_ndc=row["_code_product_ndc"],
-                                         inner_of=sorted(fda_info["inner_of"].get(row["ndc"], ())))
-                    route_from_used["joined"] += 1
-                row["_pd_path"] = path
+    def part_d_run(changes: frozenset) -> dict:
+        """The Part D join of every row under the given JOIN_CHANGES: {"joined": NDC -> (Part D
+        entry, basis, join path, part_d_names entry, name id), "unmatched": NDC -> (code, the Part D
+        entry the code is about or None, extra facts), ...}."""
+        pd = PartD(S["partd"], fda_info["rx_forms_checked" if "rx_forms_by_substance" in changes else "rx_forms"],
+                   fda_info["rx_name_forms"], pd_csv, changes, late)
+        hits: dict[int, list] = defaultdict(list)
+        unmatched: dict[str, tuple] = {}
+        for ndc, row in rows.items():
+            row.pop("_route_from", None)
+            e, basis, path, code, about = pd.match(row, fda_for[ndc][0])
+            if e is not None:
+                hits[id(e)].append((row, e, basis, path))
             else:
-                row.pop("_pd_by_code", None)
-                if row.pop("_route_from", None) == ROUTE_FROM_PRODUCT:
-                    route_from_used["mixed_units" if share < MAJORITY_UNIT_SHARE else "no_value"] += 1
-                code = "mixed_units" if share < MAJORITY_UNIT_SHARE else "no_value"
-                pd_reasons[row["ndc"]] = PART_D_UNMATCHED[code]
-                pd_unmatched[code] += 1
+                unmatched[ndc] = (code, about, {})
+        # CMS's "dosage unit" is not stated per drug (pd-16 defines it only in general). When NADAC prices the NDCs that joined one
+        # Part D name in more than one unit (capsules per EA, the solution per ML), CMS's average
+        # mixes units. Only NDCs in a unit that covers at least MAJORITY_UNIT_SHARE of those NDCs
+        # get the figure, with the mix stated; the others get none.
+        # The unit rule counts every NDC the name join matched (it is about what CMS's average
+        # mixes, and dropping NDCs of other routes below does not change CMS's average), except NDCs
+        # in a unit that only NDCs FDA lists from after the data year have: CMS's average cannot mix
+        # in a unit nothing sold that year was priced in (Ozempic's 2026 tablets, per EA, beside its
+        # pens, per mL). A late NDC in a unit an earlier NDC also has still counts: most late NDCs
+        # are new packages or relabels of products sold that year (leaving every late NDC out turned
+        # 182 rows of Ibuprofen, Tretinoin, Nortriptyline and Colestipol mixed-unit). Only the count
+        # changes: a late NDC in the name's unit keeps the figure (withholding late NDCs outright
+        # drops about 2,000 joined rows).
+        units_of, late_left_out = {}, {}
+        for k, hs in hits.items():
+            rs = [h[0] for h in hs]
+            if "unit_count_in_data_year" in changes:
+                on_time = {r["unit"] for r in rs if r["ndc"] not in late}
+                if on_time:
+                    counted = [r for r in rs if r["unit"] in on_time]
+                    late_left_out[k] = len(rs) - len(counted)
+                    rs = counted
+            units_of[k] = Counter(r["unit"] for r in rs)
+        # A Part D name CMS marks with * averages several routes of administration (pd-18). Only NDCs with a
+        # known FDA route that every NDC joined to the name shares keep it (docs/ARCHITECTURE.md): the
+        # route of the row's FDA identity, or, for an NDC whose package is not in the Directory, the
+        # route of the product-code record product_code_fda() accepted for it above.
+        route_notes: dict[int, str] = {}
+        route_from_used = Counter()  # rows whose * route split used the product-code route, by outcome
+        for k in list(hits):
+            hs = hits[k]
+            if "*" not in hs[0][1]["row"]["Brnd_Name"]:
+                continue
+            kept, dropped, route = star_route_split(hs)
+            for row, why in dropped:
+                unmatched[row["ndc"]] = (why, hs[0][1], {})
+                if why != "multi_route_no_identity" and row["identity"] is None:
+                    route_from_used[why] += 1
+            if kept:
+                hits[k] = kept
+                units, total = units_of[k], sum(units_of[k].values())
+                joined = [row for row, _, _, _ in kept if units[row["unit"]] / total >= MAJORITY_UNIT_SHARE]
+                route_notes[k] = star_route_note(route, len(kept), joined, len(hs))
+            else:
+                del hits[k]
+        # A pick by presentation words stands only while the NADAC per-unit prices of every NDC
+        # joined to the picked name, in the picked rows' unit, are within PRESENTATION_PRICE_GAP.
+        gap = set()
+        for k, hs in hits.items():
+            for u in {r["unit"] for r, _, _, p in hs if p == "presentation"}:
+                vals = [Decimal(str(r["nadac"]["value"])) for r, _, _, _ in hs if r["unit"] == u]
+                if max(vals) >= PRESENTATION_PRICE_GAP * min(vals):
+                    gap.add((k, u))
+        joined: dict[str, tuple] = {}
+        for k, hs in hits.items():
+            units = units_of[k]
+            total = sum(units.values())
+            for row, e, basis, path in hs:
+                if path == "presentation" and (k, row["unit"]) in gap:
+                    unmatched[row["ndc"]] = ("presentation_price_gap", e, {})
+                    continue
+                share = units[row["unit"]] / total
+                mix = route_notes.get(k)
+                if len(units) > 1:
+                    others = ", ".join(f"{n} per {u}" for u, n in sorted(units.items()) if u != row["unit"])
+                    unit_mix = f"{units[row['unit']]} of {total} NADAC NDCs joined to this name are priced per {row['unit']} ({others}): CMS's average mixes those units."
+                    mix = f"{mix} {unit_mix}" if mix else unit_mix
+                if late_left_out.get(k):
+                    n = late_left_out[k]
+                    note = (f"{n} NADAC {'NDC' if n == 1 else 'NDCs'} joined to this name {'is' if n == 1 else 'are'} not counted in "
+                            f"the unit check: {'its' if n == 1 else 'their'} unit is one only NDCs FDA lists from after {pd_end} have.")
+                    mix = f"{mix} {note}" if mix else note
+                entry = part_d_entry(e, basis, row["unit"], pd, mix) if share >= MAJORITY_UNIT_SHARE else None
+                if entry:
+                    joined[row["ndc"]] = (e, basis, path, entry, k)
+                elif share < MAJORITY_UNIT_SHARE:
+                    # A late NDC whose unit only late NDCs have is not in the data year; one in a
+                    # counted unit is withheld for the mix like any other.
+                    code = "not_in_data_year" if row["ndc"] in late and not units[row["unit"]] and "unit_count_in_data_year" in changes else "mixed_units"
+                    unmatched[row["ndc"]] = (code, e, {"units": dict(sorted(units.items()))})
+                else:
+                    unmatched[row["ndc"]] = ("no_value", e, {})
+        return {"pd": pd, "joined": joined, "unmatched": unmatched, "route_from_used": route_from_used}
+
+    # Each change alone on the earlier rules, then all of them (the build's result, run last so the
+    # rows' route marks are the final run's): rows gained and lost, and the Part D names they reach.
+    def gained_lost(a: dict, b: dict) -> dict:
+        gained = [n for n in b["joined"] if n not in a["joined"]]
+        lost = [n for n in a["joined"] if n not in b["joined"]]
+        return {"gained": len(gained), "gained_names": len({b["joined"][n][4] for n in gained}),
+                "lost": len(lost), "lost_names": len({a["joined"][n][4] for n in lost})}
+
+    def change_rows(a: dict, b: dict) -> dict:
+        """For the hand check (OPENBILL_JOIN_DUMP): each gained and lost NDC with its NADAC name,
+        Part D name, the Part D average and NADAC per unit, and the reason code it has instead."""
+        def one(n, r, other):
+            e = r["joined"][n][0]
+            code = other["unmatched"].get(n, ("",))[0]
+            return [n, rows[n]["name"], part_d_key(e), r["joined"][n][3]["avg_per_unit"]["value"], rows[n]["nadac"]["value"], code]
+        return {"gained": [one(n, b, a) for n in sorted(b["joined"]) if n not in a["joined"]],
+                "lost": [one(n, a, b) for n in sorted(a["joined"]) if n not in b["joined"]]}
+
+    base_run = part_d_run(frozenset())
+    join_changes, dump = {}, {}
+    for ch in JOIN_CHANGES:
+        one_run = part_d_run(frozenset({ch}))
+        join_changes[ch] = gained_lost(base_run, one_run)
+        dump[ch] = change_rows(base_run, one_run)
+    run = part_d_run(ALL_JOIN_CHANGES)
+    join_changes["all"] = {**gained_lost(base_run, run), "rows_before": len(base_run["joined"]), "rows_after": len(run["joined"])}
+    dump["all"] = change_rows(base_run, run)
+    if os.environ.get("OPENBILL_JOIN_DUMP"):
+        Path(os.environ["OPENBILL_JOIN_DUMP"]).write_text(json.dumps(dump, indent=1, ensure_ascii=False), encoding="utf-8")
+    pd = run["pd"]
+    route_from_used = run["route_from_used"]
+
+    pd_names: dict[str, dict] = {}
+    pd_reasons: dict[str, str] = {}
+    pd_unmatched = Counter()
+    for ndc, (e, basis, path, entry, k) in run["joined"].items():
+        row = rows[ndc]
+        key = part_d_key(e)
+        known = pd_names.setdefault(key, entry)
+        if known != entry:
+            sys.exit(f"Part D {key}: joined NDCs need different entries (e.g. NDC {ndc}); refusing to pick one.")
+        row["part_d"] = {"key": key, "basis": basis}
+        if row.get("_route_from") == ROUTE_FROM_PRODUCT:
+            # This join depends on the route of the FDA product record: say so on the row.
+            # product_ndc is FDA's own PRODUCTNDC ("50268-662"), so a reader can find the record;
+            # inner_of lists the FDA packages of that product whose description prints this NDC
+            # as an inner unit ([] when none does).
+            row["part_d"].update(route_from=ROUTE_FROM_PRODUCT, route=row["_code_route"],
+                                 product_ndc=row["_code_product_ndc"],
+                                 inner_of=sorted(fda_info["inner_of"].get(ndc, ())))
+            route_from_used["joined"] += 1
+        row["_pd_path"] = path
+        if fda_for[ndc][1]:
+            row["_pd_by_code"] = True
+    for ndc, (code, about, extra) in run["unmatched"].items():
+        row = rows[ndc]
+        row["part_d"] = None
+        if code in ("mixed_units", "no_value", "not_in_data_year") and row.get("_route_from") == ROUTE_FROM_PRODUCT:
+            route_from_used[code] += 1
+        pd_reasons[ndc] = PART_D_UNMATCHED[code]
+        pd_unmatched[code] += 1
+        # The join's own reason, so the page can state it (FX-11, W11/J14): the code, the Part D
+        # row it is about when there is one (Brnd_Name, as CMS writes it), the unit counts behind
+        # mixed_units, and FDA's start-marketing date behind not_in_data_year.
+        u = {"code": code}
+        if about is not None:
+            u["name"] = about["row"]["Brnd_Name"]
+        if extra.get("units"):
+            u["units"] = extra["units"]
+        if code == "not_in_data_year":
+            u["start"] = late[ndc]
+        row["part_d_unmatched"] = u
+    for row in rows.values():
+        row.pop("_route_from", None)
+        if row["part_b"] is None:
+            row["part_b_unmatched"] = pb_reason[row["ndc"]]
     # Two different Part D rows must never share a key (CMS's Overall rows are one per brand +
     # generic name; this would catch a file where they are not).
     key_owner: dict[str, int] = {}
-    for hits in pd_hits.values():
-        e = hits[0][1]
+    for e, _, _, _, _ in run["joined"].values():
         if key_owner.setdefault(part_d_key(e), id(e)) != id(e):
             sys.exit(f"Two Part D Overall rows share the key {part_d_key(e)!r}.")
+
+    # Medicare negotiated prices (F3): a NADAC row whose NDC-11 starts with an NDC-9 of CMS's file
+    # gets every price entry of that NDC-9; an NDC-9 no NADAC row starts with is listed, with why.
+    mfp_by9, mfp_file = read_mfp(S["mfp"])
+    for ndc, row in rows.items():
+        e = mfp_by9.get(ndc[:9])
+        if e is not None:
+            row["mfp"] = mfp_block(e, S["mfp"], ndc)
+    nadac9 = {ndc[:9] for ndc in rows}
+    drugs_in_nadac = {e["selected_drug"] for k, e in mfp_by9.items() if k in nadac9}
+    mfp_without: dict[str, dict] = {}
+    mfp_without_why = Counter()
+    for k, e in mfp_by9.items():
+        if k in nadac9:
+            continue
+        why = "other_ndc9_in_nadac" if e["selected_drug"] in drugs_in_nadac else "drug_not_in_nadac"
+        mfp_without_why[why] += 1
+        b = mfp_block(e, S["mfp"], None)
+        mfp_without[k] = {"ndc9": b["ndc9"], "selected_drug": b["selected_drug"], "ingredient": b["ingredient"], "ipay": b["ipay"],
+                          "ndc11s": sorted(e["ndc11"]), "reason": MFP_NO_NADAC[why], "prices": b["prices"]}
+
+    # Medicaid dispensing fees (F4): the hand transcription, checked against the cached PDF.
+    fee_header, fee_rows = read_fees(S["medicaid_fees"])
+    fees = fee_entries(fee_header, fee_rows, S["medicaid_fees"])
+
+    # The weekly NADAC history of every row's NDC (FX-04), from the same yearly file.
+    hist = read_nadac_history(nadac_src["path"], set(rows))
+    all_weeks = sorted({w for h in hist.values() for w in h})
+    week_index = {w: i for i, w in enumerate(all_weeks)}
+    points = {ndc: history_points(row, hist.get(ndc, {})) for ndc, row in rows.items()}
+    by_name: dict[str, list] = defaultdict(list)
+    for ndc, row in rows.items():
+        by_name[row["name"]].append(ndc)
+    series_names = {name for name, ndcs in by_name.items() if needs_series([points[n] for n in ndcs])}
+    for ndc, row in rows.items():
+        if points[ndc]:
+            row["nadac_history"] = history_block(row, points[ndc], nadac_src, week_index if row["name"] in series_names else None)
+    hist_count = {"rows": sum(1 for r in rows.values() if "nadac_history" in r),
+                  "rows_with_series": sum(1 for r in rows.values() if "series" in r.get("nadac_history", {})),
+                  "products_with_series": len(series_names),
+                  "rows_moved_3x": sum(1 for r in rows.values() if "nadac_history" in r and
+                                       Decimal(str(r["nadac_history"]["high"]["value"])) >= HISTORY_SERIES_FROM * Decimal(str(r["nadac_history"]["low"]["value"])))}
+
+    # FX-09: FDA's proprietary names with the nonproprietary names FDA lists under each, from the FDA
+    # NDC Directory's product file only (FDA fields, no other list), so search can name the generic
+    # of a brand NADAC does not price under its own name, or say a drug is not in NADAC at all.
+    fda_names = fda_name_table(fda_info["product_records"])
+
+    # D18: the Part D names with the most claims and the most spending, with whether NADAC rows
+    # join them and, if not, the codes of the NADAC rows the join refused for them.
+    top_names = part_d_top(pd, run, PART_D_TOP_N)
 
     out_rows = sorted(rows.values(), key=lambda x: (x["name"], x["ndc"]))
     paths = Counter(r.pop("_pd_path") for r in out_rows if "_pd_path" in r)
     by_code_matched = sum(1 for r in out_rows if r.pop("_pd_by_code", False))
     # Fixed key order on every row, matching the contract.
     order = ["ndc", "name", "unit", "otc", "rate_class", "explanation_codes", "carried_forward", "identity",
-             "nadac", "generic_nadac", "part_d", "part_b"]
+             "nadac", "generic_nadac", "nadac_history", "part_d", "part_d_unmatched", "part_b", "part_b_unmatched", "mfp"]
     out_rows = [{k: r[k] for k in order if k in r} for r in out_rows]
 
     def records_of(r):
         yield r["nadac"]
         if r.get("generic_nadac"):
             yield r["generic_nadac"]
+        if r.get("nadac_history"):
+            yield r["nadac_history"]["low"]
+            yield r["nadac_history"]["high"]
         if r["part_b"]:
             for k in ("bill_units_per_package", "package_size", "package_qty"):
                 yield r["part_b"][k]
+        for p in r.get("mfp", {}).get("prices", ()):
+            for k in ("unit_price", "price_30day"):
+                if k in p:
+                    yield p[k]
 
     def table_records():
         for n in pd_names.values():
@@ -1775,6 +2526,15 @@ def build() -> int:
         for c in pb_codes.values():
             yield c["payment_limit"]
             yield c["coinsurance_pct"]
+        for e in mfp_without.values():
+            for p in e["prices"]:
+                for k in ("unit_price", "price_30day"):
+                    if k in p:
+                        yield p[k]
+        for e in fees.values():
+            for k in ("fee_low", "fee_high"):
+                if k in e:
+                    yield e[k]
 
     # Every record in the file, once: row records plus the shared table records.
     by_state = Counter(rec["state"] for r in out_rows for rec in records_of(r))
@@ -1784,6 +2544,7 @@ def build() -> int:
     classes = sorted({r["rate_class"] for r in out_rows})
     pd_rows = [r for r in out_rows if r["part_d"]]
     pb_rows = [r for r in out_rows if r["part_b"]]
+    mfp_rows = [r for r in out_rows if "mfp" in r]
     counts = {
         "rows": n,
         "rows_by_state": dict(sorted(row_state.items())),
@@ -1814,6 +2575,16 @@ def build() -> int:
         "part_d_route_from_product_code": {"rows": sum(route_from_used.values()), "joined": route_from_used["joined"],
                                            "not_joined": dict(sorted((k, v) for k, v in route_from_used.items() if k != "joined"))},
         "part_d_unmatched": dict(sorted(pd_unmatched.items(), key=lambda kv: (-kv[1], kv[0]))),
+        # The 2026-11 join changes (JOIN_CHANGES): rows that gain and lose a Part D figure, and the
+        # Part D names they reach, with each change alone on the earlier rules and with all of them.
+        "part_d_join_changes": join_changes,
+        # D18: the top Part D names by claims and by spending (PART_D_TOP_N each), joined or not.
+        "part_d_top": top_names,
+        # FX-04: rows with a weekly history, those that carry the weekly series, and rows whose own
+        # lowest and highest weekly values are HISTORY_SERIES_FROM or more apart.
+        "nadac_history": hist_count,
+        # FX-09: FDA proprietary names in fda_names.
+        "fda_names": len(fda_names),
         "part_b_matched": len(pb_rows),
         "part_b_unit_reconciled": sum(1 for r in pb_rows if r["part_b"]["package_unit"]),
         "part_b_unit_reconciled_by": dict(sorted(Counter(pb.reconciled_by[r["ndc"]] for r in pb_rows if r["part_b"]["package_unit"]).items())),
@@ -1825,23 +2596,49 @@ def build() -> int:
         "with_generic_nadac": sum("generic_nadac" in r for r in out_rows),
         "rejected": len(rejected),
         "duplicate_ndcs": duplicates,
+        # Medicare negotiated prices: the file's rows, the rows that end before they start, its NDC-9s
+        # (and the NDC-9s whose every row is void), the NADAC rows and descriptions that carry an mfp
+        # block, the NDC-9s they reach, those whose own NDC-11 is listed, and the NDC-9s no NADAC row has.
+        "mfp_file_rows": mfp_file["file_rows"],
+        "mfp_file_void_rows": mfp_file["void_rows"],
+        "mfp_file_undated_rows": mfp_file["undated_rows"],
+        "mfp_ndc9": mfp_file["ndc9"],
+        "mfp_ndc9_void_only": mfp_file["ndc9_void_only"],
+        "mfp_ndc9_undated_only": mfp_file["ndc9_undated_only"],
+        "mfp_rows": len(mfp_rows),
+        "mfp_distinct_names": len({r["name"] for r in mfp_rows}),
+        "mfp_ndc9_joined": len({r["ndc"][:9] for r in mfp_rows}),
+        "mfp_rows_ndc11_listed": sum(1 for r in mfp_rows if r["mfp"]["ndc11_listed"]),
+        "mfp_without_nadac": len(mfp_without),
+        "mfp_without_nadac_by_reason": dict(sorted(mfp_without_why.items())),
+        # The state fee table: entries, and entries with a dollar figure.
+        "medicaid_dispensing_fees": len(fees),
+        "medicaid_dispensing_fees_with_figure": sum(1 for e in fees.values() if "fee_low" in e),
     }
 
     sources = {
-        "nadac": source_entry("nadac", nadac_src, weeks_in_file=weeks),
+        "nadac": source_entry("nadac", nadac_src, weeks_in_file=weeks,
+                              history={"weeks": all_weeks, "series_from": num(HISTORY_SERIES_FROM),
+                                       "series_columns": ["first week index", "last week index", "NADAC per unit"]}),
         "fda_ndc": source_entry("fda_ndc", S["fda_ndc"], products=fda_info["products"], packages=fda_info["packages"]),
         "partd": source_entry("partd", S["partd"], data_year=pd.year,
+                              maker_columns=["Mftr_Name", f"Tot_Clms_{pd.year}", f"Avg_Spnd_Per_Dsg_Unt_Wghtd_{pd.year}"],
                               data_dictionary_url=S["partd"].get("data_dictionary_url"),
                               methodology_url=S["partd"].get("methodology_url")),
         "asp_limits": source_entry("asp_limits", S["asp_limits"], member=S["asp_limits"].get("member")),
         "asp_crosswalk": source_entry("asp_crosswalk", S["asp_crosswalk"], member=S["asp_crosswalk"].get("member")),
+        "mfp": source_entry("mfp", S["mfp"], member=S["mfp"].get("member"), served_name=S["mfp"].get("served_name")),
+        "medicaid_fees": source_entry("medicaid_fees", S["medicaid_fees"], quarter_ending=fee_header["quarter_ending"],
+                                      effective_date=fee_header["effective_date"],
+                                      transcription=FEES_CSV_NAME),
     }
     referenced_d = {r["part_d"]["key"] for r in pd_rows}
     referenced_b = {r["part_b"]["hcpcs"] for r in pb_rows}
     if referenced_d != set(pd_names) or referenced_b != set(pb_codes):
         sys.exit("A table entry is not referenced by any row, or a row points at a missing entry.")
     write_json({"schema": SCHEMA, "sources": sources, "counts": counts},
-               {"part_d_names": pd_names, "part_b_codes": pb_codes}, out_rows)
+               {"part_d_names": pd_names, "part_b_codes": pb_codes, "mfp_without_nadac": mfp_without,
+                "medicaid_dispensing_fees": fees, "fda_names": fda_names}, out_rows)
     samples = write_samples(out_rows, pd_reasons, pb_rows, fda_raw, pd_names, pb_codes)
 
     age = (dt.date.fromisoformat(nadac_src["retrieved_date"]) - dt.date.fromisoformat(as_of)).days
@@ -1856,7 +2653,7 @@ data/drugs.json  ({OUT.stat().st_size / 1e6:,.1f} MB, schema {SCHEMA})
   filed           {row_state.get(FILED, 0):,} of {n:,} rows ({pct(row_state.get(FILED, 0), n)})
   price records   {sum(by_state.values()):,}  {dict(sorted(by_state.items()))}
   generic NADAC   {c['with_generic_nadac']:,} brand rows also carry their generic's NADAC
-  carried fwd     {c['carried_forward']:,} rows not re-surveyed this cycle (explanation code 2 or 4)
+  carried fwd     {c['carried_forward']:,} rows not re-surveyed this cycle (explanation code 4)
   effective dates {eff[0]} .. {eff[-1]}
   rejected        {c['rejected']}   duplicates {c['duplicate_ndcs']}
   identity        {c['identity_matched']:,} of {n:,} rows ({pct(c['identity_matched'], n)}) by exact NDC in the FDA NDC Directory; {c['identity_ambiguous']} ambiguous
@@ -1869,9 +2666,15 @@ data/drugs.json  ({OUT.stat().st_size / 1e6:,.1f} MB, schema {SCHEMA})
                   * route from that record: {c['part_d_route_from_product_code']['rows']:,} rows, {c['part_d_route_from_product_code']['joined']:,} joined; not joined {c['part_d_route_from_product_code']['not_joined']}
   Part B          {c['part_b_matched']:,} rows joined through the crosswalk ({pct(c['part_b_matched'], n)}); package unit reconciled to the NADAC unit on {c['part_b_unit_reconciled']:,} {c['part_b_unit_reconciled_by']}
   tables          part_d_names {c['part_d_names']:,}; part_b_codes {c['part_b_codes']:,} ({c['part_b_single_labeler_codes']:,} with a single labeler on the crosswalk)
+  negotiated      {c['mfp_rows']:,} rows ({c['mfp_distinct_names']:,} descriptions) carry the prices of {c['mfp_ndc9_joined']:,} of the file's {c['mfp_ndc9']:,} NDC-9s ({c['mfp_rows_ndc11_listed']:,} rows' own NDC-11 is listed);
+                  {c['mfp_without_nadac']:,} NDC-9s have no NADAC row {c['mfp_without_nadac_by_reason']}; file rows {c['mfp_file_rows']:,}, {c['mfp_file_void_rows']} end before they start ({c['mfp_ndc9_void_only']} NDC-9s only those),
+                  {c['mfp_file_undated_rows']} have no start date and no price ({c['mfp_ndc9_undated_only']} NDC-9s only those)
+  state fees      {c['medicaid_dispensing_fees']} entries, {c['medicaid_dispensing_fees_with_figure']} with a dollar figure (quarter ending {fee_header['quarter_ending']}, posted {fee_header['posted_date']}; {FEES_CSV.name})
 """.rstrip())
     for why, k in c["part_d_unmatched"].items():
         print(f"    Part D unmatched  {k:>6,}  {why}")
+    for ch, g in c["part_d_join_changes"].items():
+        print(f"    Part D join change {ch:<28} +{g['gained']:>5,} rows ({g['gained_names']:,} names)  -{g['lost']:>4,} rows ({g['lost_names']:,} names)")
     for why, k in list(c["part_b_unmatched"].items())[:5]:
         print(f"    Part B unmatched  {k:>6,}  {why}")
     for ndc, why in rejected[:20]:

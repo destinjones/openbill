@@ -112,3 +112,24 @@ test('issueUrl cuts long values to one common length instead of wiping the longe
     assert.throws(() => issueUrl({ template: t }), /unknown issue template/, t);
   }
 });
+
+// The issue templates are reader-facing (stage 2 house rules): no banned phrase, and the figure
+// field names the card's stage 2 labels. wrong-price.yml said "what pharmacies pay".
+test('issue templates: no banned phrase, and the stage 2 labels for the figure', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  // The stage 2 brief's list, as tests/words.test.js and tests/site.test.js hold it.
+  const BANNED = ['pharmacies pay', 'what pharmacies pay', 'pharmacy pays', 'part d paid', 'medicare paid', 'medicare pays', 'cost-plus', 'cost plus', '$5.00 fee', "this week's", 'typical cash price', 'goodrx'];
+  const { say } = await import('../src/core/words.js');
+  const dir = new URL('../.github/ISSUE_TEMPLATE/', import.meta.url);
+  const norm = (s) => s.toLowerCase().replace(/[‘’]/g, "'");
+  const files = readdirSync(dir).filter((f) => f.endsWith('.yml'));
+  assert.ok(files.includes('wrong-price.yml'));
+  for (const f of files) {
+    const text = norm(readFileSync(new URL(f, dir), 'utf8'));
+    assert.deepEqual(BANNED.filter((b) => text.includes(b)), [], f);
+  }
+  const wrong = readFileSync(new URL('wrong-price.yml', dir), 'utf8');
+  const figure = /id: figure\n[\s\S]*?description: (.+)/.exec(wrong)[1];
+  for (const label of [say('label.nadac'), say('label.compare'), say('label.f4')]) assert.ok(norm(figure).includes(norm(label)), `${label} in: ${figure}`);
+  assert.doesNotMatch(figure, /reference price|the spread/i);
+});

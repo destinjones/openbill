@@ -203,14 +203,19 @@ export function formatMoney(dollars) {
  * Format a per-unit price exactly to the source's precision, up to 5 decimals (rounded
  * half-up beyond that), trailing zeros trimmed, at least 2 decimals, thousands separators:
  * "$0.01451", "$0.0788", "$5.52114", "$29,874.448", "$1.00". A positive price too small
- * to show at 5 decimals is "<$0.00001", never "$0.00".
+ * to show at 5 decimals is "<$0.00001", never "$0.00". `maxDp` raises the cap for a source
+ * filed with more decimals: a Medicare negotiated price keeps all six (formatUnitPrice(4.145072, 6)
+ * is "$4.145072"; the spec's arith.mfp).
  * @param {number} dollars
+ * @param {number} [maxDp] 2 to 10, default 5
  * @returns {string}
  */
-export function formatUnitPrice(dollars) {
+export function formatUnitPrice(dollars, maxDp = 5) {
   requireFinite(dollars, 'formatUnitPrice');
-  const d = roundDecimal(toDecimal(dollars), 5);
-  if (d.int === 0n && dollars !== 0) return dollars > 0 ? ELLIPSIS_PRICE : '-' + ELLIPSIS_PRICE;
+  if (!Number.isInteger(maxDp) || maxDp < 2 || maxDp > 10) throw new RangeError(`formatUnitPrice: maxDp must be 2 to 10, got ${maxDp}`);
+  const d = roundDecimal(toDecimal(dollars), maxDp);
+  const tiny = maxDp === 5 ? ELLIPSIS_PRICE : `<$0.${'0'.repeat(maxDp - 1)}1`;
+  if (d.int === 0n && dollars !== 0) return dollars > 0 ? tiny : '-' + tiny;
   const r = render(d, { minDp: 2 });
   return (r.neg ? '-$' : '$') + r.body;
 }
@@ -304,6 +309,20 @@ export function subtractDecimal(a, b) {
   const y = toDecimal(b);
   const scale = Math.max(x.scale, y.scale);
   const int = x.int * 10n ** BigInt(scale - x.scale) - y.int * 10n ** BigInt(scale - y.scale);
+  const r = render(trimDecimal({ int, scale }), { grouped: false });
+  return (r.neg ? '-' : '') + r.body;
+}
+
+/**
+ * The exact sum of numbers or decimal strings, as a plain decimal string: sumDecimal([0.1, 0.2]) →
+ * "0.3", where 0.1 + 0.2 is 0.30000000000000004. An empty list sums to "0".
+ * @param {(number|string)[]} values
+ * @returns {string}
+ */
+export function sumDecimal(values) {
+  const ds = values.map((v) => toDecimal(v));
+  const scale = ds.reduce((m, d) => Math.max(m, d.scale), 0);
+  const int = ds.reduce((s, d) => s + d.int * 10n ** BigInt(scale - d.scale), 0n);
   const r = render(trimDecimal({ int, scale }), { grouped: false });
   return (r.neg ? '-' : '') + r.body;
 }

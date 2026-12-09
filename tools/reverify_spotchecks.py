@@ -16,7 +16,9 @@ is left as it is, pinned to its old file, so it no longer counts.
 
 The Part B entries (asp_limits, asp_crosswalk) and the Part D join entries have no API. They are
 listed for a person to check against the new files (docs/HAND-CHECK.md), and the per-source floor
-in tests/spotchecks.test.js fails until enough of them apply.
+in tests/spotchecks.test.js fails until enough of them apply. So are the Medicare negotiated price
+entries (mfp: the new zip's CSV) and the state dispensing fee entries (medicaid_fees: the new
+quarter's PDF, which needs a new transcription first); docs/DATA_SOURCES.md says how.
 
 Exit codes: 0 done; 1 a value disagrees; 2 an API could not be read (nothing is written).
 
@@ -79,6 +81,10 @@ def source_of(e: dict) -> str:
     """Which source in data/drugs.json an entry's fact comes from."""
     if e["where"] == "part_d_names" or e["path"].startswith("part_d."):
         return "partd"
+    if e["where"] == "mfp_without_nadac" or e["path"].startswith("mfp."):
+        return "mfp"
+    if e["where"] == "medicaid_dispensing_fees":
+        return "medicaid_fees"
     if e["where"] == "part_b_codes":
         return "asp_limits"
     if e["path"].startswith("part_b."):

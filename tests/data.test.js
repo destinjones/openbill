@@ -1,26 +1,35 @@
-// data/drugs.json against the contract: docs/ARCHITECTURE.md, "Price records" and
-// "`data/drugs.json` — schema `openbill.drugs/3`". Every record (on rows and in the shared
-// tables) must pass validateRecord(), carry the provenance of the source it came from, and
-// never be a zero standing in for a blank. Each check collects every problem and reports the
-// first few, so one run shows the size of a regression.
+// data/drugs.json against the contract: docs/ARCHITECTURE.md, "Price records" and the
+// `data/drugs.json` schema section, and docs/DATA_SOURCES.md. Schema `openbill.drugs/4` is /3
+// plus row.mfp (Medicare negotiated prices, by NDC-9), the mfp_without_nadac table (negotiated-price
+// NDC-9s no NADAC row starts with) and the medicaid_dispensing_fees table (the hand transcription of
+// CMS's state table); and, from the stage 2 data work, row.nadac_history (FX-04), the join's own
+// reason on every row without a Part D or Part B figure (row.part_d_unmatched, row.part_b_unmatched:
+// FX-11, W11/J14), the per-maker rows of each Part D name (part_d_names[k].makers: FX-05), the
+// fda_names table (FX-09) and the top Part D names (counts.part_d_top: D18). Every record (on
+// rows and in the shared tables) must pass validateRecord(), carry the provenance of the source it
+// came from, and never be a zero standing in for a blank. Each check collects every problem and
+// reports the first few, so one run shows the size of a regression.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { validateRecord, RECORD_FIELDS, OPTIONAL_RECORD_FIELDS, KINDS } from '../src/core/provenance.js';
 import { isNdc11, normalizeNdc } from '../src/core/ndc.js';
 import { isIsoDate, parsePeriod } from '../src/core/dates.js';
 import { NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES } from '../src/core/sources.js';
+import { MFP_CYCLES } from '../src/core/rules.js';
 
 const DATA_URL = new URL('../data/drugs.json', import.meta.url);
 const MANIFEST_URL = new URL('../tools/cache/manifest.json', import.meta.url);
 const doc = JSON.parse(readFileSync(DATA_URL, 'utf8'));
 
-const SCHEMA = 'openbill.drugs/3';
-const TOP_KEYS = ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'rows'];
-const REQUIRED_SOURCES = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk'];
+const SCHEMA = 'openbill.drugs/4';
+// v4 puts its two new tables after the /3 tables and before rows, so every /3 line keeps its place.
+const TOP_KEYS = ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'rows'];
+const REQUIRED_SOURCES = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
 const OPTIONAL_SOURCES = ['openfda_ndc'];
 const PERIOD_SOURCES = ['partd', 'asp_limits', 'asp_crosswalk'];
 const SOURCE_FIELDS = [
@@ -30,7 +39,8 @@ const SOURCE_FIELDS = [
 const UNITS = ['EA', 'ML', 'GM'];
 const RATE_CLASSES = ['G', 'B', 'B-ANDA', 'B-BIO'];
 const ROW_FIELDS = ['ndc', 'name', 'unit', 'otc', 'rate_class', 'explanation_codes', 'carried_forward', 'identity', 'nadac', 'part_d', 'part_b'];
-const ROW_OPTIONAL = ['generic_nadac'];
+// mfp: only on a row whose NDC-11 starts with an NDC-9 of CMS's negotiated price file.
+const ROW_OPTIONAL = ['generic_nadac', 'mfp', 'nadac_history', 'part_d_unmatched', 'part_b_unmatched'];
 const IDENTITY_FIELDS = ['source', 'package_ndc', 'proprietary_name', 'nonproprietary_name', 'dosage_form', 'route', 'strength', 'labeler', 'package_description'];
 // pharm_classes: FDA's PHARM_CLASSES for the row's FDA product, one entry per class, in FDA's
 // order; left out (never null or []) when FDA gives none. rxcui: reserved, not built yet.
@@ -50,12 +60,43 @@ const fdaCode9 = (code) => {
   return m && ['4,4', '5,3', '5,4'].includes(`${m[1].length},${m[2].length}`) ? m[1].padStart(5, '0') + m[2].padStart(4, '0') : null;
 };
 const PART_B_ROW_FIELDS = ['hcpcs', 'bill_units_per_package', 'package_size', 'package_qty', 'package_unit'];
-const PART_D_NAME_FIELDS = ['brand_name', 'generic_name', 'avg_per_unit', 'claims', 'outlier'];
+const PART_D_NAME_FIELDS = ['brand_name', 'generic_name', 'avg_per_unit', 'claims', 'outlier', 'makers', 'makers_skipped'];
 const PART_B_CODE_FIELDS = ['hcpcs', 'hcpcs_dosage', 'short_description', 'payment_limit', 'coinsurance_pct', 'labelers'];
 // Records the contract lists that may be left out (a blank source cell is omitted, never 0).
 const PART_D_NAME_RECORDS = ['avg_per_unit', 'claims'];
 const PART_B_CODE_RECORDS = ['payment_limit', 'coinsurance_pct'];
 const PART_B_ROW_RECORDS = ['bill_units_per_package', 'package_size', 'package_qty'];
+// Medicare negotiated prices (schema /4). One block per NDC-9; prices holds every row of CMS's file
+// for it that does not end before it starts, oldest first. Python decides nothing about which is in
+// force: src/core picks by date. ndc11_listed says whether the row's own NDC-11 is in the file.
+const MFP_FIELDS = ['ndc9', 'selected_drug', 'ingredient', 'ipay', 'ndc11_listed', 'prices'];
+const MFP_WITHOUT_FIELDS = ['ndc9', 'selected_drug', 'ingredient', 'ipay', 'ndc11s', 'reason', 'prices'];
+const MFP_PRICE_FIELDS = ['effective_date', 'end_date'];
+// Both or neither: an entry CMS lists with a start date before it has set the price has no price yet
+// (the IPAY 2028 rows of the 2026-11-02 file). A row with no start date and no price ("MFP not
+// established", a drug deselected before its price was set) never applies and is left out.
+const MFP_PRICE_RECORDS = ['unit_price', 'price_30day'];
+const MFP_PER = Object.freeze({ unit_price: 'unit', price_30day: '30-day equivalent supply' });
+const MFP_REASONS = Object.freeze({
+  other_ndc9_in_nadac: 'the NADAC file has no row with this NDC-9, but has rows with another NDC-9 of the same selected drug',
+  drug_not_in_nadac: 'the NADAC file has no row with any NDC-9 of this selected drug',
+});
+const MFP_NDC9_RE = /^\d{5}-\d{4}$/;
+// State Medicaid dispensing fees (schema /4), one entry per state, DC and territory, keyed by its name.
+const FEE_FIELDS = ['jurisdiction', 'type', 'tiered', 'fee_text', 'formula', 'nadac_named', 'nadac_basis', 'page', 'note'];
+const FEE_RECORDS = ['fee_low', 'fee_high'];
+const FEE_TYPES = ['state', 'DC', 'territory'];
+const FEE_PER = 'prescription';
+const FEES_CSV_URL = new URL('../tools/sources/medicaid_dispensing_fees.csv', import.meta.url);
+// A negotiated price file lists prices before they take effect (the 2027-01-01 and 2028-01-01 rows), so
+// a record of it may start after the file's as-of date; its price entry's dates say when it applies.
+// Every other record without a period is in force by its file's as-of date.
+const FUTURE_EFFECTIVE_SOURCES = ['mfp'];
+const V4_COUNTS = [
+  'mfp_file_rows', 'mfp_file_void_rows', 'mfp_file_undated_rows', 'mfp_ndc9', 'mfp_ndc9_void_only', 'mfp_ndc9_undated_only', 'mfp_rows', 'mfp_distinct_names', 'mfp_ndc9_joined',
+  'mfp_rows_ndc11_listed', 'mfp_without_nadac', 'mfp_without_nadac_by_reason', 'medicaid_dispensing_fees', 'medicaid_dispensing_fees_with_figure',
+  'part_d_join_changes', 'part_d_top', 'nadac_history', 'fda_names',
+];
 
 const SHOW = 15;
 
@@ -86,12 +127,28 @@ const rows = Array.isArray(doc.rows) ? doc.rows : [];
 const sources = isObj(doc.sources) ? doc.sources : {};
 const partDNames = isObj(doc.part_d_names) ? doc.part_d_names : {};
 const partBCodes = isObj(doc.part_b_codes) ? doc.part_b_codes : {};
+const mfpWithout = isObj(doc.mfp_without_nadac) ? doc.mfp_without_nadac : {};
+const fees = isObj(doc.medicaid_dispensing_fees) ? doc.medicaid_dispensing_fees : {};
+
+/** The price records of an mfp block (on a row, or in mfp_without_nadac), each with its entry's start. */
+function mfpRecords(m, at) {
+  const out = [];
+  if (!isObj(m) || !Array.isArray(m.prices)) return out;
+  m.prices.forEach((p, i) => {
+    if (!isObj(p)) return;
+    for (const k of MFP_PRICE_RECORDS) {
+      if (hasOwn(p, k)) out.push({ where: `${at}.prices[${i}].${k}`, rec: p[k], source: 'mfp', kind: 'usd', per: MFP_PER[k], effective: p.effective_date });
+    }
+  });
+  return out;
+}
 
 /**
  * Every record in the doc, once, with where it is, which source it must come from and the
  * constraints the contract puts on it.
- * @returns {{ where: string, rec: object, source: string, kind: string, per?: string|null }[]}
- *   per: undefined = not checked, null = must be absent, string = must equal
+ * @returns {{ where: string, rec: object, source: string, kind: string, per?: string|null, effective?: string }[]}
+ *   per: undefined = not checked, null = must be absent, string = must equal;
+ *   effective: when set, the record's effective_date must equal it
  */
 function allRecords() {
   const out = [];
@@ -101,6 +158,10 @@ function allRecords() {
     out.push({ where: `${at} nadac`, rec: r.nadac, source: 'nadac', kind: 'usd', per: r.unit });
     if (hasOwn(r, 'generic_nadac')) {
       out.push({ where: `${at} generic_nadac`, rec: r.generic_nadac, source: 'nadac', kind: 'usd', per: r.unit });
+    }
+    // A history record's as_of_date is the weekly file it was filed in, not the newest one.
+    if (isObj(r.nadac_history)) {
+      for (const k of ['low', 'high']) out.push({ where: `${at} nadac_history.${k}`, rec: r.nadac_history[k], source: 'nadac', kind: 'usd', per: r.unit, week: true });
     }
     if (isObj(r.part_b)) {
       const b = r.part_b;
@@ -113,6 +174,7 @@ function allRecords() {
         if (hasOwn(b, k)) out.push({ where: `${at} part_b.${k}`, rec: b[k], source: 'asp_crosswalk', kind, per });
       }
     }
+    if (hasOwn(r, 'mfp')) out.push(...mfpRecords(r.mfp, `${at} mfp`));
   }
   for (const [key, e] of Object.entries(partDNames)) {
     if (!isObj(e)) continue;
@@ -128,6 +190,15 @@ function allRecords() {
       out.push({ where: `part_b_codes[${code}].coinsurance_pct`, rec: e.coinsurance_pct, source: 'asp_limits', kind: 'percent', per: null });
     }
   }
+  for (const [k, e] of Object.entries(mfpWithout)) out.push(...mfpRecords(e, `mfp_without_nadac[${k}]`));
+  // A fee takes effect on the date CMS's table is for (the end of its quarter), the same for every entry.
+  const feeEffective = isObj(sources.medicaid_fees) ? sources.medicaid_fees.effective_date : undefined;
+  for (const [j, e] of Object.entries(fees)) {
+    if (!isObj(e)) continue;
+    for (const k of FEE_RECORDS) {
+      if (hasOwn(e, k)) out.push({ where: `medicaid_dispensing_fees[${j}].${k}`, rec: e[k], source: 'medicaid_fees', kind: 'usd', per: FEE_PER, effective: feeEffective });
+    }
+  }
   return out;
 }
 
@@ -136,17 +207,19 @@ const RECORDS = allRecords();
 // ---------------------------------------------------------------------------------------
 // Top level and sources
 
-test('data/drugs.json has schema openbill.drugs/3 and exactly the contract top-level keys, in order', () => {
+test('data/drugs.json has schema openbill.drugs/4 and exactly the contract top-level keys, in order', () => {
   assert.equal(doc.schema, SCHEMA);
   assert.deepEqual(Object.keys(doc), TOP_KEYS);
   assert.ok(isObj(doc.sources), 'sources is an object');
   assert.ok(isObj(doc.counts), 'counts is an object');
   assert.ok(isObj(doc.part_d_names), 'part_d_names is an object');
   assert.ok(isObj(doc.part_b_codes), 'part_b_codes is an object');
+  assert.ok(isObj(doc.mfp_without_nadac), 'mfp_without_nadac is an object');
+  assert.ok(isObj(doc.medicaid_dispensing_fees) && Object.keys(doc.medicaid_dispensing_fees).length > 0, 'medicaid_dispensing_fees is a non-empty object');
   assert.ok(Array.isArray(doc.rows) && doc.rows.length > 0, 'rows is a non-empty array');
 });
 
-test('sources: the five contract ids, every listed field, https URLs, a sha256 and a byte count', () => {
+test('sources: the seven contract ids, every listed field, https URLs, a sha256 and a byte count', () => {
   const problems = [];
   for (const id of REQUIRED_SOURCES) if (!hasOwn(sources, id)) problems.push(`missing source "${id}"`);
   for (const id of Object.keys(sources)) {
@@ -182,6 +255,22 @@ test('sources: the five contract ids, every listed field, https URLs, a sha256 a
     }
   }
   noProblems(problems, 'sources');
+});
+
+test('sources.mfp names its CSV member; sources.medicaid_fees names its quarter, its effective date and the transcription', () => {
+  const problems = [];
+  const m = sources.mfp;
+  if (!(isObj(m) && nonEmpty(m.member) && /\.csv$/i.test(m.member) && !/[\\/]/.test(m.member))) problems.push(`sources.mfp.member must be the bare name of the zip's CSV member, got ${JSON.stringify(m && m.member)}`);
+  const f = sources.medicaid_fees;
+  if (!isObj(f)) problems.push('sources.medicaid_fees is missing');
+  else {
+    if (!(nonEmpty(f.quarter_ending) && /^[A-Z][a-z]+ \d{4}$/.test(f.quarter_ending))) problems.push(`sources.medicaid_fees.quarter_ending must be "Month YYYY", got ${JSON.stringify(f.quarter_ending)}`);
+    if (!isIsoDate(f.effective_date)) problems.push(`sources.medicaid_fees.effective_date must be YYYY-MM-DD, got ${JSON.stringify(f.effective_date)}`);
+    else if (f.effective_date > f.as_of_date) problems.push(`sources.medicaid_fees.effective_date ${f.effective_date} is after the date CMS posted the table, ${f.as_of_date}`);
+    if (f.transcription !== 'tools/sources/medicaid_dispensing_fees.csv') problems.push(`sources.medicaid_fees.transcription is ${JSON.stringify(f.transcription)}`);
+    if (typeof f.source_file === 'string' && !/\.pdf$/i.test(f.source_file)) problems.push(`sources.medicaid_fees.source_file ${f.source_file} is not the PDF`);
+  }
+  noProblems(problems, 'v4 source fields');
 });
 
 test('sources match tools/cache/manifest.json (file, sha256, bytes) when the cache is present', (t) => {
@@ -235,11 +324,13 @@ test('no record has a null field: optional fields are left out, never written as
 
 test('every record is filed, has the expected kind and per, and carries the provenance of its source', () => {
   const problems = [];
-  for (const { where, rec, source, kind, per } of RECORDS) {
+  const weeks = isObj(sources.nadac) && isObj(sources.nadac.history) && Array.isArray(sources.nadac.history.weeks) ? sources.nadac.history.weeks : [];
+  for (const { where, rec, source, kind, per, effective, week } of RECORDS) {
     if (!isObj(rec)) {
       problems.push(`${where}: not a record object`);
       continue;
     }
+    if (effective !== undefined && rec.effective_date !== effective) problems.push(`${where}: effective_date ${JSON.stringify(rec.effective_date)}, expected ${JSON.stringify(effective)}`);
     const s = sources[source];
     if (rec.state !== 'filed') problems.push(`${where}: state ${JSON.stringify(rec.state)}; the Python builders write filed facts only`);
     if (rec.kind !== kind) problems.push(`${where}: kind ${JSON.stringify(rec.kind)}, expected ${kind}`);
@@ -248,12 +339,20 @@ test('every record is filed, has the expected kind and per, and carries the prov
     if (typeof per === 'string' && rec.per !== per) problems.push(`${where}: per ${JSON.stringify(rec.per)}, expected ${JSON.stringify(per)}`);
     if (!isObj(s)) continue;
     for (const [rf, sf] of [['source_name', 'name'], ['source_url', 'source_url'], ['source_file', 'source_file'], ['as_of_date', 'as_of_date'], ['retrieved_date', 'retrieved_date']]) {
+      if (week && rf === 'as_of_date') {
+        if (!weeks.includes(rec.as_of_date) || rec.as_of_date > s.as_of_date) problems.push(`${where}: as_of_date ${JSON.stringify(rec.as_of_date)} is not a week of sources.nadac.history.weeks up to ${s.as_of_date}`);
+        continue;
+      }
       if (rec[rf] !== s[sf]) problems.push(`${where}: ${rf} ${JSON.stringify(rec[rf])} differs from sources.${source}.${sf} ${JSON.stringify(s[sf])}`);
     }
     if (s.period === null) {
       if (hasOwn(rec, 'period')) problems.push(`${where}: has a period but sources.${source} is not period data`);
-      if (typeof rec.effective_date === 'string' && typeof rec.as_of_date === 'string' && rec.effective_date > rec.as_of_date) {
-        problems.push(`${where}: effective_date ${rec.effective_date} is after the file's as_of_date ${rec.as_of_date}`);
+      // A weekly file inside the yearly NADAC file can list a rate effective a few days after its
+      // own As of Date (the 2026-07-08 week has rates effective 2026-07-10): filed as written, so a
+      // history record is held only to the newest file's date.
+      const by = week ? s.as_of_date : rec.as_of_date;
+      if (!FUTURE_EFFECTIVE_SOURCES.includes(source) && typeof rec.effective_date === 'string' && typeof by === 'string' && rec.effective_date > by) {
+        problems.push(`${where}: effective_date ${rec.effective_date} is after the file's as_of_date ${by}`);
       }
     } else {
       const p = parsePeriod(s.period);
@@ -311,7 +410,7 @@ test('rows: every field and type per the contract', () => {
     }
     if (typeof r.carried_forward !== 'boolean') problems.push(`${at}: carried_forward must be a boolean`);
     else if (Array.isArray(ec) && r.carried_forward !== ec.some((c) => NADAC_CARRIED_FORWARD_CODES.includes(c))) {
-      problems.push(`${at}: carried_forward ${r.carried_forward} disagrees with explanation codes ${JSON.stringify(ec)} (2 or 4 mean carried forward)`);
+      problems.push(`${at}: carried_forward ${r.carried_forward} disagrees with explanation codes ${JSON.stringify(ec)} (only code 4 means carried forward: nadac-16)`);
     }
     if (!isObj(r.nadac)) problems.push(`${at}: nadac must be a record`);
     if (hasOwn(r, 'generic_nadac') && r.rate_class === 'G') problems.push(`${at}: generic_nadac on a generic (G) row; the contract puts it on brand rows`);
@@ -386,6 +485,20 @@ test('rows: every field and type per the contract', () => {
   noProblems(problems, 'row fields');
 });
 
+// Stage 2 review F-A: the builder gave code 2 the meaning of an out-of-date methodology ("within
+// 2%", fact nadac-18) and counted it as carried forward. CMS's current methodology says code 2 is
+// not currently used (nadac-17; the 2% rule was removed from 2024-04-17, nadac-19), and only code 4
+// is "carried forward from the previous file" (nadac-16).
+test('explanation codes: no reason gives code 2 its old 2% meaning, and a code-2 row is not carried forward', () => {
+  const code2 = doc.rows.filter((r) => r.explanation_codes.includes('2'));
+  for (const r of doc.rows) assert.doesNotMatch(r.nadac.reason, /within 2%|2 percent/i, r.ndc);
+  for (const r of code2) {
+    assert.ok(r.nadac.reason.includes(`Explanation code 2: ${NADAC_EXPLANATION_CODES['2']}`), `${r.ndc}: ${r.nadac.reason}`);
+    if (!r.explanation_codes.includes('4')) assert.equal(r.carried_forward, false, `${r.ndc}: code 2 alone is not carried forward`);
+  }
+  assert.equal(doc.counts.carried_forward, doc.rows.filter((r) => r.explanation_codes.includes('4')).length, 'counts.carried_forward is the code-4 rows');
+});
+
 test('NDC-11 is unique across rows and rows are sorted by name, then ndc', () => {
   const problems = [];
   const seen = new Map();
@@ -426,7 +539,7 @@ test('part_d_names: keyed "<Brnd_Name>|<Gnrc_Name>", contract fields, per = the 
       problems.push(`${at}: not an object`);
       continue;
     }
-    problems.push(...keyProblems(e, ['brand_name', 'generic_name', 'outlier'], PART_D_NAME_RECORDS, at));
+    problems.push(...keyProblems(e, ['brand_name', 'generic_name', 'outlier', 'makers', 'makers_skipped'], PART_D_NAME_RECORDS, at));
     if (!nonEmpty(e.brand_name) || !nonEmpty(e.generic_name)) problems.push(`${at}: brand_name and generic_name must be non-empty strings`);
     else if (key !== `${e.brand_name}|${e.generic_name}`) problems.push(`${at}: key is not "${e.brand_name}|${e.generic_name}"`);
     if (!(e.outlier === true || e.outlier === false || e.outlier === null)) problems.push(`${at}: outlier must be true, false or null, got ${JSON.stringify(e.outlier)}`);
@@ -780,6 +893,356 @@ test('Part B: where the crosswalk\'s billable-unit columns disagree, BILLUNITSPK
 });
 
 // ---------------------------------------------------------------------------------------
+// Medicare negotiated prices (schema /4): row.mfp and mfp_without_nadac
+
+/** Problems with an mfp block (on a row or in mfp_without_nadac), apart from what ties it to its row. */
+function mfpBlockProblems(m, at, fields) {
+  const out = keyProblems(m, fields, [], at);
+  if (!(typeof m.ndc9 === 'string' && MFP_NDC9_RE.test(m.ndc9))) out.push(`${at}: ndc9 ${JSON.stringify(m.ndc9)} is not 5-4 digits as CMS prints it`);
+  if (!nonEmpty(m.selected_drug)) out.push(`${at}: selected_drug must be a non-empty string`);
+  if (m.ingredient !== null && !nonEmpty(m.ingredient)) out.push(`${at}: ingredient must be a non-empty string or null`);
+  if (!(Number.isInteger(m.ipay) && m.ipay >= 2026)) out.push(`${at}: ipay ${JSON.stringify(m.ipay)} is not an initial price applicability year (2026 on)`);
+  const ps = m.prices;
+  if (!Array.isArray(ps) || ps.length === 0) {
+    out.push(`${at}: prices must be a non-empty array`);
+    return out;
+  }
+  const asOf = isObj(sources.mfp) ? sources.mfp.as_of_date : undefined;
+  ps.forEach((p, i) => {
+    const pa = `${at}.prices[${i}]`;
+    if (!isObj(p)) {
+      out.push(`${pa}: not an object`);
+      return;
+    }
+    out.push(...keyProblems(p, MFP_PRICE_FIELDS, MFP_PRICE_RECORDS, pa));
+    if (!isIsoDate(p.effective_date)) out.push(`${pa}: effective_date must be YYYY-MM-DD, got ${JSON.stringify(p.effective_date)}`);
+    // CMS withdraws a row by giving it an end date before its start; the builder leaves those out.
+    if (p.end_date !== null && !(isIsoDate(p.end_date) && p.end_date >= p.effective_date)) {
+      out.push(`${pa}: end_date ${JSON.stringify(p.end_date)} must be null or a date on or after effective_date ${p.effective_date}`);
+    }
+    const n = MFP_PRICE_RECORDS.filter((k) => hasOwn(p, k)).length;
+    if (n === 1) out.push(`${pa}: has one of unit_price and price_30day; CMS files both, or neither before the price is negotiated`);
+    // A price that has taken effect has a number; only an entry listed ahead of its year may have none.
+    if (n === 0 && typeof asOf === 'string' && !(p.effective_date > asOf)) {
+      out.push(`${pa}: no price, but it took effect on ${p.effective_date}, on or before the file's as-of date ${asOf}`);
+    }
+    // Oldest first, and one NDC-9 never has two prices on one day.
+    const q = ps[i - 1];
+    if (i > 0 && isObj(q) && !(q.end_date !== null && q.end_date < p.effective_date)) {
+      out.push(`${pa}: starts ${p.effective_date}, but the entry before it runs to ${q.end_date === null ? 'no end date' : q.end_date}`);
+    }
+  });
+  return out;
+}
+
+test("rows: mfp is the negotiated-price block of the NDC-9 the row's NDC-11 starts with, the same on every row of that NDC-9", () => {
+  const problems = [];
+  const by9 = new Map();
+  for (const r of rows) {
+    if (!hasOwn(r, 'mfp')) continue;
+    const at = `row ${r.ndc} mfp`;
+    const m = r.mfp;
+    if (!isObj(m)) {
+      problems.push(`${at}: not an object`);
+      continue;
+    }
+    problems.push(...mfpBlockProblems(m, at, MFP_FIELDS));
+    if (typeof m.ndc9 === 'string' && m.ndc9.replace('-', '') !== r.ndc.slice(0, 9)) problems.push(`${at}: ndc9 ${m.ndc9} is not the first nine digits of ${r.ndc}`);
+    if (typeof m.ndc11_listed !== 'boolean') problems.push(`${at}: ndc11_listed must be a boolean`);
+    // Per NADAC row, never per product, and by NDC-9: every row of one NDC-9 carries the same prices.
+    const { ndc11_listed: _listed, ...shared } = m;
+    const k = r.ndc.slice(0, 9);
+    const s = JSON.stringify(shared);
+    if (!by9.has(k)) by9.set(k, { s, ndc: r.ndc });
+    else if (by9.get(k).s !== s) problems.push(`${at}: differs from row ${by9.get(k).ndc}, which has the same NDC-9`);
+  }
+  for (const r of rows) {
+    const k = r.ndc.slice(0, 9);
+    if (!hasOwn(r, 'mfp') && by9.has(k)) problems.push(`row ${r.ndc}: no mfp, but row ${by9.get(k).ndc} of the same NDC-9 has one`);
+  }
+  assert.ok(by9.size > 0, 'some rows carry negotiated prices');
+  noProblems(problems, 'row mfp');
+});
+
+test('mfp_without_nadac: keyed by NDC-9 digits, only NDC-9s no row starts with, with the reason the rows give', () => {
+  const problems = [];
+  const rows9 = new Set(rows.map((r) => r.ndc.slice(0, 9)));
+  const joinedDrugs = new Set(rows.filter((r) => isObj(r.mfp)).map((r) => r.mfp.selected_drug));
+  const reasons = Object.values(MFP_REASONS);
+  for (const [k, e] of Object.entries(mfpWithout)) {
+    const at = `mfp_without_nadac[${k}]`;
+    if (!isObj(e)) {
+      problems.push(`${at}: not an object`);
+      continue;
+    }
+    problems.push(...mfpBlockProblems(e, at, MFP_WITHOUT_FIELDS));
+    if (!/^\d{9}$/.test(k) || (typeof e.ndc9 === 'string' && e.ndc9.replace('-', '') !== k)) problems.push(`${at}: key is not the digits of ndc9 ${JSON.stringify(e.ndc9)}`);
+    if (rows9.has(k)) problems.push(`${at}: a NADAC row starts with this NDC-9, so its prices belong on that row`);
+    const n = e.ndc11s;
+    if (!Array.isArray(n) || n.length === 0 || n.some((x) => !isNdc11(x) || !x.startsWith(k)) || JSON.stringify(n) !== JSON.stringify([...new Set(n)].sort())) {
+      problems.push(`${at}: ndc11s ${JSON.stringify(n)} must be sorted, distinct NDC-11s of this NDC-9`);
+    }
+    if (!reasons.includes(e.reason)) problems.push(`${at}: reason ${JSON.stringify(e.reason)} is not one of the stated reasons`);
+    else {
+      const has = joinedDrugs.has(e.selected_drug);
+      const want = has ? MFP_REASONS.other_ndc9_in_nadac : MFP_REASONS.drug_not_in_nadac;
+      if (e.reason !== want) problems.push(`${at}: reason "${e.reason}", but ${e.selected_drug} ${has ? 'has' : 'has no'} NADAC row by another NDC-9`);
+    }
+  }
+  noProblems(problems, 'mfp_without_nadac');
+});
+
+// Independent of tools/build_drugs.py: reads CMS's negotiated price file (standard library, python
+// -I) and prints, per NDC-9, every row that does not end before it starts, as dates, the printed
+// dollar amounts and the row's IPAY, plus the file's row counts. A row with no start date (and no
+// price) never applies. An NDC-9 under two IPAYs of one drug (a renegotiation) has the first.
+const MFP_READ = String.raw`
+import csv, io, json, sys, zipfile
+def iso(s):
+    m, d, y = s.split("/")
+    return f"{y}-{int(m):02d}-{int(d):02d}"
+def money(s):
+    return s.lstrip("$").replace(",", "") if s else None
+with zipfile.ZipFile(sys.argv[1]) as z:
+    names = [n for n in z.namelist() if n.lower().endswith(".csv")]
+    text = z.read(names[0]).decode("utf-8-sig")
+rows = [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(io.StringIO(text, newline=""))]
+rows = [r for r in rows if any(r.values())]
+out, void9, void, undated9, undated = {}, set(), 0, set(), 0
+for r in rows:
+    k = r["NDC-9"].replace("-", "")
+    if not r["MFP Effective Date"]:
+        assert not (r["MFP End Date"] or r["NDC-9 MFP per Unit Price"] or r["Single MFP per 30 DES"]), r
+        undated += 1
+        undated9.add(k)
+        continue
+    start = iso(r["MFP Effective Date"])
+    end = iso(r["MFP End Date"]) if r["MFP End Date"] else None
+    if end is not None and end < start:
+        void += 1
+        void9.add(k)
+        continue
+    e = out.setdefault(k, {"ndc9": r["NDC-9"], "drug": r["Selected Drug Name"], "ingredient": r["Active Ingredient Name or Active Moiety Name"] or None,
+                           "ipay": int(r["IPAY"]), "ndc11": set(), "prices": set()})
+    e["ipay"] = min(e["ipay"], int(r["IPAY"]))
+    e["ndc11"].add(r["NDC-11"].replace("-", ""))
+    e["prices"].add((start, end, money(r["NDC-9 MFP per Unit Price"]), money(r["Single MFP per 30 DES"]), int(r["IPAY"])))
+for e in out.values():
+    e["ndc11"] = sorted(e["ndc11"])
+    e["prices"] = sorted(e["prices"], key=lambda p: (p[0], p[1] or "9999-12-31"))
+print(json.dumps({"members": names, "rows": len(rows), "void": void, "void_only": len(void9 - set(out)),
+                  "undated": undated, "undated_only": len(undated9 - set(out)), "ndc9": out}))
+`;
+
+test("row.mfp and mfp_without_nadac hold every row of CMS's negotiated price file that does not end before it starts (when the cache is present)", (t) => {
+  const zip = isObj(sources.mfp) ? new URL(`../tools/cache/${sources.mfp.source_file}`, import.meta.url) : null;
+  if (!zip || !existsSync(zip)) {
+    t.skip(`tools/cache/${sources.mfp && sources.mfp.source_file} not present (the raw cache is never committed)`);
+    return;
+  }
+  const exe = ['python3', 'python'].find((x) => spawnSync(x, ['-c', 'import sys; assert sys.version_info >= (3, 10)']).status === 0);
+  if (!exe) {
+    t.skip('Python 3.10+ is not on PATH');
+    return;
+  }
+  const out = spawnSync(exe, ['-I', '-c', MFP_READ, fileURLToPath(zip)], { encoding: 'utf8', maxBuffer: 1 << 24 });
+  assert.equal(out.status, 0, out.stderr);
+  const f = JSON.parse(out.stdout.trim().split('\n').pop());
+  assert.deepEqual(f.members, [sources.mfp.member], 'the zip holds one CSV, the member sources.mfp names');
+  const asPrices = (ps) => (Array.isArray(ps) ? ps : []).map((p) => [p.effective_date, p.end_date, isObj(p.unit_price) ? p.unit_price.value : null, isObj(p.price_30day) ? p.price_30day.value : null]);
+  const fromFile = (ps) => ps.map(([s, e, u, d]) => [s, e, u === null ? null : Number(u), d === null ? null : Number(d)]);
+  // Each price's record names the IPAY of the file's row it comes from.
+  const ipays = (ps) => (Array.isArray(ps) ? ps : []).map((p) => (isObj(p.unit_price) ? Number(/initial price applicability year (\d{4})\./.exec(p.unit_price.reason)?.[1]) : null));
+  const rowsBy9 = new Map();
+  for (const r of rows) {
+    const k = r.ndc.slice(0, 9);
+    if (!rowsBy9.has(k)) rowsBy9.set(k, []);
+    rowsBy9.get(k).push(r);
+  }
+  const problems = [];
+  for (const [k, e] of Object.entries(f.ndc9)) {
+    const want = { ndc9: e.ndc9, selected_drug: e.drug, ingredient: e.ingredient, ipay: e.ipay };
+    const rs = rowsBy9.get(k) || [];
+    const blocks = rs.length ? rs.map((r) => [`row ${r.ndc} mfp`, r.mfp, r]) : [[`mfp_without_nadac[${k}]`, mfpWithout[k], null]];
+    for (const [at, b, r] of blocks) {
+      if (!isObj(b)) {
+        problems.push(`${at}: NDC-9 ${e.ndc9} has live rows in the file but no block here`);
+        continue;
+      }
+      for (const [field, v] of Object.entries(want)) if (b[field] !== v) problems.push(`${at}: ${field} ${JSON.stringify(b[field])}, the file says ${JSON.stringify(v)}`);
+      const got = JSON.stringify(asPrices(b.prices));
+      const exp = JSON.stringify(fromFile(e.prices));
+      if (got !== exp) problems.push(`${at}: prices ${got}, the file gives ${exp}`);
+      const gotIpay = JSON.stringify(ipays(b.prices));
+      const expIpay = JSON.stringify(e.prices.map(([, , u, , y]) => (u === null ? null : y)));
+      if (gotIpay !== expIpay) problems.push(`${at}: the prices name IPAYs ${gotIpay}, the file's rows ${expIpay}`);
+      if (r && b.ndc11_listed !== e.ndc11.includes(r.ndc)) problems.push(`${at}: ndc11_listed ${b.ndc11_listed}, but the file ${e.ndc11.includes(r.ndc) ? 'lists' : 'does not list'} ${r.ndc}`);
+      if (!r && JSON.stringify(b.ndc11s) !== JSON.stringify(e.ndc11)) problems.push(`${at}: ndc11s ${JSON.stringify(b.ndc11s)}, the file lists ${JSON.stringify(e.ndc11)}`);
+    }
+  }
+  for (const r of rows) if (hasOwn(r, 'mfp') && !hasOwn(f.ndc9, r.ndc.slice(0, 9))) problems.push(`row ${r.ndc}: has mfp, but the file has no live row for NDC-9 ${r.ndc.slice(0, 9)}`);
+  for (const k of Object.keys(mfpWithout)) if (!hasOwn(f.ndc9, k)) problems.push(`mfp_without_nadac[${k}]: the file has no live row for it`);
+  const c = doc.counts;
+  for (const [k, v] of [['mfp_file_rows', f.rows], ['mfp_file_void_rows', f.void], ['mfp_file_undated_rows', f.undated], ['mfp_ndc9', Object.keys(f.ndc9).length], ['mfp_ndc9_void_only', f.void_only], ['mfp_ndc9_undated_only', f.undated_only]]) {
+    if (c[k] !== v) problems.push(`counts.${k} is ${JSON.stringify(c[k])}, the file gives ${v}`);
+  }
+  noProblems(problems, 'negotiated prices vs the file');
+});
+
+// Decision 82: panel.mfp_vs_partd names a cycle's count of prices and CMS's estimate from one table,
+// MFP_CYCLES in rules.js (the card and the drug pages had a copy each, with 2026 and 2027 only).
+// Every cycle the data has is in it, and its count is the number of selected drugs the file prices
+// for that year: a cycle CMS adds in a refresh fails here until its fact sheet's figures are added.
+test('negotiated prices: every cycle in the data is in MFP_CYCLES, with the count of drugs it prices', () => {
+  const blocks = [...rows.filter((r) => isObj(r.mfp)).map((r) => r.mfp), ...Object.values(mfpWithout)];
+  const priced = new Map(); // the IPAY a price's record names -> the selected drugs it prices
+  for (const b of blocks) {
+    for (const p of Array.isArray(b.prices) ? b.prices : []) {
+      const y = isObj(p.unit_price) ? /initial price applicability year (\d{4})\./.exec(p.unit_price.reason)?.[1] : null;
+      if (!y) continue;
+      if (!priced.has(y)) priced.set(y, new Set());
+      priced.get(y).add(b.selected_drug);
+    }
+  }
+  const years = [...new Set([...blocks.map((b) => String(b.ipay)), ...priced.keys()])].sort();
+  assert.ok(years.length >= 3, `the data has the 2026, 2027 and 2028 cycles: ${years}`);
+  assert.deepEqual(years.filter((y) => !hasOwn(MFP_CYCLES, y)), [], 'a cycle the data has is missing from MFP_CYCLES');
+  const NUMBER_WORDS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
+  for (const [y, drugs] of priced) {
+    assert.equal(NUMBER_WORDS[MFP_CYCLES[y].n_cycle], drugs.size, `${y}: MFP_CYCLES says ${MFP_CYCLES[y].n_cycle} prices; the data prices ${drugs.size} drugs for it`);
+    assert.match(MFP_CYCLES[y].cms_net, /^\d{1,2}$/, `${y}: CMS's estimate is a whole percent`);
+  }
+});
+
+// ---------------------------------------------------------------------------------------
+// State Medicaid dispensing fees (schema /4): medicaid_dispensing_fees
+
+test('medicaid_dispensing_fees: keyed by jurisdiction in order, contract fields, a figure or a formula, a tiered flag that agrees with the figures', () => {
+  const problems = [];
+  const types = [];
+  const keys = Object.keys(fees);
+  for (let i = 1; i < keys.length; i++) if (!(keys[i - 1] < keys[i])) problems.push(`entries out of order at ${JSON.stringify(keys[i - 1])}, ${JSON.stringify(keys[i])}`);
+  for (const [j, e] of Object.entries(fees)) {
+    const at = `medicaid_dispensing_fees[${j}]`;
+    if (!isObj(e)) {
+      problems.push(`${at}: not an object`);
+      continue;
+    }
+    problems.push(...keyProblems(e, FEE_FIELDS, FEE_RECORDS, at));
+    if (!nonEmpty(j) || e.jurisdiction !== j) problems.push(`${at}: jurisdiction ${JSON.stringify(e.jurisdiction)} is not its key`);
+    if (!FEE_TYPES.includes(e.type)) problems.push(`${at}: type ${JSON.stringify(e.type)} not in ${FEE_TYPES.join('|')}`);
+    types.push(e.type);
+    if (typeof e.tiered !== 'boolean') problems.push(`${at}: tiered must be a boolean`);
+    const n = FEE_RECORDS.filter((k) => hasOwn(e, k)).length;
+    if (n === 1) problems.push(`${at}: has one of fee_low and fee_high; a transcribed fee has both (equal when there is one fee)`);
+    if (n === 2 && isObj(e.fee_low) && isObj(e.fee_high)) {
+      const lo = e.fee_low.value;
+      const hi = e.fee_high.value;
+      if (!(lo <= hi)) problems.push(`${at}: fee_low ${lo} is above fee_high ${hi}`);
+      if (e.tiered !== (lo !== hi)) problems.push(`${at}: tiered ${e.tiered}, but fee_low ${lo} and fee_high ${hi}`);
+      for (const x of [lo, hi]) if (Math.round(x * 100) / 100 !== x) problems.push(`${at}: ${x} is not dollars and cents, as the table prints a fee`);
+      if (!nonEmpty(e.fee_text)) problems.push(`${at}: a figure with no fee_text (the cell as printed)`);
+    }
+    // No figure is written for a fee the table gives only as a formula (Texas), and none is made up.
+    if (n === 0 && !nonEmpty(e.formula)) problems.push(`${at}: no figure and no formula`);
+    if (n === 0 && e.tiered) problems.push(`${at}: tiered with no figures`);
+    for (const k of ['fee_text', 'formula', 'nadac_basis', 'note']) {
+      if (e[k] !== null && !nonEmpty(e[k])) problems.push(`${at}: ${k} must be a non-empty string or null, got ${JSON.stringify(e[k])}`);
+    }
+    if (!['yes', 'no', 'partial'].includes(e.nadac_named)) problems.push(`${at}: nadac_named ${JSON.stringify(e.nadac_named)} not yes|no|partial`);
+    if (!(typeof e.page === 'string' && /^\d+(?:-\d+)?$/.test(e.page))) problems.push(`${at}: page ${JSON.stringify(e.page)} is not a PDF page or page range`);
+  }
+  noProblems(problems, 'medicaid_dispensing_fees');
+  assert.equal(types.filter((x) => x === 'state').length, 50, 'all 50 states');
+  assert.equal(types.filter((x) => x === 'DC').length, 1, 'DC, once');
+});
+
+/** RFC 4180: fields may be quoted, with "" for a quote inside; rows end with \n. */
+function parseCsv(text) {
+  const out = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') field += ch;
+      else if (text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      out.push(row);
+      row = [];
+      field = '';
+    } else if (ch !== '\r') field += ch;
+  }
+  if (field !== '' || row.length) out.push([...row, field]);
+  return out;
+}
+
+test('medicaid_dispensing_fees is tools/sources/medicaid_dispensing_fees.csv as transcribed, and its header names the file sources.medicaid_fees cites', () => {
+  const lines = readFileSync(FEES_CSV_URL, 'utf8').split('\n');
+  const header = {};
+  let i = 0;
+  for (; i < lines.length && lines[i].startsWith('#'); i++) {
+    const m = /^#\s*([a-z][a-z0-9_]*):\s*(.*?)\s*$/.exec(lines[i]);
+    if (m) header[m[1]] = m[2];
+  }
+  const s = isObj(sources.medicaid_fees) ? sources.medicaid_fees : {};
+  const problems = [];
+  for (const [h, v] of [
+    ['source_file', s.source_file], ['sha256', s.sha256], ['bytes', String(s.bytes)], ['posted_date', s.as_of_date],
+    ['effective_date', s.effective_date], ['quarter_ending', s.quarter_ending], ['download_url', s.download_url],
+    ['landing_url', s.source_url], ['title', s.title], ['retrieved_date', s.retrieved_date],
+  ]) {
+    if (header[h] !== v) problems.push(`the transcription's header says ${h}: ${JSON.stringify(header[h])}, sources.medicaid_fees says ${JSON.stringify(v)}`);
+  }
+  const [cols, ...body] = parseCsv(lines.slice(i).join('\n')).filter((r) => !(r.length === 1 && r[0] === ''));
+  assert.deepEqual(cols, ['jurisdiction', 'type', 'fee_low', 'fee_high', 'tiered', 'fee_text', 'nadac_named', 'nadac_basis', 'formula', 'page', 'note']);
+  assert.equal(body.length, Object.keys(fees).length, 'one table entry per transcribed row');
+  for (const cells of body) {
+    const r = Object.fromEntries(cols.map((c, k) => [c, cells[k]]));
+    const at = `medicaid_dispensing_fees[${r.jurisdiction}]`;
+    if (cells.length !== cols.length) problems.push(`${at}: ${cells.length} cells in the transcription, expected ${cols.length}`);
+    const e = fees[r.jurisdiction];
+    if (!isObj(e)) {
+      problems.push(`${at}: transcribed but not in the table`);
+      continue;
+    }
+    const want = {
+      type: r.type, tiered: r.tiered === 'yes', fee_text: r.fee_text || null, formula: r.formula || null,
+      nadac_named: r.nadac_named, nadac_basis: r.nadac_basis || null, page: r.page, note: r.note || null,
+    };
+    for (const [k, v] of Object.entries(want)) if (e[k] !== v) problems.push(`${at}.${k}: ${JSON.stringify(e[k])}, transcribed ${JSON.stringify(v)}`);
+    for (const k of FEE_RECORDS) {
+      const got = isObj(e[k]) ? e[k].value : null;
+      const exp = r[k] === '' ? null : Number(r[k]);
+      if (got !== exp) problems.push(`${at}.${k}: ${JSON.stringify(got)}, transcribed ${JSON.stringify(r[k])}`);
+    }
+  }
+  noProblems(problems, 'medicaid_dispensing_fees vs the transcription');
+});
+
+test('the cached state reimbursement PDF is the file the transcription was made from (when the cache is present)', (t) => {
+  const s = sources.medicaid_fees;
+  const pdf = isObj(s) ? new URL(`../tools/cache/${s.source_file}`, import.meta.url) : null;
+  if (!pdf || !existsSync(pdf)) {
+    t.skip(`tools/cache/${s && s.source_file} not present (the raw cache is never committed)`);
+    return;
+  }
+  const buf = readFileSync(pdf);
+  assert.equal(buf.subarray(0, 5).toString('latin1'), '%PDF-', 'the cached file is a PDF');
+  assert.equal(buf.length, s.bytes);
+  assert.equal(createHash('sha256').update(buf).digest('hex'), s.sha256);
+});
+
+// ---------------------------------------------------------------------------------------
 // Counts
 
 test('counts that are simple counts equal the counts recomputed from the rows and tables', () => {
@@ -794,6 +1257,8 @@ test('counts that are simple counts equal the counts recomputed from the rows an
   const pb = rows.filter((r) => isObj(r.part_b));
   const nameOf = (r) => partDNames[r.part_d.key] || {};
   const classes = [...new Set(rows.map((r) => r.rate_class))].sort();
+  const mfpRows = rows.filter((r) => hasOwn(r, 'mfp'));
+  const reasonId = new Map(Object.entries(MFP_REASONS).map(([id, text]) => [text, id]));
   const expected = {
     rows: rows.length,
     rows_by_state: sortKeys(tally(rows.map((r) => r.nadac.state))),
@@ -818,8 +1283,23 @@ test('counts that are simple counts equal the counts recomputed from the rows an
     part_b_single_labeler_codes: Object.values(partBCodes).filter((e) => Array.isArray(e.labelers) && e.labelers.length === 1).length,
     carried_forward: rows.filter((r) => r.carried_forward === true).length,
     with_generic_nadac: rows.filter((r) => hasOwn(r, 'generic_nadac')).length,
+    // Schema /4.
+    mfp_rows: mfpRows.length,
+    mfp_distinct_names: new Set(mfpRows.map((r) => r.name)).size,
+    mfp_ndc9_joined: new Set(mfpRows.map((r) => r.ndc.slice(0, 9))).size,
+    mfp_rows_ndc11_listed: mfpRows.filter((r) => isObj(r.mfp) && r.mfp.ndc11_listed === true).length,
+    mfp_without_nadac: Object.keys(mfpWithout).length,
+    mfp_without_nadac_by_reason: sortKeys(tally(Object.values(mfpWithout).map((e) => reasonId.get(e.reason) || String(e.reason)))),
+    medicaid_dispensing_fees: Object.keys(fees).length,
+    medicaid_dispensing_fees_with_figure: Object.values(fees).filter((e) => hasOwn(e, 'fee_low')).length,
+    // Stage 2: the join's own reasons, the history and the FDA name table.
+    part_d_unmatched: tally(rows.filter((r) => isObj(r.part_d_unmatched)).map((r) => r.part_d_unmatched.code)),
+    part_b_unmatched: tally(rows.filter((r) => hasOwn(r, 'part_b_unmatched')).map((r) => r.part_b_unmatched)),
+    fda_names: Object.keys(isObj(doc.fda_names) ? doc.fda_names : {}).length,
   };
   const problems = [];
+  // The /4 counts must be there: "compare the ones present" below would pass a build that dropped them.
+  for (const k of V4_COUNTS) if (!hasOwn(c, k)) problems.push(`counts.${k} is missing`);
   let compared = 0;
   for (const [k, v] of Object.entries(expected)) {
     if (!hasOwn(c, k)) continue; // counts are builder-defined; compare the ones present
@@ -844,9 +1324,518 @@ test('counts that are simple counts equal the counts recomputed from the rows an
     if (!isObj(c[k]) || Object.values(c[k]).some((n) => !(Number.isInteger(n) && n >= 0))) problems.push(`counts.${k} must map reasons to whole numbers`);
     else if (sum(c[k]) !== total) problems.push(`counts.${k} adds up to ${sum(c[k])}, expected ${total}`);
   }
+  // Every NDC-9 with a live row in the negotiated price file is on rows or in mfp_without_nadac.
+  if (hasOwn(c, 'mfp_ndc9')) {
+    compared++;
+    if (c.mfp_ndc9 !== expected.mfp_ndc9_joined + expected.mfp_without_nadac) {
+      problems.push(`counts.mfp_ndc9 is ${c.mfp_ndc9}, but ${expected.mfp_ndc9_joined} NDC-9s are on rows and ${expected.mfp_without_nadac} are in mfp_without_nadac`);
+    }
+  }
   assert.ok(compared >= 10, `only ${compared} counts were comparable; counts lost its summary keys`);
   noProblems(problems, 'counts');
 });
+
+// ---------------------------------------------------------------------------------------
+// The join's own reasons (FX-11, W11/J14): every row without a figure says why, in a code
+
+// tools/build_drugs.py PART_D_UNMATCHED: every code a row can carry.
+const PART_D_CODES = Object.freeze([
+  'release_form_conflict', 'ambiguous_name', 'generic_name_disagrees', 'otc_no_exact_name', 'otc_monograph', 'otc_generic_name',
+  'ambiguous_presentation', 'ambiguous_salt', 'no_brand_name', 'ambiguous_generic', 'no_generic_name', 'no_value', 'mixed_units',
+  'multi_route_no_identity', 'multi_route_minority', 'multi_route_tie', 'not_in_data_year', 'presentation_price_gap', 'otc_no_fda_record',
+]);
+// Codes about one Part D row, which the reason names (CMS's Brnd_Name); codes about several rows,
+// or about none, name none. no_brand_name and no_generic_name name a row only when Part D has the
+// product's name in another form or release (wording reason.partd.other_form; reason.partd.no_row otherwise).
+const PART_D_CODES_NAMED = Object.freeze([
+  'generic_name_disagrees', 'otc_generic_name', 'no_value', 'mixed_units', 'multi_route_no_identity', 'multi_route_minority',
+  'multi_route_tie', 'not_in_data_year', 'presentation_price_gap',
+]);
+const PART_D_CODES_MAY_NAME = Object.freeze(['no_brand_name', 'no_generic_name']);
+const PART_B_CODES = Object.freeze(['not_in_crosswalk', 'ambiguous_crosswalk']);
+const MAJORITY_UNIT_SHARE = 0.9; // tools/build_drugs.py
+const JOIN_CHANGES = Object.freeze([
+  'unit_count_in_data_year', 'rx_forms_by_substance', 'exact_generic_name', 'trade_name_release_marker',
+  'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record',
+]);
+
+test('part_d_unmatched is on exactly the rows with no Part D figure, with a known code and only the facts that code uses', () => {
+  const problems = [];
+  const pdEnd = isObj(sources.partd) && typeof sources.partd.period === 'string' ? sources.partd.period.split('/')[1] : undefined;
+  const brands = new Set(Object.values(partDNames).map((e) => e.brand_name));
+  for (const r of rows) {
+    const at = `row ${r.ndc} (${r.name})`;
+    const u = r.part_d_unmatched;
+    if (r.part_d !== null) {
+      if (u !== undefined) problems.push(`${at}: has a Part D figure and a part_d_unmatched reason`);
+      continue;
+    }
+    if (!isObj(u)) {
+      problems.push(`${at}: no Part D figure and no part_d_unmatched reason`);
+      continue;
+    }
+    problems.push(...keyProblems(u, ['code'], ['name', 'units', 'start'], `${at} part_d_unmatched`));
+    if (!PART_D_CODES.includes(u.code)) problems.push(`${at}: part_d_unmatched.code ${JSON.stringify(u.code)} is not a code of the build`);
+    if (PART_D_CODES_NAMED.includes(u.code) && !nonEmpty(u.name)) problems.push(`${at}: ${u.code} is about one Part D row, but names none`);
+    if (!PART_D_CODES_NAMED.includes(u.code) && !PART_D_CODES_MAY_NAME.includes(u.code) && hasOwn(u, 'name')) problems.push(`${at}: ${u.code} names a Part D row (${u.name})`);
+    if (hasOwn(u, 'name') && !nonEmpty(u.name)) problems.push(`${at}: part_d_unmatched.name must be a non-empty string`);
+    if (hasOwn(u, 'name') && brands.has(u.name) && u.code === 'no_value') problems.push(`${at}: no_value for ${u.name}, which has a figure`);
+    if (u.code === 'mixed_units' && !hasOwn(u, 'units')) problems.push(`${at}: mixed_units without its unit counts`);
+    if (hasOwn(u, 'units')) {
+      if (u.code !== 'mixed_units' && u.code !== 'not_in_data_year') problems.push(`${at}: ${u.code} carries unit counts`);
+      const units = u.units;
+      if (!isObj(units) || Object.keys(units).length === 0 || Object.entries(units).some(([k, n]) => !UNITS.includes(k) || !Number.isInteger(n) || n <= 0)) {
+        problems.push(`${at}: part_d_unmatched.units ${JSON.stringify(units)} must map NADAC units to positive counts`);
+      } else {
+        const total = Object.values(units).reduce((a, b) => a + b, 0);
+        const share = (units[r.unit] || 0) / total;
+        if (share >= MAJORITY_UNIT_SHARE) problems.push(`${at}: ${u.code}, but ${r.unit} is ${units[r.unit]} of ${total} NDCs (${MAJORITY_UNIT_SHARE} or more)`);
+        if (u.code === 'mixed_units' && !hasOwn(units, r.unit)) problems.push(`${at}: mixed_units, but the row's own unit ${r.unit} is not counted`);
+        if (u.code === 'not_in_data_year' && hasOwn(units, r.unit)) problems.push(`${at}: not_in_data_year, but the row's unit ${r.unit} is counted (an earlier NDC has it)`);
+      }
+    }
+    if ((u.code === 'not_in_data_year') !== hasOwn(u, 'start')) problems.push(`${at}: start must be there exactly for not_in_data_year`);
+    if (hasOwn(u, 'start') && (!isIsoDate(u.start) || !(pdEnd && u.start > pdEnd))) problems.push(`${at}: start ${JSON.stringify(u.start)} must be an ISO date after the Part D period end ${pdEnd}`);
+  }
+  noProblems(problems, 'part_d_unmatched');
+});
+
+test('part_b_unmatched is on exactly the rows with no Part B figure, with a known code', () => {
+  const problems = [];
+  for (const r of rows) {
+    const at = `row ${r.ndc}`;
+    if (r.part_b !== null && hasOwn(r, 'part_b_unmatched')) problems.push(`${at}: has a Part B figure and a part_b_unmatched reason`);
+    if (r.part_b === null && !PART_B_CODES.includes(r.part_b_unmatched)) problems.push(`${at}: part_b_unmatched ${JSON.stringify(r.part_b_unmatched)} is not one of ${PART_B_CODES.join(', ')}`);
+  }
+  noProblems(problems, 'part_b_unmatched');
+});
+
+test('every product without a Medicare figure has a specific reason: the join codes replace the one shared paragraph (W11/J14)', () => {
+  // Before stage 2 rows had no reason field, so 2,579 of 2,681 such cards showed one 448-character
+  // paragraph. Now each NDC carries its code; the distinct codes in use must be more than the generic one.
+  const codes = new Set(rows.filter((r) => isObj(r.part_d_unmatched)).map((r) => r.part_d_unmatched.code));
+  assert.ok(codes.size >= 10, `only ${codes.size} distinct Part D reason codes in use`);
+  const products = new Map();
+  for (const r of rows) {
+    if (!products.has(r.name)) products.set(r.name, []);
+    products.get(r.name).push(r);
+  }
+  const noReason = [...products].filter(([, rs]) => rs.every((r) => r.part_d === null && r.part_b === null) && rs.some((r) => !isObj(r.part_d_unmatched) || !nonEmpty(r.part_d_unmatched.code)));
+  assert.deepEqual(noReason.map(([n]) => n), [], 'products with no Medicare figure and no reason code');
+});
+
+test('counts.part_d_join_changes: every join change, with rows gained and lost, adding up to the rows joined', () => {
+  const j = doc.counts.part_d_join_changes;
+  assert.ok(isObj(j), 'counts.part_d_join_changes is an object');
+  assert.deepEqual(Object.keys(j), [...JOIN_CHANGES, 'all']);
+  const problems = [];
+  for (const [k, v] of Object.entries(j)) {
+    for (const f of ['gained', 'gained_names', 'lost', 'lost_names']) if (!Number.isInteger(v[f]) || v[f] < 0) problems.push(`${k}.${f} must be a whole number`);
+  }
+  const all = j.all;
+  if (all.rows_after !== rows.filter((r) => r.part_d !== null).length) problems.push(`all.rows_after ${all.rows_after} is not the rows with a Part D figure`);
+  if (all.rows_before + all.gained - all.lost !== all.rows_after) problems.push(`all: ${all.rows_before} + ${all.gained} - ${all.lost} is not ${all.rows_after}`);
+  noProblems(problems, 'part_d_join_changes');
+});
+
+// The join outcomes the 2026-11 review asked for (FX-11), on this build's rows. A product NADAC
+// no longer lists is skipped; any other change is a regression to look at by hand (decision 12).
+// Prescription rows only: an OTC product of the same name is refused on purpose (Part D excludes OTC drugs, pd-05).
+const byName = (prefix) => rows.filter((r) => r.name.startsWith(prefix) && !r.otc);
+function joinedTo(t, prefix, key, { some = false } = {}) {
+  const rs = byName(prefix);
+  if (rs.length === 0) {
+    t.skip(`no ${prefix} row in this week's NADAC`);
+    return;
+  }
+  const bad = rs.filter((r) => !isObj(r.part_d) || r.part_d.key !== key);
+  if (some) assert.ok(bad.length < rs.length, `no ${prefix} row joins ${key}`);
+  else assert.deepEqual(bad.map((r) => `${r.ndc} ${r.name} ${JSON.stringify(r.part_d_unmatched)}`), [], `${prefix} rows that do not join ${key}`);
+}
+
+test('D05: Ozempic and Wegovy pens join their names; their 2026 tablets are not in the data year', (t) => {
+  const pens = byName('OZEMPIC').filter((r) => r.unit === 'ML');
+  const tabs = byName('OZEMPIC').filter((r) => r.unit === 'EA');
+  if (pens.length === 0) return t.skip('no Ozempic pen in this NADAC week');
+  assert.deepEqual(pens.filter((r) => !isObj(r.part_d) || r.part_d.key !== 'Ozempic|Semaglutide').map((r) => r.ndc), []);
+  assert.deepEqual(tabs.filter((r) => !isObj(r.part_d_unmatched) || r.part_d_unmatched.code !== 'not_in_data_year').map((r) => r.ndc), []);
+  joinedTo(t, 'WEGOVY', 'Wegovy|Semaglutide', { some: true });
+});
+
+test('D06: omeprazole DR joins Omeprazole; pantoprazole DR joins Pantoprazole Sodium*', (t) => {
+  joinedTo(t, 'OMEPRAZOLE DR', 'Omeprazole|Omeprazole');
+  joinedTo(t, 'PANTOPRAZOLE SOD DR 40 MG TAB', 'Pantoprazole Sodium*|Pantoprazole Sodium', { some: true });
+});
+
+test('D07: an exact generic name settles a same-named row, but not for submicronized meloxicam capsules', (t) => {
+  // Some NDCs have no FDA record, so FDA's nonproprietary name cannot settle the name for them.
+  joinedTo(t, 'MELOXICAM 15 MG TABLET', 'Meloxicam|Meloxicam', { some: true });
+  const caps = byName('MELOXICAM 10 MG CAPSULE');
+  if (caps.length === 0) return t.skip('no meloxicam capsule in this NADAC week');
+  assert.deepEqual(caps.filter((r) => r.part_d !== null).map((r) => `${r.ndc} ${r.part_d.key}`), [], 'meloxicam capsules are CMS\'s Meloxicam, Submicronized product');
+});
+
+test('D07: the exact generic name does not settle fentanyl vials, zoledronic acid bottles or Solu-Cortef', (t) => {
+  // EXACT_GENERIC_EXCEPTIONS in tools/build_drugs.py, reviewed 2026-11-08. The pick was another product
+  // or another unit: Teva's 'Fentanyl Citrate' (7.82x; the vials' makers are under 'Fentanyl Citrate/PF'),
+  // the 4 mg/5 mL zoledronic concentrate (46.3x; the bottles' makers are under 'Zoledronic Acid/
+  // Mannitol-Water'), and a Solu-Cortef row that counts mL where NADAC prices the vial (0.23x-0.49x).
+  const rs = rows.filter((r) => !r.otc && /^(FENTANYL [\d,]+ MCG\/[\d.]+ ML VIAL|ZOLEDRONIC ACID 5 MG\/100 ML|SOLU-CORTEF )/.test(r.name));
+  if (rs.length === 0) return t.skip('none of these products in this NADAC week');
+  assert.deepEqual(rs.filter((r) => r.part_d !== null).map((r) => `${r.ndc} ${r.name} ${r.part_d.key}`), [], 'these NDCs have no Part D figure');
+  assert.deepEqual(rs.filter((r) => !isObj(r.part_d_unmatched) || r.part_d_unmatched.code !== 'ambiguous_name').map((r) => `${r.ndc} ${JSON.stringify(r.part_d_unmatched)}`), [], 'they stay ambiguous_name');
+});
+
+test('D08, D09, D10: OxyContin, Biktarvy and Humira(CF) join their trade names', (t) => {
+  joinedTo(t, 'OXYCONTIN ER', 'Oxycontin|Oxycodone HCl');
+  joinedTo(t, 'BIKTARVY', 'Biktarvy|Bictegrav/Emtricit/Tenofov Ala');
+  joinedTo(t, 'HUMIRA(CF) 40 MG/0.4 ML SYRINGE', 'Humira(Cf)|Adalimumab', { some: true });
+  const myrbetriq = byName('MYRBETRIQ ER');
+  if (myrbetriq.length) assert.ok(myrbetriq.every((r) => isObj(r.part_d_unmatched) && r.part_d_unmatched.code === 'mixed_units'), 'Myrbetriq stays withheld: its suspension mixes units');
+});
+
+// ---------------------------------------------------------------------------------------
+// D18: the top Part D names by claims, joined or reviewed
+
+// Top-100 Part D names (by 2024 claims) that no NADAC row joins, each with the reviewed reason.
+// A new name here fails until someone looks at why and adds it; a name that starts to join fails
+// until it is taken off. Reviewed 2026-11-08 against counts.part_d_top and the rows' codes.
+const TOP_UNJOINED_REVIEWED = Object.freeze({
+  'Furosemide*|Furosemide': 'One * average over tablets (per EA), oral solution and injection (per mL): no unit is 90% of the NDCs joined to it (mixed_units), and the vials are the minority route.',
+  'Potassium Chloride*|Potassium Chloride': 'ER tablets have no generic row of their release form (no_generic_name); the rest mix EA and mL (mixed_units). The 2026-11 review (D07) expected it to stay withheld.',
+  'Famotidine*|Famotidine': 'Tablets per EA beside suspension and injection per mL, under the 90% unit rule (mixed_units); OTC tablets are not the prescription row. The 2026-11 review (D07) expected it to stay withheld.',
+  'Fluticasone Propionate*|Fluticasone Propionate': 'One * average over nasal spray, cream, ointment and inhaler: mixed units and minority routes.',
+  'Amoxicillin|Amoxicillin': 'Capsules and tablets per EA beside suspensions per mL, about half each (mixed_units; J14 traced it).',
+  'Oxycodone HCl|Oxycodone HCl': 'Tablets per EA beside oral solution per mL (mixed_units).',
+  'Azithromycin*|Azithromycin': 'Tablets per EA beside suspension and vials per mL (mixed_units).',
+  'Lorazepam*|Lorazepam': 'Tablets per EA beside oral concentrate and injection per mL (mixed_units); the vials are the minority route.',
+  'Amoxicillin-Clavulanate Potass|Amoxicillin/Potassium Clav': "NADAC writes AMOX-CLAV and CMS cuts the generic name to 'Amoxicillin/Potassium Clav', so the generic join finds no row (no_generic_name). Not one of the 2026-11 join fixes.",
+  'Cephalexin|Cephalexin': 'Capsules and tablets per EA beside suspension per mL (mixed_units).',
+  'Diclofenac Sodium*|Diclofenac Sodium': 'One * average over tablets, gel, eye drops and solution: mixed units and routes; DR and ER tablets have no generic row of their release form.',
+  'Triamcinolone Acetonide*|Triamcinolone Acetonide': 'One * average over cream and ointment (per GM), injection, paste and spray: mixed units and minority routes.',
+  'Ciprofloxacin HCl*|Ciprofloxacin HCl': 'One * average over tablets (per EA) and eye and ear drops (per mL): mixed units and minority routes.',
+  'Sulfamethoxazole-Trimethoprim*|Sulfamethoxazole/Trimethoprim': 'Tablets per EA beside suspension per mL (mixed_units).',
+  'Ketoconazole*|Ketoconazole': 'One * average over tablets, cream and shampoo: mixed units and minority routes.',
+  'Nitrofurantoin Mono-Macro|Nitrofurantoin Monohyd/M-Cryst': "NADAC's NITROFURANTOIN MCR and MONO-MCR capsules find no generic row under CMS's cut name 'Nitrofurantoin Monohyd/M-Cryst' (no_generic_name). Not one of the 2026-11 join fixes.",
+  'Ondansetron HCl*|Ondansetron HCl': 'One * average over tablets (per EA), oral solution and injection (per mL): mixed units and the minority route.',
+  'Estradiol*|Estradiol': 'One * average over tablets, patches, cream, vaginal ring and injection: mixed units and routes.',
+  'Shingrix|Varicella-Zoster Ge/As01b/PF': 'A vaccine: no SHINGRIX NDC is in the NADAC file.',
+  'Mupirocin|Mupirocin': "Part D lists Mupirocin and Mupirocin Calcium; NADAC's MUPIROCIN 2% names no salt (ambiguous_salt).",
+});
+
+test('counts.part_d_top: the top Part D names by claims and by spending, with what joined them', () => {
+  const top = doc.counts.part_d_top;
+  assert.ok(isObj(top), 'counts.part_d_top is an object');
+  const problems = [];
+  const joined = new Map();
+  for (const r of rows) if (isObj(r.part_d)) joined.set(r.part_d.key, (joined.get(r.part_d.key) || 0) + 1);
+  for (const list of ['by_claims', 'by_spending']) {
+    const xs = top[list];
+    if (!Array.isArray(xs) || xs.length !== top.n) {
+      problems.push(`${list} must hold ${top.n} names`);
+      continue;
+    }
+    const col = list === 'by_claims' ? 1 : 2;
+    xs.forEach((x, i) => {
+      const [key, claims, spend, nJoined, refused] = x;
+      if (!nonEmpty(key) || !key.includes('|')) problems.push(`${list}[${i}]: key ${JSON.stringify(key)}`);
+      if (!Number.isInteger(claims) || claims < 0 || typeof spend !== 'number' || spend < 0) problems.push(`${list}[${i}] ${key}: claims and spending must be non-negative numbers`);
+      if (i > 0 && xs[i - 1][col] < x[col]) problems.push(`${list} is not sorted at ${i}`);
+      if (nJoined !== (joined.get(key) || 0)) problems.push(`${list}[${i}] ${key}: rows_joined ${nJoined}, but ${joined.get(key) || 0} rows point at it`);
+      if (nJoined > 0 && !hasOwn(partDNames, key)) problems.push(`${list}[${i}] ${key}: joined but not in part_d_names`);
+      if (!isObj(refused) || Object.entries(refused).some(([c, n]) => !PART_D_CODES.includes(c) || !Number.isInteger(n) || n <= 0)) problems.push(`${list}[${i}] ${key}: rows_refused_by_code ${JSON.stringify(refused)}`);
+    });
+  }
+  noProblems(problems, 'counts.part_d_top');
+});
+
+test('D18: every top-100 Part D name by claims is joined, or unjoined for a reviewed reason', () => {
+  const top = doc.counts.part_d_top.by_claims.slice(0, 100);
+  const unjoined = top.filter((x) => x[3] === 0);
+  const problems = [];
+  for (const [key, claims, , , refused] of unjoined) {
+    const why = TOP_UNJOINED_REVIEWED[key];
+    if (!nonEmpty(why)) problems.push(`${key} (${claims.toLocaleString('en-US')} claims; refused: ${JSON.stringify(refused)}) is a top-100 Part D name no NADAC row joins: find out why, then add it to TOP_UNJOINED_REVIEWED with the reason`);
+  }
+  const names = new Set(unjoined.map((x) => x[0]));
+  for (const key of Object.keys(TOP_UNJOINED_REVIEWED)) {
+    if (!names.has(key)) problems.push(`${key} is in TOP_UNJOINED_REVIEWED but is now joined or out of the top 100: take it off`);
+  }
+  noProblems(problems, 'top-100 Part D names');
+});
+
+const PARTD_TOP = String.raw`
+import csv, json, sys
+y = sys.argv[2]
+rows = [r for r in csv.DictReader(open(sys.argv[1], encoding="utf-8-sig", newline="")) if r["Mftr_Name"] == "Overall"]
+def n(s):
+    try:
+        v = float(s)
+    except ValueError:
+        return 0.0
+    return v if v > 0 else 0.0
+key = lambda r: r["Brnd_Name"] + "|" + r["Gnrc_Name"]
+out = {}
+for col in ("Tot_Clms_" + y, "Tot_Spndng_" + y):
+    out[col] = [[key(r), r[col]] for r in sorted(rows, key=lambda r: (-n(r[col]), key(r)))[:int(sys.argv[3])]]
+print(json.dumps(out))
+`;
+
+function cachedFile(id) {
+  if (!existsSync(MANIFEST_URL)) return undefined;
+  const m = JSON.parse(readFileSync(MANIFEST_URL, 'utf8'))[id];
+  if (!m || !m.file) return undefined;
+  const f = fileURLToPath(new URL(`../tools/cache/${m.file}`, import.meta.url));
+  return existsSync(f) ? f : undefined;
+}
+function python() {
+  return ['python3', 'python'].find((x) => spawnSync(x, ['-c', 'import sys; assert sys.version_info >= (3, 10)']).status === 0);
+}
+
+test("counts.part_d_top is the Part D file's own top names (when the cache is present)", (t) => {
+  const csvPath = cachedFile('partd');
+  const exe = python();
+  if (!csvPath || !exe) return t.skip(csvPath ? 'Python 3.10+ is not on PATH' : 'the Part D CSV is not in tools/cache (the raw cache is never committed)');
+  const y = String(sources.partd.data_year);
+  const top = doc.counts.part_d_top;
+  const out = spawnSync(exe, ['-I', '-c', PARTD_TOP, csvPath, y, String(top.n)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.equal(out.status, 0, out.stderr);
+  const want = JSON.parse(out.stdout);
+  assert.deepEqual(top.by_claims.map((x) => [x[0], x[1]]), want[`Tot_Clms_${y}`].map(([k, v]) => [k, Number(v)]));
+  assert.deepEqual(top.by_spending.map((x) => [x[0], x[2]]), want[`Tot_Spndng_${y}`].map(([k, v]) => [k, Number(v)]));
+});
+
+// ---------------------------------------------------------------------------------------
+// FX-05: the per-maker rows of each Part D name
+
+test('part_d_names[k].makers: [maker, claims, average per unit] rows with positive figures, and a count of the rest', () => {
+  const problems = [];
+  const cols = sources.partd.maker_columns;
+  if (!Array.isArray(cols) || cols.length !== 3 || cols[0] !== 'Mftr_Name') problems.push(`sources.partd.maker_columns ${JSON.stringify(cols)} must name the three columns`);
+  for (const [key, e] of Object.entries(partDNames)) {
+    const at = `part_d_names[${key}]`;
+    if (!Array.isArray(e.makers)) {
+      problems.push(`${at}: makers must be an array`);
+      continue;
+    }
+    if (!Number.isInteger(e.makers_skipped) || e.makers_skipped < 0) problems.push(`${at}: makers_skipped must be a whole number`);
+    for (const m of e.makers) {
+      if (!Array.isArray(m) || m.length !== 3 || !nonEmpty(m[0]) || !Number.isInteger(m[1]) || m[1] <= 0 || typeof m[2] !== 'number' || !(m[2] > 0)) {
+        problems.push(`${at}: maker row ${JSON.stringify(m)} must be [name, positive claims, positive average]`);
+      }
+    }
+    if (m0Over(e)) problems.push(`${at}: makers' claims add up to more than the name's claims`);
+  }
+  noProblems(problems, 'part_d_names makers');
+});
+function m0Over(e) {
+  if (!isObj(e.claims)) return false;
+  return e.makers.reduce((a, m) => a + m[1], 0) > e.claims.value;
+}
+
+const PARTD_MAKERS = String.raw`
+import csv, json, sys
+y = sys.argv[2]
+want = set(json.load(sys.stdin))
+out = {}
+for r in csv.DictReader(open(sys.argv[1], encoding="utf-8-sig", newline="")):
+    k = r["Brnd_Name"] + "|" + r["Gnrc_Name"]
+    if k not in want or r["Mftr_Name"] == "Overall":
+        continue
+    e = out.setdefault(k, {"makers": [], "skipped": 0})
+    c, a = r["Tot_Clms_" + y].strip(), r["Avg_Spnd_Per_Dsg_Unt_Wghtd_" + y].strip()
+    try:
+        ok = float(c) > 0 and float(a) > 0
+    except ValueError:
+        ok = False
+    if ok:
+        e["makers"].append([r["Mftr_Name"], c, a])
+    else:
+        e["skipped"] += 1
+print(json.dumps(out))
+`;
+
+test("part_d_names[k].makers are the Part D file's maker rows of that name, in file order (when the cache is present)", (t) => {
+  const csvPath = cachedFile('partd');
+  const exe = python();
+  if (!csvPath || !exe) return t.skip(csvPath ? 'Python 3.10+ is not on PATH' : 'the Part D CSV is not in tools/cache (the raw cache is never committed)');
+  const out = spawnSync(exe, ['-I', '-c', PARTD_MAKERS, csvPath, String(sources.partd.data_year)], { input: JSON.stringify(Object.keys(partDNames)), encoding: 'utf8', maxBuffer: 1 << 27 });
+  assert.equal(out.status, 0, out.stderr);
+  const csvMakers = JSON.parse(out.stdout);
+  const problems = [];
+  for (const [key, e] of Object.entries(partDNames)) {
+    const w = csvMakers[key] || { makers: [], skipped: 0 };
+    const want = w.makers.map(([m, c, a]) => [m, Number(c), Number(a)]);
+    if (JSON.stringify(e.makers) !== JSON.stringify(want)) problems.push(`${key}: makers ${JSON.stringify(e.makers).slice(0, 200)}, the CSV gives ${JSON.stringify(want).slice(0, 200)}`);
+    if (e.makers_skipped !== w.skipped) problems.push(`${key}: makers_skipped ${e.makers_skipped}, the CSV gives ${w.skipped}`);
+  }
+  noProblems(problems, 'makers vs the Part D CSV');
+});
+
+// ---------------------------------------------------------------------------------------
+// FX-04: the weekly NADAC history of every NDC
+
+test('nadac_history: every row, its lowest and highest filed weekly values around the current one, from its first week', () => {
+  const h = sources.nadac.history;
+  assert.ok(isObj(h) && Array.isArray(h.weeks) && h.weeks.length > 0, 'sources.nadac.history.weeks');
+  assert.deepEqual(h.weeks, [...h.weeks].sort(), 'weeks are sorted');
+  assert.equal(h.weeks.length, sources.nadac.weeks_in_file, 'one entry per weekly file');
+  assert.equal(h.weeks[h.weeks.length - 1], sources.nadac.as_of_date, 'the last week is the file the rows are from');
+  const problems = [];
+  for (const r of rows) {
+    const at = `row ${r.ndc}`;
+    const x = r.nadac_history;
+    if (!isObj(x)) {
+      problems.push(`${at}: no nadac_history (every row is in the newest week of the yearly file)`);
+      continue;
+    }
+    problems.push(...keyProblems(x, ['from', 'low', 'high'], ['series'], `${at} nadac_history`));
+    if (!isObj(x.low) || !isObj(x.high)) continue;
+    if (!h.weeks.includes(x.from) || x.from > x.low.as_of_date || x.from > x.high.as_of_date) problems.push(`${at}: from ${x.from} must be a week no later than low and high`);
+    if (!(x.low.value <= r.nadac.value && r.nadac.value <= x.high.value)) problems.push(`${at}: current ${r.nadac.value} is not between low ${x.low.value} and high ${x.high.value}`);
+    if (hasOwn(x, 'series')) {
+      const s = x.series;
+      let ok = Array.isArray(s) && s.length > 0;
+      for (let i = 0; ok && i < s.length; i++) {
+        const [a, b, v] = s[i];
+        ok = Number.isInteger(a) && Number.isInteger(b) && a <= b && b < h.weeks.length && v > 0 && (i === 0 || (a > s[i - 1][1] && !(a === s[i - 1][1] + 1 && v === s[i - 1][2])));
+      }
+      if (!ok) {
+        problems.push(`${at}: series ${JSON.stringify(s).slice(0, 120)} must be sorted, separate runs [first, last, value]`);
+        continue;
+      }
+      const vals = s.map((q) => q[2]);
+      if (Math.min(...vals) !== x.low.value || Math.max(...vals) !== x.high.value) problems.push(`${at}: series runs from ${Math.min(...vals)} to ${Math.max(...vals)}, low/high say ${x.low.value}/${x.high.value}`);
+      if (h.weeks[s[0][0]] !== x.from) problems.push(`${at}: series starts ${h.weeks[s[0][0]]}, from is ${x.from}`);
+      const last = s[s.length - 1];
+      if (last[1] !== h.weeks.length - 1 || last[2] !== r.nadac.value) problems.push(`${at}: series must end in the newest week at the current value`);
+      if (h.weeks[s.find((q) => q[2] === x.low.value)[0]] !== x.low.as_of_date) problems.push(`${at}: low's week is not the first week at that value`);
+      if (h.weeks[s.find((q) => q[2] === x.high.value)[0]] !== x.high.as_of_date) problems.push(`${at}: high's week is not the first week at that value`);
+    }
+  }
+  noProblems(problems, 'nadac_history');
+});
+
+test('nadac_history.series is on every row of a product whose lower median could move series_from times, and no other', () => {
+  const k = sources.nadac.history.series_from;
+  const products = new Map();
+  for (const r of rows) {
+    if (!products.has(r.name)) products.set(r.name, []);
+    products.get(r.name).push(r);
+  }
+  const problems = [];
+  for (const [name, rs] of products) {
+    const hs = rs.filter((r) => isObj(r.nadac_history));
+    const need = hs.length >= 2 && Math.max(...hs.map((r) => r.nadac_history.high.value)) >= k * Math.min(...hs.map((r) => r.nadac_history.low.value)) - 1e-9;
+    for (const r of hs) if (hasOwn(r.nadac_history, 'series') !== need) problems.push(`${name} ${r.ndc}: series ${need ? 'missing' : 'not needed'}`);
+  }
+  noProblems(problems, 'nadac_history.series');
+});
+
+const NADAC_HISTORY = String.raw`
+import csv, json, sys
+want = set(json.load(sys.stdin))
+out = {}
+for r in csv.DictReader(open(sys.argv[1], encoding="utf-8-sig", newline="")):
+    n = r["NDC"].strip()
+    if n not in want:
+        continue
+    m, d, y = r["As of Date"].strip().split("/")
+    week = f"{y}-{int(m):02d}-{int(d):02d}"
+    m, d, y = r["Effective Date"].strip().split("/")
+    eff = f"{y}-{int(m):02d}-{int(d):02d}"
+    known = out.setdefault(n, {}).get(week)
+    if known is None or eff > known[0]:
+        out[n][week] = [eff, r["NADAC Per Unit"].strip(), r["Pricing Unit"].strip()]
+print(json.dumps(out))
+`;
+
+test('nadac_history is the yearly NADAC file, week by week, for a sample of rows (when the cache is present)', (t) => {
+  const csvPath = cachedFile('nadac');
+  const exe = python();
+  if (!csvPath || !exe) return t.skip(csvPath ? 'Python 3.10+ is not on PATH' : 'the NADAC CSV is not in tools/cache (the raw cache is never committed)');
+  // Every 97th row, plus every row that carries a series.
+  const sample = rows.filter((r, i) => i % 97 === 0 || hasOwn(r.nadac_history || {}, 'series'));
+  const out = spawnSync(exe, ['-I', '-c', NADAC_HISTORY, csvPath], { input: JSON.stringify(sample.map((r) => r.ndc)), encoding: 'utf8', maxBuffer: 1 << 27 });
+  assert.equal(out.status, 0, out.stderr);
+  const weeksOf = JSON.parse(out.stdout);
+  const idx = new Map(sources.nadac.history.weeks.map((w, i) => [w, i]));
+  const problems = [];
+  for (const r of sample) {
+    const pts = Object.entries(weeksOf[r.ndc] || {}).sort(([a], [b]) => (a < b ? -1 : 1))
+      .filter(([, [, v, u]]) => u === r.unit && Number(v) > 0).map(([w, [eff, v]]) => ({ w, eff, v: Number(v) }));
+    if (pts.length === 0) {
+      problems.push(`${r.ndc}: no weekly value in the CSV`);
+      continue;
+    }
+    const lo = pts.reduce((a, p) => (p.v < a.v ? p : a));
+    const hi = pts.reduce((a, p) => (p.v > a.v ? p : a));
+    const x = r.nadac_history;
+    const got = [x.from, x.low.value, x.low.as_of_date, x.low.effective_date, x.high.value, x.high.as_of_date, x.high.effective_date];
+    const want = [pts[0].w, lo.v, lo.w, lo.eff, hi.v, hi.w, hi.eff];
+    if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${r.ndc}: ${JSON.stringify(got)}, the CSV gives ${JSON.stringify(want)}`);
+    if (hasOwn(x, 'series')) {
+      const runs = [];
+      for (const p of pts) {
+        const i = idx.get(p.w);
+        const q = runs[runs.length - 1];
+        if (q && q[1] === i - 1 && q[2] === p.v) q[1] = i;
+        else runs.push([i, i, p.v]);
+      }
+      if (JSON.stringify(runs) !== JSON.stringify(x.series)) problems.push(`${r.ndc}: series differs from the CSV's weeks`);
+    }
+  }
+  noProblems(problems, 'nadac_history vs the yearly NADAC CSV');
+});
+
+// ---------------------------------------------------------------------------------------
+// FX-09: FDA's proprietary names, with the nonproprietary names FDA lists under each
+
+test('fda_names: upper-case FDA proprietary names, each with the distinct nonproprietary names FDA gives it', () => {
+  const t = doc.fda_names;
+  assert.ok(isObj(t) && Object.keys(t).length > 0, 'fda_names is a non-empty object');
+  const keys = Object.keys(t);
+  assert.deepEqual(keys, [...keys].sort(), 'fda_names is sorted by name');
+  const problems = [];
+  for (const [k, v] of Object.entries(t)) {
+    if (k !== k.toUpperCase() || k !== k.split(/\s+/).join(' ').trim() || k === '') problems.push(`${JSON.stringify(k)}: not an upper-case, single-spaced name`);
+    if (!Array.isArray(v) || v.length === 0 || v.some((g) => !nonEmpty(g) || g.toUpperCase() === k) || JSON.stringify(v) !== JSON.stringify([...new Set(v)].sort())) {
+      problems.push(`${k}: ${JSON.stringify(v)} must be sorted distinct nonproprietary names other than the name itself`);
+    }
+  }
+  noProblems(problems, 'fda_names');
+});
+
+const FDA_NAMES = String.raw`
+import json, sys, zipfile
+from collections import Counter, defaultdict
+with zipfile.ZipFile(sys.argv[1]) as z:
+    lines = z.read("product.txt").decode("cp1252").split("\r\n")
+head = lines[0].split("\t")
+spell, names = defaultdict(Counter), defaultdict(set)
+for line in lines[1:]:
+    if not line:
+        continue
+    p = dict(zip(head, line.split("\t")))
+    if p["PRODUCTTYPENAME"].strip() != "HUMAN PRESCRIPTION DRUG":
+        continue
+    b = " ".join(p["PROPRIETARYNAME"].split()).upper()
+    g = " ".join(p["NONPROPRIETARYNAME"].split())
+    if b and g and b != g.upper():
+        spell[g.upper()][g] += 1
+        names[b].add(g.upper())
+best = {g: sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[0][0] for g, c in spell.items()}
+print(json.dumps({b: sorted(best[g] for g in gs) for b, gs in sorted(names.items())}))
+`;
+
+test("fda_names is FDA's product file: prescription products whose proprietary name is not their nonproprietary name (when the cache is present)", (t) => {
+  const exe = python();
+  if (!existsSync(FDA_ZIP) || !exe) return t.skip(exe ? 'tools/cache/ndctext.zip not present (the raw cache is never committed)' : 'Python 3.10+ is not on PATH');
+  const out = spawnSync(exe, ['-I', '-c', FDA_NAMES, fileURLToPath(FDA_ZIP)], { encoding: 'utf8', maxBuffer: 1 << 27 });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(doc.fda_names, JSON.parse(out.stdout));
+});
+
 
 // ---------------------------------------------------------------------------------------
 // identity.pharm_classes (docs/ARCHITECTURE.md, "Phase 2": the class pages use its [EPC] entries)
