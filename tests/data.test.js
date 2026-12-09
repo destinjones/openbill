@@ -33,9 +33,10 @@ const SCHEMA = 'openbill.drugs/5';
 // v4 puts its two new tables after the /3 tables and before rows, so every /3 line keeps its place;
 // v5 puts part_d_totals after fda_names, before rows, for the same reason.
 const TOP_KEYS = ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'part_d_totals', 'rows'];
-const REQUIRED_SOURCES = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
+// N4 (decision 94) adds State Drug Utilization Data and the rebate program's unit types, in /5.
+const REQUIRED_SOURCES = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp'];
 const OPTIONAL_SOURCES = ['openfda_ndc'];
-const PERIOD_SOURCES = ['partd', 'asp_limits', 'asp_crosswalk'];
+const PERIOD_SOURCES = ['partd', 'asp_limits', 'asp_crosswalk', 'sdud'];
 const SOURCE_FIELDS = [
   'name', 'title', 'publisher', 'license', 'source_url', 'download_url', 'source_file',
   'sha256', 'bytes', 'period', 'as_of_date', 'retrieved_date',
@@ -44,7 +45,12 @@ const UNITS = ['EA', 'ML', 'GM'];
 const RATE_CLASSES = ['G', 'B', 'B-ANDA', 'B-BIO'];
 const ROW_FIELDS = ['ndc', 'name', 'unit', 'otc', 'rate_class', 'explanation_codes', 'carried_forward', 'identity', 'nadac', 'part_d', 'part_b'];
 // mfp: only on a row whose NDC-11 starts with an NDC-9 of CMS's negotiated price file.
-const ROW_OPTIONAL = ['generic_nadac', 'mfp', 'nadac_history', 'part_d_unmatched', 'part_b_unmatched'];
+const ROW_OPTIONAL = ['generic_nadac', 'mfp', 'nadac_history', 'part_d_unmatched', 'part_b_unmatched', 'medicaid_use'];
+// N4 (decision 94): a row's State Drug Utilization Data, summed over four quarters.
+const MEDICAID_USE_FIELDS = ['unit_types', 'suppressed_rows'];
+// reimbursed: Total Amount Reimbursed, for the fill rule's check of Medicaid's units against NADAC's dollars (decision 94).
+const MEDICAID_USE_RECORDS = ['units', 'prescriptions', 'reimbursed'];
+const MDRP_UNIT_TYPE_RE = /^[A-Z]{2,3}$/;
 const IDENTITY_FIELDS = ['source', 'package_ndc', 'proprietary_name', 'nonproprietary_name', 'dosage_form', 'route', 'strength', 'labeler', 'package_description'];
 // pharm_classes: FDA's PHARM_CLASSES for the row's FDA product, one entry per class, in FDA's
 // order; left out (never null or []) when FDA gives none. rxcui: reserved, not built yet.
@@ -111,6 +117,8 @@ const V4_COUNTS = [
   'mfp_file_rows', 'mfp_file_void_rows', 'mfp_file_undated_rows', 'mfp_ndc9', 'mfp_ndc9_void_only', 'mfp_ndc9_undated_only', 'mfp_rows', 'mfp_distinct_names', 'mfp_ndc9_joined',
   'mfp_rows_ndc11_listed', 'mfp_without_nadac', 'mfp_without_nadac_by_reason', 'medicaid_dispensing_fees', 'medicaid_dispensing_fees_with_figure',
   'part_d_join_changes', 'part_d_top', 'nadac_history', 'fda_names',
+  // N4 (decision 94), within /5.
+  'medicaid_use',
 ];
 
 const SHOW = 15;
@@ -191,6 +199,13 @@ function allRecords() {
       }
     }
     if (hasOwn(r, 'mfp')) out.push(...mfpRecords(r.mfp, `${at} mfp`));
+    if (isObj(r.medicaid_use)) {
+      const m = r.medicaid_use;
+      const types = Array.isArray(m.unit_types) ? m.unit_types : [];
+      if (hasOwn(m, 'units')) out.push({ where: `${at} medicaid_use.units`, rec: m.units, source: 'sdud', kind: 'quantity', per: types.length === 1 ? types[0] : null });
+      if (hasOwn(m, 'prescriptions')) out.push({ where: `${at} medicaid_use.prescriptions`, rec: m.prescriptions, source: 'sdud', kind: 'count', per: 'prescription' });
+      if (hasOwn(m, 'reimbursed')) out.push({ where: `${at} medicaid_use.reimbursed`, rec: m.reimbursed, source: 'sdud', kind: 'usd', per: null });
+    }
   }
   for (const [key, e] of Object.entries(partDNames)) {
     if (!isObj(e)) continue;
@@ -241,7 +256,7 @@ test('data/drugs.json has schema openbill.drugs/5 and exactly the contract top-l
   assert.ok(Array.isArray(doc.rows) && doc.rows.length > 0, 'rows is a non-empty array');
 });
 
-test('sources: the seven contract ids, every listed field, https URLs, a sha256 and a byte count', () => {
+test('sources: the nine contract ids, every listed field, https URLs, a sha256 and a byte count', () => {
   const problems = [];
   for (const id of REQUIRED_SOURCES) if (!hasOwn(sources, id)) problems.push(`missing source "${id}"`);
   for (const id of Object.keys(sources)) {
@@ -501,6 +516,24 @@ test('rows: every field and type per the contract', () => {
           problems.push(`${at}: part_b.package_unit ${b.package_unit} is set but is not the row's NADAC unit ${r.unit}`);
         }
         for (const k of PART_B_ROW_RECORDS) if (hasOwn(b, k) && !isObj(b[k])) problems.push(`${at}: part_b.${k} must be a record`);
+      }
+    }
+
+    if (hasOwn(r, 'medicaid_use')) {
+      const m = r.medicaid_use;
+      if (!isObj(m)) problems.push(`${at}: medicaid_use must be an object`);
+      else {
+        problems.push(...keyProblems(m, MEDICAID_USE_FIELDS, MEDICAID_USE_RECORDS, `${at} medicaid_use`));
+        const t = m.unit_types;
+        if (!Array.isArray(t) || t.some((x) => typeof x !== 'string' || !MDRP_UNIT_TYPE_RE.test(x)) || JSON.stringify(t) !== JSON.stringify([...new Set(t)].sort())) {
+          problems.push(`${at}: medicaid_use.unit_types ${JSON.stringify(t)} must be distinct rebate program unit types, sorted`);
+        }
+        if (!(Number.isInteger(m.suppressed_rows) && m.suppressed_rows >= 0)) problems.push(`${at}: medicaid_use.suppressed_rows must be a whole number`);
+        // A row is there because the file has it: with numbers, or with every row suppressed.
+        if (!hasOwn(m, 'prescriptions') && !(m.suppressed_rows > 0)) problems.push(`${at}: medicaid_use has no prescriptions and no suppressed row`);
+        if (hasOwn(m, 'units') !== hasOwn(m, 'prescriptions')) problems.push(`${at}: medicaid_use has units without prescriptions, or the other way round`);
+        if (hasOwn(m, 'reimbursed') && !hasOwn(m, 'prescriptions')) problems.push(`${at}: medicaid_use has an amount reimbursed without prescriptions`);
+        for (const k of MEDICAID_USE_RECORDS) if (hasOwn(m, k) && !(isObj(m[k]) && m[k].value > 0)) problems.push(`${at}: medicaid_use.${k} must be a record above 0`);
       }
     }
   });
@@ -1366,6 +1399,18 @@ test('counts that are simple counts equal the counts recomputed from the rows an
     part_d_unmatched: tally(rows.filter((r) => isObj(r.part_d_unmatched)).map((r) => r.part_d_unmatched.code)),
     part_b_unmatched: tally(rows.filter((r) => hasOwn(r, 'part_b_unmatched')).map((r) => r.part_b_unmatched)),
     fda_names: Object.keys(isObj(doc.fda_names) ? doc.fda_names : {}).length,
+    // N4 (decision 94): rows with State Drug Utilization Data; the file's own counts are as built.
+    medicaid_use: (() => {
+      const used = rows.filter((r) => isObj(r.medicaid_use));
+      const file = isObj(c.medicaid_use) ? Object.fromEntries(Object.entries(c.medicaid_use).filter(([k]) => k.startsWith('file_'))) : {};
+      return {
+        rows: used.length,
+        rows_with_prescriptions: used.filter((r) => hasOwn(r.medicaid_use, 'prescriptions')).length,
+        rows_all_suppressed: used.filter((r) => !hasOwn(r.medicaid_use, 'prescriptions')).length,
+        rows_by_unit_types: sortKeys(tally(used.map((r) => String(r.medicaid_use.unit_types.length)))),
+        ...file,
+      };
+    })(),
   };
   const problems = [];
   // The /4 counts must be there: "compare the ones present" below would pass a build that dropped them.

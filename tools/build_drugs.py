@@ -28,6 +28,13 @@ Inputs (each verified against its sha256 in tools/cache/manifest.json before any
                  tools/sources/medicaid_dispensing_fees.csv, a hand transcription, is of that file:
                  medicaid_dispensing_fees, one entry per state, DC and territory, as transcribed.
                  No median or other figure is computed from it here.
+  sdud           CMS State Drug Utilization Data, national rows (State XX) of the newest four
+                 quarters, as tools/fetch_sdud.py assembles them: row.medicaid_use, per NDC, the
+                 units reimbursed and the prescriptions summed over its rows (fee for service and
+                 managed care, four quarters), and how many of its rows CMS suppressed.
+  mdrp           The Medicaid Drug Rebate Program's product data: row.medicaid_use.unit_types, the
+                 unit types it gives the NDC in those quarters, the unit SDUD counts it in. Whether
+                 that unit is NADAC's, and the average fill, are for src/core (decision 94).
 
 Part D publishes one figure per drug name and Part B one limit per HCPCS code, so those figures
 are written once, in tables keyed the way CMS keys them; facts that are per NDC stay on the row.
@@ -72,7 +79,7 @@ SCHEMA = "openbill.drugs/5"
 # Mirrors PRICE_STATES in src/core/provenance.js, which is canonical.
 FILED = "filed"
 
-SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk", "mfp", "medicaid_fees")
+SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk", "mfp", "medicaid_fees", "sdud", "mdrp")
 SOURCE_NAMES = {
     "nadac": "CMS NADAC",
     "fda_ndc": "FDA NDC Directory",
@@ -81,6 +88,8 @@ SOURCE_NAMES = {
     "asp_crosswalk": "Medicare Part B crosswalk",
     "mfp": "CMS Medicare negotiated price file",
     "medicaid_fees": "CMS state Medicaid reimbursement table",
+    "sdud": "CMS State Drug Utilization Data",
+    "mdrp": "CMS Medicaid Drug Rebate Program product data",
 }
 STALE_AFTER_DAYS = 14  # NADAC is weekly; two missed weeks means something is wrong upstream.
 # A share of NADAC rows rejected above this stops the build, before data/drugs.json is touched: a
@@ -2173,6 +2182,110 @@ def fee_entries(header: dict, rows: list[dict], src: dict) -> dict[str, dict]:
 
 # ============================================================ build
 
+# ============================================================ Medicaid fills (N4, decision 94)
+
+# The columns of the national State Drug Utilization Data file tools/fetch_sdud.py assembles, and of
+# the rebate program's unit types. If CMS changes them, stop rather than guess.
+SDUD_COLUMNS = [
+    "Utilization Type", "State", "NDC", "Labeler Code", "Product Code", "Package Size", "Year", "Quarter",
+    "Suppression Used", "Product Name", "Units Reimbursed", "Number of Prescriptions",
+    "Total Amount Reimbursed", "Medicaid Amount Reimbursed", "Non Medicaid Amount Reimbursed",
+]
+MDRP_COLUMNS = ["NDC", "Year", "Quarter", "Unit Type"]
+SDUD_UNITS_RE = re.compile(r"^\d{1,12}(?:\.\d{1,3})?$")
+# The two records' reasons, shared by every row (so the file says them once per row, briefly); the
+# sources entry and docs/DATA_SOURCES.md say the rest: suppressed rows add nothing, and CMS counts
+# units in the NDC's rebate program unit type.
+SDUD_UNITS_REASON = "Units Reimbursed, summed over this NDC's national (State XX) rows in the period, in its rebate program unit type."
+SDUD_RX_REASON = "Number of Prescriptions, summed over the same rows."
+SDUD_PAID_REASON = "Total Amount Reimbursed, summed over the same rows: what Medicaid and others reimbursed the pharmacy, dispensing fees included."
+SDUD_AMOUNT_RE = re.compile(r"^\d{1,12}(?:\.\d{1,2})?$")
+
+
+def read_sdud(src: dict, ndcs: set[str]) -> tuple[dict[str, dict], dict]:
+    """Per NDC of `ndcs`: units reimbursed in thousandths and the total amount reimbursed in cents
+    (ints, exact), prescriptions, rows and suppressed rows, from the national file fetch_sdud.py
+    assembled; and the file's own counts."""
+    quarters = {(int(q[:4]), int(q[5:])) for q in src.get("quarters") or []}
+    if len(quarters) != 4:
+        sys.exit(f"The sdud manifest entry names {len(quarters)} quarters, not 4. Run tools/fetch_sdud.py.")
+    use: dict[str, dict] = {}
+    file_ndcs: set[str] = set()
+    rows = suppressed = 0
+    with src["path"].open("r", encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        if next(reader, None) != SDUD_COLUMNS:
+            sys.exit(f"{src['file']}: unexpected header. Run tools/fetch_sdud.py, which checks it.")
+        for r in reader:
+            if not r:
+                continue
+            c = dict(zip(SDUD_COLUMNS, r))
+            if len(r) != len(SDUD_COLUMNS) or c["State"] != "XX" or (int(c["Year"]), int(c["Quarter"])) not in quarters or not NDC_RE.match(c["NDC"]):
+                sys.exit(f"{src['file']}: a row outside the national rows of {sorted(quarters)}: {r[:9]}")
+            rows += 1
+            ndc = c["NDC"]
+            file_ndcs.add(ndc)
+            hidden = c["Suppression Used"] == "true"
+            suppressed += hidden
+            if ndc not in ndcs:
+                continue
+            u = use.setdefault(ndc, {"units_milli": 0, "prescriptions": 0, "paid_cents": 0, "rows": 0, "suppressed_rows": 0})
+            u["rows"] += 1
+            if hidden:
+                u["suppressed_rows"] += 1
+                continue
+            if (c["Suppression Used"] != "false" or not SDUD_UNITS_RE.match(c["Units Reimbursed"]) or not c["Number of Prescriptions"].isdigit()
+                    or not SDUD_AMOUNT_RE.match(c["Total Amount Reimbursed"])):
+                sys.exit(f"{src['file']}: NDC {ndc}: unreadable units, prescriptions or amount {r[8:13]}")
+            u["units_milli"] += int(Decimal(c["Units Reimbursed"]) * 1000)
+            u["prescriptions"] += int(c["Number of Prescriptions"])
+            u["paid_cents"] += int(Decimal(c["Total Amount Reimbursed"]) * 100)
+    stats = {"file_rows": rows, "file_suppressed_rows": suppressed, "file_ndcs": len(file_ndcs),
+             "file_ndcs_not_in_nadac": len(file_ndcs - ndcs)}
+    return use, stats
+
+
+def read_mdrp_unit_types(src: dict, ndcs: set[str], quarters: list[str]) -> dict[str, list[str]]:
+    """Per NDC of `ndcs`: the distinct Unit Types the rebate program file gives it in `quarters`
+    (the State Drug Utilization Data quarters), sorted. An NDC it does not list there is absent."""
+    want = {(int(q[:4]), int(q[5:])) for q in quarters}
+    out: dict[str, set[str]] = defaultdict(set)
+    with src["path"].open("r", encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        if next(reader, None) != MDRP_COLUMNS:
+            sys.exit(f"{src['file']}: unexpected header. Run tools/fetch_sdud.py, which checks it.")
+        for r in reader:
+            if not r:
+                continue
+            if len(r) != 4 or not NDC_RE.match(r[0]) or not re.match(r"^[A-Z]{2,3}$", r[3]):
+                sys.exit(f"{src['file']}: an unexpected row {r[:4]}")
+            if r[0] in ndcs and (int(r[1]), int(r[2])) in want:
+                out[r[0]].add(r[3])
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def medicaid_use_block(u: dict | None, types: list[str], src: dict) -> dict:
+    """A row's medicaid_use: the summed units, prescriptions and total amount reimbursed as filed
+    records (each only when it is above 0), the NDC's rebate program unit types in the period, and
+    its suppressed rows. The amount lets the fill rule check that Medicaid's units are NADAC's
+    (decision 94): dollars for units that are not NADAC's stand far from NADAC's price for them."""
+    period = src["period"]
+    block: dict = {}
+    if u and u["units_milli"] > 0:
+        per = types[0] if len(types) == 1 else None
+        block["units"] = record(num(Decimal(u["units_milli"]) / 1000), "quantity", SDUD_UNITS_REASON, src, period_start(period),
+                                per=per, period=period, source_key="sdud")
+    if u and u["prescriptions"] > 0:
+        block["prescriptions"] = record(u["prescriptions"], "count", SDUD_RX_REASON, src, period_start(period),
+                                        per="prescription", period=period, source_key="sdud")
+    if u and u["paid_cents"] > 0 and u["prescriptions"] > 0:
+        block["reimbursed"] = record(num(Decimal(u["paid_cents"]) / 100), "usd", SDUD_PAID_REASON, src, period_start(period),
+                                     period=period, source_key="sdud")
+    block["unit_types"] = types
+    block["suppressed_rows"] = u["suppressed_rows"] if u else 0
+    return block
+
+
 def write_json(doc_head: dict, tables: dict[str, dict], rows: list[dict]) -> None:
     """Head (schema, sources, counts) indented; then each table sorted by key, one entry per line;
     then the rows, one per line. So a refresh diff shows which names, codes and NDCs changed."""
@@ -2644,6 +2757,15 @@ def build() -> int:
     fee_header, fee_rows = read_fees(S["medicaid_fees"])
     fees = fee_entries(fee_header, fee_rows, S["medicaid_fees"])
 
+    # N4 (decision 94): Medicaid's units and prescriptions per NDC over four quarters, and the unit
+    # the rebate program counts each NDC in. The core (medicaidFill in src/core/rules.js) checks the
+    # unit against NADAC's and divides; this only sums what the files say.
+    sdud_use, sdud_stats = read_sdud(S["sdud"], set(rows))
+    mdrp_types = read_mdrp_unit_types(S["mdrp"], set(rows), S["sdud"]["quarters"])
+    for ndc, row in rows.items():
+        if ndc in sdud_use:
+            row["medicaid_use"] = medicaid_use_block(sdud_use[ndc], mdrp_types.get(ndc, []), S["sdud"])
+
     # The weekly NADAC history of every row's NDC (FX-04), from the same yearly file.
     hist = read_nadac_history(nadac_src["path"], set(rows))
     all_weeks = sorted({w for h in hist.values() for w in h})
@@ -2679,7 +2801,8 @@ def build() -> int:
     by_code_matched = sum(1 for r in out_rows if r.pop("_pd_by_code", False))
     # Fixed key order on every row, matching the contract.
     order = ["ndc", "name", "unit", "otc", "rate_class", "explanation_codes", "carried_forward", "identity",
-             "nadac", "generic_nadac", "nadac_history", "part_d", "part_d_unmatched", "part_b", "part_b_unmatched", "mfp"]
+             "nadac", "generic_nadac", "nadac_history", "part_d", "part_d_unmatched", "part_b", "part_b_unmatched", "mfp",
+             "medicaid_use"]
     out_rows = [{k: r[k] for k in order if k in r} for r in out_rows]
 
     def records_of(r):
@@ -2696,6 +2819,9 @@ def build() -> int:
             for k in ("unit_price", "price_30day"):
                 if k in p:
                     yield p[k]
+        for k in ("units", "prescriptions", "reimbursed"):
+            if k in r.get("medicaid_use", {}):
+                yield r["medicaid_use"][k]
 
     def table_records():
         for n in pd_names.values():
@@ -2800,6 +2926,16 @@ def build() -> int:
         # The state fee table: entries, and entries with a dollar figure.
         "medicaid_dispensing_fees": len(fees),
         "medicaid_dispensing_fees_with_figure": sum(1 for e in fees.values() if "fee_low" in e),
+        # N4: rows with State Drug Utilization Data, with units and prescriptions (not every row
+        # suppressed), and by how many rebate program unit types the NDC has in the period; the file's
+        # own rows, suppressed rows and NDCs, and its NDCs no NADAC row has.
+        "medicaid_use": {
+            "rows": sum(1 for r in out_rows if "medicaid_use" in r),
+            "rows_with_prescriptions": sum(1 for r in out_rows if "prescriptions" in r.get("medicaid_use", {})),
+            "rows_all_suppressed": sum(1 for r in out_rows if "medicaid_use" in r and "prescriptions" not in r["medicaid_use"]),
+            "rows_by_unit_types": {str(k): v for k, v in sorted(Counter(len(r["medicaid_use"]["unit_types"]) for r in out_rows if "medicaid_use" in r).items())},
+            **sdud_stats,
+        },
     }
 
     sources = {
@@ -2818,6 +2954,8 @@ def build() -> int:
         "medicaid_fees": source_entry("medicaid_fees", S["medicaid_fees"], quarter_ending=fee_header["quarter_ending"],
                                       effective_date=fee_header["effective_date"],
                                       transcription=FEES_CSV_NAME),
+        "sdud": source_entry("sdud", S["sdud"], quarters=S["sdud"].get("quarters"), datasets=S["sdud"].get("datasets")),
+        "mdrp": source_entry("mdrp", S["mdrp"], dataset_id=S["mdrp"].get("dataset_id"), newest_quarter=S["mdrp"].get("newest_quarter")),
     }
     referenced_d = {r["part_d"]["key"] for r in pd_rows}
     referenced_b = {r["part_b"]["hcpcs"] for r in pb_rows}
@@ -2858,6 +2996,8 @@ data/drugs.json  ({OUT.stat().st_size / 1e6:,.1f} MB, schema {SCHEMA})
                   {c['mfp_without_nadac']:,} NDC-9s have no NADAC row {c['mfp_without_nadac_by_reason']}; file rows {c['mfp_file_rows']:,}, {c['mfp_file_void_rows']} end before they start ({c['mfp_ndc9_void_only']} NDC-9s only those),
                   {c['mfp_file_undated_rows']} have no start date and no price ({c['mfp_ndc9_undated_only']} NDC-9s only those)
   state fees      {c['medicaid_dispensing_fees']} entries, {c['medicaid_dispensing_fees_with_figure']} with a dollar figure (quarter ending {fee_header['quarter_ending']}, posted {fee_header['posted_date']}; {FEES_CSV.name})
+  Medicaid use    {c['medicaid_use']['rows']:,} rows in State Drug Utilization Data ({c['medicaid_use']['rows_with_prescriptions']:,} with prescriptions, {c['medicaid_use']['rows_all_suppressed']:,} every row suppressed); unit types per row {c['medicaid_use']['rows_by_unit_types']}
+                  file {c['medicaid_use']['file_rows']:,} rows, {c['medicaid_use']['file_suppressed_rows']:,} suppressed, {c['medicaid_use']['file_ndcs']:,} NDCs ({c['medicaid_use']['file_ndcs_not_in_nadac']:,} not in NADAC)
 """.rstrip())
     for why, k in c["part_d_unmatched"].items():
         print(f"    Part D unmatched  {k:>6,}  {why}")

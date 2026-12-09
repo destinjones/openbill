@@ -92,6 +92,12 @@ def source_of(e: dict) -> str:
         return "asp_limits"
     if e["path"].startswith("part_b."):
         return "asp_crosswalk"
+    # Decision 94: State Drug Utilization Data's sums, and the rebate program's unit types. Neither
+    # has a reader here, so a new quarter's facts are checked by a person (by_hand).
+    if e["path"].startswith("medicaid_use.unit_types"):
+        return "mdrp"
+    if e["path"].startswith("medicaid_use."):
+        return "sdud"
     return "nadac"
 
 

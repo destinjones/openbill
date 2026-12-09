@@ -350,12 +350,14 @@ pipelineTest('fetch_all: the summary names what was not refreshed; only --requir
   assert.match(o.fetch_all_failed.out, /FAILED \(exit 4\)/);
   assert.equal(o.fetch_all_offline.code, 0);
   assert.deepEqual(o.fetch_all_offline.flags, ['--offline']);
-  // Six fetchers, in the refresh order: the four of /3, then negotiated prices and the state fee table.
+  // Seven fetchers, in the refresh order: the four of /3, then negotiated prices, the state fee
+  // table and, since N4 (decision 94), State Drug Utilization Data with the rebate program's units.
   assert.deepEqual(
     [...o.fetch_all_plain.out.matchAll(/^=== (\S+)$/gm)].map((m) => m[1]),
-    ['fetch_nadac.py', 'fetch_fda_ndc.py', 'fetch_partd.py', 'fetch_asp.py', 'fetch_mfp.py', 'fetch_medicaid_fees.py', 'summary'],
+    ['fetch_nadac.py', 'fetch_fda_ndc.py', 'fetch_partd.py', 'fetch_asp.py', 'fetch_mfp.py', 'fetch_medicaid_fees.py', 'fetch_sdud.py', 'summary'],
   );
   assert.match(o.fetch_all_plain.out, /fetch_medicaid_fees\.py\s+ok/);
+  assert.match(o.fetch_all_plain.out, /fetch_sdud\.py\s+ok/);
 });
 
 // ---------------------------------------------------------------- Medicare negotiated prices (F3)
@@ -755,4 +757,108 @@ pipelineTest('reverify_spotchecks: a disagreement or an unreadable API writes no
     assert.equal(o[name].written, false, name);
     assert.match(o[name].err, /nothing was written/, name);
   }
+});
+
+// ---------------------------------------------------------------- State Drug Utilization Data (N4, decision 94)
+
+const SDUD_QUARTERS = ['2025Q3', '2025Q4', '2026Q1', '2026Q2'];
+
+pipelineTest('fetch_sdud: the newest four quarters of national rows, found through the metastore, one file with one header; the rebate program units beside it', () => {
+  const r = o.sdud_ok;
+  assert.equal(r.code, 0, r.err);
+  // 2026 Q3 and Q4 have no rows yet, so the window ends at 2026 Q2 and reaches back into 2025's dataset.
+  assert.deepEqual(r.sdud.quarters, SDUD_QUARTERS);
+  assert.equal(r.sdud.file, 'sdud-national-2025q3-2026q2.csv');
+  assert.equal(r.sdud.period, '2025-07-01/2026-06-30');
+  assert.equal(r.sdud.as_of_date, '2026-11-24', 'the newest modified date of the datasets used');
+  assert.equal(r.sdud.landing_url, 'https://data.medicaid.gov/dataset/sdud26', 'the newest dataset, never the look-alike title');
+  assert.deepEqual(r.sdud.datasets.map((d) => d.id), ['sdud25', 'sdud26']);
+  assert.deepEqual(o.sdud_file, { header: true, rows: 9, first_quarter: ['2025', '3'], last_quarter: ['2026', '2'] });
+  assert.equal(r.mdrp.file, 'mdrp-unit-types-2025q1-2026q3.csv', 'from the oldest SDUD year, to the newest quarter the distribution names');
+  assert.equal(r.mdrp.newest_quarter, '2026Q3');
+  assert.equal(r.mdrp.dataset_id, 'mdrp1', 'the dataset titled exactly, not its archive');
+  assert.equal(r.mdrp.period, null);
+  assert.equal(r.downloads, 5, 'four quarters and the unit types');
+  assert.deepEqual(r.files, ['mdrp-unit-types-2025q1-2026q3.csv', 'sdud-national-2025q3-2026q2.csv']);
+});
+
+pipelineTest('fetch_sdud: unchanged datasets are not downloaded again; a new modified date or a new quarter is', () => {
+  assert.equal(o.sdud_unchanged.code, 0);
+  assert.equal(o.sdud_unchanged.downloads, 0);
+  assert.match(o.sdud_unchanged.out, /unchanged/);
+  assert.equal(o.sdud_modified.code, 0);
+  assert.equal(o.sdud_modified.downloads, 4, 'the four quarters again; the unit types are unchanged');
+  assert.equal(o.sdud_modified.sdud.as_of_date, '2026-12-01');
+  assert.equal(o.sdud_offline.code, 0);
+  assert.equal(o.sdud_offline.downloads, 4, 'offline asks nothing');
+  assert.match(o.sdud_offline.out, /offline; using cached copy/);
+  assert.equal(o.sdud_next.code, 0);
+  assert.deepEqual(o.sdud_next.sdud.quarters, ['2025Q4', '2026Q1', '2026Q2', '2026Q3']);
+  assert.equal(o.sdud_next.sdud.file, 'sdud-national-2025q4-2026q3.csv');
+  assert.equal(o.sdud_next.sdud.period, '2025-10-01/2026-09-30');
+});
+
+pipelineTest('fetch_sdud: a gap, a short download, another state, unreadable numbers or amounts and a suppressed row with numbers are refused, and nothing is kept', () => {
+  const cases = {
+    gap: /2026 Q1 has no national rows, but a later quarter has/,
+    short: /1 rows downloaded, the datastore counted 2/,
+    state: /a row for State 'CA'/,
+    numbers: /units '12\.5x'/,
+    suppressed_numbers: /00378718505 is suppressed but has numbers/,
+    amount: /00003089421: Total Amount Reimbursed '32,000\.00'/,
+  };
+  for (const [k, re] of Object.entries(cases)) {
+    const r = o[`sdud_refused_${k}`];
+    assert.equal(r.code, 4, k);
+    assert.match(r.err, re, k);
+    assert.deepEqual(r.files, [], `${k}: nothing kept`);
+    assert.equal(r.sdud.file, null, `${k}: no manifest entry`);
+  }
+});
+
+pipelineTest('fetch_sdud: the rebate program file must be one dataset, read cleanly, covering every quarter the utilization file uses', () => {
+  assert.equal(o.sdud_refused_two_mdrp.code, 4);
+  assert.match(o.sdud_refused_two_mdrp.err, /expected one 'Drug Products in the Medicaid Drug Rebate Program' dataset, found 2/);
+  assert.equal(o.sdud_refused_mdrp_unit.code, 4);
+  assert.match(o.sdud_refused_mdrp_unit.err, /an unexpected row \['00409000925', '2025', '1', 'each'\]/);
+  assert.equal(o.sdud_refused_mdrp_unit.mdrp.file, null);
+  assert.equal(o.sdud_refused_mdrp_missing_quarter.code, 4);
+  assert.match(o.sdud_refused_mdrp_missing_quarter.err, /no unit types for 2025Q3/);
+});
+
+pipelineTest('fetch_sdud --require-online: a fallback to the cache says NOT REFRESHED for both files, and fails only when required', () => {
+  assert.deepEqual([o.sdud_required.online, o.sdud_required.plain, o.sdud_required.code], [0, 0, 5]);
+  assert.match(o.sdud_required.err, /NOT REFRESHED: mdrp, sdud/);
+});
+
+pipelineTest('build_drugs: medicaid_use sums each NDC\'s national units, prescriptions and amount reimbursed over the four quarters, as filed records with the rebate program unit types', () => {
+  const b = o.built_sdud;
+  const u = b.eliquis.units;
+  // 6000 + 24000.5 + 3000 + 1500.25 units and 100 + 400 + 50 + 25 prescriptions; 2025 Q4 was suppressed.
+  assert.equal(u.value, 34500.75);
+  assert.deepEqual([u.kind, u.state, u.per, u.period, u.effective_date, u.source_file, u.as_of_date], ['quantity', 'filed', 'TAB', '2025-07-01/2026-06-30', '2025-07-01', 'sdud-national-2025q3-2026q2.csv', '2026-11-24']);
+  assert.equal(b.eliquis.prescriptions.value, 575);
+  assert.deepEqual([b.eliquis.prescriptions.kind, b.eliquis.prescriptions.per], ['count', 'prescription']);
+  assert.deepEqual(b.eliquis.unit_types, ['TAB']);
+  assert.equal(b.eliquis.suppressed_rows, 1);
+  // Decision 94: the total amount reimbursed, $32,000 + $128,000 + $16,000 + $8,000, for the fill
+  // rule's check of Medicaid's units against NADAC's dollars.
+  const paid = b.eliquis.reimbursed;
+  assert.deepEqual([paid.value, paid.kind, paid.state, paid.per, paid.period, paid.effective_date], [184000, 'usd', 'filed', undefined, '2025-07-01/2026-06-30', '2025-07-01']);
+  assert.equal(b.ondansetron.reimbursed.value, 30);
+  // Its unit type in the period only: the EA of 2025 Q1 is before it.
+  assert.deepEqual([b.ondansetron.units.value, b.ondansetron.units.per, b.ondansetron.prescriptions.value, b.ondansetron.unit_types], [40, 'ML', 20, ['ML']]);
+  // Every row suppressed: no numbers at all, never a zero.
+  assert.deepEqual(b.metformin, { unit_types: ['TAB'], suppressed_rows: 2 });
+  assert.equal(b.not_in_file, false);
+  assert.deepEqual(b.counts, { rows: 3, rows_with_prescriptions: 2, rows_all_suppressed: 1, rows_by_unit_types: { 1: 3 }, file_rows: 9, file_suppressed_rows: 3, file_ndcs: 4, file_ndcs_not_in_nadac: 1 });
+  assert.deepEqual(b.sdud, { name: 'CMS State Drug Utilization Data', source_file: 'sdud-national-2025q3-2026q2.csv', period: '2025-07-01/2026-06-30', as_of_date: '2026-11-24', quarters: SDUD_QUARTERS });
+  assert.deepEqual(b.mdrp, { name: 'CMS Medicaid Drug Rebate Program product data', source_file: 'mdrp-unit-types-2025q1-2026q3.csv', period: null, newest_quarter: '2026Q3', dataset_id: 'mdrp1' });
+});
+
+pipelineTest('build_drugs: a State Drug Utilization Data file that is not four quarters of national rows stops the build', () => {
+  assert.equal(o.build_sdud_three_quarters.code, 1);
+  assert.match(o.build_sdud_three_quarters.err, /names 3 quarters, not 4/);
+  assert.equal(o.build_sdud_other_state.code, 1);
+  assert.match(o.build_sdud_other_state.err, /a row outside the national rows/);
 });

@@ -1058,5 +1058,189 @@
     "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/fbb83258-11c7-47f5-8b18-5f8e79f7e704/0?conditions[0][property]=ndc&conditions[0][value]=00168025815&conditions[1][property]=as_of_date&conditions[1][value]=2026-12-02&limit=5\" -> results[0]: ndc_description \"CLOTRIMAZOLE-BETAMETHASONE CRM\", nadac_per_unit \"0.21237\", pricing_unit \"GM\", effective_date \"2026-11-18\", explanation_code \"1, 5\", as_of_date \"2026-12-02\"; and curl -g \"https://data.cms.gov/data-api/v1/dataset/7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b/data?size=5000&offset=0\" -> row Brnd_Name \"Clotrimazole-Betamethasone\", Gnrc_Name \"Clotrimazole/Betamethasone Dip\", Mftr_Name \"Overall\": Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 \"0.5466583855\", Tot_Clms_2024 \"1764999\"",
     "verified_on": "2026-12-09",
     "note": "Join change cut_name (decision 91): the lotion (NDC 51672-1308-03, ML) now joins 'Clotrimazole-Betamethasone' through its cut Gnrc_Name 'Clotrimazole/Betamethasone Dip', so the name's NADAC rows are 8 GM and 1 ML, under the 0.9 majority, and the cream rows lose the figure."
+  },
+  {
+    "id": "sdud-albuterol-hfa-90-inhaler-66993001968-units",
+    "where": "row",
+    "ndc": "66993001968",
+    "path": "medicaid_use.units.value",
+    "value": 57304165.293,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: units_reimbursed summed = 57304165.293. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "ALBUTEROL HFA 90 MCG INHALER (N4, decision 94): Medicaid's units reimbursed (GM) for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-albuterol-hfa-90-inhaler-66993001968-prescriptions",
+    "where": "row",
+    "ndc": "66993001968",
+    "path": "medicaid_use.prescriptions.value",
+    "value": 2897461,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: number_of_prescriptions summed = 2897461. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "ALBUTEROL HFA 90 MCG INHALER (N4, decision 94): Medicaid's prescriptions for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-albuterol-hfa-90-inhaler-66993001968-reimbursed",
+    "where": "row",
+    "ndc": "66993001968",
+    "path": "medicaid_use.reimbursed.value",
+    "value": 124310490.51,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: total_amount_reimbursed summed = 124310490.51. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "ALBUTEROL HFA 90 MCG INHALER (N4, decision 94): Medicaid's total amount reimbursed for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "mdrp-albuterol-hfa-90-inhaler-66993001968-unit-type",
+    "where": "row",
+    "ndc": "66993001968",
+    "path": "medicaid_use.unit_types",
+    "value": [
+      "GM"
+    ],
+    "source_file": "mdrp-unit-types-2025q1-2026q3.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=year&conditions[1][value]=2026&conditions[2][property]=quarter&conditions[2][value]=2&limit=5\" -> unit_type \"GM\"; and the four rows of mdrp-unit-types-2025q1-2026q3.csv for 2025 Q3 to 2026 Q2 read by hand: GM in each.",
+    "verified_on": "2026-12-09",
+    "note": "ALBUTEROL HFA 90 MCG INHALER (N4, decision 94): the rebate program counts this NDC in GM, NADAC's unit for it (GM), so its units count towards the fill."
+  },
+  {
+    "id": "sdud-fluticasone-prop-50-spray-60505082901-units",
+    "where": "row",
+    "ndc": "60505082901",
+    "path": "medicaid_use.units.value",
+    "value": 74535406.436,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=60505082901&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=60505082901&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: units_reimbursed summed = 74535406.436. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "FLUTICASONE PROP 50 MCG SPRAY (N4, decision 94): Medicaid's units reimbursed (GM) for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-fluticasone-prop-50-spray-60505082901-prescriptions",
+    "where": "row",
+    "ndc": "60505082901",
+    "path": "medicaid_use.prescriptions.value",
+    "value": 4670196,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=60505082901&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=60505082901&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: number_of_prescriptions summed = 4670196. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "FLUTICASONE PROP 50 MCG SPRAY (N4, decision 94): Medicaid's prescriptions for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-fluticasone-prop-50-spray-60505082901-reimbursed",
+    "where": "row",
+    "ndc": "60505082901",
+    "path": "medicaid_use.reimbursed.value",
+    "value": 68671875.6,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=60505082901&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=60505082901&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: total_amount_reimbursed summed = 68671875.60. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "FLUTICASONE PROP 50 MCG SPRAY (N4, decision 94): Medicaid's total amount reimbursed for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "mdrp-fluticasone-prop-50-spray-60505082901-unit-type",
+    "where": "row",
+    "ndc": "60505082901",
+    "path": "medicaid_use.unit_types",
+    "value": [
+      "GM"
+    ],
+    "source_file": "mdrp-unit-types-2025q1-2026q3.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a/0?conditions[0][property]=ndc&conditions[0][value]=60505082901&conditions[1][property]=year&conditions[1][value]=2026&conditions[2][property]=quarter&conditions[2][value]=2&limit=5\" -> unit_type \"GM\"; and the four rows of mdrp-unit-types-2025q1-2026q3.csv for 2025 Q3 to 2026 Q2 read by hand: GM in each.",
+    "verified_on": "2026-12-09",
+    "note": "FLUTICASONE PROP 50 MCG SPRAY (N4, decision 94): the rebate program counts this NDC in GM, NADAC's unit for it (GM), so its units count towards the fill."
+  },
+  {
+    "id": "sdud-amoxicillin-400-5-susp-00143988701-units",
+    "where": "row",
+    "ndc": "00143988701",
+    "path": "medicaid_use.units.value",
+    "value": 230091396.978,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=00143988701&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=00143988701&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: units_reimbursed summed = 230091396.978. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "AMOXICILLIN 400 MG/5 ML SUSP (N4, decision 94): Medicaid's units reimbursed (ML) for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-amoxicillin-400-5-susp-00143988701-prescriptions",
+    "where": "row",
+    "ndc": "00143988701",
+    "path": "medicaid_use.prescriptions.value",
+    "value": 1330997,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=00143988701&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=00143988701&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: number_of_prescriptions summed = 1330997. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "AMOXICILLIN 400 MG/5 ML SUSP (N4, decision 94): Medicaid's prescriptions for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-amoxicillin-400-5-susp-00143988701-reimbursed",
+    "where": "row",
+    "ndc": "00143988701",
+    "path": "medicaid_use.reimbursed.value",
+    "value": 15460871.41,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=00143988701&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=00143988701&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: total_amount_reimbursed summed = 15460871.41. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "AMOXICILLIN 400 MG/5 ML SUSP (N4, decision 94): Medicaid's total amount reimbursed for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "mdrp-amoxicillin-400-5-susp-00143988701-unit-type",
+    "where": "row",
+    "ndc": "00143988701",
+    "path": "medicaid_use.unit_types",
+    "value": [
+      "ML"
+    ],
+    "source_file": "mdrp-unit-types-2025q1-2026q3.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a/0?conditions[0][property]=ndc&conditions[0][value]=00143988701&conditions[1][property]=year&conditions[1][value]=2026&conditions[2][property]=quarter&conditions[2][value]=2&limit=5\" -> unit_type \"ML\"; and the four rows of mdrp-unit-types-2025q1-2026q3.csv for 2025 Q3 to 2026 Q2 read by hand: ML in each.",
+    "verified_on": "2026-12-09",
+    "note": "AMOXICILLIN 400 MG/5 ML SUSP (N4, decision 94): the rebate program counts this NDC in ML, NADAC's unit for it (ML), so its units count towards the fill."
+  },
+  {
+    "id": "sdud-diclofenac-1-gel-43598097710-units",
+    "where": "row",
+    "ndc": "43598097710",
+    "path": "medicaid_use.units.value",
+    "value": 151362142.347,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: units_reimbursed summed = 151362142.347. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "DICLOFENAC SODIUM 1% GEL (N4, decision 94): Medicaid's units reimbursed (GM) for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-diclofenac-1-gel-43598097710-prescriptions",
+    "where": "row",
+    "ndc": "43598097710",
+    "path": "medicaid_use.prescriptions.value",
+    "value": 1175942,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: number_of_prescriptions summed = 1175942. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "DICLOFENAC SODIUM 1% GEL (N4, decision 94): Medicaid's prescriptions for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "sdud-diclofenac-1-gel-43598097710-reimbursed",
+    "where": "row",
+    "ndc": "43598097710",
+    "path": "medicaid_use.reimbursed.value",
+    "value": 21017224.11,
+    "source_file": "sdud-national-2025q3-2026q2.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/158a1baa-5506-400a-8ec3-97756f0b0536/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2025&limit=50\" -> the State XX rows of quarters 3 and 4 (FFSU and MCOU); and curl -g \"https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=state&conditions[1][value]=XX&conditions[2][property]=year&conditions[2][value]=2026&limit=50\" -> quarters 1 and 2; 8 rows, none suppressed: total_amount_reimbursed summed = 21017224.11. The same 8 rows of sdud-national-2025q3-2026q2.csv, added by hand, give the same sum.",
+    "verified_on": "2026-12-09",
+    "note": "DICLOFENAC SODIUM 1% GEL (N4, decision 94): Medicaid's total amount reimbursed for this NDC over 2025 Q3 to 2026 Q2, national rows; an input of Medicaid's average fill."
+  },
+  {
+    "id": "mdrp-diclofenac-1-gel-43598097710-unit-type",
+    "where": "row",
+    "ndc": "43598097710",
+    "path": "medicaid_use.unit_types",
+    "value": [
+      "GM"
+    ],
+    "source_file": "mdrp-unit-types-2025q1-2026q3.csv",
+    "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=year&conditions[1][value]=2026&conditions[2][property]=quarter&conditions[2][value]=2&limit=5\" -> unit_type \"GM\"; and the four rows of mdrp-unit-types-2025q1-2026q3.csv for 2025 Q3 to 2026 Q2 read by hand: GM in each.",
+    "verified_on": "2026-12-09",
+    "note": "DICLOFENAC SODIUM 1% GEL (N4, decision 94): the rebate program counts this NDC in GM, NADAC's unit for it (GM), so its units count towards the fill."
   }
 ]

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run every fetcher in turn: NADAC, FDA NDC Directory, Part D, Part B (ASP), Medicare negotiated
-prices (MFP) and the state Medicaid reimbursement table.
+prices (MFP), the state Medicaid reimbursement table, and State Drug Utilization Data with the
+rebate program's unit types.
 
 Each runs in its own isolated Python process (-I) with --offline / --force passed through,
 prints its own report, and is run even if an earlier one failed. Exit status is non-zero if
@@ -22,7 +23,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FETCHERS = ["fetch_nadac.py", "fetch_fda_ndc.py", "fetch_partd.py", "fetch_asp.py", "fetch_mfp.py", "fetch_medicaid_fees.py"]
+FETCHERS = ["fetch_nadac.py", "fetch_fda_ndc.py", "fetch_partd.py", "fetch_asp.py", "fetch_mfp.py", "fetch_medicaid_fees.py", "fetch_sdud.py"]
 EXIT_NOT_REFRESHED = 5  # cachelib.EXIT_NOT_REFRESHED; this script imports nothing from tools/
 
 

@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -35,6 +36,7 @@ import fetch_medicaid_fees  # noqa: E402
 import fetch_mfp  # noqa: E402
 import fetch_nadac  # noqa: E402
 import fetch_partd  # noqa: E402
+import fetch_sdud  # noqa: E402
 import reverify_spotchecks  # noqa: E402
 from cachelib import FetchError  # noqa: E402
 
@@ -83,6 +85,8 @@ def fake_http(url, method="GET", headers=None, timeout=60):
     sent.append((url, method, dict(headers or {})))
     for prefix, answer in routes.items():
         if url == prefix or url.startswith(prefix + "?"):
+            if callable(answer):
+                answer = answer(url)
             if isinstance(answer, BaseException):
                 raise answer
             data, head, length = (answer + ("auto",))[:3] if isinstance(answer, tuple) else (answer, {}, "auto")
@@ -377,16 +381,16 @@ def fake_call(codes):
     return call
 
 
-fetch_all.subprocess.call = fake_call([0, 5, 0, 5, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 5, 0, 5, 0, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_plain"] = {"code": r["code"], "out": r["out"], "err": r["err"], "flags": seen_flags[0]}
-fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 0, 0, 0])
 out["fetch_all_required"] = run(fetch_all.main, ["--require-online"])["code"]
-fetch_all.subprocess.call = fake_call([0, 4, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 4, 0, 0, 0, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_failed"] = {"code": r["code"], "out": r["out"]}
 seen_flags.clear()
-fetch_all.subprocess.call = fake_call([0, 0, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 0, 0, 0, 0, 0, 0])
 out["fetch_all_offline"] = {"code": run(fetch_all.main, ["--offline"])["code"], "flags": seen_flags[0]}
 fetch_all.subprocess.call = real_call
 
@@ -844,12 +848,180 @@ cachelib._OPENER = real_opener
 out["http_headers"] = rec.headers
 out["user_agent"] = cachelib.USER_AGENT
 
+# ---------------------------------------------------------------- State Drug Utilization Data (fetch_sdud)
+
+SD_API = fetch_sdud.API
+SDUD_HEAD = ",".join(fetch_sdud.SDUD_COLUMNS)
+SDUD_ROWS = list(csv.reader(io.StringIO(text("sdud.csv"))))[1:]
+MDRP_ROWS = list(csv.reader(io.StringIO(text("mdrp.csv"))))[1:]
+SD_DATASETS = {
+    "sdud26": {"identifier": "sdud26", "title": "State Drug Utilization Data 2026", "modified": "2026-11-24T18:57:05+00:00", "year": 2026},
+    "sdud25": {"identifier": "sdud25", "title": "State Drug Utilization Data 2025", "modified": "2026-11-24T16:28:32+00:00", "year": 2025},
+    "sdud24": {"identifier": "sdud24", "title": "State Drug Utilization Data 2024", "modified": "2026-05-01T00:00:00+00:00", "year": 2024},
+}
+sd = {}  # what the fake datastore serves; each case changes a copy
+
+
+def sd_reset():
+    sd.clear()
+    sd.update({
+        "rows": [list(r) for r in SDUD_ROWS],
+        "mdrp": [list(r) for r in MDRP_ROWS],
+        "extra": {},  # (year, quarter) -> rows the count says but the download leaves out (negative) or adds
+        "modified": {k: v["modified"] for k, v in SD_DATASETS.items()},
+        "downloads": 0,
+    })
+
+
+def sd_conditions(url):
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+    out_ = {}
+    i = 0
+    while f"conditions[{i}][property]" in q:
+        out_[q[f"conditions[{i}][property]"]] = (q[f"conditions[{i}][operator]"], q[f"conditions[{i}][value]"])
+        i += 1
+    return out_
+
+
+def sd_rows_for(ident, cond):
+    if ident == "mdrp1":
+        op, v = cond["year"]
+        assert op == ">="
+        return [r for r in sd["mdrp"] if int(r[1]) >= int(v)]
+    year = SD_DATASETS[ident]["year"]
+    assert cond["state"] == ("=", "XX") and cond["year"] == ("=", str(year))
+    # The state is not matched here, so a row of another state reaches the fetcher's own check.
+    return [r for r in sd["rows"] if r[6] == str(year) and r[7] == cond["quarter"][1]]
+
+
+def sd_search(url):
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["fulltext"]
+    if q == "State Drug Utilization Data":
+        items = [{"identifier": k, "title": v["title"]} for k, v in SD_DATASETS.items()]
+        items.append({"identifier": "sdud-old", "title": "State Drug Utilization Data 2026 (old layout)"})
+        return json.dumps({"total": len(items), "results": {f"dkan_dataset/{i['identifier']}": i for i in items}}).encode()
+    if q == fetch_sdud.MDRP_TITLE:
+        items = [{"identifier": "mdrp1", "title": fetch_sdud.MDRP_TITLE}, {"identifier": "mdrp-x", "title": fetch_sdud.MDRP_TITLE + " - Archive"}]
+        return json.dumps({"total": 2, "results": items}).encode()
+    return json.dumps({"total": 0, "results": []}).encode()
+
+
+def sd_item(ident):
+    def answer(url):
+        if ident == "mdrp1":
+            return json.dumps({"identifier": "mdrp1", "title": fetch_sdud.MDRP_TITLE, "modified": "2026-11-09T12:00:00+00:00", "license": "https://www.usa.gov/government-works",
+                               "publisher": {"data": {"name": "data.medicaid.gov"}},
+                               "distribution": [{"data": {"downloadURL": "https://download.medicaid.gov/data/drugproducts-q3-2026.csv"}}]}).encode()
+        d = SD_DATASETS[ident]
+        return json.dumps({"identifier": ident, "title": d["title"], "modified": sd["modified"][ident], "license": "https://www.usa.gov/publicdomain/label/1.0/",
+                           "publisher": {"data": {"name": "data.medicaid.gov"}}}).encode()
+    return answer
+
+
+def sd_query(ident):
+    def answer(url):
+        cond = sd_conditions(url)
+        rows = sd_rows_for(ident, cond)
+        key = (cond["year"][1], cond.get("quarter", ("", ""))[1])
+        return json.dumps({"count": len(rows) + max(0, sd["extra"].get(key, 0)), "results": []}).encode()
+    return answer
+
+
+def sd_download(ident):
+    def answer(url):
+        sd["downloads"] += 1
+        cond = sd_conditions(url)
+        rows = sd_rows_for(ident, cond)
+        if ident == "mdrp1":
+            props = [v for k, v in sorted(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)) if k.startswith("properties[")]
+            assert props == fetch_sdud.MDRP_PROPERTIES, props
+            head = ",".join(fetch_sdud.MDRP_COLUMNS)
+        else:
+            head = SDUD_HEAD
+            key = (cond["year"][1], cond["quarter"][1])
+            if sd["extra"].get(key, 0) < 0:
+                rows = rows[: sd["extra"][key]]
+        body = io.StringIO()
+        csv.writer(body, lineterminator="\n").writerows(rows)
+        return (head + "\n" + body.getvalue()).encode()
+    return answer
+
+
+def sd_routes():
+    routes[f"{SD_API}/search"] = sd_search
+    for ident in [*SD_DATASETS, "mdrp1"]:
+        routes[f"{SD_API}/metastore/schemas/dataset/items/{ident}"] = sd_item(ident)
+        routes[f"{SD_API}/datastore/query/{ident}/0"] = sd_query(ident)
+        routes[f"{SD_API}/datastore/query/{ident}/0/download"] = sd_download(ident)
+
+
+def sd_run(args=None):
+    r = run(fetch_sdud.main, args or [])
+    m = cachelib.load_manifest()
+    e, me = m.get("sdud") or {}, m.get("mdrp") or {}
+    return {
+        "code": r["code"], "out": r["out"], "err": r["err"], "downloads": sd["downloads"],
+        "sdud": {k: e.get(k) for k in ("file", "quarters", "period", "as_of_date", "landing_url", "fingerprint", "datasets")},
+        "mdrp": {k: me.get(k) for k in ("file", "newest_quarter", "as_of_date", "dataset_id", "period")},
+        "files": sorted(p.name for p in cachelib.CACHE.iterdir() if p.name != "manifest.json"),
+    }
+
+
+new_cache("sdud_ok")
+sd_reset()
+sd_routes()
+out["sdud_ok"] = sd_run()
+cached = (cachelib.CACHE / "sdud-national-2025q3-2026q2.csv").read_text(encoding="utf-8").splitlines()
+out["sdud_file"] = {"header": cached[0] == SDUD_HEAD, "rows": len(cached) - 1, "first_quarter": cached[1].split(",")[6:8], "last_quarter": cached[-1].split(",")[6:8]}
+sd["downloads"] = 0
+out["sdud_unchanged"] = sd_run()
+sd["downloads"] = 0
+sd["modified"]["sdud26"] = "2026-12-01T00:00:00+00:00"
+out["sdud_modified"] = sd_run()
+out["sdud_offline"] = sd_run(["--offline"])
+
+# A newer quarter: the window moves on, and the rebate program file must cover it.
+new_cache("sdud_next")
+sd_reset()
+sd_routes()
+sd["rows"].append(["FFSU", "XX", "00003089421", "00003", "0894", "21", "2026", "3", "false", "ELIQUIS 5", "30", "1", "1.00", "1.00", "0.00"])
+out["sdud_next"] = sd_run()
+
+# Refusals: each leaves nothing new behind.
+for label, change in (
+    ("gap", lambda: sd["rows"].__setitem__(slice(None), [r for r in sd["rows"] if not (r[6] == "2026" and r[7] == "1")])),
+    ("short", lambda: sd["extra"].__setitem__(("2026", "2"), -1)),
+    ("state", lambda: sd["rows"].__setitem__(0, [*sd["rows"][0][:1], "CA", *sd["rows"][0][2:]])),
+    ("numbers", lambda: sd["rows"].__setitem__(0, [*sd["rows"][0][:10], "12.5x", *sd["rows"][0][11:]])),
+    ("suppressed_numbers", lambda: sd["rows"].__setitem__(2, [*sd["rows"][2][:10], "5", "1", *sd["rows"][2][12:]])),
+    ("amount", lambda: sd["rows"].__setitem__(0, [*sd["rows"][0][:12], "32,000.00", *sd["rows"][0][13:]])),
+    ("mdrp_missing_quarter", lambda: sd["mdrp"].__setitem__(slice(None), [r for r in sd["mdrp"] if (r[1], r[2]) != ("2025", "3")])),
+    ("mdrp_unit", lambda: sd["mdrp"].__setitem__(0, [*sd["mdrp"][0][:3], "each"])),
+):
+    new_cache(f"sdud_{label}")
+    sd_reset()
+    sd_routes()
+    change()
+    out[f"sdud_refused_{label}"] = sd_run()
+
+new_cache("sdud_two_mdrp")
+sd_reset()
+sd_routes()
+routes[f"{SD_API}/search"] = lambda url: (sd_search(url) if "Utilization" in url else json.dumps({"results": [{"identifier": "mdrp1", "title": fetch_sdud.MDRP_TITLE}, {"identifier": "mdrp2", "title": fetch_sdud.MDRP_TITLE}]}).encode())
+out["sdud_refused_two_mdrp"] = sd_run()
+
+new_cache("sdud_required")
+sd_reset()
+sd_routes()
+out["sdud_required"] = required_fallback(fetch_sdud.main, [f"{SD_API}/search"])
+routes.clear()
+
 # ---------------------------------------------------------------- build_drugs
 
 NADAC_FILE = "nadac-national-average-drug-acquisition-cost-20261014.csv"
 
 
-def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31", mfp_csv=None, fees_pdf=None):
+def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31", mfp_csv=None, fees_pdf=None, sdud_csv=None, sdud_quarters=None):
     d = new_cache(name)
     mfp_zip = MFP_ZIP if mfp_csv is None else zip_bytes({MFP_MEMBER: mfp_csv.replace("\n", "\r\n").encode("utf-8")})
     files = {
@@ -860,6 +1032,12 @@ def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-0
         "asp_crosswalk": ("october-2026-crosswalk.zip", XWALK_ZIP, {"as_of_date": "2026-09-17", "period": xwalk_period, "member": XWALK_MEMBER, "landing_url": fetch_asp.PAGE}),
         "mfp": (MFP_NAME, mfp_zip, {"as_of_date": "2026-11-25", "period": None, "member": MFP_MEMBER, "served_name": MFP_SERVED, "landing_url": fetch_mfp.PAGE}),
         "medicaid_fees": (FEES_NAME, fees_pdf or FEES_PDF, {"as_of_date": "2026-10-22", "period": None, "quarter_ending": "September 2026", "landing_url": fetch_medicaid_fees.PAGE}),
+        "sdud": ("sdud-national-2025q3-2026q2.csv", (sdud_csv or text("sdud.csv")).encode(), {
+            "as_of_date": "2026-11-24", "period": "2025-07-01/2026-06-30", "quarters": sdud_quarters or ["2025Q3", "2025Q4", "2026Q1", "2026Q2"],
+            "datasets": [{"id": "sdud25", "title": "State Drug Utilization Data 2025", "modified": "2026-11-24T16:28:32+00:00"}],
+            "landing_url": "https://data.medicaid.gov/dataset/sdud26"}),
+        "mdrp": ("mdrp-unit-types-2025q1-2026q3.csv", text("mdrp.csv").encode(), {
+            "as_of_date": "2026-11-09", "period": None, "dataset_id": "mdrp1", "newest_quarter": "2026Q3", "landing_url": "https://data.medicaid.gov/dataset/mdrp1"}),
     }
     for key, (fname, data, meta) in files.items():
         (d / fname).write_bytes(data)
@@ -920,6 +1098,16 @@ out["built"] = {
     "rejected": doc["counts"]["rejected"],
     "carried": doc["counts"]["carried_forward"],
     "keys": list(doc),
+}
+# N4 (decision 94): each NDC's Medicaid units and prescriptions, summed over the four quarters.
+out["built_sdud"] = {
+    "eliquis": by["00003089421"].get("medicaid_use"),
+    "ondansetron": by["00409000925"].get("medicaid_use"),
+    "metformin": by["00378718505"].get("medicaid_use"),
+    "not_in_file": "medicaid_use" in by["90000000022"],
+    "counts": doc["counts"]["medicaid_use"],
+    "sdud": {k: doc["sources"]["sdud"].get(k) for k in ("name", "source_file", "period", "as_of_date", "quarters")},
+    "mdrp": {k: doc["sources"]["mdrp"].get(k) for k in ("name", "source_file", "period", "newest_quarter", "dataset_id")},
 }
 # Stage 2 data: the weekly history, the join's own reasons, the makers, FDA's names, the top names.
 hist = by["00003089421"]["nadac_history"]
@@ -992,7 +1180,7 @@ out["built_fees"] = {
     "kansas": [fees["Kansas"]["tiered"], fees["Kansas"]["fee_low"]["value"], fees["Kansas"]["fee_high"]["value"], fees["Kansas"]["note"]],
     "texas": {k: fees["Texas"].get(k) for k in ("fee_low", "fee_high", "formula", "fee_text", "tiered")},
     "record": fees["Ohio"]["fee_low"],
-    "counts": {k: v for k, v in doc["counts"].items() if k.startswith("medicaid_")},
+    "counts": {k: v for k, v in doc["counts"].items() if k.startswith("medicaid_dispensing_")},
     "source": doc["sources"]["medicaid_fees"],
 }
 first = build_drugs.OUT.read_bytes()
@@ -1247,6 +1435,14 @@ V4_CHECKS = [
 ]
 out["reverify_v4_sources"] = reverify_run(checks=V4_CHECKS, extra=["--all"])
 out["reverify_v4_source_of"] = {e["id"]: reverify_spotchecks.source_of(e) for e in V4_CHECKS}
+
+# build_drugs refuses a State Drug Utilization Data file that is not four quarters of national rows.
+seed_build("build_sdud_three_quarters", sdud_quarters=["2025Q4", "2026Q1", "2026Q2"])
+r = run(build_drugs.build)
+out["build_sdud_three_quarters"] = {"code": r["code"], "err": r["err"][-300:]}
+seed_build("build_sdud_other_state", sdud_csv=text("sdud.csv").replace("FFSU,XX,00409000925", "FFSU,CA,00409000925"))
+r = run(build_drugs.build)
+out["build_sdud_other_state"] = {"code": r["code"], "err": r["err"][-300:]}
 
 shutil.rmtree(WORK, ignore_errors=True)
 print(json.dumps(out))

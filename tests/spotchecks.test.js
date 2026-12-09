@@ -21,7 +21,9 @@ const checks = JSON.parse(readFileSync(new URL('./spotchecks.json', import.meta.
 
 const MIN_APPLYING = 10;
 // A total alone passed with no NADAC check at all, on the source that moves every week (INFRA-06).
-const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3 });
+// sdud and mdrp (decision 94): the fill's inputs for four products, units, prescriptions and amount
+// reimbursed, and the rebate program's unit types.
+const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3, sdud: 8, mdrp: 2 });
 const WHERE = ['row', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'part_d_totals'];
 const FIELDS = ['id', 'where', 'ndc', 'key', 'path', 'value', 'source_file', 'verified_via', 'verified_on', 'note'];
 
@@ -139,6 +141,8 @@ for (const [source, floor] of Object.entries(MIN_PER_SOURCE)) {
         ? 'Run python tools/reverify_spotchecks.py, which reads each fact from the government API and rewrites it'
         : source === 'mfp' || source === 'medicaid_fees'
           ? 'This source has no API: a person re-verifies them against the new file (docs/DATA_SOURCES.md)'
+          : source === 'sdud' || source === 'mdrp'
+            ? 'tools/reverify_spotchecks.py has no reader for it: a person re-reads them through the datastore API of data.medicaid.gov, as verified_via shows (docs/HAND-CHECK.md)'
           : 'This source has no API: a person re-verifies them against the new file (docs/HAND-CHECK.md)';
     assert.ok(applying.length >= floor, `Only ${applying.length} spot checks are pinned to ${file}; at least ${floor} must be. ${how} (docs/DECISIONS.md, decisions 12 and 55).`);
   });

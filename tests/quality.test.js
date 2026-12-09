@@ -75,6 +75,8 @@ function schemaRecords(doc) {
       put(`${at}.nadac_history.high`, r.nadac_history.high);
     }
     if (r.mfp) prices(`${at}.mfp`, r.mfp.prices);
+    // N4 (decision 94): State Drug Utilization Data's three sums.
+    if (r.medicaid_use) for (const k of ['units', 'prescriptions', 'reimbursed']) put(`${at}.medicaid_use.${k}`, r.medicaid_use[k]);
   }
   for (const [k, e] of Object.entries(doc.part_d_names || {})) {
     put(`part_d_names[${JSON.stringify(k)}].avg_per_unit`, e.avg_per_unit);
