@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -225,4 +225,205 @@ test('SECURITY.md states the CSP of both kinds of page, as the builders write th
   assert.doesNotMatch(doc, /Every generated page carries a CSP meta tag built from/, 'the sentence that was false for the static pages');
   assert.doesNotMatch(doc, /The workflow runs with read-only repository permissions/, 'and the one that was false for the deploy job');
   assert.match(doc, /Only the deploy job holds `pages: write` and `id-token: write`/);
+});
+
+// ---------------------------------------------------------------- the weekly refresh (decision 98)
+
+import { parseYaml } from './yaml.js';
+
+const refreshText = read('.github/workflows/refresh.yml');
+const refresh = parseYaml(refreshText);
+const steps = (jobName) => refresh.jobs[jobName].steps;
+const stepNamed = (jobName, name) => {
+  const s = steps(jobName).find((x) => x.name === name);
+  assert.ok(s, `${jobName}: a step named ${name}`);
+  return s;
+};
+// The files a refresh changes, and the only ones it commits.
+const REFRESHED = ['data/drugs.json', 'tests/spotchecks.json', 'openbill.html', 'methodology.html', 'docs/DATA-QUALITY.md'];
+
+test('every workflow is read by the YAML reader the refresh checks use', () => {
+  for (const f of WORKFLOWS) {
+    const w = parseYaml(read(`.github/workflows/${f}`));
+    assert.equal(typeof w.name, 'string', f);
+    assert.ok(w.on && typeof w.on === 'object', `${f}: on`);
+    assert.deepEqual(w.permissions, { contents: 'read' }, f);
+    for (const [name, j] of Object.entries(w.jobs)) assert.ok(Array.isArray(j.steps) && j.steps.length > 0, `${f}: ${name} has steps`);
+  }
+  // CI can be started on a branch by hand, or by the refresh.
+  assert.ok('workflow_dispatch' in parseYaml(ci).on);
+});
+
+test('the refresh runs weekly, the day after CMS posts the NADAC file, and by hand; two never overlap', () => {
+  assert.equal(refresh.name, 'Refresh data');
+  assert.deepEqual(Object.keys(refresh.on), ['schedule', 'workflow_dispatch']);
+  assert.deepEqual(refresh.on.schedule, [{ cron: '17 15 * * 3' }]);
+  const [minute, hour, dom, month, dow] = refresh.on.schedule[0].cron.split(' ');
+  assert.deepEqual([dom, month, dow], ['*', '*', '3'], 'every Wednesday');
+  assert.ok(Number(hour) * 60 + Number(minute) > 0, 'after midnight UTC on Wednesday: past the latest posting seen, Tuesday 22:02 UTC');
+  assert.equal(refresh.on.workflow_dispatch, null);
+  assert.deepEqual(refresh.concurrency, { group: 'refresh', 'cancel-in-progress': false });
+  assert.equal(refresh.jobs.refresh.if, "github.ref == 'refs/heads/main'", 'only from main');
+});
+
+test('the refresh: least privilege for each job; only push writes contents, only propose opens and dispatches', () => {
+  assert.deepEqual(refresh.permissions, { contents: 'read' });
+  assert.deepEqual(Object.keys(refresh.jobs), ['refresh', 'push', 'propose']);
+  assert.deepEqual(refresh.jobs.refresh.permissions, { contents: 'read' });
+  assert.deepEqual(refresh.jobs.push.permissions, { contents: 'write' });
+  assert.deepEqual(refresh.jobs.propose.permissions, { contents: 'read', 'pull-requests': 'write', issues: 'write', actions: 'write' });
+  assert.equal(refresh.jobs.push.needs, 'refresh');
+  assert.equal(refresh.jobs.push.if, "needs.refresh.outputs.changed == 'true'");
+  assert.deepEqual(refresh.jobs.propose.needs, ['refresh', 'push']);
+  assert.equal(refresh.jobs.propose.if, "needs.push.outputs.pushed == 'true'");
+  // The jobs that can write run no package, no fetcher and no test: no command line starts one.
+  for (const j of ['push', 'propose']) {
+    const commands = steps(j)
+      .flatMap((s) => (s.run || '').split('\n'))
+      .map((l) => l.trim().split(/\s+/)[0]);
+    for (const c of ['npm', 'npx', 'node', 'python', 'python3', 'bash', 'sh']) assert.ok(!commands.includes(c), `${j} runs ${c}`);
+    assert.ok(!steps(j).some((s) => /setup-node|setup-python|actions\/cache@/.test(s.uses || '')), `${j}: no packages restored`);
+  }
+  // propose does not even check the repository out.
+  assert.ok(!steps('propose').some((s) => /checkout@/.test(s.uses || '')));
+});
+
+test('the refresh: fetch with --require-online, build, check_refresh, reverify_spotchecks, then the node tests, in that order', () => {
+  const runs = steps('refresh').map((s) => s.run || '');
+  const at = (cmd) => {
+    const k = runs.findIndex((r) => r.trim() === cmd);
+    assert.ok(k >= 0, cmd);
+    return k;
+  };
+  const order = [
+    'python3 tools/fetch_all.py --require-online',
+    'python3 tools/build_drugs.py',
+    'python3 tools/check_refresh.py --summary "$RUNNER_TEMP/refresh-notes/check.md"',
+    'python3 tools/reverify_spotchecks.py',
+    'node build.js',
+    'node build.js --check',
+    'node --test',
+    'node tools/site.mjs --out "$RUNNER_TEMP/openbill-site" --no-og',
+  ].map(at);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  // No step restores tools/cache: every source is downloaded (fetch_all.py's docstring).
+  for (const s of steps('refresh')) assert.doesNotMatch(JSON.stringify(s.with || {}), /tools\/cache/, s.name || s.uses);
+  // A step that fails stops the job: nothing is allowed to fail quietly.
+  assert.doesNotMatch(code(refreshText), /continue-on-error|always\(\)/);
+});
+
+test('the refresh: only the five refreshed files travel to the push job, which commits those and nothing else', () => {
+  const kept = steps('refresh').find((s) => s.name === 'Keep the refreshed files');
+  assert.equal(kept.if, "steps.what.outputs.changed == 'true'");
+  assert.deepEqual(kept.with.path.trim().split('\n'), REFRESHED);
+  const put = stepNamed('push', 'Put the refreshed files in place').run;
+  assert.ok(put.includes(`for f in ${REFRESHED.join(' ')}; do`), 'copied by name');
+  const commit = stepNamed('push', 'Commit to data/refresh-<file date> and push that branch, never main').run;
+  assert.ok(commit.includes(`git add -- ${REFRESHED.join(' ')}\n`), 'added by name');
+  assert.doesNotMatch(commit, /git add (-A|\.|--all)/);
+});
+
+test('the refresh pushes data/refresh-<file date> only, never main, and never merges', () => {
+  const commit = stepNamed('push', 'Commit to data/refresh-<file date> and push that branch, never main');
+  assert.equal(commit.id, 'push');
+  assert.match(commit.run, /grep -Eqx '\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}'/, 'the file date is checked before it names a branch');
+  assert.ok(commit.run.includes('branch="data/refresh-${FILE_DATE}"'));
+  const pushes = [...commit.run.matchAll(/git push .*/g)].map((m) => m[0]);
+  assert.deepEqual(pushes, ['git push origin "HEAD:refs/heads/${branch}"']);
+  for (const [f, text] of WORKFLOWS.map((w) => [w, code(read(`.github/workflows/${w}`))])) {
+    assert.doesNotMatch(text, /gh pr merge|--auto\b|enable-auto-merge|merge_method|git push[^\n]*\bmain\b/, `${f}: no merge, no push to main`);
+  }
+  // The token reaches git in the environment for the push only; the checkout leaves none behind.
+  assert.match(commit.run, /export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http\.https:\/\/github\.com\/\.extraheader"/);
+  assert.match(commit.run, /echo "::add-mask::\$\{auth\}"/);
+  assert.doesNotMatch(commit.run, /git config[^\n]*extraheader/);
+});
+
+test('no untrusted value is written into a run line: every ${{ }} goes through env', () => {
+  for (const f of WORKFLOWS) {
+    const w = parseYaml(read(`.github/workflows/${f}`));
+    for (const [name, j] of Object.entries(w.jobs)) {
+      for (const s of j.steps) if (s.run) assert.doesNotMatch(s.run, /\$\{\{/, `${f}: ${name}: ${s.name || s.run.slice(0, 40)}`);
+    }
+  }
+});
+
+test('the refresh primes CI’s LFS cache with the new data, under CI’s own key', () => {
+  const save = steps('push').find((s) => /^actions\/cache\/save@/.test(s.uses || ''));
+  assert.ok(save, 'a cache save step');
+  assert.equal(save.if, "steps.push.outputs.pushed == 'true'");
+  assert.deepEqual(save.with, { path: '.git/lfs', key: "lfs-${{ hashFiles('.lfs-assets-id') }}" });
+  const ciKey = parseYaml(ci).jobs.test.steps.find((s) => /^actions\/cache@/.test(s.uses || '')).with;
+  assert.deepEqual(ciKey, save.with, 'the key CI restores');
+  const list = stepNamed('push', 'List the LFS objects the new commit needs').run.trim();
+  assert.equal(list, parseYaml(ci).jobs.test.steps.find((s) => s.name === 'List the LFS objects this commit needs').run.trim());
+});
+
+test('propose: a pull request into main from the branch, an issue with the compare link if refused, then CI on the branch', () => {
+  const open = stepNamed('propose', 'Open a pull request, or an issue with the compare link if GitHub refuses it').run;
+  assert.ok(open.includes('if gh pr create --base main --head "${BRANCH}" --title "${title}" --body-file "${body}"; then'));
+  assert.ok(open.includes('compare="${SERVER}/${GH_REPO}/compare/main...${BRANCH}?expand=1"'));
+  assert.ok(open.includes('gh issue create --title "${title}: open the pull request by hand" --body-file "${issue}"'));
+  assert.equal(stepNamed('propose', 'Run CI on the branch').run.trim(), 'gh workflow run ci.yml --ref "${BRANCH}"');
+});
+
+/** A step's script run as the runner runs it (bash -eo pipefail), with `stubs` defined first. */
+function runStep(script, stubs, env) {
+  const dir = mkdtempSync(join(tmpdir(), 'openbill-refresh-'));
+  writeFileSync(join(dir, 'step.sh'), `${stubs}\n${script}`);
+  for (const f of ['output', 'summary', 'calls']) writeFileSync(join(dir, f), '');
+  const r = spawnSync('bash', ['-eo', 'pipefail', 'step.sh'], { cwd: dir, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, 'output'), GITHUB_STEP_SUMMARY: join(dir, 'summary'), CALLS: join(dir, 'calls'), ...env } });
+  const read1 = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : undefined);
+  const out = { status: r.status, stderr: r.stderr, stdout: r.stdout, output: read1('output'), calls: read1('calls'), issue: read1('issue-body') };
+  rmSync(dir, { recursive: true, force: true });
+  return out;
+}
+
+test('propose, run with gh stubbed: GitHub refusing the pull request opens the issue with the compare link', { skip: NO_BASH }, () => {
+  const script = stepNamed('propose', 'Open a pull request, or an issue with the compare link if GitHub refuses it').run;
+  const env = (dir) => ({ GH_REPO: 'owner/repo', SERVER: 'https://github.com', RUN_URL: 'https://github.com/owner/repo/actions/runs/1', BRANCH: 'data/refresh-2026-12-16', FILE_DATE: '2026-12-16', NOTES: dir });
+  const gh = (pr) => `gh() { echo "gh $*" >> "$CALLS"; if [ "$1 $2" = "pr create" ]; then return ${pr}; fi; if [ "$1 $2" = "issue create" ]; then cp "\${@: -1}" "$RUNNER_TEMP/issue-body"; fi; }`;
+  const notes = mkdtempSync(join(tmpdir(), 'openbill-notes-'));
+  writeFileSync(join(notes, 'check.md'), 'All checks passed.\n');
+  let r = runStep(script, gh(1), env(notes));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.calls, /^gh pr create --base main --head data\/refresh-2026-12-16 /m);
+  assert.match(r.calls, /^gh issue create --title Data: the NADAC file of 2026-12-16: open the pull request by hand /m);
+  const { issue } = r;
+  assert.ok(issue.includes('Open it by hand: https://github.com/owner/repo/compare/main...data/refresh-2026-12-16?expand=1'), issue);
+  assert.ok(issue.includes('All checks passed.'));
+  assert.ok(issue.includes('Nothing merges this.'));
+  // GitHub opens the pull request: no issue.
+  r = runStep(script, gh(0), env(notes));
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.calls, /issue create/);
+  // A branch that is not data/refresh-<its date> stops it before gh is called.
+  r = runStep(script, gh(0), { ...env(notes), BRANCH: 'main' });
+  assert.notEqual(r.status, 0);
+  assert.equal(r.calls, '');
+  rmSync(notes, { recursive: true, force: true });
+});
+
+test('push, run with git stubbed: a bad date or an unanswered question stops it; an existing branch is left alone; else it pushes the branch', { skip: NO_BASH }, () => {
+  const script = stepNamed('push', 'Commit to data/refresh-<file date> and push that branch, never main').run;
+  const git = (lsRemote) => `git() { echo "git $*" >> "$CALLS"; case "$1" in ls-remote) return ${lsRemote} ;; show) printf 'version https://git-lfs.github.com/spec/v1\\noid sha256:x\\n' ;; esac; }`;
+  const env = { FILE_DATE: '2026-12-16', GH_TOKEN: 'token' };
+  let r = runStep(script, git(2), env);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.calls, /^git push origin HEAD:refs\/heads\/data\/refresh-2026-12-16$/m);
+  assert.match(r.output, /^pushed=true$/m);
+  assert.match(r.output, /^branch=data\/refresh-2026-12-16$/m);
+  assert.doesNotMatch(r.calls, /token/, 'the token is never an argument');
+  r = runStep(script, git(0), env);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.output, /^pushed=false$/m);
+  assert.doesNotMatch(r.calls, /git push|git commit/);
+  r = runStep(script, git(128), env);
+  assert.notEqual(r.status, 0, 'no answer from GitHub stops it, red');
+  assert.doesNotMatch(r.calls, /git push/);
+  for (const bad of ['main', '2026-12-16; rm -rf /', '', '../x']) {
+    r = runStep(script, git(2), { ...env, FILE_DATE: bad });
+    assert.notEqual(r.status, 0, bad);
+    assert.equal(r.calls, '', `${bad}: git is not called`);
+  }
 });

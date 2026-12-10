@@ -1,0 +1,342 @@
+# The weekly data refresh (decision 98). It fetches every source, rebuilds data/drugs.json and runs
+# every check CONTRIBUTING.md's "Refreshing the data" asks for. When CMS has posted a new weekly
+# NADAC file and every check passed, it pushes the branch data/refresh-<file date>, never main,
+# opens a pull request from it and runs CI on it. Nothing here merges: a person reads the summary,
+# does the hand check (docs/HAND-CHECK.md) and merges, or closes the pull request.
+#
+# Three jobs, each with only the permissions it needs. "refresh" runs the fetchers, npm packages and
+# the tests, so it can only read the repository. "push" runs none of that: it puts five named files
+# from refresh's artifact in place, commits them and pushes the one branch. "propose" opens the pull
+# request (or, if GitHub refuses, an issue with the compare link) and starts CI on the branch.
+#
+# Settings the owner turns on once (README, "The weekly refresh"): Settings > Actions > General >
+# Workflow permissions > "Allow GitHub Actions to create and approve pull requests". Without it the
+# pull request is refused and the issue is opened instead.
+name: Refresh data
+
+on:
+  # CMS posts the weekly NADAC file before the Wednesday it is dated. By the Last-Modified headers
+  # of the 48 files of 2026 on download.medicaid.gov (2026-05-20's address answers 404), every one
+  # was there by the Tuesday before: most on Tuesday between 11:00 and 16:00 UTC, the latest on
+  # Tuesday 2026-05-12 at 22:02 UTC, the two newest on Monday evening (decision 98). Wednesday at
+  # 15:17 UTC is past every one of them. GitHub may start a scheduled run late.
+  schedule:
+    - cron: "17 15 * * 3"
+  # By hand: Actions > Refresh data > Run workflow, on main; or gh workflow run refresh.yml.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two refreshes never overlap; one that has started finishes.
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    # Only from main: the branch it proposes is main plus the new data.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The downloads (the NADAC files are over 100 MB each), the build and every test with the
+    # downloads in tools/cache, which runs the pipeline's tests too.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.what.outputs.changed }}
+      file_date: ${{ steps.what.outputs.file_date }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The previous data: check_refresh.py compares the new file with it. Same LFS cache as CI.
+      - name: List the LFS objects this commit needs
+        run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+
+      - name: Fetch LFS objects
+        run: git lfs pull
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the packages
+        timeout-minutes: 7
+        run: timeout 180 npm ci || { echo "npm ci failed or passed 3 minutes; trying once more" >&2; timeout 180 npm ci; }
+
+      # The fetchers and checks use Python's standard library only.
+      - name: Python 3.12 or later
+        run: python3 -c "import sys; assert sys.version_info >= (3, 12), sys.version; print(sys.version)"
+
+      - name: The NADAC file main has
+        id: before
+        run: |
+          asof=$(node -e "process.stdout.write(String(JSON.parse(require('fs').readFileSync('data/drugs.json', 'utf8')).sources.nadac.as_of_date))")
+          if ! printf '%s' "${asof}" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}'; then
+            echo "main's data/drugs.json has no NADAC file date" >&2
+            exit 1
+          fi
+          echo "asof=${asof}" >> "$GITHUB_OUTPUT"
+
+      # Outside the checkout, so no test reads them as the repository's documents.
+      - name: Notes for the pull request
+        run: mkdir -p "$RUNNER_TEMP/refresh-notes"
+
+      # No tools/cache is restored: every source is downloaded, and a fetcher that could only use a
+      # cached copy fails the run (exit 1, "NOT REFRESHED").
+      - name: Fetch every source
+        run: python3 tools/fetch_all.py --require-online
+
+      - name: Build data/drugs.json
+        run: python3 tools/build_drugs.py
+
+      - name: Is there a new NADAC file?
+        id: what
+        env:
+          BEFORE: ${{ steps.before.outputs.asof }}
+        run: |
+          after=$(node -e "process.stdout.write(String(JSON.parse(require('fs').readFileSync('data/drugs.json', 'utf8')).sources.nadac.as_of_date))")
+          if ! printf '%s' "${after}" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}'; then
+            echo "the new data/drugs.json has no NADAC file date" >&2
+            exit 1
+          fi
+          echo "file_date=${after}" >> "$GITHUB_OUTPUT"
+          if [ "${after}" = "${BEFORE}" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CMS has posted no NADAC file after ${BEFORE}, the one main has; nothing will be proposed."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "NADAC file of ${after}, after ${BEFORE} on main." >> "$RUNNER_TEMP/refresh-notes/refresh.md"
+          fi
+
+      # Lost rows or NDCs, a step back in time, rejected rows, prices that are not positive, too many
+      # movers: any one stops the refresh (decisions 55 and 56).
+      - name: The new data against main's
+        run: python3 tools/check_refresh.py --summary "$RUNNER_TEMP/refresh-notes/check.md"
+
+      # Decision 12: the spot checks, read again from the government APIs by another route. The
+      # node tests below hold every source to its floor (at least ten in all).
+      - name: Re-verify the spot checks
+        run: python3 tools/reverify_spotchecks.py
+
+      - name: Build the page
+        run: node build.js
+
+      - name: Generated files are up to date
+        run: node build.js --check
+
+      - name: Unit, data, spot-check, sync, quality and docs-link tests, with the downloads here
+        run: node --test
+
+      - name: The website builds from this data
+        run: node tools/site.mjs --out "$RUNNER_TEMP/openbill-site" --no-og
+
+      - name: The showcase's figures, for the person who merges
+        run: node tools/showcase.mjs > "$RUNNER_TEMP/refresh-notes/showcase.md"
+
+      - name: Show the notes on the run
+        if: ${{ !cancelled() }}
+        run: |
+          for f in refresh.md check.md showcase.md; do
+            if [ -f "${RUNNER_TEMP}/refresh-notes/${f}" ]; then cat "${RUNNER_TEMP}/refresh-notes/${f}" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+
+      # Only these files go on to the push job, which commits nothing else.
+      - name: Keep the refreshed files
+        if: steps.what.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refresh
+          path: |
+            data/drugs.json
+            tests/spotchecks.json
+            openbill.html
+            methodology.html
+            docs/DATA-QUALITY.md
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the notes for the pull request
+        if: steps.what.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refresh-notes
+          path: ${{ runner.temp }}/refresh-notes/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the notes of a failed refresh
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refresh-failed
+          path: ${{ runner.temp }}/refresh-notes/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  push:
+    needs: refresh
+    if: needs.refresh.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+      branch: ${{ steps.push.outputs.branch }}
+    steps:
+      # The commit the refresh job checked out; no LFS download, the new file replaces it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: refresh
+          path: ${{ runner.temp }}/refresh
+
+      - name: Put the refreshed files in place
+        env:
+          FROM: ${{ runner.temp }}/refresh
+        run: |
+          for f in data/drugs.json tests/spotchecks.json openbill.html methodology.html docs/DATA-QUALITY.md; do
+            test -s "${FROM}/${f}" || { echo "the refresh artifact has no ${f}" >&2; exit 1; }
+            cp -- "${FROM}/${f}" "${f}"
+          done
+          if head -c 64 data/drugs.json | grep -q '^version https://git-lfs'; then
+            echo "the refreshed data/drugs.json is an LFS pointer, not the data" >&2
+            exit 1
+          fi
+
+      # The token goes to git in the environment for this one step, never into .git/config, and
+      # git-lfs's pre-push hook reads it from there to upload the new data/drugs.json.
+      - name: Commit to data/refresh-<file date> and push that branch, never main
+        id: push
+        env:
+          FILE_DATE: ${{ needs.refresh.outputs.file_date }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "${FILE_DATE}" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}'; then
+            echo "not a NADAC file date: ${FILE_DATE}" >&2
+            exit 1
+          fi
+          branch="data/refresh-${FILE_DATE}"
+          auth=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
+          echo "::add-mask::${auth}"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          set +e
+          git ls-remote --exit-code --heads origin "refs/heads/${branch}" > /dev/null
+          found=$?
+          set -e
+          if [ "${found}" -eq 0 ]; then
+            echo "::notice::${branch} is already on GitHub from an earlier run; nothing was pushed. Its pull request or issue is there."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "${found}" -ne 2 ]; then
+            echo "could not ask GitHub whether ${branch} exists" >&2
+            exit 1
+          fi
+          git lfs install --local
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "${branch}"
+          git add -- data/drugs.json tests/spotchecks.json openbill.html methodology.html docs/DATA-QUALITY.md
+          if ! git show ":data/drugs.json" | head -c 64 | grep -q '^version https://git-lfs'; then
+            echo "data/drugs.json would be committed without Git LFS" >&2
+            exit 1
+          fi
+          git commit --quiet -m "Data: the NADAC file of ${FILE_DATE}, from the weekly refresh" -m "Pushed by .github/workflows/refresh.yml after every check passed. Not merged by it: a person does the hand check (docs/HAND-CHECK.md) and merges."
+          git push origin "HEAD:refs/heads/${branch}"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+
+      # The new data/drugs.json is in .git/lfs now. Saved under CI's key for the new commit, in
+      # main's cache scope (this run is on main), so CI on the branch and on the pull request, CI on
+      # main after the merge and the deploy restore it instead of downloading it from LFS.
+      - name: List the LFS objects the new commit needs
+        if: steps.push.outputs.pushed == 'true'
+        run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.push.outputs.pushed == 'true'
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+
+  propose:
+    needs: [refresh, push]
+    if: needs.push.outputs.pushed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: refresh-notes
+          path: ${{ runner.temp }}/refresh-notes
+
+      - name: Open a pull request, or an issue with the compare link if GitHub refuses it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: ${{ needs.push.outputs.branch }}
+          FILE_DATE: ${{ needs.refresh.outputs.file_date }}
+          NOTES: ${{ runner.temp }}/refresh-notes
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "${FILE_DATE}" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}' || [ "${BRANCH}" != "data/refresh-${FILE_DATE}" ]; then
+            echo "not a refresh branch: ${BRANCH}" >&2
+            exit 1
+          fi
+          full="${RUNNER_TEMP}/full.md"
+          body="${RUNNER_TEMP}/body.md"
+          {
+            echo "The weekly refresh found the NADAC file of ${FILE_DATE}, and every check passed: the fetchers with --require-online, build_drugs.py, check_refresh.py, reverify_spotchecks.py, node build.js --check, node --test and the website build ([the run](${RUN_URL}))."
+            echo
+            echo "Nothing merges this. Before merging: approve the pull request's CI runs if GitHub asks (a pull request opened by a workflow waits for that), re-check the Part B, negotiated-price and fee spot checks by hand at a new quarter, update the README's figures if showcase.mjs says to, and do the hand check (docs/HAND-CHECK.md)."
+            echo
+            for f in refresh.md check.md showcase.md; do
+              if [ -f "${NOTES}/${f}" ]; then cat "${NOTES}/${f}"; echo; fi
+            done
+          } > "${full}"
+          # GitHub takes a body of up to 65,536 characters.
+          head -c 60000 "${full}" > "${body}"
+          title="Data: the NADAC file of ${FILE_DATE}"
+          if gh pr create --base main --head "${BRANCH}" --title "${title}" --body-file "${body}"; then
+            echo "Opened a pull request from ${BRANCH}." >> "$GITHUB_STEP_SUMMARY"
+          else
+            compare="${SERVER}/${GH_REPO}/compare/main...${BRANCH}?expand=1"
+            issue="${RUNNER_TEMP}/issue.md"
+            {
+              echo "GitHub refused to let this workflow open the pull request for ${BRANCH} (Settings > Actions > General > Workflow permissions > \"Allow GitHub Actions to create and approve pull requests\" may be off). Open it by hand: ${compare}"
+              echo
+              head -c 59000 "${body}"
+            } > "${issue}"
+            gh issue create --title "${title}: open the pull request by hand" --body-file "${issue}"
+            echo "Opened an issue with the compare link: ${compare}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # A run started with workflow_dispatch reports on the branch's commit, but GitHub does not
+      # count it toward a required check on the pull request (decision 98): the pull request's own
+      # CI run, once approved, is the one that does.
+      - name: Run CI on the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ needs.push.outputs.branch }}
+        run: gh workflow run ci.yml --ref "${BRANCH}"
