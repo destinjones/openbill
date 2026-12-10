@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-7y7VbLOvDcFVQmWKFdsKtqmHOr1gEo02WB4y1YxRpPU=&#39;; style-src &#39;sha256-AzEsL+AbMYX5bun+3tBq4UfFe0U+fmP+ku9GetGeiS4=&#39;; font-src data:; img-src data:; worker-src &#39;self&#39;; manifest-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-I8XcppUzmboMq77+LCTZbs07m/wOaGB97d76q1hByoU=&#39;; style-src &#39;sha256-lbYEQvTlfJwvXiFPHf0C+y9e8/LchjDpybjbjrK5Mog=&#39;; font-src data:; img-src data:; worker-src &#39;self&#39;; manifest-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -18,11 +18,11 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="OpenBill preview card for the showcase product: the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate, each with its state and source date. Medicare&#39;s price is not your price.">
+<meta property="og:image:alt" content="OpenBill preview card: public US drug price figures, each with its source and date, for the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate. No drug&#39;s price is on it. Medicare&#39;s price is not your price.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://destinjones.github.io/openbill/og/site.png">
-<meta name="twitter:image:alt" content="OpenBill preview card for the showcase product: the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate, each with its state and source date. Medicare&#39;s price is not your price.">
-<link rel="icon" href="data:,">
+<meta name="twitter:image:alt" content="OpenBill preview card: public US drug price figures, each with its source and date, for the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate. No drug&#39;s price is on it. Medicare&#39;s price is not your price.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20d%3D%22M7%203h18v26l-3-2-3%202-3-2-3%202-3-2-3%202z%22%20fill%3D%22%23fbfaf6%22%20stroke%3D%22%231b1b19%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M11%2010h10M11%2015h10%22%20stroke%3D%22%231b1b19%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M11%2021h10%22%20stroke%3D%22%23b3261e%22%20stroke-width%3D%223%22%2F%3E%3C%2Fsvg%3E">
 <style>@font-face {
   font-family: 'IBM Plex Sans';
   font-style: normal;
@@ -195,6 +195,13 @@ pre {
   gap: 4px 14px;
   padding: 8px 0 6px;
   border-bottom: 1px solid var(--rule);
+}
+
+/* The page's h1 holds the stamp (SITE-03, decision 97): it adds no box of its own. */
+.masthead-title {
+  display: flex;
+  margin: 0;
+  font: inherit;
 }
 
 .stamp {
@@ -1477,6 +1484,13 @@ pre.cite-bibtex {
   text-decoration: underline;
 }
 
+/* What the report link asks of a reader: an account, and a public issue (W21, decision 97). */
+.report-note {
+  margin: -6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
 .card a {
   display: inline-flex;
   align-items: center;
@@ -2115,7 +2129,8 @@ pre.cite-bibtex {
   }
 
   .card-foot .panel,
-  .card-foot .cite {
+  .card-foot .cite,
+  .card-foot .report-note {
     flex: 1 1 100%;
   }
 }
@@ -2159,6 +2174,7 @@ pre.cite-bibtex {
   .search,
   .try,
   .report,
+  .report-note,
   .share,
   .paid,
   .card a.told,
@@ -2344,7 +2360,7 @@ pre.cite-bibtex {
 <body>
 <a class="skip" href="#card">Skip to the price card</a>
 <header class="masthead">
-<a class="stamp" href="#" aria-label="OpenBill drug price receipt, home"><span class="stamp-name">OpenBill</span><span class="stamp-sub">drug price receipt</span></a>
+<h1 class="masthead-title"><a class="stamp" href="#" aria-label="OpenBill drug price receipt, home"><span class="stamp-name">OpenBill</span> <span class="stamp-sub">drug price receipt</span></a></h1>
 <p class="mono masthead-line">NADAC file of 2026-12-02</p>
 </header>
 <main id="main">
@@ -2359,9 +2375,9 @@ pre.cite-bibtex {
 <ul id="results" class="results" aria-label="Matching drugs"></ul>
 </section>
 <article id="card" class="card card-pending" aria-labelledby="card-title">
-<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">Drug prices</h1></header>
-<p class="card-loading card-loading-script">Loading the NADAC file of 2026-12-02… Or <a href="https://destinjones.github.io/openbill/drugs/a/">browse every drug as a plain page</a>.</p>
-<noscript><p class="card-loading">The search and the cards here need JavaScript, which is turned off. Every drug also has a plain page that needs none: <a href="https://destinjones.github.io/openbill/drugs/a/">browse every drug A–Z</a> on the website.</p></noscript>
+<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">Drug prices</h2></header>
+<p class="card-loading card-loading-script">Loading the NADAC file of 2026-12-02… Or <a href="https://destinjones.github.io/openbill/drugs/">browse every drug as a plain page</a>.</p>
+<noscript><p class="card-loading">The search and the cards here need JavaScript, which is turned off. Every drug also has a plain page that needs none: <a href="https://destinjones.github.io/openbill/drugs/">browse every drug A–Z</a> on the website.</p></noscript>
 </article>
 <p id="card-status" class="visually-hidden" role="status" aria-live="polite"></p>
 <nav class="try" aria-label="Try a drug">
@@ -2411,12 +2427,12 @@ pre.cite-bibtex {
 <li><a href="methodology.html">Methodology</a></li>
 <li><a href="https://github.com/destinjones/openbill" rel="noopener">Source code on GitHub</a></li>
 <li><a href="data/drugs.json">data/drugs.json</a></li>
-<li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
+<li><a href="https://destinjones.github.io/openbill/drugs/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build 3b00fa191cea</p>
+<p class="mono build-line">build 71ce824a27c7</p>
 </footer>
-<script type="application/json" id="openbill-build">{"build_id":"3b00fa191cea","schema":"openbill.drugs/5","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"},"sdud":{"name":"CMS State Drug Utilization Data","source_url":"https://data.medicaid.gov/dataset/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3","source_file":"sdud-national-2025q3-2026q2.csv","period":"2025-07-01/2026-06-30","as_of_date":"2026-11-24","retrieved_date":"2026-12-09"},"mdrp":{"name":"CMS Medicaid Drug Rebate Program product data","source_url":"https://data.medicaid.gov/dataset/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a","source_file":"mdrp-unit-types-2025q1-2026q3.csv","period":null,"as_of_date":"2026-11-09","retrieved_date":"2026-12-09"},"nadac_same_year":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/99315a95-37ac-4eee-946a-3c523b4c481e","source_file":"nadac-national-average-drug-acquisition-cost-12-25-2024.csv","period":null,"as_of_date":"2024-12-25","retrieved_date":"2026-12-09"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
+<script type="application/json" id="openbill-build">{"build_id":"71ce824a27c7","schema":"openbill.drugs/5","sources":{"nadac":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704","source_file":"nadac-national-average-drug-acquisition-cost-12-02-2026.csv","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"fda_ndc":{"name":"FDA NDC Directory","source_url":"https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory","source_file":"ndctext.zip","period":null,"as_of_date":"2026-12-02","retrieved_date":"2026-12-03"},"partd":{"name":"Medicare Part D","source_url":"https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug","source_file":"DSD_PTD_RY26_P04_V10_DY24_BGM.csv","period":"2024-01-01/2024-12-31","as_of_date":"2026-06-25","retrieved_date":"2026-10-18"},"asp_limits":{"name":"Medicare Part B","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-medicare-part-b-payment-limit-files-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"asp_crosswalk":{"name":"Medicare Part B crosswalk","source_url":"https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files","source_file":"october-2026-ndc-hcpcs-crosswalk-final.zip","period":"2026-10-01/2026-12-31","as_of_date":"2026-09-17","retrieved_date":"2026-10-18"},"mfp":{"name":"CMS Medicare negotiated price file","source_url":"https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices","source_file":"selected-drug-list-mfp-data-file-20261125.zip","period":null,"as_of_date":"2026-11-25","retrieved_date":"2026-12-03"},"medicaid_fees":{"name":"CMS state Medicaid reimbursement table","source_url":"https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources","source_file":"medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf","period":null,"as_of_date":"2026-10-22","retrieved_date":"2026-11-08"},"sdud":{"name":"CMS State Drug Utilization Data","source_url":"https://data.medicaid.gov/dataset/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3","source_file":"sdud-national-2025q3-2026q2.csv","period":"2025-07-01/2026-06-30","as_of_date":"2026-11-24","retrieved_date":"2026-12-09"},"mdrp":{"name":"CMS Medicaid Drug Rebate Program product data","source_url":"https://data.medicaid.gov/dataset/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a","source_file":"mdrp-unit-types-2025q1-2026q3.csv","period":null,"as_of_date":"2026-11-09","retrieved_date":"2026-12-09"},"nadac_same_year":{"name":"CMS NADAC","source_url":"https://data.medicaid.gov/dataset/99315a95-37ac-4eee-946a-3c523b4c481e","source_file":"nadac-national-average-drug-acquisition-cost-12-25-2024.csv","period":null,"as_of_date":"2024-12-25","retrieved_date":"2026-12-09"}},"default":{"drug":"ARIPIPRAZOLE 10 MG TABLET","qty":30},"try":["METFORMIN HCL 500 MG TABLET","ELIQUIS 5 MG TABLET","ATORVASTATIN 20 MG TABLET","HUMULIN R 100 UNIT/ML VIAL"]}</script>
 <script>(function () {
 'use strict';
 const __m0 = (function () {
@@ -3213,7 +3229,10 @@ doi: '10.5281/zenodo.23457871',
 });
 const OFFLINE_WORKER = 'sw.js';
 const MANIFEST_FILE = 'manifest.webmanifest';
-return { REPO_URL, APP_NAME, SITE_URL, CITATION, OFFLINE_WORKER, MANIFEST_FILE };
+const FAVICON_SVG =
+'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M7 3h18v26l-3-2-3 2-3-2-3 2-3-2-3 2z" fill="#fbfaf6" stroke="#1b1b19" stroke-width="2" stroke-linejoin="round"/><path d="M11 10h10M11 15h10" stroke="#1b1b19" stroke-width="2"/><path d="M11 21h10" stroke="#b3261e" stroke-width="3"/></svg>';
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}`;
+return { REPO_URL, APP_NAME, SITE_URL, CITATION, OFFLINE_WORKER, MANIFEST_FILE, FAVICON };
 })();
 const __m5 = (function () {
 const { REPO_URL } = __m4;
@@ -3819,6 +3838,7 @@ const SLOTS = Object.freeze({
 "search.absent": slot("{name} is not in the NADAC file of {nadac_asof}, under its own name or its generic's, so we have no average invoice price for it.", 160),
 "search.absent.scope": slot("One reason a drug can be missing: CMS surveys retail pharmacies only, not closed-door or specialty pharmacies that fill mainly by mail.", 140),
 "search.absent.report": slot("Tell us it is missing (needs a free GitHub account)", 60),
+"report.note": slot("Opens a GitHub issue: it needs a free GitHub account, and anyone can read it.", 80),
 "search.mfp_no_nadac": slot("{name} has a Medicare negotiated price for {mfp_year}, but the NADAC file has no average invoice price to set beside it.", 140),
 "search.total": slot("Medicare Part D total cost in {pd_year}, under the name {name}: {amount} ({state}). Medicare's price is not your price.", 160, M),
 "search.total.note": slot("All strengths and forms under the name {name}. Gross, before rebates. Includes what patients paid.", 160),
@@ -3899,8 +3919,15 @@ const SLOTS = Object.freeze({
 "static.weekly.note": slot("The chart and table follow one NDC, the lower middle of the product's NDCs by today's price. Each value is NADAC as filed in that week's file. OpenBill does not say why a price moves, and the NDCs under a product can change from one weekly file to the next.", 260),
 "static.weekly.source": slot("Every week is from one file: CMS NADAC, {file}, retrieved {retrieved}.", 200),
 "class.h2.list": slot("The products, with their average invoice price per unit", 70),
-"jsonld.nadac": slot("CMS NADAC, the average of retail pharmacies' invoice prices, file {file_date}, effective {eff}, {state}", null),
+"jsonld.nadac": slot("CMS NADAC, the average of retail pharmacies' invoice prices, file {file_date} ({source_file}, retrieved {retrieved}), effective {eff}, {state}", null),
 "jsonld.partd": slot("Medicare Part D gross cost per unit, {pd_year}, across every strength and form sold under “{partd_names}”, before rebates, not specific to these NDCs; Medicare's price is not your price", null, M),
+"index.az.title": slot("Drugs A–Z: {n_az} products, average invoice prices", 60),
+"index.az.lede": slot("{n_az} products in the NADAC file of {nadac_asof}, named as NADAC names them, on a page for each first letter. {k_az} of them have a Medicare figure on OpenBill.", null),
+"index.class.title": slot("Drug classes: {n_classes} FDA pharmacologic classes", 60),
+"index.class.meta": slot("{n_classes} FDA drug classes, each with its products' average invoice price (NADAC, {nadac_asof}) and any Medicare figure. Medicare's price is not your price.", 160, M),
+"index.class.lede": slot("The Established Pharmacologic Classes (EPC) that the FDA NDC Directory gives the products in the NADAC file of {nadac_asof}. A product can be in more than one class; {n_unclassed} products have none. Being in one class means FDA describes the drugs' pharmacology the same way, not that one can replace another.", null),
+"index.class.link": slot("Browse by drug class (FDA)", 40),
+"index.search": slot("Search all drugs", 30),
 "class.title": slot("{class_name}: {n_class} products, average invoice prices", 70),
 "class.meta": slot("{n_class} {class_name} products: CMS's average invoice price (NADAC, {nadac_asof}), and a Medicare figure for {k_class}. Medicare's price is not your price.", 160, M),
 "az.meta": slot("{n_az} drug products {what}: CMS's average invoice price per unit (NADAC, {nadac_asof}), and a Medicare figure for {k_az}. Medicare's price is not your price.", 160, M),
@@ -3909,7 +3936,9 @@ const SLOTS = Object.freeze({
 "og.alt": slot("{name}, {kicker_lower}: average invoice price (NADAC) {nadac_pack}, {nadac_state}; {medicare_label} {medicare_pack}, {medicare_state}; NADAC + median Medicaid fee {f4_total}, estimated. Medicare's price is not your price.", null, M),
 "og.alt.medicare_unknown": slot("Medicare figure: we don't know yet", 60),
 "og.page_alt": slot("OpenBill: average invoice prices (NADAC) and Medicare's figures for US drugs, with a source and date on every number. Medicare's price is not your price.", 200, M),
-"og.image_alt_site": slot("OpenBill preview card for the showcase product: the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate, each with its state and source date. Medicare's price is not your price.", null, M),
+"og.image_alt_site": slot("OpenBill preview card: public US drug price figures, each with its source and date, for the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate. No drug's price is on it. Medicare's price is not your price.", null, M),
+"og.site_head": slot("Public US drug price figures, each with its source and date", 70),
+"og.site_sub": slot("{n_products} drug products in the NADAC file of {nadac_asof}: the average invoice price (NADAC), a Medicare figure where CMS has one, and the NADAC + median Medicaid fee estimate.", 200),
 "og.site": slot("OpenBill: public US drug price figures, each with its source and date. Medicare's price is not your price.", 160, M),
 "og.week": slot("NADAC file of {nadac_asof}", 40),
 "method.rule.compare.title": slot("How the two figures compare", 60),
@@ -8792,11 +8821,12 @@ const EPC_TAG = /\s*\[EPC\]$/;
 function cmp(a, b) {
 return a < b ? -1 : a > b ? 1 : 0;
 }
+const NAME_NUMBER = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/;
 function cmpNatural(a, b) {
-const pa = String(a).split(/(\d+(?:\.\d+)?)/);
-const pb = String(b).split(/(\d+(?:\.\d+)?)/);
+const pa = String(a).split(NAME_NUMBER);
+const pb = String(b).split(NAME_NUMBER);
 for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
-const d = i % 2 ? Number(pa[i]) - Number(pb[i]) : cmp(pa[i], pb[i]);
+const d = i % 2 ? Number(pa[i].replace(/,/g, '')) - Number(pb[i].replace(/,/g, '')) : cmp(pa[i], pb[i]);
 if (d) return d;
 }
 return pa.length - pb.length || cmp(a, b);
@@ -9767,7 +9797,7 @@ const CANNOT_UNPACK = 'This browser cannot unpack the inline data (it has no Dec
 const DATA_UNREADABLE = 'The price data built into this page could not be read, so it may be damaged.';
 const SEARCH_WAIT = 'Search starts when the data has loaded; keep typing.';
 const SEARCH_READY = 'Search is ready.';
-const AZ_URL = `${SITE_URL}drugs/a/`;
+const AZ_URL = `${SITE_URL}drugs/`;
 const app = {
 build: null,
 doc: null,
@@ -10935,7 +10965,7 @@ const sub = n === 1 ? say('card.subtitle.one', { unit_word: word }) : say('card.
 const example = app.current && app.current.example ? ` <span class="tag">${esc(say('tag.example'))}</span>` : '';
 return `<header class="card-head">
 <p class="card-kicker"><span class="mono">${esc(sub)}</span>${example}</p>
-<h1 id="card-title" class="card-title" tabindex="-1">${esc(s.name)}</h1>
+<h2 id="card-title" class="card-title" tabindex="-1">${esc(s.name)}</h2>
 </header>`;
 }
 function focusTitle({ scroll = true } = {}) {
@@ -11084,7 +11114,8 @@ ${askHtml(s, app.current.generic, product)}
 <div id="after" class="after">${f.after}</div>
 ${helpHtml(product)}
 <div class="card-foot">
-${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener">Wrong? Tell us</a>
+${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener" aria-describedby="report-note">Wrong? Tell us</a>
+<p id="report-note" class="report-note">${esc(say('report.note'))}</p>
 <details id="cite" class="cite"><summary>${esc(say('cite.summary'))}</summary><div id="cite-body" class="cite-body"></div></details>
 <details id="panel" class="panel"><summary>Sources and method</summary><div id="panel-body" class="panel-body"></div></details>
 </div>`;
@@ -11094,7 +11125,7 @@ app.citeCopy = null;
 syncQtyField(qty, quantityFault(s, qty));
 placeGenericAsk();
 markCardShown();
-document.title = `${s.name}: OpenBill`;
+document.title = app.current && app.current.example ? say('app.title') : `${s.name}: OpenBill`;
 if (focus) focusTitle({ scroll });
 }
 function renderFigures() {
@@ -11133,7 +11164,7 @@ writeStatus(text);
 function renderMessage(title, html) {
 const card = $('card');
 dropAnnouncements();
-card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">${esc(title)}</h1></header>
+card.innerHTML = `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">${esc(title)}</h2></header>
 <div class="card-message">${html}</div>`;
 markCardShown();
 document.title = `${title}: OpenBill`;
@@ -11423,7 +11454,7 @@ app.current = null;
 app.list = entries;
 const v = makeListView(entries);
 app.listView = v;
-card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">${esc(say('list.h1'))}</h1></header>
+card.innerHTML = `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">${esc(say('list.h1'))}</h2></header>
 <p class="list-privacy">${esc(say('list.privacy'))}</p>
 ${notes.map((l) => `<p class="why list-note">${esc(l.text)}</p>`).join('\n')}
 ${listAddHtml()}
@@ -11982,7 +12013,7 @@ report = issueUrl({ template: 'bug.yml', title: 'The page did not load', fields:
 } catch {
 }
 dropAnnouncements();
-card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">The data did not load</h1></header>
+card.innerHTML = `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">The data did not load</h2></header>
 <div class="card-message" role="alert"><p>${esc(said)}</p><p>No figures are shown rather than wrong ones.</p><p><a href="${esc(AZ_URL)}">Browse every drug A–Z</a> as plain pages on the website, or <a href="${esc(report)}" target="_blank" rel="noopener">report this</a>.</p></div>`;
 markCardShown();
 document.title = 'The data did not load: OpenBill';
