@@ -2979,7 +2979,9 @@ for (const [label, hash, name] of [
     await expect(page.locator('#card-title')).toHaveText(name);
     await expect(page.locator('#card-title')).toBeFocused();
     await expect(page.locator('[data-figure]')).toHaveCount(figures);
-    await expect(page).toHaveTitle(`${name}: OpenBill`);
+    // The example card keeps the page's own title; a card the address names is titled after its
+    // drug (SITE-03, decision 97).
+    await expect(page).toHaveTitle(hash ? `${name}: OpenBill` : APP_TITLE);
     expect(addressHash(page), 'the address still names the card').toBe(hash);
     await page.reload();
     await pageReady(page);
@@ -3017,9 +3019,11 @@ test('the home page is titled and headed OpenBill, a named card after its drug',
   await expect(page.locator('h1')).toHaveText(/^OpenBill\s+drug price receipt$/i);
   await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/^OpenBill drug price receipt/);
   await expect(page.locator('h2#card-title')).toHaveText(DEFAULT);
+  await expect(page.locator('.card-kicker .tag', { hasText: say('tag.example') })).toHaveCount(1);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml,/);
   await load(page, PAGE + hashFor(METFORMIN, 60));
   await expect(page).toHaveTitle(`${METFORMIN}: OpenBill`);
+  await expect(page.locator('.card-kicker .tag', { hasText: say('tag.example') })).toHaveCount(0);
   await expect(page.locator('h1')).toHaveCount(1);
   await seen.check();
 });
@@ -3030,8 +3034,11 @@ test('a plain fragment or someone else’s parameter opens the default card, nev
     await load(page, PAGE + fragment);
     await expect(page.locator('#card-title'), fragment).toHaveText(DEFAULT);
     await expect(page.locator('[data-figure]').first(), fragment).toBeVisible();
-    // The default card is the home page's example, so the page keeps its own title (SITE-03, decision 97).
-    await expect(page, fragment).toHaveTitle(APP_TITLE);
+    // The title follows the card (SITE-03, decision 97): the example keeps the page's own title, and
+    // a card the address names is titled after its drug. Which one this is depends on whether the
+    // page had put the address back to naming its card before the reload.
+    const example = (await page.locator('.card-kicker .tag', { hasText: say('tag.example') }).count()) > 0;
+    await expect(page, fragment).toHaveTitle(example ? APP_TITLE : `${DEFAULT}: OpenBill`);
   }
   await seen.check();
 });
