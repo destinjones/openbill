@@ -10,6 +10,22 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Added
 
+- A weekly data refresh on GitHub (`.github/workflows/refresh.yml`), every Wednesday and by hand: it
+  fetches every source, runs every check and, for a new NADAC file, pushes the branch
+  `data/refresh-<file date>` and opens a pull request, or an issue with the compare link if GitHub
+  refuses one. It never pushes to `main` and never merges (decision 98).
+- Two website pages that list everything: `drugs/`, every letter with its count of products, and
+  `class/`, every FDA drug class with its count. Every static page's footer links both, and both are
+  in the sitemap (decision 97).
+- Drug pages: an "On this page" row after "What to ask", with the page's sections and "Search all
+  drugs" (decision 97).
+- A favicon on every page: a receipt in the stamp's ink, an SVG inside the page (decision 97).
+- A GitHub issue form for questions and interview requests, which the press kit links; OpenBill gives
+  no email address or phone number (decision 97).
+- `node tools/site.mjs --robots` prints the `robots.txt` the site's host could serve, and the build
+  writes search engines' verification files when the owner puts tokens in `src/build/discovery.js`
+  (none yet; decision 97).
+
 - A Medicare Part D card adds the same-year check under how the two compare: Part D's 2024 average
   per unit over NADAC in its own 2024 file, the weekly file of 2024-07-03, such as "Same year: 2024
   Part D $32.08457 per mL over NADAC $32.53955 per mL in the file of 2024-07-03 = 0.99 times", with
@@ -220,6 +236,23 @@ Data refreshes are listed too, with the source dates they bring in.
   is worked out, with the rule "My list's sum" (`#list-total`) (decision 88).
 
 ### Changed
+
+- Drug pages' structured data is a `WebPage` whose main entity is the `Drug` and whose mentions are
+  the `DrugCost` entries, since schema.org's `Drug` has no `cost`. Each entry's origin names its file
+  and the date it was retrieved. Class, letter and index pages are `CollectionPage`s (decision 97).
+- The page's heading is the OpenBill stamp, and its title is "OpenBill: public US drug price
+  figures, each with its source and date" while the example card shows. A card's title is a level-2
+  heading, and the browser tab names the drug once a reader opens one (decision 97).
+- "Wrong? Tell us" says it opens a GitHub issue, needs a free GitHub account and can be read by
+  anyone, and each issue form says it is public (decision 97).
+- Lists sort a number written with a thousands comma as one number: CREON 3,000 comes before
+  CREON 12,000 (decision 97).
+- The site's preview card shows what OpenBill is and the NADAC file's date, and no drug's figure
+  (decision 97).
+- A static page's footer says when the page was updated as well as when the data changed, and the
+  page's structured data gives the same date (decision 97).
+- A printed static page leaves out its skip link, breadcrumbs, letters, "On this page" row and
+  footer links (decision 97).
 
 - 13 cards now show Medicare Part D's figure because a name CMS cut at 30 characters is matched,
   such as TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB under "Triamterene-Hydrochlorothiazid"

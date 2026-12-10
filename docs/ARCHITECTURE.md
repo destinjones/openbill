@@ -735,7 +735,11 @@ year rollover); `fill.test.js`
 hand-checked products on the real data); `pipeline.test.js`
 (every fetcher and `build_drugs.py`, `check_refresh.py` and `reverify_spotchecks.py` on the tiny
 files in `tests/fixtures/pipeline/`, with the network stubbed); `workflows.test.js` (Actions pinned
-by SHA, required check names, the deploy gate, the CSP strings in `SECURITY.md`); `png.test.js` (the
+by SHA, required check names, the deploy gate, the CSP strings in `SECURITY.md`, and the weekly
+refresh's triggers, permissions, steps, branch and fallback, read with `tests/yaml.js` and its push
+and propose scripts run with `git` and `gh` stubbed; [decision 98](DECISIONS.md#98-owner-call-a-weekly-refresh-that-proposes-a-pull-request-and-never-merges));
+`jsonld.test.js` and `discovery.test.js` (the schema.org check and the discovery files of
+[decision 97](DECISIONS.md#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)); `png.test.js` (the
 preview cards' encoder against an independent reader); `build.test.js` (generated files in sync); `quality.test.js` (seven floors: at least 70% of
 rows `filed`, an https URL on every source, a source URL on every record, no usd record at or
 below 0, no multiple on a placeholder quantity, a data year on every Part D comparison, and a
@@ -814,7 +818,9 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
 | `index.html`, `openbill.html`, `methodology.html`, `data/drugs.json` | as before |
 | `drug/<slug>/index.html` | one static page per product, numbers in the HTML source |
 | `class/<slug>/index.html` | one page per FDA pharmacologic class (EPC) listing its products |
+| `class/index.html` | every class with its count of products (`renderClassIndexPage()`, [decision 97](DECISIONS.md#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)) |
 | `drugs/<letter>/index.html` | A–Z index of products |
+| `drugs/index.html` | every letter with its count of products (`renderAzIndexPage()`); the app's, methodology's and every static page's A–Z link |
 | `og/<slug>.png` | 1200×630 preview card per product, rendered with Playwright as a PNG (JPEG was tried and was 14.4% larger; [decision 48](DECISIONS.md#48-starting-quantity-by-dosage-form-preview-images-stay-png)), then written with a palette of up to 255 colours by `tools/png.mjs` ([decision 55](DECISIONS.md#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening)) |
 | `og/site.png` | the site's preview card (the showcase product); `openbill.html` and `methodology.html` point at it |
 | `press/index.html` | the press kit: the showcase's figures, the build's counts and source dates, a paragraph to paste, the DOIs, contact, the honesty lines ([Press kit and reveal clip](#press-kit-and-reveal-clip)) |
@@ -823,6 +829,7 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
 | `assets/site.css`, `assets/fonts/*.woff2` | shared by the static pages (same origin) |
 | `sw.js`, `manifest.webmanifest` | the page's offline helper (`src/site/sw.js`, as it is) and its web app manifest (`webManifest()`), which the page registers and names on the website only ([decision 90](DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)) |
 | `sitemap.xml` | every page; `lastmod` from the data's last commit and `PAGES_REWRITTEN` ([decision 55](DECISIONS.md#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening)) |
+| `robots.txt`, `google<token>.html`, `BingSiteAuth.xml` | only when the site is at its host's root, and only for a token in `VERIFICATION` (`src/build/discovery.js`); neither, today ([decision 97](DECISIONS.md#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)) |
 
 - `slugify(name)` in `src/core/slug.js`: lowercase ASCII, `&` → `and`, any other run of
   non-alphanumerics → `-`, trimmed. `siteSlugs(names)` gives product pages their slugs: a name
@@ -868,10 +875,17 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
   lines, on one letter page; it is outside `<main>`, so decision 52's measure does not count it.
   `node tools/uniqueness.mjs` measures how much of each page is its own text
   (`src/build/uniqueness.js`); `tests/site.test.js` holds every page to a floor.
-- JSON-LD (`@graph`): `BreadcrumbList`; `Drug` with `cost` as `DrugCost` entries (NADAC with
-  `costOrigin` naming the file; Medicare with its period) — not `Offer`/`PriceSpecification`,
-  which would claim something is for sale; `FAQPage`, when the page has questions, answered from
-  the page's own data. Every number in JSON-LD equals the one in the HTML.
+- JSON-LD (`@graph`, `pageLd()`): a `WebPage` (the page's title and meta description, canonical
+  `url` and `@id`, `isPartOf` the `WebSite`, its `breadcrumb`, `dateModified` = the sitemap's
+  `lastmod`) whose `mainEntity` is the `Drug` and whose `mentions` are the `DrugCost` entries, each
+  with a `costOrigin` naming its file and the date it was retrieved (and a reimbursement cap with a
+  schema.org URL as its `costCategory`); the `BreadcrumbList`; the `Drug`, which has no `cost` property in schema.org; and
+  `FAQPage`, when the page has questions, answered from the page's own data. Not
+  `Offer`/`PriceSpecification`, which would claim something is for sale. Class pages are a
+  `CollectionPage` whose `mainEntity` is a `DrugClass`; letter and index pages are
+  `CollectionPage`s. Every number in JSON-LD equals the one in the HTML, and `ldProblems()` in
+  `tests/schemaorg.js` holds every graph to schema.org's types and properties
+  ([decision 97](DECISIONS.md#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)).
 - `identity.pharm_classes`: FDA's `PHARM_CLASSES` from `product.txt` for the row's exact package
   match, split into entries at each `, ` that follows an entry's closing `]` (a few names contain
   `, `, e.g. `Anti-Inflammatory Agents, Non-Steroidal [CS]`), each entry kept once in FDA's order
@@ -880,7 +894,13 @@ more than six whole-dollar digits, before any arithmetic; input must be a positi
   from another package of the product code. Classes use the `[EPC]` entries. Counts:
   `identity_with_pharm_classes`, `epc_classes`, `identity_pharm_classes_ambiguous`.
 - A project site's `robots.txt` is the domain owner's (`destinjones.github.io/robots.txt`), so
-  none is generated here; the sitemap is submitted directly.
+  none is generated here; `node tools/site.mjs --robots` prints the one that host could serve,
+  and the sitemap is submitted directly. A site at a host's root gets `robots.txt` from
+  `robotsTxt()` ([decision 97](DECISIONS.md#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)).
+- A drug page's "On this page" row (`jumpNav()`) follows "What to ask": its sections, then
+  "Search all drugs". Every static page's footer links `drugs/` and `class/`, and says when the data
+  changed and when the page was updated. Printed, a static page hides its skip link, breadcrumbs,
+  letters, that row and the footer's links.
 
 ### Showcase
 

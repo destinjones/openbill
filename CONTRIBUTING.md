@@ -21,7 +21,7 @@ it is usually `python`. The npm scripts `npm run fetch` and `npm run data` call 
 devcontainer (`.devcontainer/devcontainer.json`), which sets up Node 22, Python 3.12, Git LFS
 and Playwright's Chromium, Firefox and WebKit for you.
 
-`data/drugs.json` (~76 MB) is stored with [Git LFS](https://git-lfs.com), so each data refresh
+`data/drugs.json` (~139 MB) is stored with [Git LFS](https://git-lfs.com), so each data refresh
 adds one LFS object instead of a full copy to the git history (decision 35). Install Git LFS
 before you clone, or run `git lfs install && git lfs pull` afterwards. Without it the file is a
 short pointer: `node build.js` stops with that message, and `tests/lfs.test.js` fails first.
@@ -81,11 +81,51 @@ a new fee quarter needs a new transcription of the PDF into
 README's headline figures when `showcase.mjs` says to, and a person does
 [the hand check](docs/HAND-CHECK.md).
 
+### The weekly refresh
+
+`.github/workflows/refresh.yml` runs the block above on GitHub every Wednesday at 15:17 UTC, after
+CMS has posted the NADAC file dated that day, and whenever someone runs it by hand
+([decision 98](docs/DECISIONS.md#98-owner-call-a-weekly-refresh-that-proposes-a-pull-request-and-never-merges)).
+It runs from `main` only, and never two at once.
+
+- When the NADAC file is the one `main` has, every check still runs, and a green run says so and
+  proposes nothing.
+- When there is a new file and every check passed, it commits the five files a refresh changes
+  (`data/drugs.json`, `tests/spotchecks.json`, `openbill.html`, `methodology.html`,
+  `docs/DATA-QUALITY.md`) to the branch `data/refresh-<file date>`, pushes that branch and opens a
+  pull request into `main`. The summary from `check_refresh.py` and the figures from
+  `showcase.mjs` are in its body. If GitHub refuses the pull request, it opens an issue with the
+  compare link instead.
+- It then runs CI on the branch. GitHub does not count that run toward the required checks.
+- A failed run is red, and its notes are kept with the run as the artifact `refresh-failed`.
+- It never pushes to `main` and never merges.
+
+What the owner does once:
+
+- Settings > Actions > General > Workflow permissions: turn on "Allow GitHub Actions to create and
+  approve pull requests". The default permissions can stay read-only, because each job asks for what
+  it needs.
+
+What a person does with each refresh pull request:
+
+1. Select "Approve workflows to run" on it. GitHub holds the CI runs of a pull request that a
+   workflow opened, and those runs give the required checks `test` and `links`.
+2. Do what the block above leaves to a person: the Part B, negotiated-price, fee and Medicaid
+   utilization spot checks at a new quarter, the README's figures if `showcase.mjs` says so, and the
+   hand check.
+3. Merge it, or close it and delete its branch.
+
+To run it by hand: Actions > Refresh data > Run workflow, on `main`, or
+`gh workflow run refresh.yml --ref main`. A branch `data/refresh-<file date>` that is already on
+GitHub is left alone. To refresh the same file again, close its pull request and delete the branch
+first.
+
 ### The website
 
 The deployed site is more than the app. `tools/site.mjs` writes one static page per product
-(`drug/<slug>/`), one per FDA pharmacologic class (`class/<slug>/`), an A–Z index
-(`drugs/<letter>/`), a preview image per product (`og/<slug>.png`), the press kit (`press/`,
+(`drug/<slug>/`), one per FDA pharmacologic class (`class/<slug>/`) with an index of them all
+(`class/`), an A–Z index (`drugs/`, and `drugs/<letter>/` for each letter), a preview image per
+product (`og/<slug>.png`), the press kit (`press/`,
 with its pictures and the reveal clips) and `sitemap.xml`, next to
 copies of `openbill.html`, `methodology.html` and `data/drugs.json`. The Pages workflow runs it
 on every deploy. Its output is never committed
@@ -115,6 +155,13 @@ point at folders, though, so browsing is easier with any static file server poin
 folder.
 
 The generator stops if two product names share a slug, instead of picking one URL for both.
+
+A crawler reads `robots.txt` only at the root of a host, so the generator writes one only when the
+site sits there. On GitHub Pages the site is at `/openbill/`, and `node tools/site.mjs --robots`
+prints the file that `destinjones.github.io` could serve. To have the build write the search
+engines' verification files (`google<token>.html`, `BingSiteAuth.xml`), put the tokens in
+`VERIFICATION` in `src/build/discovery.js`. Both are empty
+([decision 97](docs/DECISIONS.md#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)).
 
 ## Test it
 
@@ -286,11 +333,14 @@ gh label create data --description "About the data, not the code"
 
 Git LFS use counts against the repository owner's account. GitHub's free plan includes 10 GiB
 of LFS storage and 10 GiB of LFS bandwidth a month
-([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)). Each
-refresh stores one ~76 MB object, about 4 GB a year. CI caches the LFS objects by id
-(`.github/workflows/ci.yml`), so a run downloads the file only when it has changed; clones and
-CI cache misses spend bandwidth. Check usage under the account's billing settings now and then,
-and decide on more storage or another home for old data well before storage reaches the limit.
+([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)). Only
+downloads count as bandwidth. Each refresh stores one ~139 MB object, about 7.2 GB a year if it is
+weekly: the free storage lasts about 16 months at today's size (decision 98 gives the numbers for
+other cadences). CI caches the LFS objects by id (`.github/workflows/ci.yml`), and the weekly
+refresh saves the new file in that cache, so CI and the deploy download it only on a cache miss;
+clones spend bandwidth too. Check usage under the account's billing settings now and then, and
+decide on more storage, a slower cadence or another home for old data well before storage reaches
+the limit.
 
 ## Good first issues
 

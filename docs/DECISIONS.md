@@ -1044,6 +1044,8 @@ recorded here.
 
 *Amended by [decision 52](#52-drug-pages-link-the-explanations-they-share-and-add-their-own-comparisons): a drug page carries a `FAQPage` only when it has questions the rest of the page does not already answer.*
 
+*Amended by [decision 97](#97-static-pages-discovery-titles-structured-data-and-dates-fx-17): schema.org's `Drug` has no `cost` property, so the `DrugCost` entries hang from the page: the graph leads with a `WebPage` whose `mainEntity` is the `Drug` and whose `mentions` are the `DrugCost` entries. Each entry's `costOrigin` names its file and the date it was retrieved, and its `costCategory` is a schema.org URL. The `FAQPage` stays (owner call).*
+
 **Context.** Structured data on the drug pages helps search engines read the numbers.
 schema.org's `Offer` and `PriceSpecification` describe something for sale at a price.
 
@@ -1087,6 +1089,8 @@ other. Classes are FDA's labels for what a drug does. They are not advice about 
 one drug for another, and no page may present them that way.
 
 ## 44. No robots.txt for a project site; the sitemap is submitted instead
+
+*Amended by [decision 97](#97-static-pages-discovery-titles-structured-data-and-dates-fx-17): the generator writes `robots.txt` when the site sits at the root of its host, and `node tools/site.mjs --robots` prints the one the host's owner may publish for this project site. Search engines' verification files are written from `VERIFICATION` in `src/build/discovery.js` when the owner gives tokens.*
 
 **Context.** The site is a GitHub Pages project site at `destinjones.github.io/openbill/`.
 Crawlers read `robots.txt` only at the root of a host, here `destinjones.github.io/robots.txt`,
@@ -4203,7 +4207,8 @@ first card came at 2,576 ms (da89001) and 2,326 ms (now); on a desktop with no s
    browser window keeps it visible, shareable and Back-able. Alternatives: `"standalone"` or
    `"minimal-ui"`, app-like windows that hide or shrink the address bar.
 5. The manifest's icons. Default: none, as the page has none (its favicon is empty), so a home-screen
-   shortcut shows the browser's own. Alternatives: an SVG of the stamp; PNGs rendered like the press
+   shortcut shows the browser's own. *Since [decision 97](#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)
+   the page has a favicon, an SVG inside the page; the manifest still names no icon file.* Alternatives: an SVG of the stamp; PNGs rendered like the press
    kit's wordmark, which add files and a step to the site build.
 6. Where the page registers its worker. Default: any secure context that is not a file, which is the
    website, and a server on this machine as the tests use. Alternatives: the website's origin only,
@@ -4976,3 +4981,227 @@ measurements), run on 2026-12-09.
 
 **Consequences.** `tests/perf.test.js`: `GZIP_BUDGET` = 1,196,519, with this decision in its message.
 A later stage that adds bytes measures against this figure; 5% over it is 1,256,344 bytes.
+
+## 97. Static pages: discovery, titles, structured data and dates (FX-17)
+
+*Amends [decision 42](#42-json-ld-uses-drugcost-not-offer-or-pricespecification) and
+[decision 44](#44-no-robotstxt-for-a-project-site-the-sitemap-is-submitted-instead).*
+
+**Context.** FX-17 of the stage 4 audit plan gathers 26 findings about the website's static pages:
+how search engines find them, their titles and descriptions, their structured data and their dates.
+Some were fixed by earlier stages. Each was checked against this commit and a full build of the site
+(`node tools/site.mjs --no-og`: 5,950 drug pages, 327 class pages, 27 letter pages, the two new
+indexes, the press kit and the help page; 6,228 URLs in the sitemap).
+
+**Decision.**
+
+*Dates (SITE-08).* Fixed by [decision 55](#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening):
+"Data changed" is the last commit touching `data/drugs.json`, and a page's date is the later of that
+and `PAGES_REWRITTEN`. That date is now also the page's "Page updated" in its footer and its JSON-LD
+`dateModified`, which `buildModel()` takes from `tools/site.mjs` instead of working it out again.
+`PAGES_REWRITTEN` becomes 2026-12-09, because this decision rewrites what every page says. The site
+was built twice in a copy of the repository, before and after a commit that touched only code,
+dated eleven days later: the two builds give every page the same dates and the same sitemap.
+
+*Descriptions (SITE-06).* Fixed in stage 2 (#11): a description that carries "Medicare's price is
+not your price." ends it within its first 160 characters. Of 6,308 pages, 3,780 carry it, and it
+ends by character 160 on every one. `tests/site.test.js` now checks every page's description,
+not a sample.
+
+*Structured data (SITE-04, SITE-24).* schema.org's `Drug` has no `cost` property, so the `DrugCost`
+entries were on a type that does not take them. A drug page's `@graph` now starts with a `WebPage`:
+its `name` and `description` are the page's title and meta description, its `url` and `@id` the
+canonical address, with `inLanguage`, `isPartOf` (the `WebSite`), its `breadcrumb`, `dateModified`,
+`mainEntity` (the `Drug`) and `mentions` (the `DrugCost` entries). Then come the `BreadcrumbList`,
+the `Drug` without `cost`, and the `FAQPage` where the page has questions (owner call 1). Each
+`costOrigin` names the file and the date OpenBill retrieved it: the NADAC entry reads "CMS NADAC, the
+average of retail pharmacies' invoice prices, file 2026-12-02
+(nadac-national-average-drug-acquisition-cost-12-02-2026.csv, retrieved 2026-12-03), effective
+2026-11-18, …"; Part D, Part B and the negotiated prices name theirs the same way. A
+`costCategory`, which only a reimbursement cap has, is the full schema.org URL. A class page is a `CollectionPage` whose `mainEntity` is the `DrugClass`,
+each of its drugs with an `@id`; a letter page and the two indexes are `CollectionPage`s with their
+breadcrumbs. `tests/schemaorg.js` holds the types, properties and enumeration values OpenBill uses,
+as schema.org defines them, and `ldProblems()` names anything else; over the 6,308 pages it found
+none. Google's Rich Results test was not run: it reads a page on the web, and these are not deployed
+yet.
+
+*Discovery (SITE-02, SITE-16, J18).* A crawler reads `robots.txt` only at the root of a host, and
+this site's host, `destinjones.github.io`, has no user site (its root and `/robots.txt` answered 404
+on 2026-12-09). So the generator writes `robots.txt` only when the site sits at a host's root, and
+`node tools/site.mjs --robots` prints the one that host's owner could publish, which allows every path
+and names `https://destinjones.github.io/openbill/sitemap.xml` (owner call 2). `VERIFICATION` in
+`src/build/discovery.js` holds a Google and a Bing token, both empty: with a token there, the build
+writes `google<token>.html` or `BingSiteAuth.xml` in the format each search engine asks for, and a
+token in any other shape stops the build (owner call 3). Two new pages list everything: `drugs/`,
+every letter with its count of products, and `class/`, every FDA class with its count and the 1,148
+products that have none. The footer of every static page links both, and the app's and
+methodology's "A–Z" links lead to `drugs/`. Both are in the sitemap. A drug page has an "On this
+page" row right after "What to ask": its sections, then "Search all drugs".
+
+*The home page (SITE-03).* The page's `h1` is the stamp, "OpenBill drug price receipt"; the card's
+title is an `h2`, so a reader landing on the example card is not told the page is about
+aripiprazole. Its `<title>` is "OpenBill: public US drug price figures, each with its source and
+date" (`app.title`) while the example shows, and "<name>: OpenBill" once a reader opens a drug. Every
+page has a favicon, a receipt with a torn foot in the stamp's ink, as an SVG inside the page
+(`FAVICON` in `src/core/config.js`), so it adds no request.
+
+*Press contact (SITE-13).* The press kit sends questions and interview requests to a new GitHub issue
+form, `question.yml` (what kind, the question, any deadline), says it needs a GitHub account and is
+public, and says OpenBill gives no email address or phone number. No address was made up.
+
+*The rest.*
+- SITE-09, titles: done in stage 2. 2,897 titles are longer than 70 characters, because owner call 74
+  keeps each product's whole name in its title.
+- SITE-21: `cmpNatural()` reads "3,000" as one number, so CREON 3,000 comes before CREON 12,000 (138
+  names have a number with a thousands comma). The letter, class and index lists use it.
+- SITE-22: the site's preview card (`og/site.png`) shows no drug's figure, only what OpenBill is, its
+  count of products, the NADAC file and "Medicare's price is not your price."
+- W21: "Wrong? Tell us" on the card and the drug pages says it opens a GitHub issue, needs a free
+  account and can be read by anyone, and every issue form says it is public.
+- J24 and the print chrome FX-17 asks to check: a printed static page hides the skip link, the
+  breadcrumbs, the letters, the "On this page" row and the footer's links.
+- J20 is N3 ([decision 88](#88-my-list-one-list-one-sheet-to-bring-n3)); A19 and A21 were fixed in
+  stage 1 (#9).
+- Not done: SITE-10, a page for a product that has left NADAC (about 7 a week): the 404 page says a
+  drug may have left the file, and a tombstone needs a list kept across refreshes (owner call 4).
+  SITE-14, SITE-18, SITE-19, J19, J23, A12, A22 and A24 are named in the plan with no text, and no
+  copy of the audit's own entries was found, so they are left for whoever has it.
+
+*The page's size and first screen.* `openbill.html` is 1,197,794 bytes gzipped, 1,275 more than
+[decision 96](#96-owner-call-the-pages-gzip-budget-after-n5)'s 1,196,519 and well under the test's
+limit of 1,256,344, so the budget stays. The bytes are the favicon, the report note and the heading
+and title code. Measured as decision 96 was (`tools/measure.mjs 5`, the page served gzipped by
+`tools/serve-gz.mjs`, before and after in the same run, twice with the order swapped), the phone's
+first card came 7,922 and 7,946 ms after navigation (before: 8,016 and 8,061; decision 78's bound is
+8,395). Its longest task was 308 and 316 ms (before: 308 and 332; bound 600), and CLS was 0. The
+fold sweep of every card at 360×780 (`tools/fold_sweep.mjs`) gives the same results as after
+[decision 95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5), in
+Chromium and in WebKit: no first figure, Medicare figure or "Medicare's price is not your price."
+below the first screen (lowest line 772 px, ADVAIR HFA 115-21 MCG INHALER); how the two compare ends
+below it on 1,451 cards.
+
+**Owner calls.**
+1. The `FAQPage`. Default: kept, as decision 52 has it: its answers are the page's own, and it says
+   what the page answers. Alternatives: drop it, since Google has shown FAQ rich results only for
+   well-known government and health sites since 2023, so it may never show as one; keep it only on
+   pages with three or more questions.
+2. `robots.txt` and the favicon in Google's results. Both belong to the host: Google shows one
+   favicon per host, from its root. Default: none written for this project site; `--robots` prints
+   the file. Alternatives: create the user site (`destinjones.github.io`, a repository of that name)
+   with that `robots.txt` and an icon at its root; move OpenBill to its own domain, where the build
+   writes `robots.txt` itself and the favicon is its own.
+3. Search engines' verification. Default: no tokens, so no files; the sitemap is submitted in Google
+   Search Console and Bing Webmaster Tools, for which the owner signs in. Alternatives: put the
+   tokens in `VERIFICATION`, which commits them to a public repository (they prove ownership, they
+   are not secrets); verify by DNS, which needs a domain of one's own.
+4. Tombstones for products that leave NADAC. Default: none yet; the 404 page explains. Alternatives:
+   keep a list of departed slugs in the repository and write each a `noindex` page that says when it
+   left and links its class; or a 301, which GitHub Pages cannot send.
+
+**Sources.** schema.org's `Drug`, `DrugCost`, `WebPage`, `CollectionPage` and `DrugClass` pages and
+Google Search Central's page on favicons, read on 2026-12-09; the live site and its host checked the
+same day.
+
+**Consequences.** `src/build/drugpage.js`: `pageLd()`, `websiteLd()`, `jumpNav()`,
+`renderAzIndexPage()`, `renderClassIndexPage()`, `AZ_INDEX_PATH`, `CLASS_INDEX_PATH`, and `buildModel()`
+takes `pagesDate`. `src/build/discovery.js` is new. `src/core/related.js`: `cmpNatural()`.
+`src/core/config.js`: `FAVICON`. New slots: `index.az.*`, `index.class.*`, `index.search`,
+`report.note`, `og.site_head`, `og.site_sub`; changed: `jsonld.nadac`, `og.image_alt_site`. The app's
+card titles are `h2`. `.github/ISSUE_TEMPLATE/question.yml` is new. Tests: `tests/schemaorg.js`,
+`tests/jsonld.test.js`, `tests/discovery.test.js`, and the site, build, press, help, report, related
+and browser tests.
+
+## 98. Owner call: a weekly refresh that proposes a pull request and never merges
+
+**Context.** A refresh has been a person running seven commands (CONTRIBUTING.md, "Refreshing the
+data"). CMS posts each weekly NADAC file before the Wednesday it is dated: by the Last-Modified
+headers of the 48 files of 2026 on download.medicaid.gov (2026-05-20's address answers 404), every
+one was there by the Tuesday before. Most came on Tuesday between 11:00 and 16:00 UTC, the latest on
+Tuesday 2026-05-12 at 22:02 UTC, and the two newest on Monday evening.
+
+**Decision.** `.github/workflows/refresh.yml` runs every Wednesday at 15:17 UTC and by hand
+(`workflow_dispatch`), from `main` only. Two refreshes never run at once, and one that has started
+finishes. It has three jobs, each with only the permissions it needs:
+
+- `refresh` (contents: read) checks out `main`, restores CI's LFS cache, runs
+  `tools/fetch_all.py --require-online` with nothing cached, then `build_drugs.py`,
+  `check_refresh.py`, `reverify_spotchecks.py` (decision 12's spot checks, which `node --test` then
+  holds to their floors, at least ten), `node build.js`, `node build.js --check`, `node --test` and
+  the website build. Any failure stops the run, red; its notes are kept as an artifact. If the NADAC
+  file is the one `main` has, every check still runs, and a green run proposes nothing and says so in
+  a notice. Otherwise it keeps exactly five
+  files: `data/drugs.json`, `tests/spotchecks.json`, `openbill.html`, `methodology.html` and
+  `docs/DATA-QUALITY.md`.
+- `push` (contents: write) runs no package and no repository code. It checks that the file date is a
+  date, puts the five files in place, commits them and pushes `data/refresh-<file date>`. It never
+  pushes `main`. If that branch is already on GitHub it pushes nothing. The token reaches git in the
+  environment of that one step and is never written to `.git/config`. It then saves the new
+  `data/drugs.json` in CI's LFS cache, under CI's own key, in `main`'s scope.
+- `propose` (contents: read; pull-requests, issues and actions: write) does not check the repository
+  out. It opens a pull request into `main` whose body has the checks' summary and the showcase's
+  figures. If GitHub refuses, it opens an issue with the compare link instead. Then it runs CI on the
+  branch with `gh workflow run ci.yml`.
+
+Nothing merges it: a person approves the pull request's CI runs, does what a refresh still needs by
+hand (the Part B, negotiated-price and fee spot checks at a new quarter, the README's figures if
+`showcase.mjs` says so, the hand check) and merges. Every value from GitHub reaches a script through
+`env`, never written into a `run:` line. The Actions are pinned as in the other workflows.
+
+What GitHub's documentation says about the checks (read on 2026-12-09):
+- A push or pull request made with the workflow's `GITHUB_TOKEN` starts no workflow, except that a
+  pull request opened with it gets its `pull_request` runs in an approval-required state. Someone
+  with write access starts them with "Approve workflows to run".
+- `workflow_dispatch` and `repository_dispatch` always start a run. But the checks of a
+  `workflow_dispatch` run on a pull request's head branch do not appear in the pull request's checks
+  section, and they do not satisfy a required status check, even when they pass on the head commit.
+  A required check counts only from `push`, `pull_request`, `pull_request_review`,
+  `pull_request_target`, `deployment` or `deployment_status` (and `merge_group` for a merge queue).
+- The same page says a required check must have completed successfully in the repository within the
+  past seven days.
+
+So the CI run the refresh starts on the branch is an early signal. The required checks `test` and
+`links` come from the pull request's own run, once a person approves it. A personal access token or
+a GitHub App token would start that run without the approval (owner call 2).
+
+Git LFS, from GitHub's billing documentation: the free plan includes 10 GiB of storage and 10 GiB of
+bandwidth a month. Only downloads count as bandwidth. Every version of a file that is pushed is
+stored. `data/drugs.json` is 138,503,869 bytes on the NADAC file of 2026-12-02, and this clone's
+history holds 11 versions, 790 MB in all, if every one was pushed.
+
+| Cadence | Stored a year | 10 GiB reached after |
+|---|---|---|
+| weekly | 52 × 138.5 MB = 7.20 GB (6.71 GiB) | about 71 refreshes, 16 months |
+| every two weeks | 3.60 GB (3.35 GiB) | about 2.7 years |
+| monthly | 1.66 GB (1.55 GiB) | about 6 years |
+
+These are at today's size; the file has grown from 35 MB to 138.5 MB since October. Bandwidth: CI,
+the deploy and the external-links check restore the LFS object from the cache. Without the `push`
+job's save, the new object misses the cache in each scope it is first needed in: CI on the branch
+(two jobs), on the pull request (two) and on `main` after the merge (two). That is about 6 × 138.5 MB,
+0.83 GB a refresh, about 3.6 GB a month. With the save, a weekly refresh's automation downloads close
+to nothing. A cache unused for seven days is evicted, and the weekly runs use it well within that.
+Clones by people still count.
+
+**Owner calls.**
+1. The cadence. Default: weekly, as the brief asks, which fits the free storage for about 16 months
+   at today's size. Alternatives: every two weeks or monthly (cron cannot say "every other
+   Wednesday": a step would skip odd weeks); weekly runs that open a pull request only when a
+   reader-visible figure moved; buy LFS storage when the time comes; move old data out of LFS (a
+   release asset per refresh), which keeps the repository's storage flat.
+2. How the pull request's CI starts. Default: `GITHUB_TOKEN`, so a person clicks "Approve workflows to
+   run" on each refresh pull request. Alternatives: a fine-grained personal access token or a GitHub
+   App's token in a secret, which starts CI without the click but is a credential to look after.
+3. GitHub's setting. Default: off until the owner turns on Settings > Actions > General > Workflow
+   permissions > "Allow GitHub Actions to create and approve pull requests"; until then each refresh
+   opens an issue with the compare link. Nothing here changes it.
+
+**Sources.** GitHub Docs: "Triggering a workflow" (events made with `GITHUB_TOKEN`), "Troubleshooting
+required status checks" and "Git LFS" billing, read on 2026-12-09. download.medicaid.gov's
+Last-Modified headers for the 2026 weekly files, read on 2026-12-09.
+
+**Consequences.** `.github/workflows/refresh.yml` is new; `ci.yml` keeps its `workflow_dispatch`.
+`tests/yaml.js` reads the subset of YAML the repository's workflows and issue forms are written in,
+and agreed with PyYAML 6.0.2 on all of them. `tests/workflows.test.js` checks the refresh's
+triggers, permissions, step order, the five files, the branch name, the issue fallback and the cache
+key, and runs the push and propose scripts with `git` and `gh` stubbed. Nothing in this repository
+was run on GitHub, and no setting was changed.
