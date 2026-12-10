@@ -189,6 +189,37 @@ export const SLOTS = Object.freeze({
   "compare.time.body": slot("In NADAC files from {span_start} to {nadac_asof}, it ran from {hist_lo} to {hist_hi} per {unit_word}. Part D's figure is from {pd_year}, so we do not compare them.", 160),
   // variant: compare.time.body when only one NDC's series moved; facts: nadac-14, nadac-28, pd-15
   "compare.time.body.one": slot("In NADAC files from {span_start} to {nadac_asof}, one of its NDCs ran from {hist_lo} to {hist_hi} per {unit_word}. Part D's figure is from {pd_year}, so we do not compare them.", 175),
+
+  // Card: price over time (N5, decision 95)
+  // N5: the lead over the same-year sentence on a plain card whose two multiples tell different
+  // stories (sameYearLeads in rules.js; owner call 95-2); facts: nadac-34, pd-15
+  "same.lead": slot("Most of this gap is time.", 40),
+  // N5: the same-year sentence, as the spec words it ("= 0.99 times"); facts: nadac-34, pd-14, pd-15
+  "same.sentence": slot("Same year: {pd_year} Part D {pd_unit} per {unit_word} over NADAC {nadac_unit} per {unit_word} in the file of {mid_week} = {multiple} times", 170),
+  // N5: before "We don't know yet" when a product has no same-year figure; facts: none (no factual claim)
+  "same.prefix": slot("Same year:", 20),
+  // N5: the stand-in caveat, the record's reason (spec), with the numbers measured on this build's
+  // data (sources.nadac_same_year.stand_in); facts: nadac-34, nadac-35
+  "same.stand_in": slot("One mid-year NADAC file stands in for the whole of {pd_year}. Compared with the mean of all {weeks} files, over the {ndcs} NDCs priced in every one, the median difference is {median}% and the 90th percentile {p90}%.", 240),
+  // N5: why there is no same-year figure; facts: nadac-34
+  "same.missing.none": slot("NADAC's {pd_year} file of {mid_week} has none of this product's NDCs priced per {unit_word}, so there is no same-year figure.", 160),
+  // N5; facts: none (no factual claim)
+  "same.missing.mixed_units": slot("NADAC prices this product's NDCs in different units, so there is no one same-year figure.", 140),
+  // N5; facts: pd-04
+  "same.missing.several": slot("This product's NDCs join more than one Part D figure, so there is no one same-year figure.", 140),
+  // N5: Part D's data year moved on and NADAC's file of the new year is not in this build (decision 95); facts: pd-15, nadac-34
+  "same.missing.other_year": slot("Part D's figure is from {pd_year} and the NADAC file held for the check is from {nadac_year}, so there is no same-year figure.", 160),
+  // N5: the label of the since-January block; facts: none (no factual claim)
+  "since.label": slot("Average invoice price this year", 34),
+  // N5: two filed NADAC figures for the card's amount, with the first file's date; timing only,
+  // never a cause (spec); facts: nadac-14, nadac-28
+  "since.line": slot("Since {first_date}: {from} to {to} for {qty_phrase}", 120),
+  // variant: since.line per unit, when the card has no amount; facts: nadac-14, nadac-28
+  "since.line.unit": slot("Since {first_date}: {from} to {to} per {unit_word}", 120),
+  // N5: what the two figures are, and what they do not say; facts: nadac-14, nadac-28
+  "since.note": slot("Both are NADAC as filed, in the weekly files of {first_date} and {now_date}. OpenBill does not say why a price moves, and the NDCs under a product can change from one weekly file to the next.", 220),
+  // N5: when not every NDC of the card was in the year's first file; facts: nadac-14
+  "since.ndcs": slot("{n} of this product's {of} NDCs were in the file of {first_date}; the first figure is theirs.", 120),
   // FX-06; facts: pb-01, pb-17, nadac-25
   "compare.partb.more": slot("Medicare Part B's payment limit per {unit_word} for {quarter} is {multiple} times the average invoice price in the NADAC file of {nadac_asof}.", 140),
   // FX-06; facts: pb-01, pb-17, nadac-25
@@ -601,6 +632,10 @@ export const SLOTS = Object.freeze({
   "generic.source": slot("The generic's figure under the name is CMS's: the NADAC file lists it on this brand's own row, in its column Corresponding Generic Drug NADAC Per Unit, with its own effective date.", 200),
   // FX-06; facts: none (no factual claim)
   "panel.group.compare": slot("How the two compare", 34),
+  // N5 (decision 95): the panel's same-year records; facts: nadac-34, pd-15
+  "panel.group.same_year": slot("The same-year check", 34),
+  // N5: the panel's record of the year's first weekly file; facts: nadac-28
+  "panel.group.since": slot("Average invoice price, first file of the year", 60),
   // FX-12; facts: nadac-17, nadac-18, nadac-19
   "panel.code2": slot("code 2: CMS's methodology says this code is not currently used, but the file still carries it, so we show it as filed", null),
   // FX-12; facts: nadac-32
@@ -669,6 +704,22 @@ export const SLOTS = Object.freeze({
   "static.total.note": slot("Every strength, form, maker and route under the name, each year, gross, before rebates, with what patients paid. A year's total moves with how many people took the drug, not only with its price, so it is not a price trend. Since January 1, 2024, CMS defines the negotiated price on a Part D claim as the lowest possible payment to the pharmacy, so 2024 and earlier years are not on the same footing. Medicare's price is not your price.", null, M),
   // N7: the table's one source file; facts: pd-20
   "static.total.source": slot("Every year in the table is from one file: CMS Medicare Part D Spending by Drug, {file}, published {pd_asof}, retrieved {retrieved}.", 200),
+  // N5 (decision 95): every weekly NADAC value of the year for one NDC, static pages only; facts: nadac-14, nadac-28
+  "static.weekly.caption": slot("Average invoice price per {unit_word} of NDC {ndc}, in each weekly NADAC file of {year}", 120),
+  // N5; facts: nadac-14
+  "static.th.week": slot("Weekly file", 34),
+  // N5; facts: nadac-25
+  "static.th.week_nadac": slot("Price per unit", 34),
+  // N5; facts: nadac-20
+  "static.th.week_eff": slot("In effect from", 34),
+  // N5: a week the NDC is not in, or priced in another unit; facts: nadac-14
+  "static.td.not_listed": slot("not in this file", 34),
+  // N5: the chart's text alternative; facts: nadac-14, nadac-28
+  "static.weekly.chart": slot("Step chart of the average invoice price per {unit_word} of NDC {ndc} in each weekly NADAC file of {year}, from {lo} to {hi}; every value is in the table below.", 220),
+  // N5: which NDC the chart and table follow, and what they do not say; facts: nadac-14, nadac-28
+  "static.weekly.note": slot("The chart and table follow one NDC, the lower middle of the product's NDCs by today's price. Each value is NADAC as filed in that week's file. OpenBill does not say why a price moves, and the NDCs under a product can change from one weekly file to the next.", 260),
+  // N5; facts: nadac-28
+  "static.weekly.source": slot("Every week is from one file: CMS NADAC, {file}, retrieved {retrieved}.", 200),
   // F1; facts: none (no factual claim)
   "class.h2.list": slot("The products, with their average invoice price per unit", 70),
   // F1; facts: nadac-25
@@ -727,6 +778,10 @@ export const SLOTS = Object.freeze({
   "method.rule.name_wide": slot("When one Part D average does not fit every product under its name. Part D gives one claims-weighted average for every strength and form under a name. The card shows no multiple for a product when the name's products read in opposite directions against it, when their middle invoice prices are three or more times apart, or when the average is 1.5 or more times the average of the maker at the middle of the name's claims. It shows both figures and says which test applied.", null),
   // FX-04; facts: nadac-28, nadac-14, nadac-12
   "method.rule.time_gap": slot("When NADAC moved a lot. A Part D figure is a past year's. When any NDC of a product, or the product's weekly middle NADAC, moved threefold or more across the weekly files of the current NADAC year, the card shows both figures and no multiple, with the lowest and highest weekly values and their dates. It never says why a price moved. This test sees only the current year's files, so every Part D sentence also names both years.", null),
+  // N5 (decision 95), amends decisions 1 and 26; facts: nadac-34, pd-04, pd-01, pd-02, pd-03, pd-15
+  "method.rule.same_year": slot("The same-year check. A Part D figure is one calendar year's average, and the card's NADAC is from this year's file, so part of a gap between them can be time. The same-year check divides Part D's average per unit for its data year by NADAC in one weekly file of NADAC's own file of that year: the first weekly file on or after 1 July, standing in for the whole year. Of the product's NDCs priced in that file in today's unit, it takes the lower middle value, as filed. It is an estimate: one file is not the year's average, Part D still averages every strength and form under its name, and it still counts the dispensing fee, sales tax and the patient's share, before rebates. It shows under the comparison on a Part D card that compares, and on a card that shows no multiple because NADAC moved a lot this year. It never shows against a negotiated price, for a Part D average that does not fit the name's products, for a total under a cent, or before the reader sets the amount on a card that starts at a stand-in. When the two multiples are more than 1.25 times apart and the same-year one is much nearer 1, a card that compares leads with “Most of this gap is time.” It never says why a price moved.", null),
+  // N5 (decision 95); facts: nadac-14, nadac-28
+  "method.rule.since_january": slot("Since January. When a product's NADAC moved by a quarter or more across this year's weekly NADAC files (in each file, the lower middle of its NDCs' values; the highest of those is 1.25 times the lowest or more), the card adds the product's NADAC in the year's first weekly file next to today's, both as filed, for the amount shown. It shows only when every NDC of the product in that first file had the same value there, the card has one NADAC price today, and the two differ. It gives the dates of both files and nothing else: it never says why a price moved, and the NDCs under a product can change from one weekly file to the next. The static drug pages draw every weekly value of the year and list each one in a table.", null),
   // FX-01, N2 (decision 85); facts: nadac-25
   "method.rule.paid.summary": slot("What you were quoted or charged. The amount you type, set among the card's figures for the same amount, lowest first, with one sentence giving its difference in dollars from the average invoice price (NADAC); withheld while the quantity is a placeholder.", null),
   // FX-01, FX-06, F4, N2 (decision 85); facts: nadac-25, pd-02, pb-03, mfp-15
@@ -813,6 +868,11 @@ export const SLOTS = Object.freeze({
   "method.source.nadac": slot("NADAC (National Average Drug Acquisition Cost) is published by CMS. Each month its contractor, Myers and Stauffer, asks a random sample of retail community pharmacies, independent and chain, for their purchase invoices; answering is voluntary, so those who answer may not match the sample. NADAC averages the invoice prices: a discount printed on the invoice line is counted, but discounts and rebates paid off the invoice are left out, and pharmacies are asked to leave out 340B purchases. Closed-door pharmacies and mail-based specialty pharmacies are not surveyed. Independent and chain pharmacies count the same, costs more than two standard deviations from the mean are dropped by default, and a rate can rest on as few as five observations when the costs are close together. Generic rates are currently a three-month moving average, with no end date set; a brand rate can move when the list price moves. Rates are posted about two months after the invoices they use, and the file is replaced in full every week. Because it is an average, some pharmacies buy below it and some above it. It is not any one pharmacy's final cost, and it is not what a pharmacy charges you. How many pharmacies answer the survey now, we don't know yet: the only count CMS published that we found is from 2017.", null),
   // F1; facts: nadac-25, nadac-04
   "method.source.nadac.measures": slot("A CMS survey average of retail pharmacies' invoice prices for a drug, per unit, leaving out discounts and rebates paid off the invoice.", 200),
+  // N5 (decision 95): NADAC's own file of Part D's data year; the numbers are this build's
+  // (sources.nadac_same_year); facts: nadac-34, nadac-14
+  "method.source.nadac_same_year": slot("The same-year check reads NADAC's own file of the year Part D's figures cover, {pd_year}: CMS keeps one file per calendar year holding every weekly file of that year, {weeks} of them from {first_week} to {last_week}. OpenBill reads the first weekly file on or after 1 July, {mid_week}, and each NDC's value in it as filed. One file stands in for the year: over the {ndcs} NDCs priced in their current unit in every weekly file of {pd_year}, the value in the file of {mid_week} differs from the mean of all {weeks} by {median}% at the median and {p90}% at the 90th percentile. The weekly file replaces the whole list each week, so an NDC priced today may not be in that file, and then the product has no same-year figure.", null),
+  // N5; facts: nadac-34
+  "method.source.nadac_same_year.measures": slot("NADAC's own file of Part D's data year: every weekly file of that year, of which the same-year check reads one, the first on or after 1 July.", 200),
   // FX-06; facts: pd-01, pd-02, pd-03, pd-04, pd-05, pd-06, pd-07, pd-14, pd-15, pd-16, pd-17, pd-18, pd-19, pd-20
   "method.source.partd": slot("Medicare Part D Spending by Drug gives, for each brand and generic name, the year's total spending and an average spending per dosage unit, the smallest amount dispensed, such as a tablet, gram or milliliter. Spending is gross drug cost: the ingredient cost, the dispensing fee and sales tax, counting plan and patient payments together. It is before drug-maker rebates and other price concessions, which CMS is not allowed to publish. The per-unit average is worked out strength by strength, weighted by each one's share of claims, and given as one figure for every strength, form and route under the name; a '*' on the name means routes with different unit prices are mixed. Over-the-counter drugs and drugs with fewer than 11 claims are not in the file. The file does not say whether Extra Help amounts count as patient payments, so we don't know. Because it adds the plan's and the patient's payments together, it is neither one's share alone. Since January 1, 2024, CMS defines the negotiated price on a Part D claim as the lowest possible payment to the pharmacy, so Part D figures before and after 2024 are not on the same footing.", null),
   // FX-06; facts: pd-01, pd-02, pd-03, pd-04, pd-20
@@ -1044,6 +1104,10 @@ export const SLOTS = Object.freeze({
   "cite.quote.partd_total": slot("Medicare Part D's total cost in {pd_year} under the name {name} was {amount} ({state}; CMS Part D Spending by Drug, published {pd_asof}). All strengths and forms under the name {name}. Gross, before rebates. Includes what patients paid. It is not a cost of this product or of any one fill. Medicare's price is not your price.", 400, M),
   // N8, FX-06: the card's own comparison sentence, which a plain comparison alone has; facts: none (no factual claim)
   "cite.quote.compare": slot("{compare_line} That comparison is OpenBill's estimate from two files, not a figure either file gives.", 300),
+  // N8, N5 (decision 95): the same-year multiple where the card shows it; facts: nadac-34, pd-15
+  "cite.quote.same_year": slot("In the same year, {pd_year}, Medicare Part D's average per {unit_word} ({pd_unit}) was {multiple} times NADAC in NADAC's file of {mid_week} ({nadac_unit}); OpenBill's estimate, with one mid-year file standing in for the year. Medicare's price is not your price.", 400, M),
+  // N8, N5: the lead, where the card shows it; facts: nadac-34, pd-15
+  "cite.quote.same_year.lead": slot("Most of the gap between the two figures above is time.", 80),
   // N8, FX-04: an extreme comparison gives its headline and no multiple; facts: none (no factual claim)
   "cite.quote.extreme": slot("{headline}. So OpenBill gives no multiple of one over the other to cite.", 140),
   // N8, FX-01, FX-05, F3: never a multiple of a negotiated price or of an estimate; facts: none (no factual claim)

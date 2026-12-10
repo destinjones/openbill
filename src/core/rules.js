@@ -79,6 +79,20 @@ export const NAME_WIDE_MAKER_FACTOR = 1.5;
 export const TIME_GAP_FACTOR = 3;
 
 /**
+ * N5 (decision 95, owner call 95-2): "Most of this gap is time." leads a plain Part D comparison when
+ * its multiple and the same-year multiple are more than this many times apart and the same-year one
+ * is nearer 1 than the square root of the card's (sameYearLeads). A default the owner may change.
+ */
+export const SAME_YEAR_LEAD_FACTOR = 1.25;
+
+/**
+ * N5 (decision 95, the spec's trigger, owner call 95-3): the since-January line shows when the
+ * product's weekly NADAC (the lower middle of its NDCs' values in each weekly file of the year) is
+ * at least this many times higher at its highest than at its lowest (productWeeklyMove).
+ */
+export const SINCE_JANUARY_FACTOR = 1.25;
+
+/**
  * F4: which entries of CMS's state Medicaid table give the median dispensing fee: the 50 states
  * and DC (types 'state' and 'DC'), not the territories. Texas, which gives only a formula, has no
  * figure and drops out (owner call 2). A default the owner may change.
@@ -175,6 +189,8 @@ const EXTREME_RULE = titled('method.rule.extreme');
 const NEGOTIATED_RULE = titled('method.rule.negotiated');
 const NAME_WIDE_RULE = titled('method.rule.name_wide');
 const TIME_GAP_RULE = titled('method.rule.time_gap');
+const SAME_YEAR_RULE = titled('method.rule.same_year');
+const SINCE_JANUARY_RULE = titled('method.rule.since_january');
 const PAID_RULE = titled('method.rule.paid.summary');
 // The negotiated-price rule's text carries its formula: "Formula: <formula>. Rows whose …".
 const NEGOTIATED_FORMULA = /Formula: (.+?)\. /.exec(NEGOTIATED_RULE.rest)[1];
@@ -284,6 +300,22 @@ export const RULES = Object.freeze([
     summary: firstSentence(TIME_GAP_RULE.rest),
     formula: `no multiple against Part D when any NDC’s highest weekly NADAC ÷ its lowest, or the product’s weekly lower-median NADAC’s highest ÷ lowest, is ≥ ${TIME_GAP_FACTOR} across the current NADAC year’s weekly files`,
     description: TIME_GAP_RULE.rest,
+  }),
+  Object.freeze({
+    id: 'same-year',
+    // N5 (decision 95), amends decisions 1 and 26; facts: see the method.rule.same_year slot in words.js
+    title: SAME_YEAR_RULE.title,
+    summary: firstSentence(SAME_YEAR_RULE.rest),
+    formula: `same-year multiple = Part D’s average per unit for its data year ÷ the lower middle NADAC per unit of the product’s NDCs in NADAC’s weekly file of that year on or after 1 July, as filed; estimated; “Most of this gap is time.” leads a plain comparison when the two multiples are more than ${SAME_YEAR_LEAD_FACTOR} times apart and |ln(same-year multiple)| ≤ |ln(the card’s multiple)| ÷ 2`,
+    description: SAME_YEAR_RULE.rest,
+  }),
+  Object.freeze({
+    id: 'since-january',
+    // N5 (decision 95); facts: see the method.rule.since_january slot in words.js
+    title: SINCE_JANUARY_RULE.title,
+    summary: firstSentence(SINCE_JANUARY_RULE.rest),
+    formula: `shown when the highest ÷ the lowest of the product’s weekly lower-middle NADAC across the year’s weekly files ≥ ${SINCE_JANUARY_FACTOR}, every NDC of the product in the year’s first weekly file had one value there, the card has one NADAC price today and the two differ; from = that value × the quantity, to = today’s × the quantity, each rounded half-up to the cent (per unit when there is no quantity)`,
+    description: SINCE_JANUARY_RULE.rest,
   }),
   Object.freeze({
     // Replaces decision 39's estimate (F4, decision 61); its old anchor's links become #medicaid-fee-estimate.
@@ -1992,6 +2024,318 @@ export function timeGap(rows, sources) {
   });
 }
 
+// ---- N5 (decision 95): price over time ---------------------------------------------------------
+
+/**
+ * @typedef {object} SameYearNadac
+ * @property {object} record  the product's NADAC per unit in the mid-year weekly file of Part D's data
+ *                            year: one NDC's filed value (the lower middle of those priced in it),
+ *                            dated by that file (as_of_date) and the rate's own effective date
+ * @property {number} ndcs    how many of the product's NDCs that file prices in today's unit
+ * @property {number} of      how many NDCs the product has today
+ */
+
+// The page's same_year and since_january blocks read back once each, so their records keep one identity.
+const PAGE_SAME_YEAR = new WeakMap();
+const PAGE_SINCE = new WeakMap();
+
+function sameYearSource(sources) {
+  const sy = sources && sources.nadac_same_year;
+  if (!sy || typeof sy !== 'object' || !isIsoDate(sy.mid_year_week) || !sy.stand_in || typeof sy.stand_in !== 'object') return null;
+  return sy;
+}
+
+function sameYearNadacReason(sy, unit, ndcs, of) {
+  const year = sy.mid_year_week.slice(0, 4);
+  if (of === 1) return `Read from NADAC’s ${year} file: this product’s NDC in the weekly file of ${sy.mid_year_week}, dollars per ${unit}, as filed.`;
+  const which = ndcs === 1 ? `the one of this product’s ${formatCount(of)} NDCs priced in it` : `the lower middle of the ${formatCount(ndcs)} of this product’s ${formatCount(of)} NDCs priced in it`;
+  return `Read from NADAC’s ${year} file, its weekly file of ${sy.mid_year_week}: ${which}, dollars per ${unit}, as filed.`;
+}
+
+/**
+ * The product's NADAC in the mid-year weekly file of Part D's data year (N5, the same-year check),
+ * or Missing with a `code`, or null when the data has no such file (sources.nadac_same_year).
+ *
+ * From data/drugs.json each row may carry nadac_same_year (tools/build_drugs.py): its own NADAC per
+ * unit in the first weekly file on or after 1 July of NADAC's file of Part D's data year. Of the
+ * rows priced there in today's unit, the lower middle value is the product's (ties by NDC). The
+ * page's data carries the result instead, on one row of the product, as same_year { value,
+ * effective_date, ndcs }, or { ndcs: 0 } for 'none' (build.js pageTimes()); the record's source
+ * fields are the source entry's, so both give the same record. On the page's data
+ * (sources.nadac_same_year.page_blocks) a product without a block gets null: the build gives a
+ * block to every product whose card can show the check.
+ *
+ * Codes: 'mixed_units' (NADAC prices the NDCs in different units), 'none' (no NDC of the product is
+ * priced in that file in today's unit).
+ * @param {object[]} rows a product's rows
+ * @param {object} sources data/drugs.json → sources
+ * @param {string} [unitWord] the card's unit word, for the reason
+ * @returns {SameYearNadac|Missing|null}
+ */
+export function sameYearNadac(rows, sources, unitWord) {
+  const sy = sameYearSource(sources);
+  if (!sy) return null;
+  const units = distinctSorted(rows.map((r) => r.unit));
+  if (units.length !== 1) return missing(say('same.missing.mixed_units'), { code: 'mixed_units' });
+  const unit = units[0];
+  const packed = rows.filter((r) => r.same_year);
+  if (packed.length > 1) throw new Error('sameYearNadac: more than one row carries same_year');
+  const none = () => missing(say('same.missing.none', { pd_year: sy.mid_year_week.slice(0, 4), mid_week: sy.mid_year_week, unit_word: unitWord || unit }), { code: 'none' });
+  let pick;
+  if (packed.length) {
+    const b = packed[0].same_year;
+    if (PAGE_SAME_YEAR.has(b)) return PAGE_SAME_YEAR.get(b);
+    if (!Number.isInteger(b.ndcs) || b.ndcs < 0 || b.ndcs > rows.length) throw new Error('same_year: ndcs must be a whole number from 0 to the product’s NDCs');
+    if (b.ndcs === 0) return none();
+    pick = { value: b.value, effective_date: b.effective_date, ndcs: b.ndcs };
+  } else if (sy.page_blocks === true) {
+    // The page's data (build.js pageDoc()): a product without a block shows no same-year check.
+    return null;
+  } else {
+    const priced = rows
+      .filter((r) => r.nadac_same_year && usable(r.nadac_same_year, 'usd') && r.nadac_same_year.per === unit && r.nadac_same_year.as_of_date === sy.mid_year_week)
+      .sort((a, b) => a.nadac_same_year.value - b.nadac_same_year.value || cmp(a.ndc, b.ndc));
+    if (!priced.length) return none();
+    const r = priced[Math.floor((priced.length - 1) / 2)].nadac_same_year;
+    pick = { value: r.value, effective_date: r.effective_date, ndcs: priced.length };
+  }
+  const record = makeRecord({
+    value: pick.value,
+    kind: 'usd',
+    state: 'filed',
+    reason: sameYearNadacReason(sy, unit, pick.ndcs, rows.length),
+    source_name: sy.name,
+    source_url: sy.source_url,
+    source_file: sy.source_file,
+    effective_date: pick.effective_date,
+    retrieved_date: sy.retrieved_date,
+    as_of_date: sy.mid_year_week,
+    per: unit,
+  });
+  assertRecord(record, 'usd', 'same-year NADAC');
+  const out = Object.freeze({ record, ndcs: pick.ndcs, of: rows.length });
+  if (packed.length) PAGE_SAME_YEAR.set(packed[0].same_year, out);
+  return out;
+}
+
+/**
+ * Whether "Most of this gap is time." leads a plain comparison (owner call 95-2): for each end of the
+ * card's multiple, the two multiples are more than SAME_YEAR_LEAD_FACTOR times apart and the
+ * same-year one is nearer 1 than the square root of the card's (|ln same| ≤ |ln card| ÷ 2), so most
+ * of the gap, measured as a ratio, is gone in the same year.
+ * @param {number} lo the card's lowest multiple
+ * @param {number} hi its highest
+ * @param {number} same the same-year multiple
+ * @returns {boolean}
+ */
+export function sameYearLeads(lo, hi, same) {
+  if (!(lo > 0) || !(hi > 0) || !(same > 0)) return false;
+  return [lo, hi].every((m) => Math.max(m, same) / Math.min(m, same) > SAME_YEAR_LEAD_FACTOR && Math.abs(Math.log(same)) <= Math.abs(Math.log(m)) / 2);
+}
+
+/**
+ * @typedef {object} SameYear
+ * @property {object} record   the same-year multiple: an estimated ratio record (rule same-year)
+ * @property {object} nadac    SameYearNadac's record
+ * @property {object} partd    the card's Part D average per unit
+ * @property {string} pd_year
+ * @property {string} mid_week the NADAC weekly file used
+ * @property {string} multiple "0.99×", as the hero writes a multiple
+ * @property {string} multiple_words "0.99 times"
+ * @property {string} text     same.sentence: "… = 0.99 times", in words on screen too, as the spec has it
+ * @property {string} stand_in same.stand_in, with this build's numbers
+ * @property {number} ndcs
+ * @property {number} of
+ * @property {readonly object[]} inputs inputDates() of the two inputs
+ */
+
+/**
+ * The same-year check of a Part D card (N5, rule same-year): Part D's average per unit for its data
+ * year over the product's NADAC in the mid-year weekly file of that year (sameYearNadac), an
+ * estimated ratio record. Null when the card's figure is not Part D or the data has no such file;
+ * Missing with a `code` when there is no figure: sameYearNadac's codes, 'several' (the product's
+ * NDCs join more than one Part D figure), 'other_year' (the NADAC file is not of Part D's year).
+ * @param {readonly object[]} perNdc summarizeProduct's per-NDC entries ({ row, c })
+ * @param {string|null} kind the card's kind of Medicare figure
+ * @param {{ unitWord: string }} ctx
+ * @param {object} sources data/drugs.json → sources
+ * @returns {SameYear|Missing|null}
+ */
+function sameYearOf(perNdc, kind, ctx, sources) {
+  if (kind !== 'part_d') return null;
+  const n = sameYearNadac(perNdc.map((x) => x.row), sources, ctx.unitWord);
+  if (n === null || n.missing) return n;
+  const refs = perNdc.filter((x) => !x.c.part_d.missing).map((x) => x.c.part_d.record);
+  const range = rangeOf(refs);
+  if (!range.same) return missing(say('same.missing.several'), { code: 'several' });
+  const pd = range.min;
+  const pdYear = partDYear(pd);
+  const mid = n.record.as_of_date;
+  if (String(pdYear) !== mid.slice(0, 4)) return missing(say('same.missing.other_year', { pd_year: pdYear, nadac_year: mid.slice(0, 4) }), { code: 'other_year' });
+  if (pd.per !== n.record.per) return missing(say('same.missing.mixed_units'), { code: 'mixed_units' });
+  const value = divideMoney(pd.value, n.record.value, 10);
+  if (!(value > 0)) return missing('The Part D figure is too small next to NADAC to state as a multiple.', { code: 'too_small' });
+  const st = sources.nadac_same_year.stand_in;
+  const standIn = say('same.stand_in', {
+    pd_year: pdYear,
+    weeks: formatCount(sources.nadac_same_year.weeks_in_file),
+    ndcs: formatCount(st.ndcs),
+    median: String(st.median_pct),
+    p90: String(st.p90_pct),
+  });
+  const pdRow = perNdc.find((x) => !x.c.part_d.missing).row;
+  const record = deriveRecord({
+    value,
+    kind: 'ratio',
+    rule: ruleFor('same-year'),
+    inputs: [pd, n.record],
+    labels: [`Part D ${pdYear}`, `NADAC, file of ${mid}`],
+    comparable: false,
+    caveats: [
+      standIn,
+      `Part D averages every strength and form sold under ${partDNames(pdRow.part_d) || 'one brand and generic name'} into one figure, so it is not specific to any one product or package code (NDC).`,
+      `Part D spending basis, as the Part D record states it: ${pd.reason}`,
+    ],
+    detail: `${formatUnitPrice(pd.value)} ÷ ${formatUnitPrice(n.record.value)} = ${formatSpreadMultiple(value)}`,
+  });
+  const vars = { pd_year: pdYear, pd_unit: formatUnitPrice(pd.value), nadac_unit: formatUnitPrice(n.record.value), unit_word: ctx.unitWord, mid_week: mid };
+  return Object.freeze({
+    record,
+    nadac: n.record,
+    partd: pd,
+    pd_year: String(pdYear),
+    mid_week: mid,
+    multiple: formatSpreadMultiple(value),
+    multiple_words: multipleWords(value),
+    text: say('same.sentence', { ...vars, multiple: multipleNumber(value) }),
+    stand_in: standIn,
+    ndcs: n.ndcs,
+    of: n.of,
+    inputs: inputDates([
+      { label: 'Part D', record: pd },
+      { label: 'NADAC', record: n.record },
+    ]),
+  });
+}
+
+/**
+ * How far the product's NADAC moved across the year's weekly files: in each weekly file, the lower
+ * middle of its NDCs' values there (row.nadac_history.weekly), then the highest of those ÷ the
+ * lowest. Null without weekly values. One NDC that moved alone does not move a product of many.
+ * @param {object[]} rows
+ * @param {number} nWeeks
+ * @returns {number|null}
+ */
+export function productWeeklyMove(rows, nWeeks) {
+  const runs = rows.map((r) => (r.nadac_history && Array.isArray(r.nadac_history.weekly) ? r.nadac_history.weekly : null)).filter(Boolean);
+  if (!runs.length) return null;
+  let lo = null;
+  let hi = null;
+  for (let w = 0; w < nWeeks; w++) {
+    const values = [];
+    for (const list of runs) for (const run of list) if (run[0] <= w && w <= run[1] && run[2] > 0) values.push(run[2]);
+    if (!values.length) continue;
+    const m = lowerMedian(values);
+    if (lo === null || m < lo) lo = m;
+    if (hi === null || m > hi) hi = m;
+  }
+  return lo === null ? null : hi / lo;
+}
+
+function sinceReason(weeks, unit, ndcs, of) {
+  const who = of === 1 ? 'this product’s NDC' : ndcs === of ? `each of this product’s ${formatCount(of)} NDCs (all the same)` : `each of the ${formatCount(ndcs)} of this product’s ${formatCount(of)} NDCs in it (all the same)`;
+  return `NADAC per ${unit} of ${who} in the weekly file of ${weeks[0]}, the first of the year in NADAC’s file of ${weeks[0].slice(0, 4)}, as filed.`;
+}
+
+/**
+ * The product's NADAC in the first weekly file of the year (N5, the since-January line), or null.
+ *
+ * From data/drugs.json: when the product's NADAC moved SINCE_JANUARY_FACTOR or more across the year's
+ * weekly files (productWeeklyMove), and the rows priced in the first weekly file
+ * (row.nadac_history.weekly, a run starting at week 0) all had the same value and effective date
+ * there. The page's data carries the result on one row of the product, as since_january { value,
+ * effective_date, ndcs } (build.js pageDoc()). The record's source fields are the rows' NADAC file's,
+ * dated by the first weekly file (sources.nadac.history.weeks[0]).
+ * @param {object[]} rows a product's rows
+ * @param {object} sources data/drugs.json → sources
+ * @returns {{ record: object, ndcs: number, of: number, first_date: string }|null}
+ */
+export function sinceJanuaryFirst(rows, sources) {
+  const weeks = sources && sources.nadac && sources.nadac.history && Array.isArray(sources.nadac.history.weeks) ? sources.nadac.history.weeks : null;
+  if (!weeks || weeks.length < 2 || !isIsoDate(weeks[0])) return null;
+  const units = distinctSorted(rows.map((r) => r.unit));
+  if (units.length !== 1) return null;
+  const packed = rows.filter((r) => r.since_january);
+  if (packed.length > 1) throw new Error('sinceJanuaryFirst: more than one row carries since_january');
+  let first;
+  if (packed.length) {
+    const b = packed[0].since_january;
+    if (PAGE_SINCE.has(b)) return PAGE_SINCE.get(b);
+    if (!Number.isInteger(b.ndcs) || b.ndcs < 1 || b.ndcs > rows.length) throw new Error('since_january: ndcs must be a whole number from 1 to the product’s NDCs');
+    first = { value: b.value, effective_date: b.effective_date, ndcs: b.ndcs };
+  } else {
+    const moved = productWeeklyMove(rows, weeks.length);
+    if (!(moved >= SINCE_JANUARY_FACTOR)) return null;
+    const firsts = rows
+      .map((r) => (r.nadac_history && Array.isArray(r.nadac_history.weekly) ? r.nadac_history.weekly[0] : null))
+      .filter((w) => Array.isArray(w) && w[0] === 0 && typeof w[2] === 'number' && w[2] > 0 && isIsoDate(w[3]));
+    if (!firsts.length || distinctSorted(firsts.map((w) => `${w[2]} ${w[3]}`)).length !== 1) return null;
+    first = { value: firsts[0][2], effective_date: firsts[0][3], ndcs: firsts.length };
+  }
+  const base = [...rows].sort((a, b) => cmp(a.ndc, b.ndc))[0].nadac;
+  const record = makeRecord({
+    value: first.value,
+    kind: 'usd',
+    state: 'filed',
+    reason: sinceReason(weeks, units[0], first.ndcs, rows.length),
+    source_name: base.source_name,
+    source_url: base.source_url,
+    source_file: base.source_file,
+    effective_date: first.effective_date,
+    retrieved_date: base.retrieved_date,
+    as_of_date: weeks[0],
+    per: units[0],
+  });
+  assertRecord(record, 'usd', 'since-January NADAC');
+  const out = Object.freeze({ record, ndcs: first.ndcs, of: rows.length, first_date: weeks[0] });
+  if (packed.length) PAGE_SINCE.set(packed[0].since_january, out);
+  return out;
+}
+
+/**
+ * The card's since-January line (N5): the product's NADAC in the year's first weekly file and today,
+ * both filed, for the amount shown (per unit without one), with both files' dates. Null unless
+ * sinceJanuaryFirst() has a value, the card has one NADAC price today, and the two differ. Timing
+ * only: it never says why a price moved (since.note).
+ * @returns {{ label: string, first: object, now: object, from: object, to: object, state: string, text: string, note: string, ndcs_line: string|null }|null}
+ */
+function sinceJanuaryOf(rows, sources, nadac, pack, quantity, unitWord) {
+  const f = sinceJanuaryFirst(rows, sources);
+  if (!f || nadac.units.length !== 1 || !nadac.same) return null;
+  const now = nadac.min;
+  if (f.record.value === now.value) return null;
+  const perPack = !pack.missing && quantity.vars;
+  const from = perPack ? unitTotal(f.record, pack.qty) : f.record;
+  const to = perPack ? pack.min : now;
+  const nowDate = now.as_of_date || now.effective_date;
+  const text = perPack
+    ? say('since.line', { first_date: f.first_date, from: formatMoney(from.value), to: formatMoney(to.value), qty_phrase: quantity.vars.qty_phrase })
+    : say('since.line.unit', { first_date: f.first_date, from: formatUnitPrice(f.record.value), to: formatUnitPrice(now.value), unit_word: unitWord });
+  return Object.freeze({
+    label: say('since.label'),
+    first: f.record,
+    now,
+    from,
+    to,
+    state: weakestState([from.state, to.state]),
+    first_date: f.first_date,
+    now_date: nowDate,
+    text,
+    note: say('since.note', { first_date: f.first_date, now_date: nowDate }),
+    ndcs_line: f.ndcs < f.of ? say('since.ndcs', { n: formatCount(f.ndcs), of: formatCount(f.of), first_date: f.first_date }) : null,
+  });
+}
+
 function partDCaveats(row, context) {
   const pd = row.part_d;
   const rec = pd.avg_per_unit;
@@ -3601,7 +3945,7 @@ function mfpCompareLines(list) {
 
 function compareSummary(kind, perNdc, pack, ctx) {
   const notCompared = say('value.not_compared');
-  const base = { kind, label: say('label.compare'), shown: false, multiple: null, hero: notCompared, words: null, headline: null };
+  const base = { kind, label: say('label.compare'), shown: false, multiple: null, hero: notCompared, words: null, headline: null, lead: null };
   const done = (form, lines, extra = {}) => Object.freeze({ ...base, form, lines: Object.freeze(lines), ...extra });
   // FX-01 on a placeholder: the section says why there is no comparison yet. Decision 86 moved the
   // line here from under the kicker, where it pushed the hero down. It ends "to compare", so it is
@@ -3691,7 +4035,13 @@ function compareSummary(kind, perNdc, pack, ctx) {
     lines.push(line('compare.below', say('compare.below')));
   }
   const one = range.same || formatSpreadMultiple(lo) === formatSpreadMultiple(hi);
+  // N5 (decision 95): the lead caveats go extreme, name-wide (FX-05), time gap (FX-04), then this
+  // one, then none. It leads a plain Part D comparison whose same-year multiple tells another story.
+  const sy = ctx.sameYear;
+  // Only over one multiple: a range is the NDCs' spread too, which one same-year figure does not show.
+  const lead = one && !extreme && kind === 'part_d' && sy && !sy.missing && sameYearLeads(lo, hi, sy.record.value) ? line('same.lead', say('same.lead')) : null;
   return done(extreme ? 'extreme' : 'plain', lines, {
+    lead,
     shown: true,
     multiple: range,
     hero: one ? formatSpreadMultiple(lo) : `${formatSpreadMultiple(lo)} to ${formatSpreadMultiple(hi)}`,
@@ -3699,6 +4049,9 @@ function compareSummary(kind, perNdc, pack, ctx) {
     headline: extreme ? EXTREME_HEADLINE : null,
   });
 }
+
+/** The compare forms that show the same-year check (N5, decision 95). */
+export const SAME_YEAR_FORMS = new Set(['plain', 'extreme', 'time_gap']);
 
 function spreadKey(kind, r) {
   const d = kind === 'part_d';
@@ -3987,6 +4340,12 @@ export function genericOnFile(rows, qty, opts = {}) {
  *   so are per_ndc[].spread and per_ndc[].alternate_spread: no multiple is shown anywhere
  * - medicare_reason: null, or { key, text }: the one reason.* line when there is no Medicare
  *   figure (FX-11)
+ * - same_year: N5 (decision 95), on the compare forms plain, extreme and time_gap of a Part D
+ *   card: SameYear (sameYearOf), or Missing with a code ("We don't know yet" and why); null on
+ *   every other card and when the data has no same-year file. compare.lead is same.lead's line
+ *   when it leads a plain comparison (sameYearLeads), else null
+ * - since_january: N5, the product's NADAC in the year's first weekly file and today for the
+ *   amount shown (sinceJanuaryOf), or null
  * - coinsurance: Range of Part B coinsurance records or null
  * - freshness_inputs: [{ source: 'nadac'|'partd'|'asp_limits'|'asp_crosswalk'|'mfp', record }],
  *   one per distinct date freshness() measures from
@@ -4102,6 +4461,8 @@ export function summarizeProduct(rows, qty, opts = {}) {
     });
   });
   const ctx = { quantity, unitWord, years, date, nadac, context, timeGap: kind === 'part_d' ? timeGap(sorted, o.sources) : null };
+  // N5 (decision 95): the same-year check, before the comparison, which may lead with it.
+  ctx.sameYear = sameYearOf(perNdc, kind, ctx, o.sources);
 
   let reference;
   let spreadSummary;
@@ -4188,6 +4549,9 @@ export function summarizeProduct(rows, qty, opts = {}) {
   // multiple at all, not even the per-unit one, so `spread` and each NDC's own spreads are Missing
   // with the card's line (counts.with_spread still counts the NDCs that have one).
   const withheld = compare.form === 'placeholder' || compare.form === 'fill' || compare.form === 'tiny';
+  // N5: the same-year check shows where the card compares or says the gap is time; never on a
+  // name-wide average, a held or tiny card, a negotiated price or Part B (decision 95).
+  const sameYear = SAME_YEAR_FORMS.has(compare.form) ? ctx.sameYear : null;
   const hold = (s) => (s && !s.missing ? missing(compare.lines[0].text, { suppressed: compare.form }) : s);
   const perNdcOut = withheld ? perNdc.map((x) => Object.freeze({ ...x, spread: hold(x.spread), alternate_spread: hold(x.alternate_spread) })) : perNdc;
   if (!spreadSummary.missing && withheld) {
@@ -4225,6 +4589,9 @@ export function summarizeProduct(rows, qty, opts = {}) {
     medicare_reason: kind === null ? medicareReason(perNdc, ctx) : null,
     // N7 (decision 92): the name's Part D total, or null; never in a pack, a unit or a multiple.
     partd_total: o.totals ? partDTotal(sorted, o.totals) : null,
+    // N5 (decision 95): the same-year check and the since-January line.
+    same_year: sameYear,
+    since_january: sinceJanuaryOf(sorted, o.sources, nadac, pack, quantity, unitWord),
     coinsurance: coins.length ? rangeOf(coins) : null,
     freshness_inputs: Object.freeze([...fresh.values()]),
     per_ndc: Object.freeze(perNdcOut),

@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { readData } from '../tools/site.mjs';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext } from '../src/core/rules.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, multipleNumber } from '../src/core/rules.js';
 import { citeNumber, asofView, bibtexEscape, bibtexKey, queryValue, nadacQueryUrl, fdaNdcUrl, partDRowUrl, datedLink, CANNOT_KEYS } from '../src/core/cite.js';
 import { nadacFileDate } from '../src/core/counter.js';
 import { say, SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE } from '../src/core/words.js';
@@ -158,12 +158,17 @@ test('ARIPIPRAZOLE 10 MG TABLET × 30: a state and a date in every sentence, the
   const s = card(byName.get(NAME), 30);
   const c = citeNumber(s, { build_id: BUILD, page_url: `${SITE_URL}drug/aripiprazole-10-mg-tablet/` });
   const asOf = nadacFileDate(s);
-  const [nadac, medicare, compare] = c.quote.lines;
-  assert.deepEqual(c.quote.lines.map((l) => l.key), ['cite.quote.nadac', 'cite.quote.partd', 'cite.quote.compare']);
+  const [nadac, medicare, compare, sameYear] = c.quote.lines;
+  // N5 (decision 95): the card shows the same-year multiple under its own, so the quote carries it too.
+  assert.deepEqual(c.quote.lines.map((l) => l.key), ['cite.quote.nadac', 'cite.quote.partd', 'cite.quote.compare', 'cite.quote.same_year']);
+  assert.ok(sameYear.text.includes(`${multipleNumber(s.same_year.record.value)} times NADAC in NADAC's file of ${s.same_year.mid_week}`), sameYear.text);
+  assert.ok(sameYear.text.endsWith(NOT_YOUR_PRICE), sameYear.text);
+  assert.doesNotMatch(sameYear.text, /×/);
   assert.ok(nadac.text.startsWith(`The average invoice price (NADAC) of ${NAME} is `), nadac.text);
   assert.ok(nadac.text.includes(`for 30 tablets (${s.pack.min.state}; CMS NADAC file of ${asOf}, effective ${s.nadac.min.effective_date}).`), nadac.text);
   const year = s.reference.range.min.period.slice(0, 4);
   assert.ok(medicare.text.includes(`in ${year}, one average over every strength and form`), medicare.text);
+  assert.ok(sameYear.text.startsWith(`In the same year, ${year}, `), sameYear.text);
   assert.ok(medicare.text.includes(`(${s.reference.range.min.state}; CMS Part D Spending by Drug, published ${s.reference.range.min.as_of_date})`), medicare.text);
   assert.ok(medicare.text.endsWith(NOT_YOUR_PRICE));
   assert.equal(s.compare.form, 'plain');
@@ -259,7 +264,7 @@ test('a product whose name carries TeX specials: the title is escaped, the dated
 // ---------------------------------------------------------------- every product
 
 test('every product: a state and a date, no multiple the card does not show, the honesty line, no banned phrase, links well-formed', () => {
-  const seen = { plain: 0, extreme: 0, mfp: 0, name_wide: 0, partb: 0, links: 0, placeholder: 0, fill: 0 };
+  const seen = { plain: 0, extreme: 0, mfp: 0, name_wide: 0, partb: 0, links: 0, placeholder: 0, fill: 0, same_year: 0 };
   for (const p of REAL) {
     const s = card(p);
     const c = citeNumber(s, { build_id: BUILD });
@@ -267,7 +272,20 @@ test('every product: a state and a date, no multiple the card does not show, the
     assert.match(first, /\((filed|published|derived|estimated); CMS NADAC file of 20\d\d-\d\d-\d\d, effective 20\d\d-\d\d-\d\d/, `${p.name}: ${first}`);
     const form = s.compare.form;
     if (form === 'plain') seen.plain += 1;
-    if (form !== 'plain') assert.doesNotMatch(c.quote.text + c.can.map((l) => l.text).join(' '), MULTIPLE, `${p.name} (${form}): no multiple`);
+    // N5 (decision 95): the same-year multiple is quoted where the card shows it (plain, extreme and
+    // time_gap), as the card's own number; any other multiple outside the plain form is not shown.
+    const sameLines = c.quote.lines.filter((l) => l.key === 'cite.quote.same_year');
+    if (s.same_year && !s.same_year.missing) {
+      seen.same_year += 1;
+      assert.ok(['plain', 'extreme', 'time_gap'].includes(form), `${p.name}: same year on ${form}`);
+      assert.equal(sameLines.length, 1, `${p.name}: one same-year line`);
+      assert.ok(sameLines[0].text.includes(`${multipleNumber(s.same_year.record.value)} times NADAC`), `${p.name}: the card's same-year multiple`);
+      assert.ok(sameLines[0].text.endsWith(NOT_YOUR_PRICE), `${p.name}: Medicare's price is not your price.`);
+    } else assert.equal(sameLines.length, 0, `${p.name}: no same-year line when the card shows none`);
+    if (form !== 'plain') {
+      const rest = c.quote.lines.filter((l) => l.key !== 'cite.quote.same_year').map((l) => l.text).join(' ');
+      assert.doesNotMatch(rest + c.can.map((l) => l.text).join(' '), MULTIPLE, `${p.name} (${form}): no multiple`);
+    }
     if (form === 'extreme') {
       seen.extreme += 1;
       assert.ok(c.quote.text.includes(`${EXTREME_HEADLINE}.`), `${p.name}: the extreme headline`);

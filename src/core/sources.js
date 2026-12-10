@@ -151,6 +151,22 @@ export const SOURCE_INFO = Object.freeze({
     // facts: sdud-03
     measures: say('method.source.mdrp.measures'),
   }),
+  // N5 (decision 95): NADAC's own file of Part D's data year, for the same-year check. It is as old
+  // as Part D's data year and is replaced with it, so its age counts from its last weekly file, the
+  // end of that year, with Part D's limit. No card shows a freshness chip for it: the check is about
+  // a past year by design (owner call 95-6).
+  nadac_same_year: Object.freeze({
+    id: 'nadac_same_year',
+    label: "CMS NADAC, Part D's data year",
+    publisher: 'Centers for Medicare & Medicaid Services, on data.medicaid.gov',
+    cadence: 'annual',
+    stale_after_days: 913,
+    age_from: 'as_of_date',
+    stale_note:
+      "This is NADAC's file of the year Part D's figures cover, read for the same-year check. It is replaced when Part D's next data year is published, about a year after this one, so it counts as stale when Part D's figure would: about 2.5 years (913 days) after its last weekly file.",
+    // facts: nadac-34
+    measures: say('method.source.nadac_same_year.measures'),
+  }),
 });
 
 /**

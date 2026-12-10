@@ -146,6 +146,9 @@ test('RULES: one entry per rule the page applies, all fields in plain words', ()
       'extreme-gap',
       'name-wide-average',
       'time-gap',
+      // N5 (decision 95): price over time, the same-year check and the since-January line
+      'same-year',
+      'since-january',
       'medicaid-fee-estimate',
       'what-you-paid',
       // N1 (decision 84): the generic row and its multiple

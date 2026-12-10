@@ -192,7 +192,10 @@ test('pageDoc: the page carries only the totals a card or the search shows, each
   assert.deepEqual(Object.keys(page), Object.keys(doc), 'every other part of the doc is the same object');
   // The rows are the page's own since decision 94 (without medicaid_use; tests/build.test.js checks
   // them); the rest is the same object. assert.ok, so a failure does not print 30,000 rows.
-  for (const k of Object.keys(doc)) if (k !== 'part_d_totals' && k !== 'rows') assert.ok(page[k] === doc[k], k);
+  // Since decision 95 sources is the page's own too: sources.nadac_same_year gains page_blocks (tests/build.test.js).
+  for (const k of Object.keys(doc)) if (k !== 'part_d_totals' && k !== 'rows' && k !== 'sources') assert.ok(page[k] === doc[k], k);
+  assert.deepEqual(Object.keys(page.sources), Object.keys(doc.sources));
+  for (const k of Object.keys(doc.sources)) if (k !== 'nadac_same_year') assert.ok(page.sources[k] === doc.sources[k], `sources.${k}`);
   assert.equal(page.rows.length, doc.rows.length);
   for (const [k, e] of Object.entries(kept)) {
     assert.deepEqual(Object.keys(e), ['spending'], k);

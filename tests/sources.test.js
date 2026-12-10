@@ -5,8 +5,9 @@ import { SOURCE_INFO, NADAC_EXPLANATION_CODES, NADAC_CARRIED_FORWARD_CODES, NADA
 import { say } from '../src/core/words.js';
 
 // Stage 2 adds the Medicare negotiated price file (F3) and the state Medicaid fee table (F4); N4
-// (decision 94) adds State Drug Utilization Data and the rebate program's unit types.
-const IDS = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp'];
+// (decision 94) adds State Drug Utilization Data and the rebate program's unit types; N5 (decision 95)
+// adds NADAC's own file of Part D's data year.
+const IDS = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp', 'nadac_same_year'];
 
 test('SOURCE_INFO covers every contract source with complete entries', () => {
   assert.deepEqual(Object.keys(SOURCE_INFO).sort(), [...IDS].sort());
@@ -40,6 +41,9 @@ test('stale thresholds', () => {
   assert.equal(SOURCE_INFO.sdud.stale_after_days, 242);
   assert.equal(SOURCE_INFO.sdud.cadence, 'quarterly');
   assert.equal(SOURCE_INFO.mdrp.stale_after_days, 183);
+  // N5 (decision 95): replaced with Part D's next data year, so stale when Part D's figure is.
+  assert.equal(SOURCE_INFO.nadac_same_year.stale_after_days, SOURCE_INFO.partd.stale_after_days);
+  assert.equal(SOURCE_INFO.nadac_same_year.cadence, 'annual');
 });
 
 // FX-03: NADAC is stale from 15 days and out of date past 60 (owner call: one constant each).
@@ -59,7 +63,8 @@ test('NADAC freshness tiers: stale after 14 days, out of date after 60', () => {
 test('age_from: NADAC file date, Part B quarter start, Part D data-year end', () => {
   assert.deepEqual(
     Object.fromEntries(Object.values(SOURCE_INFO).map((s) => [s.id, s.age_from])),
-    { nadac: 'as_of_date', fda_ndc: 'as_of_date', partd: 'period_end', asp_limits: 'period_start', asp_crosswalk: 'period_start', mfp: 'as_of_date', medicaid_fees: 'as_of_date', sdud: 'period_end', mdrp: 'as_of_date' },
+    // nadac_same_year (N5): its as-of date is its year's last weekly file, a week before Part D's year ends.
+    { nadac: 'as_of_date', fda_ndc: 'as_of_date', partd: 'period_end', asp_limits: 'period_start', asp_crosswalk: 'period_start', mfp: 'as_of_date', medicaid_fees: 'as_of_date', sdud: 'period_end', mdrp: 'as_of_date', nadac_same_year: 'as_of_date' },
   );
 });
 

@@ -19,7 +19,7 @@ import { formatNdc, isNdc11 } from './ndc.js';
 import { isIsoDate, parsePeriod } from './dates.js';
 import { hashFor, clipText } from './hash.js';
 import { safeHref } from './esc.js';
-import { partDName } from './rules.js';
+import { partDName, multipleNumber } from './rules.js';
 import { nadacFileDate } from './counter.js';
 import { NADAC_DATASETS, PARTD_API_DATASETS } from './sources.js';
 import { CITATION, SITE_URL } from './config.js';
@@ -406,6 +406,25 @@ export function citeNumber(s, opts = {}) {
   else if (s.reference && typeof s.reference.reason === 'string' && s.reference.reason) quote.push(line('reference.reason', s.reference.reason));
   const cq = compareQuote(s);
   if (cq) quote.push(cq);
+  // N5 (decision 95): the same-year multiple where the card shows it, after its lead when the card
+  // leads with it; a bare number, never "×".
+  const sy = s.same_year;
+  if (sy && !sy.missing) {
+    if (s.compare && s.compare.lead) quote.push(line('cite.quote.same_year.lead', say('cite.quote.same_year.lead')));
+    quote.push(
+      line(
+        'cite.quote.same_year',
+        say('cite.quote.same_year', {
+          pd_year: sy.pd_year,
+          unit_word: s.unit_words.word,
+          pd_unit: formatUnitPrice(sy.partd.value),
+          multiple: multipleNumber(sy.record.value),
+          mid_week: sy.mid_week,
+          nadac_unit: formatUnitPrice(sy.nadac.value),
+        }),
+      ),
+    );
+  }
   // N7 (decision 92): the name's Part D total, as a sentence with its state and the line that it is
   // not your price; never an amount for the quantity, never in a multiple.
   const t = s.partd_total;
