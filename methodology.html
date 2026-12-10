@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-JluUAnsQYQasqXjaHUkgqye3+sw0akACF0Lhvm5HinM=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;sha256-AzEsL+AbMYX5bun+3tBq4UfFe0U+fmP+ku9GetGeiS4=&#39;; font-src data:; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -896,6 +896,32 @@ html[data-ready="error"] .try {
 .caveat {
   margin: 6px 0 0;
   font-size: 0.875rem;
+}
+
+/* The same-year check (N5, decision 95): under the comparison's first line, one paragraph with its
+   chip and "Medicare's price is not your price.", then its source line. */
+.same-year {
+  margin: 6px 0 0;
+}
+
+.same-line {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.same-k {
+  font-weight: 600;
+}
+
+/* The since-January line (N5): two filed NADAC figures, set like a note. */
+.fig-since {
+  border-top: 1px solid var(--rule);
+}
+
+.since-line {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .input-date {
@@ -2381,7 +2407,7 @@ pre.cite-bibtex {
 <dt id="state-estimated"><span class="chip chip-estimated">estimated</span></dt>
 <dd>Inferred, with the reason recorded.</dd>
 </dl>
-<p>In this build all 182,327 records in data/drugs.json are filed: each is a number printed in a government file. The numbers the page calculates from them, such as a Part B price per NADAC unit, a comparison or the NADAC + median Medicaid fee estimate, are derived or estimated: every one of the 19,843 comparisons on cards is estimated, for the reasons in <a href="#rules">the rules</a>. A pack total is the exception: multiplying a price by your quantity is arithmetic, so the total keeps the state of the price it multiplies.</p>
+<p>In this build all 204,987 records in data/drugs.json are filed: each is a number printed in a government file. The numbers the page calculates from them, such as a Part B price per NADAC unit, a comparison or the NADAC + median Medicaid fee estimate, are derived or estimated: every one of the 19,843 comparisons on cards is estimated, for the reasons in <a href="#rules">the rules</a>. A pack total is the exception: multiplying a price by your quantity is arithmetic, so the total keeps the state of the price it multiplies.</p>
 <h3 id="example">An example from this build</h3>
 <p>ARIPIPRAZOLE 10 MG TABLET, 31 NDCs:</p>
 <dl class="example">
@@ -2463,6 +2489,16 @@ pre.cite-bibtex {
 <p>A Part D figure is a past year&#39;s. When any NDC of a product, or the product&#39;s weekly middle NADAC, moved threefold or more across the weekly files of the current NADAC year, the card shows both figures and no multiple, with the lowest and highest weekly values and their dates. It never says why a price moved. This test sees only the current year&#39;s files, so every Part D sentence also names both years.</p>
 <p class="formula">Formula: <code>no multiple against Part D when any NDC’s highest weekly NADAC ÷ its lowest, or the product’s weekly lower-median NADAC’s highest ÷ lowest, is ≥ 3 across the current NADAC year’s weekly files</code></p>
 <p>In this build 39 products meet the rule, and 14 cards show no multiple because of it once the quantity is set.</p>
+</section>
+<section id="same-year" class="rule-entry">
+<h3>The same-year check</h3>
+<p>A Part D figure is one calendar year&#39;s average, and the card&#39;s NADAC is from this year&#39;s file, so part of a gap between them can be time. The same-year check divides Part D&#39;s average per unit for its data year by NADAC in one weekly file of NADAC&#39;s own file of that year: the first weekly file on or after 1 July, standing in for the whole year. Of the product&#39;s NDCs priced in that file in today&#39;s unit, it takes the lower middle value, as filed. It is an estimate: one file is not the year&#39;s average, Part D still averages every strength and form under its name, and it still counts the dispensing fee, sales tax and the patient&#39;s share, before rebates. It shows under the comparison on a Part D card that compares, and on a card that shows no multiple because NADAC moved a lot this year. It never shows against a negotiated price, for a Part D average that does not fit the name&#39;s products, for a total under a cent, or before the reader sets the amount on a card that starts at a stand-in. When the two multiples are more than 1.25 times apart and the same-year one is much nearer 1, a card that compares leads with “Most of this gap is time.” It never says why a price moved.</p>
+<p class="formula">Formula: <code>same-year multiple = Part D’s average per unit for its data year ÷ the lower middle NADAC per unit of the product’s NDCs in NADAC’s weekly file of that year on or after 1 July, as filed; estimated; “Most of this gap is time.” leads a plain comparison when the two multiples are more than 1.25 times apart and |ln(same-year multiple)| ≤ |ln(the card’s multiple)| ÷ 2</code></p>
+</section>
+<section id="since-january" class="rule-entry">
+<h3>Since January</h3>
+<p>When a product&#39;s NADAC moved by a quarter or more across this year&#39;s weekly NADAC files (in each file, the lower middle of its NDCs&#39; values; the highest of those is 1.25 times the lowest or more), the card adds the product&#39;s NADAC in the year&#39;s first weekly file next to today&#39;s, both as filed, for the amount shown. It shows only when every NDC of the product in that first file had the same value there, the card has one NADAC price today, and the two differ. It gives the dates of both files and nothing else: it never says why a price moved, and the NDCs under a product can change from one weekly file to the next. The static drug pages draw every weekly value of the year and list each one in a table.</p>
+<p class="formula">Formula: <code>shown when the highest ÷ the lowest of the product’s weekly lower-middle NADAC across the year’s weekly files ≥ 1.25, every NDC of the product in the year’s first weekly file had one value there, the card has one NADAC price today and the two differ; from = that value × the quantity, to = today’s × the quantity, each rounded half-up to the cent (per unit when there is no quantity)</code></p>
 </section>
 <section id="medicaid-fee-estimate" class="rule-entry">
 <h3>NADAC plus the median Medicaid dispensing fee</h3>
@@ -2793,6 +2829,29 @@ pre.cite-bibtex {
 </tbody>
 </table>
 </section>
+<section id="source-nadac_same_year" class="source">
+<h3>CMS NADAC, Part D&#39;s data year</h3>
+<p>NADAC&#39;s own file of Part D&#39;s data year: every weekly file of that year, of which the same-year check reads one, the first on or after 1 July.</p>
+<p>The same-year check reads NADAC&#39;s own file of the year Part D&#39;s figures cover, 2024: CMS keeps one file per calendar year holding every weekly file of that year, 52 of them from 2024-01-03 to 2024-12-25. OpenBill reads the first weekly file on or after 1 July, 2024-07-03, and each NDC&#39;s value in it as filed. One file stands in for the year: over the 19,799 NDCs priced in their current unit in every weekly file of 2024, the value in the file of 2024-07-03 differs from the mean of all 52 by 5.3% at the median and 14.3% at the 90th percentile. The weekly file replaces the whole list each week, so an NDC priced today may not be in that file, and then the product has no same-year figure.</p>
+<table class="source-facts">
+<tbody>
+<tr><th scope="row">Dataset</th><td>NADAC (National Average Drug Acquisition Cost) 2024 (the year of Part D&#39;s data)</td></tr>
+<tr><th scope="row">Published by</th><td>Centers for Medicare &amp; Medicaid Services, on data.medicaid.gov</td></tr>
+<tr><th scope="row">Publisher in the file’s metadata</th><td>data.medicaid.gov</td></tr>
+<tr><th scope="row">Dataset page</th><td><a href="https://data.medicaid.gov/dataset/99315a95-37ac-4eee-946a-3c523b4c481e">data.medicaid.gov</a></td></tr>
+<tr><th scope="row">File</th><td>nadac-<wbr>national-<wbr>average-<wbr>drug-<wbr>acquisition-<wbr>cost-<wbr>12-<wbr>25-<wbr>2024.<wbr>csv (129,680,716 bytes)</td></tr>
+<tr><th scope="row">sha256</th><td><code>f9ed76c6c404…</code></td></tr>
+<tr><th scope="row">Period</th><td>none: not period data</td></tr>
+<tr><th scope="row">File date (as of)</th><td>2024-12-25</td></tr>
+<tr><th scope="row">Retrieved (UTC)</th><td>2026-12-09</td></tr>
+<tr><th scope="row">New file</th><td>once a year</td></tr>
+<tr><th scope="row">Stale after</th><td>913 days, counted from the file date. This is NADAC&#39;s file of the year Part D&#39;s figures cover, read for the same-year check. It is replaced when Part D&#39;s next data year is published, about a year after this one, so it counts as stale when Part D&#39;s figure would: about 2.5 years (913 days) after its last weekly file.</td></tr>
+<tr><th scope="row">Licence</th><td><a href="https://www.usa.gov/publicdomain/label/1.0/">www.<wbr>usa.<wbr>gov/<wbr>publicdomain/<wbr>label/<wbr>1.<wbr>0/</a></td></tr>
+<tr><th scope="row">Weekly files in the download</th><td>52; OpenBill uses the one of 2024-07-03, the first on or after 1 July</td></tr>
+<tr><th scope="row">One file for the year</th><td>over 19,799 NDCs priced in every weekly file, the file of 2024-07-03 differs from the mean of all of them by 5.3% at the median and 14.3% at the 90th percentile</td></tr>
+</tbody>
+</table>
+</section>
 
 </section>
 <section id="joins">
@@ -2908,7 +2967,7 @@ node build.js
 node build.js --check
 node --test</code></pre>
 <p>fetch_all.py downloads every source into tools/cache/ and records each file’s sha256; with --offline it only checks the files already there. build_drugs.py reads the cache, never the network, and writes data/drugs.json. build.js writes openbill.html, this page and docs/DATA-QUALITY.md. Nothing generated contains a build time, so the same files give the same bytes. build.js --check fails if a generated file is out of date, and node --test runs the unit, data, spot-check, quality and link tests.</p>
-<p>Government sites replace their files. To reproduce these exact numbers, your 9 source files must have the sha256 values listed under <a href="#sources">sources</a>. A newer file gives newer numbers; that is a data refresh, not a mismatch.</p>
+<p>Government sites replace their files. To reproduce these exact numbers, your 10 source files must have the sha256 values listed under <a href="#sources">sources</a>. A newer file gives newer numbers; that is a data refresh, not a mismatch.</p>
 </section>
 <section id="report">
 <h2>Report a wrong number</h2>
@@ -2933,6 +2992,7 @@ node --test</code></pre>
 <li><a href="https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources" rel="noopener">CMS state Medicaid reimbursement table</a> <span class="mono">medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf · as of 2026-10-22 · retrieved 2026-11-08</span></li>
 <li><a href="https://data.medicaid.gov/dataset/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3" rel="noopener">CMS State Drug Utilization Data</a> <span class="mono">sdud-national-2025q3-2026q2.csv · period 2025-07-01 to 2026-06-30 · as of 2026-11-24 · retrieved 2026-12-09</span></li>
 <li><a href="https://data.medicaid.gov/dataset/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a" rel="noopener">CMS Medicaid Drug Rebate Program product data</a> <span class="mono">mdrp-unit-types-2025q1-2026q3.csv · as of 2026-11-09 · retrieved 2026-12-09</span></li>
+<li><a href="https://data.medicaid.gov/dataset/99315a95-37ac-4eee-946a-3c523b4c481e" rel="noopener">CMS NADAC</a> <span class="mono">nadac-national-average-drug-acquisition-cost-12-25-2024.csv · as of 2024-12-25 · retrieved 2026-12-09</span></li>
 </ul>
 <ul class="footer-links">
 <li><a href="openbill.html">Back to OpenBill</a></li>
@@ -2942,7 +3002,7 @@ node --test</code></pre>
 <li><a href="https://destinjones.github.io/openbill/drugs/a/">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="https://destinjones.github.io/openbill/help/">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
-<p class="mono build-line">build 107fd0a164c0</p>
+<p class="mono build-line">build 3b00fa191cea</p>
 </footer>
 </body>
 </html>

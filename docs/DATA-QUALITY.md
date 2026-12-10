@@ -26,8 +26,8 @@ The figures are recomputed from the rows and tables of `data/drugs.json`, and Me
 | --- | --- |
 | rows (one per NDC in the newest NADAC week) | 30,157 |
 | products (rows grouped by NADAC description) | 5,950 |
-| records (each shared table record counted once) | 182,327 |
-| records by state | filed 182,327, published 0, derived 0, estimated 0 |
+| records (each shared table record counted once) | 204,987 |
+| records by state | filed 204,987, published 0, derived 0, estimated 0 |
 | rows by state (the state of the row’s NADAC price) | filed 30,157, published 0, derived 0, estimated 0 |
 | records failing `validateRecord()` | 0 |
 | Part D names in `part_d_names` | 1,558 |
@@ -298,6 +298,7 @@ Each source file, and its age on the day it was retrieved (the build reads no cl
 | `medicaid_fees` | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` | `37228fa0e1ae` | none | 2026-10-22 | 2026-11-08 | 17 days from the file date (2026-10-22) | 183 days |
 | `sdud` | `sdud-national-2025q3-2026q2.csv` | `6b5fcc1536d5` | 2025-07-01/2026-06-30 | 2026-11-24 | 2026-12-09 | 162 days from the end of the data year (2026-06-30) | 242 days |
 | `mdrp` | `mdrp-unit-types-2025q1-2026q3.csv` | `e96f69c9cf3c` | none | 2026-11-09 | 2026-12-09 | 30 days from the file date (2026-11-09) | 183 days |
+| `nadac_same_year` | `nadac-national-average-drug-acquisition-cost-12-25-2024.csv` | `f9ed76c6c404` | none | 2024-12-25 | 2026-12-09 | 714 days from the file date (2024-12-25) | 913 days |
 
 NADAC effective dates on the rows run from 2025-12-17 to 2026-12-02. A row’s effective date is the date its NADAC took effect; every row comes from the file as of 2026-12-02.
 
@@ -374,9 +375,9 @@ CI fails when a floor fails (`tests/quality.test.js`).
 | floor | result | detail |
 | --- | --- | --- |
 | At least 70% of rows are filed | PASS | 30,157 of 30,157 rows (100.0%) are filed; the floor is 70%. |
-| Every source has an https source\_url | PASS | All 9 sources have one. |
-| Every record has a source\_url | PASS | All 182,327 records have an https:// or methodology.html# source\_url. |
-| No usd record is 0 or less | PASS | All 124,210 usd records are above 0. |
+| Every source has an https source\_url | PASS | All 10 sources have one. |
+| Every record has a source\_url | PASS | All 204,987 records have an https:// or methodology.html# source\_url. |
+| No usd record is 0 or less | PASS | All 146,870 usd records are above 0. |
 | No card shows a multiple on a placeholder quantity or at Medicaid’s average fill | PASS | 188 cards start on a placeholder quantity; 0 of them show a multiple. 982 cards start at Medicaid’s average fill; 0 of them show a multiple. |
 | Every Part D comparison names its data year | PASS | Every Part D comparison, with the quantity set, names the year of its figure. |
 | Every card with no Medicare figure says why | PASS | All 2,492 cards with no Medicare figure give their reason line. |
