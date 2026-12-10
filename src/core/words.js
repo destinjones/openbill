@@ -551,6 +551,8 @@ export const SLOTS = Object.freeze({
   "search.absent.scope": slot("One reason a drug can be missing: CMS surveys retail pharmacies only, not closed-door or specialty pharmacies that fill mainly by mail.", 140),
   // FX-09; facts: none (no factual claim)
   "search.absent.report": slot("Tell us it is missing (needs a free GitHub account)", 60),
+  // W21 (decision 97): what "Wrong? Tell us" asks of a reader before they press it; facts: none (no factual claim)
+  "report.note": slot("Opens a GitHub issue: it needs a free GitHub account, and anyone can read it.", 80),
   // FX-09, F3; facts: mfp-33
   "search.mfp_no_nadac": slot("{name} has a Medicare negotiated price for {mfp_year}, but the NADAC file has no average invoice price to set beside it.", 140),
   // N7 (decision 92): under search.absent, the total of the FDA name searched for; facts: pd-01, pd-02, pd-03, pd-15
@@ -722,10 +724,24 @@ export const SLOTS = Object.freeze({
   "static.weekly.source": slot("Every week is from one file: CMS NADAC, {file}, retrieved {retrieved}.", 200),
   // F1; facts: none (no factual claim)
   "class.h2.list": slot("The products, with their average invoice price per unit", 70),
-  // F1; facts: nadac-25
-  "jsonld.nadac": slot("CMS NADAC, the average of retail pharmacies' invoice prices, file {file_date}, effective {eff}, {state}", null),
+  // F1, SITE-24 (decision 97: the file and the day it was retrieved); facts: nadac-25
+  "jsonld.nadac": slot("CMS NADAC, the average of retail pharmacies' invoice prices, file {file_date} ({source_file}, retrieved {retrieved}), effective {eff}, {state}", null),
   // FX-06; facts: pd-04, pd-20
   "jsonld.partd": slot("Medicare Part D gross cost per unit, {pd_year}, across every strength and form sold under “{partd_names}”, before rebates, not specific to these NDCs; Medicare's price is not your price", null, M),
+  // SITE-16 (decision 97); facts: nadac-25
+  "index.az.title": slot("Drugs A–Z: {n_az} products, average invoice prices", 60),
+  // SITE-16 (decision 97); facts: nadac-25
+  "index.az.lede": slot("{n_az} products in the NADAC file of {nadac_asof}, named as NADAC names them, on a page for each first letter. {k_az} of them have a Medicare figure on OpenBill.", null),
+  // SITE-16 (decision 97); facts: none (no factual claim)
+  "index.class.title": slot("Drug classes: {n_classes} FDA pharmacologic classes", 60),
+  // SITE-16 (decision 97); facts: nadac-25 (FDA's classes as the class pages word them, decision 41)
+  "index.class.meta": slot("{n_classes} FDA drug classes, each with its products' average invoice price (NADAC, {nadac_asof}) and any Medicare figure. Medicare's price is not your price.", 160, M),
+  // SITE-16 (decision 97); facts: nadac-25 (FDA's classes as the class pages word them, decision 41)
+  "index.class.lede": slot("The Established Pharmacologic Classes (EPC) that the FDA NDC Directory gives the products in the NADAC file of {nadac_asof}. A product can be in more than one class; {n_unclassed} products have none. Being in one class means FDA describes the drugs' pharmacology the same way, not that one can replace another.", null),
+  // SITE-16 (decision 97); facts: none (no factual claim)
+  "index.class.link": slot("Browse by drug class (FDA)", 40),
+  // J18, SITE-16 (decision 97); facts: none (no factual claim)
+  "index.search": slot("Search all drugs", 30),
   // F1; facts: none (no factual claim)
   "class.title": slot("{class_name}: {n_class} products, average invoice prices", 70),
   // F1; facts: nadac-25
@@ -742,8 +758,12 @@ export const SLOTS = Object.freeze({
   "og.alt.medicare_unknown": slot("Medicare figure: we don't know yet", 60),
   // F1, FX-06; facts: nadac-25
   "og.page_alt": slot("OpenBill: average invoice prices (NADAC) and Medicare's figures for US drugs, with a source and date on every number. Medicare's price is not your price.", 200, M),
-  // F1, FX-06, F4; facts: none (no factual claim)
-  "og.image_alt_site": slot("OpenBill preview card for the showcase product: the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate, each with its state and source date. Medicare's price is not your price.", null, M),
+  // F1, FX-06, F4, SITE-22 (decision 97: the site's card shows no drug's figures); facts: none (no factual claim)
+  "og.image_alt_site": slot("OpenBill preview card: public US drug price figures, each with its source and date, for the average invoice price (NADAC), a Medicare figure and the NADAC + median Medicaid fee estimate. No drug's price is on it. Medicare's price is not your price.", null, M),
+  // SITE-22 (decision 97); facts: none (no factual claim)
+  "og.site_head": slot("Public US drug price figures, each with its source and date", 70),
+  // SITE-22 (decision 97); facts: nadac-25, pd-01, mcd-25
+  "og.site_sub": slot("{n_products} drug products in the NADAC file of {nadac_asof}: the average invoice price (NADAC), a Medicare figure where CMS has one, and the NADAC + median Medicaid fee estimate.", 200),
   // F1; facts: none (no factual claim)
   "og.site": slot("OpenBill: public US drug price figures, each with its source and date. Medicare's price is not your price.", 160, M),
   // FX-03; facts: nadac-14

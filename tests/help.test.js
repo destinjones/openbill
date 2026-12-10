@@ -30,6 +30,7 @@ import {
 } from '../src/core/help.js';
 import { validateRecord } from '../src/core/provenance.js';
 import { NOT_YOUR_PRICE } from '../src/core/words.js';
+import { FAVICON } from '../src/core/config.js';
 import { parsePeriod } from '../src/core/dates.js';
 import { readData } from '../tools/site.mjs';
 import { buildModel, SITE_CSP, TITLE_TARGET, META_MAX } from '../src/build/drugpage.js';
@@ -330,7 +331,7 @@ test('the help page: no script at all, the site CSP, no inline style, no form or
 test('the help page: every link is in the site, on a government host, or a verified phone number', () => {
   const tels = [];
   for (const href of hrefsOf(page.html)) {
-    if (href === 'data:,') continue;
+    if (href === FAVICON) continue; // the site's icon, inline (SITE-03, decision 97)
     if (href.startsWith('tel:')) {
       tels.push(href.slice(4));
       continue;

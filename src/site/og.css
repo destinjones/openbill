@@ -186,6 +186,19 @@ body {
   white-space: nowrap;
 }
 
+.site-sub {
+  margin: 22px 0 0;
+  font-size: 32px;
+  line-height: 1.3;
+}
+
+/* The site's card has no rows: its foot sits at the bottom (SITE-22, decision 97). */
+.og-site .foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #1b1b19;
+}
+
 .foot {
   display: flex;
   justify-content: space-between;

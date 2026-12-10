@@ -23,10 +23,11 @@ import { citeNumber } from '../src/core/cite.js';
 import { listView } from '../src/core/list.js';
 import { parseHash } from '../src/core/hash.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
-import { siblings, classStanding, SIBLING_LIMIT, genericOption } from '../src/core/related.js';
+import { siblings, classStanding, SIBLING_LIMIT, genericOption, cmpNatural } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
-import { SITE_URL, OFFLINE_WORKER, MANIFEST_FILE } from '../src/core/config.js';
+import { SITE_URL, OFFLINE_WORKER, MANIFEST_FILE, FAVICON } from '../src/core/config.js';
 import { isInsulin, insulinView, INSULIN_LINE } from '../src/core/help.js';
+import { ldProblems } from './schemaorg.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, 'fixtures', 'drugs.v3.sample.json');
@@ -268,7 +269,7 @@ const knownClassSlugs = () => new Set(site.model.classSlugs.values());
 
 /** A link resolves to a file in the built site, or is a well-formed link to a page of the full site. */
 function checkLink(fromRel, href) {
-  if (href === 'data:,') return; // <link rel="icon" href="data:,">: no favicon request
+  if (href === FAVICON) return; // <link rel="icon">: the site's icon, inline (SITE-03, decision 97)
   // The help page's phone numbers (decision 79): a US number or the 711 relay, nothing else.
   if (href.startsWith('tel:')) {
     assert.equal(fromRel, 'help/index.html', `${fromRel}: a phone link off the help page`);
@@ -688,6 +689,8 @@ test('every drug page: "Add to my list" links to the app with the page’s drug 
   assert.match(print, /\.print-sheet \{\s*display: block;/);
   assert.match(print, /main > :not\(\.page-title\)/);
   assert.match(print, /@page list-sheet \{\s*size: letter;/);
+  // FX-17 (decision 97): on paper, every static page leaves off the links that only move around the site.
+  assert.match(print, /^\s*\.skip,\s*\.crumbs,\s*\.letters,\s*\.jump,\s*\.footer-links \{\s*display: none;/m);
 });
 
 // N2 (decision 85): the card's ladder without the reader's row, core's rows in core's order, and a
@@ -916,13 +919,28 @@ const MEDICARE_SHOWN = /\$[\d,]+\.\d+(?: per [a-z ()]+)? (?:filed|published|deri
 function renderEveryPage() {
   if (!everyPage) {
     everyPage = site.model.products.map((p) => {
-      const { html } = renderDrugPage(site.model, p);
+      const { html, description, facts } = renderDrugPage(site.model, p);
       const body = textOf(html.slice(html.indexOf('<body>')));
-      return { name: p.name, shingles: pageShingles(html), medicare: MEDICARE_SHOWN.test(body), notYours: body.includes(NOT_YOUR_PRICE), sibling: /<h2 id="h-siblings">/.test(html) };
+      return { name: p.name, shingles: pageShingles(html), medicare: MEDICARE_SHOWN.test(body), notYours: body.includes(NOT_YOUR_PRICE), sibling: /<h2 id="h-siblings">/.test(html), description, ownMedicare: !facts.medicare.missing };
     });
   }
   return everyPage;
 }
+
+// SITE-06 (stage 2, PR #11; checked on every page in decision 97): the audit found the required line
+// past character 160 of all 3,255 descriptions that carried a Medicare figure, where a search result
+// cuts it. Every page whose own product has a Medicare figure says it within the first 160.
+test('every drug page with a Medicare figure says Medicare’s price is not your price within the first 160 characters of its description', () => {
+  const all = renderEveryPage();
+  const own = all.filter((x) => x.ownMedicare);
+  assert.ok(own.length > 3000, `${own.length} pages have their own Medicare figure`);
+  const late = own.filter((x) => {
+    const at = [...x.description].join('').indexOf(NOT_YOUR_PRICE);
+    return at < 0 || [...x.description.slice(0, at + NOT_YOUR_PRICE.length)].length > 160;
+  });
+  assert.deepEqual(late.map((x) => `${x.name}: ${x.description}`).slice(0, 5), [], `${late.length} descriptions without the line in their first 160 characters`);
+  assert.deepEqual(all.filter((x) => [...x.description].length > META_MAX).map((x) => x.name).slice(0, 5), [], `no description over ${META_MAX}`);
+});
 
 // Review C3: 991 pages (976 by the review's pattern) whose own product has no Medicare figure
 // showed a sibling's in the "Other strengths, forms and brands" table, and only their <head> said
@@ -949,25 +967,45 @@ test('unique prose: every drug page, rendered from the real data, clears the flo
   assert.ok(r.specific.p10 >= 95, `10th percentile page-specific words ${r.specific.p10}`);
 });
 
-test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPage when it has questions; its numbers equal the page’s', () => {
+// SITE-04 (decision 97, amending 42): schema.org's Drug has no cost property, so the page is a
+// WebPage whose mainEntity is the Drug and which mentions the DrugCost items; the shape is checked
+// type by type and property by property (tests/schemaorg.js).
+test('every drug page: JSON-LD parses; WebPage about the Drug, mentioning DrugCost, BreadcrumbList, FAQPage when it has questions; its numbers equal the page’s', () => {
   for (const [name, { rel, html }] of pages) {
     const ld = JSON.parse(jsonLd(html)[0][2]);
     assert.equal(ld['@context'], 'https://schema.org');
+    assert.deepEqual(ldProblems(ld), [], `${rel}: JSON-LD shape`);
     const types = ld['@graph'].map((x) => x['@type']);
     const hasFaq = html.includes('id="h-faq"');
-    assert.deepEqual(types, hasFaq ? ['BreadcrumbList', 'Drug', 'FAQPage'] : ['BreadcrumbList', 'Drug'], rel);
-    const [crumbs, drug, faq = { mainEntity: [] }] = ld['@graph'];
+    assert.deepEqual(types, hasFaq ? ['WebPage', 'BreadcrumbList', 'Drug', 'FAQPage'] : ['WebPage', 'BreadcrumbList', 'Drug'], rel);
+    const [webPage, crumbs, drug, faq = { mainEntity: [] }] = ld['@graph'];
     const slug = site.model.slugs.get(name);
-    assert.equal(crumbs.itemListElement.at(-1).item, `${SITE_URL}drug/${slug}/`);
+    const canonical = `${SITE_URL}drug/${slug}/`;
+    assert.equal(webPage['@id'], canonical);
+    assert.equal(webPage.url, canonical);
+    assert.equal(webPage.name, unesc(/<title>([^<]*)<\/title>/.exec(html)[1]), `${rel}: the WebPage's name is the page's title`);
+    assert.equal(webPage.description, meta(html, 'name', 'description'), `${rel}: and its description the page's`);
+    assert.deepEqual(webPage.mainEntity, { '@id': `${canonical}#drug` });
+    assert.equal(drug['@id'], `${canonical}#drug`);
+    assert.deepEqual(webPage.breadcrumb, { '@id': crumbs['@id'] });
+    assert.equal(webPage.isPartOf.url, SITE_URL);
+    assert.equal(webPage.dateModified, site.dates.pages, `${rel}: dateModified is the sitemap's lastmod`);
+    assert.ok(html.includes(`Page updated ${site.dates.pages}.`), `${rel}: and the page says it`);
+    assert.ok(!('cost' in drug), `${rel}: no Drug.cost, which schema.org does not have`);
+    assert.equal(crumbs.itemListElement.at(-1).item, canonical);
     assert.equal(crumbs.itemListElement[1].item, `${SITE_URL}drugs/${letterOf(name)}/`);
     assert.equal(drug.name, name);
     const text = textOf(html.slice(html.indexOf('<body>')));
     const s = sum(site.model.byName.get(name));
-    assert.ok(Array.isArray(drug.cost) && drug.cost.length >= 1, `${rel}: DrugCost entries`);
-    for (const c of drug.cost) {
+    const costs = webPage.mentions;
+    assert.ok(Array.isArray(costs) && costs.length >= 1, `${rel}: DrugCost entries`);
+    for (const c of costs) {
       assert.equal(c['@type'], 'DrugCost');
       assert.equal(c.costCurrency, 'USD');
       assert.ok(typeof c.costOrigin === 'string' && c.costOrigin.length > 20, `${rel}: costOrigin`);
+      // SITE-24: every figure's origin names the file it was read from and the day it was retrieved.
+      assert.match(c.costOrigin, /\.(csv|xlsx?|zip|json|txt)\b.*retrieved \d{4}-\d{2}-\d{2}/, `${rel}: costOrigin names its file and retrieved date: ${c.costOrigin}`);
+      if (c.costCategory !== undefined) assert.equal(c.costCategory, 'https://schema.org/ReimbursementCap', `${rel}: a Medicare limit is a reimbursement cap`);
       assert.ok(!/Offer|PriceSpecification/.test(JSON.stringify(c)), `${rel}: not an offer`);
       const n = c.costPerUnit;
       assert.ok(typeof n === 'number' || n === '<$0.01', `${rel}: costPerUnit ${n}`);
@@ -976,12 +1014,12 @@ test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPa
     const nadacMin = Number(formatUnitPrice(s.nadac_by_unit[0].range.min.value).slice(1).replace(/,/g, ''));
     // jsonld.nadac: CMS NADAC, its file by date, the price's effective date and its state.
     const nadacRec = s.nadac_by_unit[0].range.min;
-    const nadacOrigin = say('jsonld.nadac', { file_date: nadacRec.as_of_date || nadacRec.effective_date, eff: nadacRec.effective_date, state: nadacRec.state });
-    assert.ok(drug.cost.some((c) => c.costPerUnit === nadacMin && c.costOrigin.endsWith(nadacOrigin)), `${rel}: NADAC cost names its file: ${nadacOrigin}`);
-    if (!miss(s.pack)) assert.ok(drug.cost.some((c) => formatMoney(c.costPerUnit) === formatMoney(s.pack.min.value)), `${rel}: pack total in JSON-LD`);
+    const nadacOrigin = say('jsonld.nadac', { file_date: nadacRec.as_of_date || nadacRec.effective_date, eff: nadacRec.effective_date, state: nadacRec.state, source_file: nadacRec.source_file, retrieved: nadacRec.retrieved_date });
+    assert.ok(costs.some((c) => c.costPerUnit === nadacMin && c.costOrigin.endsWith(nadacOrigin)), `${rel}: NADAC cost names its file: ${nadacOrigin}`);
+    if (!miss(s.pack)) assert.ok(costs.some((c) => formatMoney(c.costPerUnit) === formatMoney(s.pack.min.value)), `${rel}: pack total in JSON-LD`);
     if (!miss(s.reference)) {
       const refMin = Number(formatUnitPrice(s.reference.range.min.value, s.reference.kind === 'mfp' ? 6 : undefined).slice(1).replace(/,/g, ''));
-      const c = drug.cost.find((x) => x.costPerUnit === refMin && /Medicare/.test(x.costOrigin));
+      const c = costs.find((x) => x.costPerUnit === refMin && /Medicare/.test(x.costOrigin));
       assert.ok(c, `${rel}: Medicare cost`);
       // Its period as its own slot words it: Part D's data year (jsonld.partd), Part B's quarter,
       // a negotiated price's dates in force.
@@ -989,7 +1027,7 @@ test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPa
       if (s.reference.kind === 'part_d') assert.ok(c.costOrigin.startsWith(`Medicare Part D gross cost per unit, ${pr.slice(0, 4)}, `), `${rel}: Part D cost carries its year`);
       else if (s.reference.kind === 'mfp' && pr) assert.ok(c.costOrigin.includes(pr.replace('/', ' to ')), `${rel}: Medicare cost carries its period`);
       assert.ok(c.costOrigin.includes(NOT_YOUR_PRICE.replace(/\.$/, '')), `${rel}: Medicare cost says it is not your price`);
-    } else assert.ok(!drug.cost.some((c) => /Medicare/.test(c.costOrigin)), `${rel}: no Medicare cost when unknown`);
+    } else assert.ok(!costs.some((c) => /Medicare/.test(c.costOrigin)), `${rel}: no Medicare cost when unknown`);
     assert.equal(faq.mainEntity.length > 0, hasFaq, `${rel}: FAQ`);
     const dds = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((m) => [unesc(m[1]), unesc(m[2])]);
     assert.deepEqual(
@@ -1006,7 +1044,11 @@ test('every static page’s footer says who runs OpenBill (W20, SITE-17)', () =>
   const all = [];
   for (const { rel, html } of pages.values()) all.push([rel, html]);
   for (const dir of ['class', 'drugs']) {
-    for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
+    // Each class and letter page, and the folder's own index (SITE-16, decision 97).
+    for (const ent of fs.readdirSync(path.join(site.out, dir))) {
+      const rel = ent === 'index.html' ? `${dir}/index.html` : `${dir}/${ent}/index.html`;
+      all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
+    }
   }
   for (const rel of ['help/index.html', 'press/index.html']) {
     if (fs.existsSync(path.join(site.out, rel))) all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
@@ -1024,7 +1066,11 @@ test('every link on every page resolves in the built site or is a well-formed li
   const all = [];
   for (const { rel, html } of pages.values()) all.push([rel, html]);
   for (const dir of ['class', 'drugs']) {
-    for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
+    // Each class and letter page, and the folder's own index (SITE-16, decision 97).
+    for (const ent of fs.readdirSync(path.join(site.out, dir))) {
+      const rel = ent === 'index.html' ? `${dir}/index.html` : `${dir}/${ent}/index.html`;
+      all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
+    }
   }
   all.push(['help/index.html', fs.readFileSync(path.join(site.out, 'help', 'index.html'), 'utf8')]);
   let n = 0;
@@ -1051,14 +1097,71 @@ test('class and A–Z pages: complete, counted, with CSP and canonical', () => {
     assert.ok(html.includes(`<link rel="canonical" href="${SITE_URL}class/${site.model.classSlugs.get(key)}/">`), rel);
     assert.equal((html.match(/<li><a href="\.\.\/\.\.\/drug\//g) || []).length, list.length, `${rel}: lists every product`);
     assert.match(html, /data-prov="list">Prices per unit: CMS NADAC · /, `${rel}: source line for the prices`);
-    JSON.parse(jsonLd(html)[0][2]);
+    const ld = JSON.parse(jsonLd(html)[0][2]);
+    assert.deepEqual(ldProblems(ld), [], `${rel}: JSON-LD shape`);
+    assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['CollectionPage', 'BreadcrumbList', 'DrugClass'], rel);
+    assert.deepEqual(ld['@graph'][2].drug.map((d) => d.name), list.map((p) => p.name).sort(cmpNatural), `${rel}: the class's products, in reading order`);
   }
   for (const [letter, list] of site.model.letters) {
     const html = fs.readFileSync(path.join(site.out, 'drugs', letter, 'index.html'), 'utf8');
     assert.equal((html.match(/<li><a href="\.\.\/\.\.\/drug\//g) || []).length, list.length, `drugs/${letter}`);
+    const ld = JSON.parse(jsonLd(html)[0][2]);
+    assert.deepEqual(ldProblems(ld), [], `drugs/${letter}: JSON-LD shape`);
+    assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['CollectionPage', 'BreadcrumbList'], `drugs/${letter}`);
+    // SITE-21: names in reading order, numbers by value ("… 500 MG" before "… 1,000 MG").
+    const shown = [...html.matchAll(/<li><a href="\.\.\/\.\.\/drug\/[^"]*">([^<]*)<\/a>/g)].map((m) => unesc(m[1]));
+    assert.deepEqual(shown, [...shown].sort(cmpNatural), `drugs/${letter}: in reading order`);
     listed += list.length;
   }
   assert.equal(listed, site.model.products.length, 'the A–Z pages list every product once');
+});
+
+// SITE-16 (decision 97): /drugs/ and /class/ were 404s; the links to "every drug A–Z" opened the A page.
+test('the two indexes: drugs/ lists every letter and class/ every class, with counts, titles and JSON-LD', () => {
+  const az = fs.readFileSync(path.join(site.out, 'drugs', 'index.html'), 'utf8');
+  const cl = fs.readFileSync(path.join(site.out, 'class', 'index.html'), 'utf8');
+  for (const [rel, html, n] of [['drugs/index.html', az, site.model.letters.size], ['class/index.html', cl, site.model.classes.size]]) {
+    assert.equal(meta(html, 'http-equiv', 'Content-Security-Policy'), SITE_CSP, rel);
+    const title = unesc(/<title>([^<]*)<\/title>/.exec(html)[1]);
+    assert.ok([...title].length <= TITLE_TARGET && title.endsWith(' | OpenBill'), `${rel}: title ${title}`);
+    const description = meta(html, 'name', 'description');
+    assert.ok([...description].length <= META_MAX && description.endsWith(NOT_YOUR_PRICE), `${rel}: description ${description}`);
+    const ld = JSON.parse(jsonLd(html)[0][2]);
+    assert.deepEqual(ldProblems(ld), [], `${rel}: JSON-LD shape`);
+    assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['CollectionPage', 'BreadcrumbList'], rel);
+    const items = [...html.matchAll(/<li><a href="([^"]+)">([^<]*)<\/a> <span class="item-meta">([\d,]+) products?<\/span><\/li>/g)];
+    assert.equal(items.length, n, `${rel}: one line for each`);
+    for (const [, href] of items) checkLink(rel, href);
+    assert.ok(html.includes('<a href="../">Search all drugs</a>'), `${rel}: the way to the search`);
+  }
+  const counts = [...az.matchAll(/<li><a href="([^"/]+)\/">[^<]*<\/a> <span class="item-meta">([\d,]+) products?<\/span>/g)].map((m) => [m[1], Number(m[2].replace(/,/g, ''))]);
+  assert.deepEqual(counts, site.model.letterOrder.map((l) => [l, site.model.letters.get(l).length]), 'drugs/: each letter with its count, in order');
+  assert.equal(counts.reduce((a, [, k]) => a + k, 0), site.model.products.length);
+  assert.ok(az.includes(`<p class="lede">${esc(say('index.az.lede', { n_az: site.model.products.length.toLocaleString('en-US'), k_az: renderEveryPage().filter((x) => x.ownMedicare).length.toLocaleString('en-US'), nadac_asof: doc.sources.nadac.as_of_date }))}</p>`), 'drugs/: its counts are the data’s');
+  // Every A–Z and class page's trail goes through its index; every footer links both.
+  const letter = fs.readFileSync(path.join(site.out, 'drugs', 'a', 'index.html'), 'utf8');
+  assert.ok(letter.includes('<li><a href="../../drugs/">Drugs A–Z</a></li><li aria-current="page">A</li>'), 'drugs/a/: the trail');
+  for (const html of [az, cl, letter, pages.get(SHOWCASE.drug).html]) {
+    assert.match(html, /<ul class="footer-links">[\s\S]*<a href="(\.\.\/)+drugs\/">Drugs A–Z<\/a>[\s\S]*<a href="(\.\.\/)+class\/">Drug classes<\/a>/);
+  }
+});
+
+// J18 (decision 97): a page reached from a search result had no way on but the stamp.
+test('every drug page: a row under the card links its main sections and the search of every drug', () => {
+  for (const [name, { rel, html }] of pages) {
+    const nav = /<nav class="jump" aria-label="On this page"><ul>([\s\S]*?)<\/ul><\/nav>/.exec(html);
+    assert.ok(nav, `${rel}: the row`);
+    // After the card and its questions, which follow the card directly (N2).
+    assert.ok(html.indexOf(nav[0]) > html.indexOf('aria-labelledby="h-ask"') && html.indexOf('aria-labelledby="h-ask"') > 0, `${rel}: after the card and its questions`);
+    const links = [...nav[1].matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], unesc(m[2])]);
+    assert.deepEqual(links.at(-1), ['../../', say('index.search')], `${rel}: last, the search`);
+    for (const [href, text] of links.slice(0, -1)) {
+      const id = href.slice(1);
+      assert.ok(html.includes(`<h2 id="${id}">${esc(text)}</h2>`), `${rel}: ${href} is the heading ${text}`);
+    }
+    for (const id of ['h-what', 'h-pharmacy', 'h-medicare', 'h-f4']) assert.ok(links.some(([h]) => h === `#${id}`), `${rel}: links #${id}`);
+    assert.equal(links.some(([h]) => h === '#h-faq'), html.includes('id="h-faq"'), `${rel}: the questions when there are some (${name})`);
+  }
 });
 
 test('the rest of the site: app pages, data, assets, sitemap', () => {
@@ -1075,9 +1178,16 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
   const listedClasses = [...site.model.classes.values()].filter((l) => l.length >= SITEMAP_CLASS_MIN).length;
   assert.equal(site.pages.class - site.pages.classUnlisted, listedClasses);
   assert.ok(site.pages.classUnlisted > 0, 'some classes are too small to list');
-  // The home page, methodology.html, the press kit (decision 51) and the help page (decision 79),
-  // then the data pages.
-  assert.equal(locs.length, 4 + site.pages.drug + listedClasses + site.pages.letter);
+  // The home page, methodology.html, the press kit (decision 51), the help page (decision 79) and
+  // the two indexes, drugs/ and class/ (SITE-16, decision 97), then the data pages.
+  assert.equal(locs.length, 6 + site.pages.drug + listedClasses + site.pages.letter);
+  for (const loc of ['drugs/', 'class/']) assert.ok(xml.includes(`<loc>${SITE_URL}${loc}</loc><lastmod>${site.dates.pages}</lastmod>`), `the sitemap lists ${loc}`);
+  // SITE-02 (decision 97): the site is a folder of its host, where no crawler reads a robots.txt,
+  // and no verification token is set, so neither is written.
+  assert.equal(site.discovery.robots, null);
+  assert.ok(!fs.existsSync(path.join(site.out, 'robots.txt')), 'no robots.txt inside a project site');
+  assert.deepEqual(site.discovery.verification, []);
+  assert.deepEqual(fs.readdirSync(site.out).filter((f) => /^google.*\.html$|^BingSiteAuth\.xml$/.test(f)), []);
   assert.ok(xml.includes(`<loc>${SITE_URL}help/</loc>`), 'the sitemap lists the help page');
   for (const [key, list] of site.model.classes) {
     const loc = `<loc>${SITE_URL}class/${site.model.classSlugs.get(key)}/</loc>`;
@@ -1087,8 +1197,8 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
   const nf = fs.readFileSync(path.join(site.out, '404.html'), 'utf8');
   assert.equal(meta(nf, 'http-equiv', 'Content-Security-Policy'), SITE_CSP);
   assert.equal(meta(nf, 'name', 'robots'), 'noindex');
-  for (const href of hrefs(nf)) assert.ok(href === 'data:,' || href.startsWith(SITE_URL), `404.html: ${href} is absolute`);
-  assert.ok(nf.includes(`href="${SITE_URL}drugs/a/"`), '404.html links the A–Z index');
+  for (const href of hrefs(nf)) assert.ok(href === FAVICON || href.startsWith(SITE_URL), `404.html: ${href} is absolute`);
+  assert.ok(nf.includes(`href="${SITE_URL}drugs/"`), '404.html links the A–Z index');
   assert.ok(!xml.includes('404.html'));
   // SEC-4: the marker that lets a later build empty this folder.
   assert.ok(fs.existsSync(path.join(site.out, MARKER)));
@@ -1317,7 +1427,7 @@ test('phase 2 review regressions: honest counter questions, Part D wording, quan
   }
   // H4: the Part D DrugCost says it is a name-level average, not this NDC's price.
   const ld = JSON.parse(jsonLd(page(SHOWCASE.drug))[0][2]);
-  const pd = ld['@graph'][1].cost.filter((c) => /Medicare Part D/.test(c.costOrigin));
+  const pd = ld['@graph'][0].mentions.filter((c) => /Medicare Part D/.test(c.costOrigin));
   assert.ok(pd.length >= 1);
   for (const c of pd) assert.match(c.costOrigin, /across every strength and form sold under “Aripiprazole”, before rebates, not specific to these NDCs; Medicare's price is not your price/);
 });
@@ -1401,6 +1511,20 @@ test('every sampled page: its preview card opens with the same quantity line as 
     if (kicker === 'Per unit: no single pack total') perUnit += 1;
   }
   assert.ok(perUnit >= 1, 'the sample has a product priced in different units');
+});
+
+// SITE-22 (decision 97): the site's card, shared by the home page, the lists, the press kit and the
+// help page, showed the showcase's prices; it shows what OpenBill is and no drug's figures.
+test('the site’s own preview card shows no drug and no figure', () => {
+  const card = renderOgHtml(site.model, site.model.byName.get(SHOWCASE.drug), { css: '.og{}', site: true });
+  const text = textOf(card.slice(card.indexOf('<body>')));
+  assert.doesNotMatch(text, /\$|\d\.\d|×/, `no price or multiple: ${text}`);
+  assert.ok(!text.includes(SHOWCASE.drug), 'no drug name');
+  assert.ok(text.includes(say('og.site_head')));
+  assert.ok(text.includes(NOT_YOUR_PRICE));
+  assert.ok(text.includes(`NADAC file of ${doc.sources.nadac.as_of_date}`));
+  assert.ok(text.includes(`${site.model.products.length.toLocaleString('en-US')} drug products`));
+  assert.doesNotMatch(card, /<script|\son[a-z]+=/i);
 });
 
 test('the preview cards render with no script able to run and no request allowed (SEC-6)', () => {

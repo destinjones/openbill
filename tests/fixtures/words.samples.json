@@ -612,6 +612,7 @@
  },
  "search.absent.scope": {},
  "search.absent.report": {},
+ "report.note": {},
  "search.mfp_no_nadac": {
   "name": "IMBRUVICA",
   "mfp_year": "2026"
@@ -810,6 +811,8 @@
  "class.h2.list": {},
  "jsonld.nadac": {
   "file_date": "2026-11-04",
+  "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+  "retrieved": "2026-11-05",
   "eff": "####-##-##",
   "state": "filed"
  },
@@ -817,6 +820,27 @@
   "pd_year": "2024",
   "partd_names": "Aripiprazole"
  },
+ "index.az.title": {
+  "n_az": "5,950"
+ },
+ "index.az.lede": {
+  "n_az": "5,950",
+  "nadac_asof": "2026-12-02",
+  "k_az": "3,458"
+ },
+ "index.class.title": {
+  "n_classes": "1,024"
+ },
+ "index.class.meta": {
+  "n_classes": "1,024",
+  "nadac_asof": "2026-12-02"
+ },
+ "index.class.lede": {
+  "nadac_asof": "2026-12-02",
+  "n_unclassed": "1,234"
+ },
+ "index.class.link": {},
+ "index.search": {},
  "class.title": {
   "class_name": "Atypical Antipsychotic",
   "n_class": "##"
@@ -859,6 +883,11 @@
  "og.alt.medicare_unknown": {},
  "og.page_alt": {},
  "og.image_alt_site": {},
+ "og.site_head": {},
+ "og.site_sub": {
+  "n_products": "5,950",
+  "nadac_asof": "2026-12-02"
+ },
  "og.site": {},
  "og.week": {
   "nadac_asof": "2026-11-04"

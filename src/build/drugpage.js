@@ -22,7 +22,7 @@ import { epcClasses, classIndex, siblings, related, epcName, classStanding, SIBL
 // pages and tools still import it from here. src/build is not bundled into the page, so the
 // bundler's rule against re-exports (docs/ARCHITECTURE.md, src/core) does not apply to this file.
 export { exactGenericSiblings } from '../core/related.js';
-import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
+import { SITE_URL, APP_NAME, REPO_URL, FAVICON } from '../core/config.js';
 import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
@@ -37,7 +37,7 @@ import { listView } from '../core/list.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-09'; // the name's Part D total and its years (decision 92); before, 2026-12-03: the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
+export const PAGES_REWRITTEN = '2026-12-09'; // FX-17 (decision 97): the page's WebPage JSON-LD with its file and retrieved dates, the row under the card, the two indexes and "Page updated"; also the name's Part D total and its years (decision 92); before, 2026-12-03: the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -443,7 +443,14 @@ export function buildModel(doc, opts = {}) {
     letters.get(l).push(p);
   }
   const letterOrder = [...letters.keys()].sort((a, b) => rankLetter(a) - rankLetter(b) || cmp(a, b));
+  // An A–Z page and a class page list names in reading order, numbers by value ("… 500 MG" before
+  // "… 1,000 MG", SITE-21, decision 97); classIndex() keeps its own order for related() and the tables.
+  for (const [l, list] of letters) letters.set(l, list.sort((a, b) => cmpNatural(a.name, b.name)));
+  const classLists = new Map([...classes].map(([k, list]) => [k, Object.freeze(list.slice().sort((a, b) => cmpNatural(a.name, b.name)))]));
   const dataDate = opts.dataDate || doc.sources.nadac.as_of_date;
+  // The date the pages' content last changed: the sitemap's lastmod and each page's dateModified
+  // (tools/site.mjs, siteDates; decision 55). No code commit moves it.
+  const pagesDate = opts.pagesDate || [dataDate, PAGES_REWRITTEN].sort().at(-1);
   return {
     doc,
     rows,
@@ -452,10 +459,12 @@ export function buildModel(doc, opts = {}) {
     slugs,
     partDContext: partDNameContext(rows),
     classes,
+    classLists,
     classSlugs,
     letters,
     letterOrder,
     dataDate,
+    pagesDate,
     insulinNames: insulinNames(products), // for a product FDA lists with no class (help.js isInsulin)
     // openbill.html's build id (tools/site.mjs reads it), named in each page's citations; null
     // when the pages are built without the app (they then say "not recorded").
@@ -1473,7 +1482,7 @@ export function headHtml({ title, description, canonical, ogImage, ogAlt, type =
 <title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${canonical}">
-<link rel="icon" href="data:,">
+<link rel="icon" href="${FAVICON}">
 <link rel="stylesheet" href="${up}assets/site.css">
 <meta property="og:type" content="${type}">
 <meta property="og:site_name" content="${APP_NAME}">
@@ -1515,8 +1524,38 @@ export function crumbs(list) {
 function breadcrumbLd(list) {
   return {
     '@type': 'BreadcrumbList',
+    '@id': `${list.at(-1).url}#breadcrumb`,
     itemListElement: list.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })),
   };
+}
+
+/** The site, as the WebSite every page is part of. */
+function websiteLd() {
+  return { '@type': 'WebSite', '@id': `${SITE_URL}#website`, name: APP_NAME, url: SITE_URL };
+}
+
+/**
+ * The page itself, first in every static page's JSON-LD (SITE-04, decision 97): a WebPage (a
+ * CollectionPage for a list) with the page's own title and description, part of the WebSite, its
+ * breadcrumb, the date its content last changed (the sitemap's lastmod, decision 55), the thing it is
+ * about (mainEntity, by @id) and the figures it shows (mentions). schema.org's Drug has no property
+ * for a cost, so the DrugCost items are what the page mentions, not properties of the Drug.
+ */
+function pageLd(model, { type = 'WebPage', canonical, title, description, main, mentions }) {
+  const node = {
+    '@type': type,
+    '@id': canonical,
+    url: canonical,
+    name: title,
+    description,
+    inLanguage: 'en',
+    isPartOf: websiteLd(),
+    breadcrumb: { '@id': `${canonical}#breadcrumb` },
+    dateModified: model.pagesDate,
+  };
+  if (main) node.mainEntity = { '@id': main };
+  if (mentions && mentions.length) node.mentions = mentions;
+  return node;
 }
 
 export function sourceList(model) {
@@ -1546,14 +1585,15 @@ ${sourceList(model)}
 </ul>
 <ul class="footer-links">
 <li>${link(up, 'OpenBill: search any drug')}</li>
-<li>${link(`${up}${letterPath(model.letterOrder.includes('a') ? 'a' : model.letterOrder[0])}`, 'Drugs A–Z')}</li>
+<li>${link(`${up}${AZ_INDEX_PATH}`, 'Drugs A–Z')}</li>
+<li>${link(`${up}${CLASS_INDEX_PATH}`, 'Drug classes')}</li>
 <li>${link(`${up}methodology.html`, 'Methodology')}</li>
 <li>${link(`${up}press/`, 'Press kit')}</li>
 <li>${link(`${up}help/`, 'Help paying for a drug')}</li>
 <li>${link(REPO_URL, 'Source code on GitHub', ' rel="noopener"')}</li>
 <li>${link(`${up}data/drugs.json`, 'data/drugs.json', ' rel="nofollow"')}</li>
 </ul>
-<p class="mono build-line">Static page, no JavaScript. Data changed ${model.dataDate}.</p>
+<p class="mono build-line">Static page, no JavaScript. Data changed ${model.dataDate}. Page updated ${model.pagesDate}.</p>
 </footer>`;
 }
 
@@ -1723,7 +1763,7 @@ function linksSection(model, f, rel) {
 <li>${link(`${UP}methodology.html`, 'How OpenBill works out every number')}</li>
 <li>${link(`${UP}methodology.html#honesty`, 'The rules every price on this page follows')}</li>
 <li>${link(`${UP}help/`, 'Help paying for a drug: official routes')}</li>
-<li>${link(reportUrl(f), 'Wrong? Tell us', ' rel="nofollow noopener"')}</li>
+<li>${link(reportUrl(f), 'Wrong? Tell us', ' rel="nofollow noopener"')} <span class="item-meta">${say('report.note')}</span></li>
 </ul>`);
   return html`<section class="prose links" aria-labelledby="h-links">
 <h2 id="h-links">Related pages</h2>
@@ -1794,11 +1834,11 @@ function drugCosts(f) {
   const costs = [];
   const add = (perUnit, unit, origin, category) => {
     const c = { '@type': 'DrugCost', costCurrency: 'USD', costPerUnit: perUnit, drugUnit: unit, costOrigin: origin };
-    if (category) c.costCategory = category;
+    if (category) c.costCategory = `https://schema.org/${category}`;
     costs.push(c);
   };
   const s = f.s;
-  const nadacOrigin = (rec) => say('jsonld.nadac', { file_date: rec.as_of_date || rec.effective_date, eff: rec.effective_date, state: rec.state });
+  const nadacOrigin = (rec) => say('jsonld.nadac', { file_date: rec.as_of_date || rec.effective_date, eff: rec.effective_date, state: rec.state, source_file: rec.source_file, retrieved: rec.retrieved_date });
   for (const g of s.nadac_by_unit) {
     for (const [which, rec] of endsOf(g.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${nadacOrigin(rec)}`);
   }
@@ -1810,9 +1850,9 @@ function drugCosts(f) {
     const ref = s.reference;
     const isB = ref.kind === 'part_b';
     const label = isB ? `Medicare Part B payment limit converted to the NADAC unit, ${m.quarter || m.period}; ${NOT_YOUR_PRICE.replace(/\.$/, '')}` : say('jsonld.partd', { pd_year: m.year, partd_names: partDNamesWords(m) });
-    for (const [which, rec] of endsOf(ref.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${label} (${rec.source_file}, ${rec.state})`, isB ? 'ReimbursementCap' : undefined);
+    for (const [which, rec] of endsOf(ref.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${label} (${fromFile(rec)}${rec.state})`, isB ? 'ReimbursementCap' : undefined);
     if (m.pack) {
-      for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${label}, for ${f.qtyText} (${rec.state})`, isB ? 'ReimbursementCap' : undefined);
+      for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${label}, for ${f.qtyText} (${fromFile(rec)}${rec.state})`, isB ? 'ReimbursementCap' : undefined);
     }
   }
   // Negotiated prices: one per distinct price among the NDCs that have one in force.
@@ -1825,15 +1865,24 @@ function drugCosts(f) {
     seen.add(key);
     const year = String(x.mfp.price.effective_date).slice(0, 4);
     const until = x.mfp.price.end_date ? ` to ${x.mfp.price.end_date}` : '';
-    add(shownNumber(formatUnitPrice(rec.value, 6)), rec.per || 'unit', `${say('label.mfp', { mfp_year: year })} (maximum fair price), ${say('source.mfp.name')} of ${rec.as_of_date || rec.effective_date}, in force ${x.mfp.price.effective_date}${until}, ${rec.state}, not what a pharmacy charges; ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
+    add(shownNumber(formatUnitPrice(rec.value, 6)), rec.per || 'unit', `${say('label.mfp', { mfp_year: year })} (maximum fair price), ${say('source.mfp.name')} of ${rec.as_of_date || rec.effective_date} (${fromFile(rec)}in force ${x.mfp.price.effective_date}${until}), ${rec.state}, not what a pharmacy charges; ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
   }
   if (!m.missing && m.kind === 'mfp' && m.pack) {
-    for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${m.label}, for ${f.qtyText} (${rec.state}); ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
+    for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${m.label}, for ${f.qtyText} (${fromFile(rec)}${rec.state}); ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
   }
   return costs;
 }
 
-function drugLd(model, f, crumbList, faq) {
+// "<file>, retrieved <date>, " for a cost's origin (SITE-24): the file a figure was read from and the
+// day OpenBill downloaded it, as the page's source lines give them; empty for a record without them.
+function fromFile(rec) {
+  return [rec.source_file, rec.retrieved_date ? `retrieved ${rec.retrieved_date}` : null]
+    .filter(Boolean)
+    .map((x) => `${x}, `)
+    .join('');
+}
+
+function drugLd(model, f, crumbList, faq, meta) {
   const s = f.s;
   const canonical = `${SITE_URL}${f.path}`;
   const listed = f.product.rows.filter((r) => r.identity);
@@ -1854,8 +1903,9 @@ function drugLd(model, f, crumbList, faq) {
   if (f.classes.length) drug.drugClass = f.classes.map((c) => ({ '@type': 'DrugClass', name: c.name, url: `${SITE_URL}${classPath(model, c.key)}` }));
   if (s.otc === true) drug.prescriptionStatus = 'https://schema.org/OTC';
   drug.code = s.ndcs.map((n) => ({ '@type': 'MedicalCode', codeValue: showNdc(n), codingSystem: 'NDC' }));
-  drug.cost = drugCosts(f);
-  const graph = [breadcrumbLd(crumbList), drug];
+  const graph = [pageLd(model, { canonical, title: meta.title, description: meta.description, main: drug['@id'], mentions: drugCosts(f) }), breadcrumbLd(crumbList), drug];
+  // Kept (owner call, decision 52): Google shows FAQ results for few sites now, but the markup is
+  // valid and every answer is the page's own visible text.
   if (faq.length) {
     graph.push({
       '@type': 'FAQPage',
@@ -1864,6 +1914,21 @@ function drugLd(model, f, crumbList, faq) {
     });
   }
   return graph;
+}
+
+// The sections the row under the card links to, in the page's order, when the page has them.
+const JUMP_SECTIONS = Object.freeze(['h-what', 'h-pharmacy', 'h-medicare', 'h-f4', 'h-faq', 'h-links']);
+
+/**
+ * J18 (decision 97): a row under the card and its questions (which follow the card directly, N2),
+ * with a link to each main section of the page by its own heading, and back to the search of every
+ * drug. A page read from a search result had no way to the search but the stamp.
+ */
+function jumpNav(rest) {
+  const found = new Map([...rest.s.matchAll(/<h2 id="(h-[a-z0-9-]+)">([^<]+)<\/h2>/g)].map((m) => [m[1], m[2]]));
+  const items = JUMP_SECTIONS.filter((id) => found.has(id)).map((id) => html`<li><a href="#${id}">${new Html(found.get(id))}</a></li>`);
+  items.push(html`<li>${link(UP, say('index.search'))}</li>`);
+  return html`<nav class="jump" aria-label="On this page"><ul>${joinHtml(items, '')}</ul></nav>`;
 }
 
 /**
@@ -1989,15 +2054,7 @@ export function renderDrugPage(model, product) {
 ${provLines('generic-nadac', f.s.generic_nadac.records)}${genericGapHtml(g)}`
     : '';
   const staleNotes = [...f.stale.nadac, ...f.stale.medicare].map((x) => html`<p class="fresh fresh-stale">${freshChip(x)} As of ${model.dataDate}, the date this page’s data last changed: ${x.message}</p>`);
-  const body = html`<a class="skip" href="#main">Skip to the figures</a>
-${masthead(model)}
-${crumbs(crumbList)}
-<main id="main">
-<h1 class="page-title">${f.name}</h1>
-${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
-${cardHtml(f, genericRowHtml(model, g), g)}
-${askSection(model, product, f, g)}
-${insulinLine(model, product)}
+  const rest = html`${insulinLine(model, product)}
 ${citeSection(model, f)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
@@ -2034,7 +2091,17 @@ ${faq.length
       )}</dl>
 </section>`
     : ''}
-${linksSection(model, f, rel)}
+${linksSection(model, f, rel)}`;
+  const body = html`<a class="skip" href="#main">Skip to the figures</a>
+${masthead(model)}
+${crumbs(crumbList)}
+<main id="main">
+<h1 class="page-title">${f.name}</h1>
+${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
+${cardHtml(f, genericRowHtml(model, g), g)}
+${askSection(model, product, f, g)}
+${jumpNav(rest)}
+${rest}
 </main>
 ${sheetHtml(model, f)}
 ${footer(model)}`;
@@ -2049,7 +2116,7 @@ ${footer(model)}`;
   return {
     path: f.path,
     file: `${f.path}index.html`,
-    html: page({ head: head.s, body: body.s, ld: jsonLd(drugLd(model, f, crumbList, faq)).s }),
+    html: page({ head: head.s, body: body.s, ld: jsonLd(drugLd(model, f, crumbList, faq, { title, description })).s }),
     title,
     description,
     facts: f,
@@ -2092,7 +2159,7 @@ function listMeta(key, vars, n, withMedicare) {
  * @returns {{ path: string, file: string, html: string, title: string, description: string }}
  */
 export function renderClassPage(model, key) {
-  const products = model.classes.get(key);
+  const products = model.classLists.get(key);
   if (!products) throw new Error(`no class ${JSON.stringify(key)}`);
   const name = epcName(key);
   const path = classPath(model, key);
@@ -2104,7 +2171,8 @@ export function renderClassPage(model, key) {
   const description = listMeta('class.meta', { n_class: formatCount(n), class_name: name, nadac_asof: model.doc.sources.nadac.as_of_date, k_class: formatCount(withMedicare) }, n, withMedicare);
   const crumbList = [
     { name: APP_NAME, href: UP, url: SITE_URL },
-    { name: `Class: ${name}`, href: '', url: canonical },
+    { name: 'Drug classes', href: `${UP}${CLASS_INDEX_PATH}`, url: `${SITE_URL}${CLASS_INDEX_PATH}` },
+    { name, href: '', url: canonical },
   ];
   const body = html`<a class="skip" href="#main">Skip to the list</a>
 ${masthead(model)}
@@ -2139,8 +2207,9 @@ ${footer(model)}`;
     ogAlt: say('og.page_alt'),
   });
   const ld = [
+    pageLd(model, { type: 'CollectionPage', canonical, title, description, main: `${canonical}#class` }),
     breadcrumbLd(crumbList),
-    { '@type': 'DrugClass', '@id': `${canonical}#class`, name, url: canonical, drug: products.map((p) => ({ '@type': 'Drug', name: p.name, url: `${SITE_URL}${drugPath(model, p.name)}` })) },
+    { '@type': 'DrugClass', '@id': `${canonical}#class`, name, url: canonical, drug: products.map((p) => ({ '@type': 'Drug', '@id': `${SITE_URL}${drugPath(model, p.name)}#drug`, name: p.name, url: `${SITE_URL}${drugPath(model, p.name)}` })) },
   ];
   return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
 }
@@ -2166,7 +2235,8 @@ export function renderLetterPage(model, letter) {
   const description = listMeta('az.meta', { n_az: formatCount(n), what, nadac_asof: model.doc.sources.nadac.as_of_date, k_az: formatCount(withMedicare) }, n, withMedicare);
   const crumbList = [
     { name: APP_NAME, href: UP, url: SITE_URL },
-    { name: `Drugs A–Z: ${label}`, href: '', url: canonical },
+    { name: 'Drugs A–Z', href: `${UP}${AZ_INDEX_PATH}`, url: `${SITE_URL}${AZ_INDEX_PATH}` },
+    { name: label, href: '', url: canonical },
   ];
   const body = html`<a class="skip" href="#main">Skip to the list</a>
 ${masthead(model)}
@@ -2190,7 +2260,99 @@ ${footer(model)}`;
     ogImage: `${SITE_URL}${ogImagePath('site')}`,
     ogAlt: say('og.page_alt'),
   });
-  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd([breadcrumbLd(crumbList)]).s }), title, description };
+  const ld = [pageLd(model, { type: 'CollectionPage', canonical, title, description }), breadcrumbLd(crumbList)];
+  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
+}
+
+// ---------------------------------------------------------------- the two indexes
+
+/** The A–Z index: drugs/index.html. */
+export const AZ_INDEX_PATH = 'drugs/';
+/** The class index: class/index.html. */
+export const CLASS_INDEX_PATH = 'class/';
+
+/**
+ * drugs/index.html (SITE-16, decision 97): every first letter with its count of products, so
+ * /drugs/ is a page and not a 404, and the one page a link to "every drug A–Z" opens.
+ * @param {object} model
+ * @returns {{ path: string, file: string, html: string, title: string, description: string }}
+ */
+export function renderAzIndexPage(model) {
+  const path = AZ_INDEX_PATH;
+  const up = '../';
+  const canonical = `${SITE_URL}${path}`;
+  const n = model.products.length;
+  const withMedicare = model.products.filter((p) => !drugFacts(model, p).medicare.missing).length;
+  const asOf = model.doc.sources.nadac.as_of_date;
+  const vars = { n_az: formatCount(n), k_az: formatCount(withMedicare), nadac_asof: asOf };
+  const title = `${say('index.az.title', vars)} | ${APP_NAME}`;
+  const description = listMeta('az.meta', { ...vars, what: 'from A to Z' }, n, withMedicare);
+  const crumbList = [
+    { name: APP_NAME, href: up, url: SITE_URL },
+    { name: 'Drugs A–Z', href: '', url: canonical },
+  ];
+  const body = html`<a class="skip" href="#main">Skip to the letters</a>
+${masthead(model, up)}
+${crumbs(crumbList)}
+<main id="main">
+<h1 class="page-title">Drugs A–Z</h1>
+<p class="lede">${say('index.az.lede', vars)}</p>
+${listSource(model)}
+<ul class="link-list">${joinHtml(
+    model.letterOrder.map((l) => html`<li>${link(`${letterPath(l).slice(path.length)}`, letterLabel(l))} <span class="item-meta">${plural(model.letters.get(l).length, 'product')}</span></li>`),
+    '\n',
+  )}</ul>
+<ul class="link-list">
+<li>${link(`${up}${CLASS_INDEX_PATH}`, say('index.class.link'))}</li>
+<li>${link(up, say('index.search'))}</li>
+</ul>
+<p class="honesty-one">${honestyLine('range')}</p>
+</main>
+${footer(model, up)}`;
+  const head = headHtml({ title, description, canonical, ogImage: `${SITE_URL}${ogImagePath('site')}`, ogAlt: say('og.page_alt'), up });
+  const ld = [pageLd(model, { type: 'CollectionPage', canonical, title, description }), breadcrumbLd(crumbList)];
+  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
+}
+
+/**
+ * class/index.html (SITE-16, decision 97): every FDA pharmacologic class with its count of
+ * products, in the order of the class pages.
+ * @param {object} model
+ * @returns {{ path: string, file: string, html: string, title: string, description: string }}
+ */
+export function renderClassIndexPage(model) {
+  const path = CLASS_INDEX_PATH;
+  const up = '../';
+  const canonical = `${SITE_URL}${path}`;
+  const asOf = model.doc.sources.nadac.as_of_date;
+  const classed = new Set([...model.classes.values()].flat());
+  const vars = { n_classes: formatCount(model.classes.size), nadac_asof: asOf, n_unclassed: formatCount(model.products.length - classed.size) };
+  const title = `${say('index.class.title', vars)} | ${APP_NAME}`;
+  const description = fitTo(META_MAX, say('index.class.meta', vars), [(t) => t.replace(` (NADAC, ${asOf})`, '')]);
+  const crumbList = [
+    { name: APP_NAME, href: up, url: SITE_URL },
+    { name: 'Drug classes', href: '', url: canonical },
+  ];
+  const body = html`<a class="skip" href="#main">Skip to the classes</a>
+${masthead(model, up)}
+${crumbs(crumbList)}
+<main id="main">
+<h1 class="page-title">Drug classes</h1>
+<p class="lede">${say('index.class.lede', vars)}</p>
+${listSource(model)}
+<ul class="link-list">${joinHtml(
+    [...model.classes].map(([key, list]) => html`<li>${link(`${classPath(model, key).slice(path.length)}`, epcName(key))} <span class="item-meta">${plural(list.length, 'product')}</span></li>`),
+    '\n',
+  )}</ul>
+<ul class="link-list">
+<li>${link(`${up}${AZ_INDEX_PATH}`, 'Every drug A–Z')}</li>
+<li>${link(up, say('index.search'))}</li>
+</ul>
+</main>
+${footer(model, up)}`;
+  const head = headHtml({ title, description, canonical, ogImage: `${SITE_URL}${ogImagePath('site')}`, ogAlt: say('og.page_alt'), up });
+  const ld = [pageLd(model, { type: 'CollectionPage', canonical, title, description }), breadcrumbLd(crumbList)];
+  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
 }
 
 // ---------------------------------------------------------------- 404.html
@@ -2205,7 +2367,6 @@ export const SITEMAP_CLASS_MIN = 3;
  * @returns {{ file: string, html: string }}
  */
 export function renderNotFoundPage(model) {
-  const first = model.letterOrder.includes('a') ? 'a' : model.letterOrder[0];
   const title = `Page not found | ${APP_NAME}`;
   const body = html`<header class="masthead">
 <a class="stamp" href="${checkHref(SITE_URL)}" aria-label="${APP_NAME} drug price receipt, home"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></a>
@@ -2215,7 +2376,7 @@ export function renderNotFoundPage(model) {
 <p class="lede">The address may be mistyped, or the drug may have left the NADAC file since the link was made: CMS changes product names and drops NDCs from week to week.</p>
 <ul class="link-list">
 <li>${link(SITE_URL, 'OpenBill: search any drug')}</li>
-<li>${link(`${SITE_URL}${letterPath(first)}`, 'Browse every drug A–Z')}</li>
+<li>${link(`${SITE_URL}${AZ_INDEX_PATH}`, 'Browse every drug A–Z')}</li>
 <li>${link(`${SITE_URL}methodology.html`, 'How OpenBill works out every number')}</li>
 </ul>
 <p>${honestyLine('range')}</p>
@@ -2230,7 +2391,7 @@ export function renderNotFoundPage(model) {
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>${esc(title)}</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="${esc(FAVICON)}">
 <link rel="stylesheet" href="${esc(checkHref(`${SITE_URL}assets/site.css`))}">
 </head>
 <body>
@@ -2314,6 +2475,7 @@ function ogAlt(f) {
  */
 export function renderOgHtml(model, product, { css, site = false }) {
   if (typeof css !== 'string' || /<\/style/i.test(css)) throw new Error('renderOgHtml needs the card CSS as a string');
+  if (site) return ogPage(css, ogSiteBody(model));
   const f = drugFacts(model, product);
   const ph = f.pharmacy;
   const m = f.medicare;
@@ -2336,7 +2498,26 @@ export function renderOgHtml(model, product, { css, site = false }) {
 <div class="rows">${joinHtml(rows, '\n')}</div>
 <p class="foot"><span>${NOT_YOUR_PRICE} ${say('og.week', { nadac_asof: asOf })}.</span><span>${SITE_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></p>
 </div>`;
+  return ogPage(css, body);
+}
+
+function ogPage(css, body) {
   return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<style>${css}</style>\n</head>\n<body>\n${body.s}\n</body>\n</html>\n`;
+}
+
+/**
+ * The site's own card (og/site.png), which the home page, the lists, the press kit and the help
+ * page share: what OpenBill is, and no drug's figures (SITE-22, decision 97). It showed the
+ * showcase's prices, so a link to a class page or to the home page previewed one drug's numbers.
+ */
+function ogSiteBody(model) {
+  const asOf = model.doc.sources.nadac.as_of_date;
+  return html`<div class="og og-site">
+<div class="top"><span class="stamp"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></span><span class="week">${say('og.week', { nadac_asof: asOf })}</span></div>
+<h1 class="name len-m">${say('og.site_head')}</h1>
+<p class="site-sub">${say('og.site_sub', { n_products: formatCount(model.products.length), nadac_asof: asOf })}</p>
+<p class="foot"><span>${NOT_YOUR_PRICE}</span><span>${SITE_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></p>
+</div>`;
 }
 
 // ---------------------------------------------------------------- sitemap

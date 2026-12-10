@@ -577,7 +577,7 @@ ${tableRows('method.list.parts').map(([k, v]) => html`<tr><th scope="row">${k}</
 function drugPages(a) {
   const pc = a.pharmClasses;
   return html`<p>On the website, each product also has a page of its own, and there is a page for each drug class and an A to Z index. These pages are built from data/drugs.json with the same rules as the card each time the site is published; they are not kept in the repository. They have no script. Their numbers are in the page itself, each with its state and source line, and each page links to the interactive card for its product, where you can change the quantity or enter what you were charged. Start from the ${link(
-    `${SITE_URL}drugs/a/`,
+    `${SITE_URL}drugs/`,
     'A to Z index of every drug',
   )}.</p>
 <ul>

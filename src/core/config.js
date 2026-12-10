@@ -25,3 +25,14 @@ export const CITATION = Object.freeze({
  */
 export const OFFLINE_WORKER = 'sw.js';
 export const MANIFEST_FILE = 'manifest.webmanifest';
+
+/**
+ * The site's icon (SITE-03, decision 97): a receipt with a torn foot, in the light scheme's paper,
+ * ink and accent, as an SVG data: URI, so no page asks the network for it and every CSP already
+ * allows it (img-src data:). Browsers show it in the tab. Google Search shows a favicon only for a
+ * host's own root, and the site is a folder of destinjones.github.io, so there it shows the host's
+ * (owner call, decision 97).
+ */
+const FAVICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M7 3h18v26l-3-2-3 2-3-2-3 2-3-2-3 2z" fill="#fbfaf6" stroke="#1b1b19" stroke-width="2" stroke-linejoin="round"/><path d="M11 10h10M11 15h10" stroke="#1b1b19" stroke-width="2"/><path d="M11 21h10" stroke="#b3261e" stroke-width="3"/></svg>';
+export const FAVICON = `data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}`;
