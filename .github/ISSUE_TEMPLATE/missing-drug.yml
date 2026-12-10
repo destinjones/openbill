@@ -9,6 +9,7 @@ body:
         OpenBill only shows drugs that appear in the current NADAC file, so some drugs are missing
         on purpose: NADAC doesn't survey every product. Tell us what you looked for and we'll find
         out why it's missing. Please don't include your own or anyone else's health information.
+        Issues are public: anyone can read what you write here.
   - type: input
     id: drug_name
     attributes:

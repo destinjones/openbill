@@ -133,3 +133,22 @@ test('issue templates: no banned phrase, and the stage 2 labels for the figure',
   for (const label of [say('label.nadac'), say('label.compare'), say('label.f4')]) assert.ok(norm(figure).includes(norm(label)), `${label} in: ${figure}`);
   assert.doesNotMatch(figure, /reference price|the spread/i);
 });
+
+// W21 and SITE-13 (decision 97): every form says, before anything is typed, that what is written is
+// public; question.yml is the form the press kit sends questions and interview requests to, since
+// blank issues are off. No form asks for an email address or a phone number.
+test('issue forms: each says it is public; a question form exists; none asks for contact details', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../.github/ISSUE_TEMPLATE/', import.meta.url);
+  const forms = readdirSync(dir).filter((f) => f.endsWith('.yml') && f !== 'config.yml').sort();
+  assert.deepEqual(forms, ['bug.yml', 'missing-drug.yml', 'question.yml', 'wrong-price.yml']);
+  for (const f of forms) {
+    const text = readFileSync(new URL(f, dir), 'utf8');
+    assert.match(text, /Issues are public: anyone can read what you write here/, f);
+    assert.doesNotMatch(text, /\bid: (email|phone|contact)\b/i, `${f}: no field for contact details`);
+  }
+  const q = readFileSync(new URL('question.yml', dir), 'utf8');
+  assert.match(q, /needs a free GitHub account/);
+  assert.deepEqual([...q.matchAll(/^ {4}id: (\S+)$/gm)].map((m) => m[1]), ['kind', 'question', 'deadline']);
+  assert.match(readFileSync(new URL('config.yml', dir), 'utf8'), /^blank_issues_enabled: false$/m, 'blank issues stay off: the forms are the way in');
+});
