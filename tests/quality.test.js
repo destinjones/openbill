@@ -77,6 +77,9 @@ function schemaRecords(doc) {
     if (r.mfp) prices(`${at}.mfp`, r.mfp.prices);
     // N4 (decision 94): State Drug Utilization Data's three sums.
     if (r.medicaid_use) for (const k of ['units', 'prescriptions', 'reimbursed']) put(`${at}.medicaid_use.${k}`, r.medicaid_use[k]);
+    // N5 (decision 95): the row's NADAC in the mid-year weekly file of Part D's data year. The weekly
+    // runs of nadac_history are arrays of numbers and dates, not records.
+    put(`${at}.nadac_same_year`, r.nadac_same_year);
   }
   for (const [k, e] of Object.entries(doc.part_d_names || {})) {
     put(`part_d_names[${JSON.stringify(k)}].avg_per_unit`, e.avg_per_unit);

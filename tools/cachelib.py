@@ -79,6 +79,8 @@ ALLOWED_HOSTS = frozenset({
 # 2026-11-08 the negotiated-price zip 44 KB and the Medicaid reimbursement PDF 0.5 MB.
 DOWNLOAD_LIMITS = {
     "nadac": 1 << 30,
+    # The NADAC yearly file of Part D's data year (N5): 130 MB for 2024 on 2026-12-09.
+    "nadac_same_year": 1 << 30,
     "fda_ndc": 256 << 20,
     "partd": 256 << 20,
     "asp_limits": 64 << 20,

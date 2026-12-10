@@ -23,7 +23,8 @@ const MIN_APPLYING = 10;
 // A total alone passed with no NADAC check at all, on the source that moves every week (INFRA-06).
 // sdud and mdrp (decision 94): the fill's inputs for four products, units, prescriptions and amount
 // reimbursed, and the rebate program's unit types.
-const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3, sdud: 8, mdrp: 2 });
+// nadac_same_year (decision 95): the same-year check's NADAC, in the mid-year weekly file of Part D's year.
+const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3, sdud: 8, mdrp: 2, nadac_same_year: 3 });
 const WHERE = ['row', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'part_d_totals'];
 const FIELDS = ['id', 'where', 'ndc', 'key', 'path', 'value', 'source_file', 'verified_via', 'verified_on', 'note'];
 
@@ -137,7 +138,7 @@ for (const [source, floor] of Object.entries(MIN_PER_SOURCE)) {
     const file = doc.sources[source].source_file;
     const applying = checks.filter((e) => e.source_file === file && applies(e));
     const how =
-      source === 'nadac' || source === 'partd'
+      source === 'nadac' || source === 'partd' || source === 'nadac_same_year'
         ? 'Run python tools/reverify_spotchecks.py, which reads each fact from the government API and rewrites it'
         : source === 'mfp' || source === 'medicaid_fees'
           ? 'This source has no API: a person re-verifies them against the new file (docs/DATA_SOURCES.md)'

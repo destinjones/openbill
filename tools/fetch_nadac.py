@@ -73,6 +73,12 @@ def us_date_to_iso(s: str) -> str:
 
 def find_current_dataset() -> dict:
     """Newest-year NADAC dataset and its CSV distribution, from the DKAN API."""
+    return find_dataset()
+
+
+def find_dataset(year: int | None = None) -> dict:
+    """The NADAC dataset of `year` (the newest year when None) and its CSV distribution, from the
+    DKAN API. tools/fetch_nadac_year.py asks for the year of Part D's data (N5, decision 95)."""
     found = cachelib.get_json(f"{API}/search?fulltext=NADAC%20National%20Average%20Drug%20Acquisition%20Cost&page-size=100")
     results = found["results"]
     candidates = []
@@ -83,9 +89,13 @@ def find_current_dataset() -> dict:
             candidates.append((int(m.group(1)), item["identifier"]))
     if not candidates:
         raise FetchError("no NADAC dataset with a year in its title found")
-    year, ident = max(candidates)
+    if year is None:
+        year = max(candidates)[0]
+    elif not any(y == year for y, _ in candidates):
+        raise FetchError(f"no NADAC dataset for {year} found; the years found are {sorted({y for y, _ in candidates})}")
     if sum(1 for y, _ in candidates if y == year) > 1:
         raise FetchError(f"more than one NADAC dataset for {year}: {[i for y, i in candidates if y == year]}")
+    ident = next(i for y, i in candidates if y == year)
 
     ds = cachelib.get_json(f"{API}/metastore/schemas/dataset/items/{ident}?show-reference-ids=false")
     # DKAN wraps referenced objects as {"identifier": ..., "data": {...}}.
@@ -138,6 +148,7 @@ def summarise(path: Path) -> dict:
         "as_of_date": latest,
         "rows_latest_week": weeks[latest],
         "effective_range_latest_week": eff_by_week[latest],
+        "week_dates": sorted(weeks),
     }
 
 

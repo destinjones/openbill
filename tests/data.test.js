@@ -7,7 +7,10 @@
 // CMS's state table); and, from the stage 2 data work, row.nadac_history (FX-04), the join's own
 // reason on every row without a Part D or Part B figure (row.part_d_unmatched, row.part_b_unmatched:
 // FX-11, W11/J14), the per-maker rows of each Part D name (part_d_names[k].makers: FX-05), the
-// fda_names table (FX-09) and the top Part D names (counts.part_d_top: D18). Every record (on
+// fda_names table (FX-09) and the top Part D names (counts.part_d_top: D18). N5 (decision 95), within
+// /5: sources.nadac_same_year (NADAC's own file of Part D's data year), row.nadac_same_year (the row's
+// NADAC in that file's mid-year weekly file) and row.nadac_history.weekly (every weekly file of this
+// year, as runs). Every record (on
 // rows and in the shared tables) must pass validateRecord(), carry the provenance of the source it
 // came from, and never be a zero standing in for a blank. Each check collects every problem and
 // reports the first few, so one run shows the size of a regression.
@@ -34,7 +37,8 @@ const SCHEMA = 'openbill.drugs/5';
 // v5 puts part_d_totals after fda_names, before rows, for the same reason.
 const TOP_KEYS = ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'part_d_totals', 'rows'];
 // N4 (decision 94) adds State Drug Utilization Data and the rebate program's unit types, in /5.
-const REQUIRED_SOURCES = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp'];
+// N5 (decision 95) adds NADAC's file of Part D's data year, in /5.
+const REQUIRED_SOURCES = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp', 'nadac_same_year'];
 const OPTIONAL_SOURCES = ['openfda_ndc'];
 const PERIOD_SOURCES = ['partd', 'asp_limits', 'asp_crosswalk', 'sdud'];
 const SOURCE_FIELDS = [
@@ -45,7 +49,9 @@ const UNITS = ['EA', 'ML', 'GM'];
 const RATE_CLASSES = ['G', 'B', 'B-ANDA', 'B-BIO'];
 const ROW_FIELDS = ['ndc', 'name', 'unit', 'otc', 'rate_class', 'explanation_codes', 'carried_forward', 'identity', 'nadac', 'part_d', 'part_b'];
 // mfp: only on a row whose NDC-11 starts with an NDC-9 of CMS's negotiated price file.
-const ROW_OPTIONAL = ['generic_nadac', 'mfp', 'nadac_history', 'part_d_unmatched', 'part_b_unmatched', 'medicaid_use'];
+// nadac_same_year (N5, decision 95): only on a row priced, in its current unit, in the mid-year weekly
+// file of NADAC's file of Part D's data year.
+const ROW_OPTIONAL = ['generic_nadac', 'mfp', 'nadac_history', 'part_d_unmatched', 'part_b_unmatched', 'medicaid_use', 'nadac_same_year'];
 // N4 (decision 94): a row's State Drug Utilization Data, summed over four quarters.
 const MEDICAID_USE_FIELDS = ['unit_types', 'suppressed_rows'];
 // reimbursed: Total Amount Reimbursed, for the fill rule's check of Medicaid's units against NADAC's dollars (decision 94).
@@ -119,6 +125,8 @@ const V4_COUNTS = [
   'part_d_join_changes', 'part_d_top', 'nadac_history', 'fda_names',
   // N4 (decision 94), within /5.
   'medicaid_use',
+  // N5 (decision 95), within /5.
+  'nadac_same_year',
 ];
 
 const SHOW = 15;
@@ -187,6 +195,8 @@ function allRecords() {
     if (isObj(r.nadac_history)) {
       for (const k of ['low', 'high']) out.push({ where: `${at} nadac_history.${k}`, rec: r.nadac_history[k], source: 'nadac', kind: 'usd', per: r.unit, week: true });
     }
+    // N5 (decision 95): its as_of_date is the mid-year weekly file it was read from, not the file's newest week.
+    if (hasOwn(r, 'nadac_same_year')) out.push({ where: `${at} nadac_same_year`, rec: r.nadac_same_year, source: 'nadac_same_year', kind: 'usd', per: r.unit, midYear: true });
     if (isObj(r.part_b)) {
       const b = r.part_b;
       const unit = b.package_unit;
@@ -256,7 +266,7 @@ test('data/drugs.json has schema openbill.drugs/5 and exactly the contract top-l
   assert.ok(Array.isArray(doc.rows) && doc.rows.length > 0, 'rows is a non-empty array');
 });
 
-test('sources: the nine contract ids, every listed field, https URLs, a sha256 and a byte count', () => {
+test('sources: the ten contract ids, every listed field, https URLs, a sha256 and a byte count', () => {
   const problems = [];
   for (const id of REQUIRED_SOURCES) if (!hasOwn(sources, id)) problems.push(`missing source "${id}"`);
   for (const id of Object.keys(sources)) {
@@ -362,7 +372,7 @@ test('no record has a null field: optional fields are left out, never written as
 test('every record is filed, has the expected kind and per, and carries the provenance of its source', () => {
   const problems = [];
   const weeks = isObj(sources.nadac) && isObj(sources.nadac.history) && Array.isArray(sources.nadac.history.weeks) ? sources.nadac.history.weeks : [];
-  for (const { where, rec, source, kind, per, effective, week } of RECORDS) {
+  for (const { where, rec, source, kind, per, effective, week, midYear } of RECORDS) {
     if (!isObj(rec)) {
       problems.push(`${where}: not a record object`);
       continue;
@@ -378,6 +388,10 @@ test('every record is filed, has the expected kind and per, and carries the prov
     for (const [rf, sf] of [['source_name', 'name'], ['source_url', 'source_url'], ['source_file', 'source_file'], ['as_of_date', 'as_of_date'], ['retrieved_date', 'retrieved_date']]) {
       if (week && rf === 'as_of_date') {
         if (!weeks.includes(rec.as_of_date) || rec.as_of_date > s.as_of_date) problems.push(`${where}: as_of_date ${JSON.stringify(rec.as_of_date)} is not a week of sources.nadac.history.weeks up to ${s.as_of_date}`);
+        continue;
+      }
+      if (midYear && rf === 'as_of_date') {
+        if (rec.as_of_date !== s.mid_year_week) problems.push(`${where}: as_of_date ${JSON.stringify(rec.as_of_date)} is not sources.${source}.mid_year_week ${s.mid_year_week}`);
         continue;
       }
       if (rec[rf] !== s[sf]) problems.push(`${where}: ${rf} ${JSON.stringify(rec[rf])} differs from sources.${source}.${sf} ${JSON.stringify(s[sf])}`);
@@ -1400,6 +1414,11 @@ test('counts that are simple counts equal the counts recomputed from the rows an
     part_b_unmatched: tally(rows.filter((r) => hasOwn(r, 'part_b_unmatched')).map((r) => r.part_b_unmatched)),
     fda_names: Object.keys(isObj(doc.fda_names) ? doc.fda_names : {}).length,
     // N4 (decision 94): rows with State Drug Utilization Data; the file's own counts are as built.
+    // N5 (decision 95): rows with a same-year NADAC; the rows of the file in another unit are as built.
+    nadac_same_year: {
+      rows: rows.filter((r) => hasOwn(r, 'nadac_same_year')).length,
+      ...(isObj(c.nadac_same_year) && hasOwn(c.nadac_same_year, 'rows_other_unit') ? { rows_other_unit: c.nadac_same_year.rows_other_unit } : {}),
+    },
     medicaid_use: (() => {
       const used = rows.filter((r) => isObj(r.medicaid_use));
       const file = isObj(c.medicaid_use) ? Object.fromEntries(Object.entries(c.medicaid_use).filter(([k]) => k.startsWith('file_'))) : {};
@@ -1819,7 +1838,7 @@ test('nadac_history: every row, its lowest and highest filed weekly values aroun
       problems.push(`${at}: no nadac_history (every row is in the newest week of the yearly file)`);
       continue;
     }
-    problems.push(...keyProblems(x, ['from', 'low', 'high'], ['series'], `${at} nadac_history`));
+    problems.push(...keyProblems(x, ['from', 'low', 'high'], ['series', 'weekly'], `${at} nadac_history`));
     if (!isObj(x.low) || !isObj(x.high)) continue;
     if (!h.weeks.includes(x.from) || x.from > x.low.as_of_date || x.from > x.high.as_of_date) problems.push(`${at}: from ${x.from} must be a week no later than low and high`);
     if (!(x.low.value <= r.nadac.value && r.nadac.value <= x.high.value)) problems.push(`${at}: current ${r.nadac.value} is not between low ${x.low.value} and high ${x.high.value}`);
@@ -1916,6 +1935,71 @@ test('nadac_history is the yearly NADAC file, week by week, for a sample of rows
     }
   }
   noProblems(problems, 'nadac_history vs the yearly NADAC CSV');
+});
+
+// ---------------------------------------------------------------------------------------
+// N5 (decision 95): price over time. Every weekly file of this year, and the same-year NADAC.
+
+test('nadac_history.weekly: every row, sorted runs of the weekly files from its first week to the newest, matching low, high and today', () => {
+  const h = sources.nadac.history;
+  assert.deepEqual(h.weekly_columns, ['first week index', 'last week index', 'NADAC per unit', 'effective date']);
+  const problems = [];
+  for (const r of rows) {
+    const x = r.nadac_history;
+    const at = `row ${r.ndc}`;
+    if (!isObj(x)) continue;
+    const w = x.weekly;
+    if (!Array.isArray(w) || w.length === 0) {
+      problems.push(`${at}: no nadac_history.weekly`);
+      continue;
+    }
+    let ok = true;
+    for (let i = 0; ok && i < w.length; i++) {
+      const [a, b, v, eff] = w[i];
+      ok = w[i].length === 4 && Number.isInteger(a) && Number.isInteger(b) && a <= b && b < h.weeks.length && typeof v === 'number' && v > 0 && isIsoDate(eff)
+        && (i === 0 || (a > w[i - 1][1] && !(a === w[i - 1][1] + 1 && v === w[i - 1][2] && eff === w[i - 1][3])));
+    }
+    if (!ok) {
+      problems.push(`${at}: weekly ${JSON.stringify(w).slice(0, 120)} must be sorted, separate runs [first, last, value, effective date]`);
+      continue;
+    }
+    const vals = w.map((q) => q[2]);
+    if (Math.min(...vals) !== x.low.value || Math.max(...vals) !== x.high.value) problems.push(`${at}: weekly runs from ${Math.min(...vals)} to ${Math.max(...vals)}, low/high say ${x.low.value}/${x.high.value}`);
+    if (h.weeks[w[0][0]] !== x.from) problems.push(`${at}: weekly starts ${h.weeks[w[0][0]]}, from is ${x.from}`);
+    const last = w[w.length - 1];
+    if (last[1] !== h.weeks.length - 1 || last[2] !== r.nadac.value || last[3] !== r.nadac.effective_date) problems.push(`${at}: weekly must end in the newest week at today's value and effective date`);
+    const lo = w.find((q) => q[2] === x.low.value);
+    const hi = w.find((q) => q[2] === x.high.value);
+    if (h.weeks[lo[0]] !== x.low.as_of_date || lo[3] !== x.low.effective_date) problems.push(`${at}: low is not the first week at that value`);
+    if (h.weeks[hi[0]] !== x.high.as_of_date || hi[3] !== x.high.effective_date) problems.push(`${at}: high is not the first week at that value`);
+    for (const q of w) if (q[3] > h.weeks[q[0]] && q[3] > sources.nadac.as_of_date) problems.push(`${at}: effective date ${q[3]} after the newest file`);
+  }
+  noProblems(problems, 'nadac_history.weekly');
+});
+
+test("sources.nadac_same_year: NADAC's own file of Part D's data year, every week of that year, its mid-year week and the stand-in measure", () => {
+  const s = sources.nadac_same_year;
+  const pdYear = Number(sources.partd.period.slice(0, 4));
+  assert.equal(s.data_year, pdYear, "the year of Part D's data");
+  assert.ok(Number.isInteger(s.weeks_in_file) && s.weeks_in_file >= 52 && s.weeks_in_file <= 53, `${s.weeks_in_file} weekly files`);
+  for (const k of ['first_week', 'last_week', 'mid_year_week']) assert.ok(isIsoDate(s[k]) && s[k].startsWith(`${pdYear}-`), `${k} ${s[k]} is a date of ${pdYear}`);
+  assert.ok(s.first_week <= s.mid_year_week && s.mid_year_week <= s.last_week);
+  assert.equal(s.last_week, s.as_of_date, "the file's newest week is its as-of date");
+  assert.ok(s.mid_year_week >= `${pdYear}-07-01` && s.mid_year_week <= `${pdYear}-07-07`, 'the first weekly file on or after 1 July');
+  assert.ok(Number.isInteger(s.ndcs_in_mid_year_week) && s.ndcs_in_mid_year_week > 0);
+  assert.deepEqual(Object.keys(s.stand_in), ['ndcs', 'median_pct', 'p90_pct']);
+  assert.ok(Number.isInteger(s.stand_in.ndcs) && s.stand_in.ndcs > 0 && s.stand_in.ndcs <= s.ndcs_in_mid_year_week);
+  assert.ok(s.stand_in.median_pct >= 0 && s.stand_in.median_pct <= s.stand_in.p90_pct, `median ${s.stand_in.median_pct}% p90 ${s.stand_in.p90_pct}%`);
+  for (const k of ['median_pct', 'p90_pct']) assert.equal(Math.round(s.stand_in[k] * 10) / 10, s.stand_in[k], `${k} has one decimal`);
+  const withIt = rows.filter((r) => hasOwn(r, 'nadac_same_year'));
+  assert.ok(withIt.length > 0 && withIt.length <= s.ndcs_in_mid_year_week);
+  const problems = [];
+  for (const r of withIt) {
+    const y = r.nadac_same_year;
+    if (y.effective_date > s.mid_year_week) problems.push(`row ${r.ndc}: effective ${y.effective_date} after the mid-year week`);
+    if (y.reason !== `Read from NADAC's ${pdYear} file: this NDC's NADAC in its weekly file of ${s.mid_year_week}, dollars per ${r.unit}.`) problems.push(`row ${r.ndc}: reason ${y.reason}`);
+  }
+  noProblems(problems, 'nadac_same_year');
 });
 
 // ---------------------------------------------------------------------------------------

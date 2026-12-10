@@ -35,6 +35,7 @@ import fetch_fda_ndc  # noqa: E402
 import fetch_medicaid_fees  # noqa: E402
 import fetch_mfp  # noqa: E402
 import fetch_nadac  # noqa: E402
+import fetch_nadac_year  # noqa: E402
 import fetch_partd  # noqa: E402
 import fetch_sdud  # noqa: E402
 import reverify_spotchecks  # noqa: E402
@@ -381,18 +382,55 @@ def fake_call(codes):
     return call
 
 
-fetch_all.subprocess.call = fake_call([0, 5, 0, 5, 0, 0, 0])
+# One exit code per fetcher, in fetch_all.FETCHERS' order: NADAC, FDA, Part D, NADAC of Part D's
+# year (N5), Part B, negotiated prices, state fees, State Drug Utilization Data.
+fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 5, 0, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_plain"] = {"code": r["code"], "out": r["out"], "err": r["err"], "flags": seen_flags[0]}
-fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 0, 0, 0, 0])
 out["fetch_all_required"] = run(fetch_all.main, ["--require-online"])["code"]
-fetch_all.subprocess.call = fake_call([0, 4, 0, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 4, 0, 0, 0, 0, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_failed"] = {"code": r["code"], "out": r["out"]}
 seen_flags.clear()
-fetch_all.subprocess.call = fake_call([0, 0, 0, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 0, 0, 0, 0, 0, 0, 0])
 out["fetch_all_offline"] = {"code": run(fetch_all.main, ["--offline"])["code"], "flags": seen_flags[0]}
 fetch_all.subprocess.call = real_call
+
+# ---------------------------------------------------------------- NADAC of Part D's year (fetch_nadac_year, N5)
+
+NADAC_2024 = text("nadac_2024.csv")
+
+
+def ny_routes(csv_by_year):
+    """The DKAN search lists NADAC 2023 to 2026; each year in csv_by_year has its CSV."""
+    nadac_routes([{"title": f"NADAC (National Average Drug Acquisition Cost) {y}", "identifier": f"d{y}"} for y in (2023, 2024)])
+    for y, body in csv_by_year.items():
+        routes[NADAC_CSV_URL.replace("10-14-2026", f"d{y}")] = (body.encode(), {"ETag": f'"{y}"'})
+
+
+def ny_run(partd_year, csv_by_year, args=None):
+    """fetch_nadac_year with Part D's data year in the manifest; what it did and recorded."""
+    new_cache(f"nadac_year_{partd_year}_{len(out)}")
+    if partd_year is not None:
+        cachelib.save_entry("partd", {**{f: None for f in cachelib.ENTRY_FIELDS}, "file": "partd.csv", "data_year": partd_year})
+    ny_routes(csv_by_year)
+    r = run(fetch_nadac_year.main, args or [])
+    e = cachelib.load_manifest().get("nadac_same_year") or {}
+    return {"code": r["code"], "err": r["err"], "out": r["out"],
+            "entry": {k: e.get(k) for k in ("file", "year", "dataset_id", "as_of_date", "weeks_in_file", "mid_year_week", "title")}}
+
+
+set_today("2026-12-09")
+out["nadac_year_ok"] = ny_run(2024, {2024: NADAC_2024})
+# Year rollover: when Part D's data year moves on, the fetcher takes that year's file.
+out["nadac_year_rollover"] = ny_run(2025, {2025: NADAC_2024.replace("/2024", "/2025").replace("/2023", "/2024")})
+out["nadac_year_missing_year"] = ny_run(2022, {})
+out["nadac_year_no_partd"] = ny_run(None, {2024: NADAC_2024})
+# The file must be all of that year, with a weekly file on or after 1 July.
+out["nadac_year_other_year"] = ny_run(2024, {2024: NADAC_2024.replace("12/25/2024", "01/01/2025")})
+out["nadac_year_no_july"] = ny_run(2024, {2024: "".join(l for l in NADAC_2024.splitlines(keepends=True) if "07/03/2024" not in l and "12/25/2024" not in l)})
+out["nadac_year_mid_week"] = fetch_nadac_year.mid_year_week(["2024-06-26", "2024-07-03", "2024-07-10"], 2024)
 
 # ---------------------------------------------------------------- Part B: which quarter
 
@@ -1021,7 +1059,7 @@ routes.clear()
 NADAC_FILE = "nadac-national-average-drug-acquisition-cost-20261014.csv"
 
 
-def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31", mfp_csv=None, fees_pdf=None, sdud_csv=None, sdud_quarters=None):
+def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31", mfp_csv=None, fees_pdf=None, sdud_csv=None, sdud_quarters=None, same_year_csv=None):
     d = new_cache(name)
     mfp_zip = MFP_ZIP if mfp_csv is None else zip_bytes({MFP_MEMBER: mfp_csv.replace("\n", "\r\n").encode("utf-8")})
     files = {
@@ -1038,6 +1076,9 @@ def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-0
             "landing_url": "https://data.medicaid.gov/dataset/sdud26"}),
         "mdrp": ("mdrp-unit-types-2025q1-2026q3.csv", text("mdrp.csv").encode(), {
             "as_of_date": "2026-11-09", "period": None, "dataset_id": "mdrp1", "newest_quarter": "2026Q3", "landing_url": "https://data.medicaid.gov/dataset/mdrp1"}),
+        # N5 (decision 95): NADAC's file of Part D's data year.
+        "nadac_same_year": ("nadac-fixture-12-25-2024.csv", (same_year_csv or text("nadac_2024.csv")).encode(), {
+            "as_of_date": "2024-12-25", "period": None, "year": 2024, "weeks_in_file": 3, "mid_year_week": "2024-07-03", "landing_url": "https://data.medicaid.gov/dataset/d2024"}),
     }
     for key, (fname, data, meta) in files.items():
         (d / fname).write_bytes(data)
@@ -1108,6 +1149,18 @@ out["built_sdud"] = {
     "counts": doc["counts"]["medicaid_use"],
     "sdud": {k: doc["sources"]["sdud"].get(k) for k in ("name", "source_file", "period", "as_of_date", "quarters")},
     "mdrp": {k: doc["sources"]["mdrp"].get(k) for k in ("name", "source_file", "period", "newest_quarter", "dataset_id")},
+}
+# N5 (decision 95): each row's NADAC in the mid-year weekly file of Part D's year, the stand-in
+# measure, and every week of the current year as runs.
+out["built_same_year"] = {
+    "eliquis": by["00003089421"].get("nadac_same_year"),
+    "humulin": {k: by["00002821501"]["nadac_same_year"][k] for k in ("value", "per", "effective_date", "as_of_date", "state", "source_file")},
+    "ondansetron_other_unit": "nadac_same_year" in by["00409000925"],
+    "not_in_file": "nadac_same_year" in by["90000000041"],
+    "source": {k: doc["sources"]["nadac_same_year"].get(k) for k in ("name", "source_file", "data_year", "weeks_in_file", "first_week", "last_week", "mid_year_week", "ndcs_in_mid_year_week", "stand_in", "as_of_date")},
+    "counts": doc["counts"]["nadac_same_year"],
+    "weekly": by["00003089421"]["nadac_history"].get("weekly"),
+    "weekly_columns": doc["sources"]["nadac"]["history"].get("weekly_columns"),
 }
 # Stage 2 data: the weekly history, the join's own reasons, the makers, FDA's names, the top names.
 hist = by["00003089421"]["nadac_history"]
@@ -1358,9 +1411,9 @@ asked = []
 reverify_spotchecks.API_WAIT_SECONDS = 0
 
 
-def reverify_run(nadac_row=NADAC_ROW, partd_row=PARTD_ROW, nadac_error=None, extra=(), checks=CHECKS, partd_busy=0, nadac_rows=None, nadac_busy=0, partd_pages=None):
+def reverify_run(nadac_row=NADAC_ROW, partd_row=PARTD_ROW, nadac_error=None, extra=(), checks=CHECKS, partd_busy=0, nadac_rows=None, nadac_busy=0, partd_pages=None, doc=None):
     data, chk = WORK / "rdoc.json", WORK / "spot.json"
-    data.write_text(json.dumps(RDOC), encoding="utf-8")
+    data.write_text(json.dumps(doc or RDOC), encoding="utf-8")
     chk.write_text(json.dumps(checks, indent=2) + "\n", encoding="utf-8")
     before = chk.read_text(encoding="utf-8")
     asked.clear()
@@ -1436,6 +1489,20 @@ V4_CHECKS = [
 out["reverify_v4_sources"] = reverify_run(checks=V4_CHECKS, extra=["--all"])
 out["reverify_v4_source_of"] = {e["id"]: reverify_spotchecks.source_of(e) for e in V4_CHECKS}
 
+# N5 (decision 95): a same-year entry is read from NADAC's dataset of Part D's year, at its mid-year week.
+SY_FILE = "nadac-national-average-drug-acquisition-cost-12-31-2025.csv"
+SY_DOC = copy.deepcopy(RDOC)
+SY_DOC["sources"]["nadac_same_year"] = {"source_file": SY_FILE, "as_of_date": "2025-12-31", "mid_year_week": "2025-07-02",
+                                        "source_url": "https://data.medicaid.gov/dataset/d2025", "title": "NADAC 2025"}
+SY_DOC["rows"][0]["nadac_same_year"] = {"value": 5.1, "effective_date": "2025-06-18", "per": "EA", "source_file": SY_FILE}
+SY_CHECK = {"id": "sy", "where": "row", "ndc": "00003089421", "path": "nadac_same_year.value", "value": 4.9,
+            "source_file": "nadac-national-average-drug-acquisition-cost-12-25-2024.csv", "verified_via": "old", "verified_on": "2026-12-09", "note": "old"}
+SY_ROW = {**NADAC_ROW, "nadac_per_unit": "5.10000", "effective_date": "2025-06-18", "as_of_date": "2025-07-02"}
+out["reverify_same_year"] = reverify_run(nadac_row=SY_ROW, checks=[SY_CHECK], doc=SY_DOC)
+out["reverify_same_year_disagrees"] = reverify_run(nadac_row={**SY_ROW, "nadac_per_unit": "5.20000"}, checks=[SY_CHECK], doc=SY_DOC)
+out["reverify_same_year_no_source"] = reverify_run(nadac_row=SY_ROW, checks=[SY_CHECK])
+out["reverify_same_year_source_of"] = reverify_spotchecks.source_of(SY_CHECK)
+
 # build_drugs refuses a State Drug Utilization Data file that is not four quarters of national rows.
 seed_build("build_sdud_three_quarters", sdud_quarters=["2025Q4", "2026Q1", "2026Q2"])
 r = run(build_drugs.build)
@@ -1443,6 +1510,15 @@ out["build_sdud_three_quarters"] = {"code": r["code"], "err": r["err"][-300:]}
 seed_build("build_sdud_other_state", sdud_csv=text("sdud.csv").replace("FFSU,XX,00409000925", "FFSU,CA,00409000925"))
 r = run(build_drugs.build)
 out["build_sdud_other_state"] = {"code": r["code"], "err": r["err"][-300:]}
+
+# N5 (decision 95), the year rollover: the same-year file must be of Part D's data year, and the
+# manifest's mid-year week must be the file's.
+seed_build("build_same_year_other_year", same_year_csv=text("nadac_2024.csv").replace("/2024", "/2025").replace("/2023", "/2024"))
+r = run(build_drugs.build)
+out["build_same_year_other_year"] = {"code": r["code"], "err": r["err"][-300:], "wrote": build_drugs.OUT.exists()}
+seed_build("build_same_year_mid_week", same_year_csv=text("nadac_2024.csv").replace("07/03/2024", "07/10/2024"))
+r = run(build_drugs.build)
+out["build_same_year_mid_week"] = {"code": r["code"], "err": r["err"][-300:], "wrote": build_drugs.OUT.exists()}
 
 shutil.rmtree(WORK, ignore_errors=True)
 print(json.dumps(out))

@@ -354,7 +354,8 @@ pipelineTest('fetch_all: the summary names what was not refreshed; only --requir
   // table and, since N4 (decision 94), State Drug Utilization Data with the rebate program's units.
   assert.deepEqual(
     [...o.fetch_all_plain.out.matchAll(/^=== (\S+)$/gm)].map((m) => m[1]),
-    ['fetch_nadac.py', 'fetch_fda_ndc.py', 'fetch_partd.py', 'fetch_asp.py', 'fetch_mfp.py', 'fetch_medicaid_fees.py', 'fetch_sdud.py', 'summary'],
+    // N5 (decision 95): fetch_nadac_year.py reads Part D's data year, so it runs after fetch_partd.py.
+    ['fetch_nadac.py', 'fetch_fda_ndc.py', 'fetch_partd.py', 'fetch_nadac_year.py', 'fetch_asp.py', 'fetch_mfp.py', 'fetch_medicaid_fees.py', 'fetch_sdud.py', 'summary'],
   );
   assert.match(o.fetch_all_plain.out, /fetch_medicaid_fees\.py\s+ok/);
   assert.match(o.fetch_all_plain.out, /fetch_sdud\.py\s+ok/);
@@ -861,4 +862,113 @@ pipelineTest('build_drugs: a State Drug Utilization Data file that is not four q
   assert.match(o.build_sdud_three_quarters.err, /names 3 quarters, not 4/);
   assert.equal(o.build_sdud_other_state.code, 1);
   assert.match(o.build_sdud_other_state.err, /a row outside the national rows/);
+});
+
+// ---------------------------------------------------------------- N5 (decision 95): price over time
+
+pipelineTest("fetch_nadac_year: NADAC's own file of Part D's data year, with its mid-year weekly file; a new Part D year takes the new year's file", () => {
+  const ok = o.nadac_year_ok;
+  assert.equal(ok.code, 0, ok.err);
+  assert.deepEqual(ok.entry, {
+    file: 'nadac-fixture-d2024.csv',
+    year: 2024,
+    dataset_id: 'd2024',
+    as_of_date: '2024-12-25',
+    weeks_in_file: 3,
+    mid_year_week: '2024-07-03',
+    title: "NADAC (National Average Drug Acquisition Cost) 2024 (the year of Part D's data)",
+  });
+  assert.match(ok.out, /mid-year file {3}2024-07-03 {2}\(the first weekly file on or after 2024-07-01\)/);
+  // The year rollover: Part D's data year 2025 takes NADAC's 2025 file, not 2024's or the newest.
+  const next = o.nadac_year_rollover;
+  assert.equal(next.code, 0, next.err);
+  assert.equal(next.entry.year, 2025);
+  assert.equal(next.entry.dataset_id, 'd2025');
+  assert.equal(next.entry.mid_year_week, '2025-07-03');
+  assert.equal(o.nadac_year_mid_week, '2024-07-03');
+});
+
+pipelineTest('fetch_nadac_year: no Part D year, no dataset for it, a week of another year or no week after 1 July is refused, and nothing is kept', () => {
+  assert.equal(o.nadac_year_no_partd.code, 4);
+  assert.match(o.nadac_year_no_partd.err, /no Part D data year; run tools\/fetch_partd\.py first/);
+  assert.equal(o.nadac_year_missing_year.code, 4);
+  assert.match(o.nadac_year_missing_year.err, /no NADAC dataset for 2022 found; the years found are \[2023, 2024, 2025, 2026\]/);
+  assert.equal(o.nadac_year_other_year.code, 4);
+  assert.match(o.nadac_year_other_year.err, /weekly files from 2024-01-03 to 2025-01-01, expected 2024 only/);
+  assert.equal(o.nadac_year_no_july.code, 4);
+  assert.match(o.nadac_year_no_july.err, /no weekly file on or after 2024-07-01/);
+  for (const k of ['nadac_year_no_partd', 'nadac_year_missing_year', 'nadac_year_other_year', 'nadac_year_no_july']) assert.equal(o[k].entry.file, null, `${k}: nothing in the manifest`);
+});
+
+pipelineTest("build_drugs: nadac_same_year is each row's own filed NADAC in the mid-year weekly file of Part D's year, in today's unit; the stand-in measure is worked out from the file", () => {
+  const y = o.built_same_year;
+  // nadac_2024.csv: ELIQUIS at 4.80000, 5.10000 (effective 06/19/2024) and 5.10000 in the files of
+  // 01/03, 07/03 and 12/25/2024.
+  assert.deepEqual(y.eliquis, {
+    value: 5.1,
+    kind: 'usd',
+    state: 'filed',
+    reason: "Read from NADAC's 2024 file: this NDC's NADAC in its weekly file of 2024-07-03, dollars per EA.",
+    source_name: 'CMS NADAC',
+    source_url: 'https://data.medicaid.gov/dataset/d2024',
+    source_file: 'nadac-fixture-12-25-2024.csv',
+    effective_date: '2024-06-19',
+    retrieved_date: '2026-10-17',
+    as_of_date: '2024-07-03',
+    per: 'EA',
+  });
+  assert.deepEqual(y.humulin, { value: 4.4, per: 'ML', effective_date: '2024-06-19', as_of_date: '2024-07-03', state: 'filed', source_file: 'nadac-fixture-12-25-2024.csv' });
+  assert.equal(y.ondansetron_other_unit, false, 'priced per EA in 2024 and per ML today: no same-year figure');
+  assert.equal(y.not_in_file, false);
+  assert.deepEqual(y.counts, { rows: 3, rows_other_unit: 1 });
+  // |mid − mean| ÷ mean over the three NDCs in every weekly file: ELIQUIS |5.1 − 5.0| ÷ 5.0 = 2%,
+  // METFORMIN |0.018 − 0.018| = 0%, HUMULIN |4.4 − 4.1333| ÷ 4.1333 = 6.45%: median 2, nearest-rank
+  // 90th percentile 6.5.
+  assert.deepEqual(y.source, {
+    name: 'CMS NADAC',
+    source_file: 'nadac-fixture-12-25-2024.csv',
+    data_year: 2024,
+    weeks_in_file: 3,
+    first_week: '2024-01-03',
+    last_week: '2024-12-25',
+    mid_year_week: '2024-07-03',
+    ndcs_in_mid_year_week: 4,
+    stand_in: { ndcs: 3, median_pct: 2, p90_pct: 6.5 },
+    as_of_date: '2024-12-25',
+  });
+  // Every weekly file of the current year as runs [first week, last week, value, effective date].
+  assert.deepEqual(y.weekly, [[0, 0, 5, '2026-09-16'], [1, 1, 5.52114, '2026-09-23']]);
+  assert.deepEqual(y.weekly_columns, ['first week index', 'last week index', 'NADAC per unit', 'effective date']);
+});
+
+pipelineTest("build_drugs: a same-year file of another year than Part D's, or another mid-year week than the manifest's, stops the build (the year rollover)", () => {
+  const a = o.build_same_year_other_year;
+  assert.equal(a.code, 1);
+  assert.equal(a.wrote, false);
+  assert.match(a.err, /weekly files from 2025-01-03 to 2025-12-25, not all of 2024, Part D's data year\. Re-run tools\/fetch_nadac_year\.py\./);
+  const b = o.build_same_year_mid_week;
+  assert.equal(b.code, 1);
+  assert.equal(b.wrote, false);
+  assert.match(b.err, /the mid-year NADAC file of 2024 is 2024-07-03; the file's is 2024-07-10/);
+});
+
+pipelineTest("reverify_spotchecks: a same-year entry is read from NADAC's dataset of Part D's year at its mid-year week; data without that source leaves it to a person (decision 95)", () => {
+  assert.equal(o.reverify_same_year_source_of, 'nadac_same_year');
+  const r = o.reverify_same_year;
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.written, true);
+  const e = r.checks.sy;
+  assert.equal(e.value, 5.1);
+  assert.equal(e.source_file, 'nadac-national-average-drug-acquisition-cost-12-31-2025.csv');
+  assert.equal(e.verified_on, '2026-11-06');
+  assert.match(e.verified_via, /datastore\/query\/d2025\/0\?conditions\[0\]\[property\]=ndc&conditions\[0\]\[value\]=00003089421&conditions\[1\]\[property\]=as_of_date&conditions\[1\]\[value\]=2025-07-02/);
+  assert.match(e.note, /As of Date 2025-07-02, the mid-year week of nadac-national-average-drug-acquisition-cost-12-31-2025\.csv/);
+  assert.ok(r.asked.every((u) => !u.includes('fbb83258')), 'never the current NADAC dataset');
+  const d = o.reverify_same_year_disagrees;
+  assert.equal(d.code, 1);
+  assert.equal(d.written, false);
+  const n = o.reverify_same_year_no_source;
+  assert.equal(n.code, 0, n.err);
+  assert.equal(n.written, false);
+  assert.match(n.out, /No API, for a person \(docs\/HAND-CHECK\.md\): 1\n {2}sy/);
 });

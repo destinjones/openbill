@@ -67,7 +67,7 @@ import re
 import sys
 import zipfile
 from collections import Counter, defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -79,7 +79,7 @@ SCHEMA = "openbill.drugs/5"
 # Mirrors PRICE_STATES in src/core/provenance.js, which is canonical.
 FILED = "filed"
 
-SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk", "mfp", "medicaid_fees", "sdud", "mdrp")
+SOURCE_IDS = ("nadac", "fda_ndc", "partd", "asp_limits", "asp_crosswalk", "mfp", "medicaid_fees", "sdud", "mdrp", "nadac_same_year")
 SOURCE_NAMES = {
     "nadac": "CMS NADAC",
     "fda_ndc": "FDA NDC Directory",
@@ -90,6 +90,8 @@ SOURCE_NAMES = {
     "medicaid_fees": "CMS state Medicaid reimbursement table",
     "sdud": "CMS State Drug Utilization Data",
     "mdrp": "CMS Medicaid Drug Rebate Program product data",
+    # N5 (decision 95): NADAC's own yearly file of the year Part D's figures cover.
+    "nadac_same_year": "CMS NADAC",
 }
 STALE_AFTER_DAYS = 14  # NADAC is weekly; two missed weeks means something is wrong upstream.
 # A share of NADAC rows rejected above this stops the build, before data/drugs.json is touched: a
@@ -357,7 +359,7 @@ def history_points(row: dict, weeks_of: dict) -> list[tuple]:
     return pts
 
 
-def history_block(row: dict, pts: list, src: dict, week_index: dict | None) -> dict:
+def history_block(row: dict, pts: list, src: dict, week_index: dict | None, all_week_index: dict) -> dict:
     """row.nadac_history: the first week, the lowest and highest filed weekly values (the earliest
     week of each on a tie), and, when week_index is given, the weekly values as runs
     [first week index, last week index, value] over sources.nadac.history.weeks."""
@@ -377,7 +379,25 @@ def history_block(row: dict, pts: list, src: dict, week_index: dict | None) -> d
             else:
                 runs.append([i, i, v])
         out["series"] = [[a, b, num(v)] for a, b, v in runs]
+    out["weekly"] = weekly_runs(pts, all_week_index)
     return out
+
+
+def weekly_runs(pts: list, week_index: dict) -> list[list]:
+    """row.nadac_history.weekly (N5, decision 95): every weekly file in which the NDC is priced in its
+    current unit, as runs [first week index, last week index, NADAC per unit, effective date] over
+    sources.nadac.history.weeks; a run is weeks in a row with the same filed value and the same
+    effective date. Each week of a run is the filed record of that weekly file, as filed. The first
+    run's first week is the NDC's first value of the year (the since-January line); the static drug
+    pages draw and list every week from it. The page itself does not carry it (build.js pageDoc)."""
+    runs: list[list] = []
+    for week, eff, v in pts:
+        i = week_index[week]
+        if runs and runs[-1][1] == i - 1 and runs[-1][2] == v and runs[-1][3] == eff:
+            runs[-1][1] = i
+        else:
+            runs.append([i, i, v, eff])
+    return [[a, b, num(v), eff] for a, b, v, eff in runs]
 
 
 def needs_series(points_by_ndc: list) -> bool:
@@ -386,6 +406,96 @@ def needs_series(points_by_ndc: list) -> bool:
     single NDC's median is its own series, which low and high already settle)."""
     vals = [v for pts in points_by_ndc for _, _, v in pts]
     return sum(1 for pts in points_by_ndc if pts) >= 2 and max(vals) >= HISTORY_SERIES_FROM * min(vals)
+
+
+# ------------------------------------------------------------ NADAC of Part D's year (N5)
+
+# The same-year check (rule same-year, decision 95) sets Part D's average for its data year against
+# NADAC in one weekly file of NADAC's own file of that year: the first weekly file on or after 1 July,
+# standing in for the whole year. The build reads each NDC's filed value in that file; the core picks
+# the product's lower-middle one and divides. The build also measures how well one file stands in:
+# for every NDC priced in its current unit in each weekly file of the year, how far the mid-year value
+# is from the mean of all of them (sources.nadac_same_year.stand_in).
+SAME_YEAR_REASON = "Read from NADAC's {year} file: this NDC's NADAC in its weekly file of {week}, dollars per {unit}."
+
+
+def read_same_year(path: Path, ndcs: set, year: int) -> tuple[dict, list[str], str, int]:
+    """NDC -> {week: (Effective Date, NADAC Per Unit as written, Pricing Unit)} for the NDCs in ndcs,
+    as read_nadac_history() reads them, from NADAC's file of `year`; the file's weekly dates; the
+    mid-year week; and how many NDCs that week's file lists. Stops when the file is not of `year` or
+    has no weekly file on or after 1 July."""
+    hist: dict[str, dict[str, tuple]] = defaultdict(dict)
+    per_week: dict[str, set] = defaultdict(set)
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            ndc = r["NDC"].strip()
+            week, eff = iso(r["As of Date"]), iso(r["Effective Date"])
+            per_week[week].add(ndc)
+            if ndc not in ndcs:
+                continue
+            known = hist[ndc].get(week)
+            if known is None or eff > known[0]:
+                hist[ndc][week] = (eff, r["NADAC Per Unit"].strip(), r["Pricing Unit"].strip())
+    weeks = sorted(per_week)
+    if not weeks:
+        sys.exit(f"{path.name}: no weekly file in it. Re-run tools/fetch_nadac_year.py.")
+    if any(not w.startswith(f"{year}-") for w in weeks):
+        sys.exit(f"{path.name}: weekly files from {weeks[0]} to {weeks[-1]}, not all of {year}, Part D's data year. Re-run tools/fetch_nadac_year.py.")
+    after = [w for w in weeks if w >= f"{year}-07-01"]
+    if not after:
+        sys.exit(f"{path.name}: no weekly file on or after {year}-07-01.")
+    return hist, weeks, after[0], len(per_week[after[0]])
+
+
+def pct1(d: Decimal) -> int | float:
+    """A share as a percentage to one decimal place, half up."""
+    return num((d * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def same_year_rows(rows: dict, src: dict, year: int) -> dict:
+    """Write row.nadac_same_year on each row priced in its current unit in the mid-year weekly file of
+    NADAC's file of `year`, and return what sources.nadac_same_year adds: the weeks, the mid-year
+    week, and the stand-in measure (the median and the 90th percentile, nearest rank, of
+    |mid-year value - mean of every weekly value| / that mean, over the NDCs priced in their current
+    unit in every weekly file of the year)."""
+    hist, weeks, mid, listed = read_same_year(src["path"], set(rows), year)
+    if src.get("mid_year_week") not in (None, mid):
+        sys.exit(f"Manifest says the mid-year NADAC file of {year} is {src.get('mid_year_week')}; the file's is {mid}. Re-run tools/fetch_nadac_year.py.")
+    at = {**src, "as_of_date": mid}
+    diffs: list[Decimal] = []
+    other_unit = 0
+    for ndc, row in rows.items():
+        h = hist.get(ndc, {})
+        p = h.get(mid)
+        if p is None:
+            continue
+        v = positive(p[1])
+        if p[2] != row["unit"] or v is None:
+            other_unit += 1
+            continue
+        row["nadac_same_year"] = record(num(v), "usd", SAME_YEAR_REASON.format(year=year, week=mid, unit=row["unit"]), at, p[0], row["unit"],
+                                        source_key="nadac_same_year")
+        vals = [positive(h[w][1]) for w in weeks if w in h and h[w][2] == row["unit"]]
+        if len(vals) == len(weeks) and all(x is not None for x in vals):
+            mean = sum(vals) / len(vals)
+            diffs.append(abs(v - mean) / mean)
+    diffs.sort()
+    n = len(diffs)
+    if n == 0:
+        sys.exit(f"No NDC is priced in every weekly file of NADAC's {year} file; the stand-in cannot be measured.")
+    median = diffs[n // 2] if n % 2 else (diffs[n // 2 - 1] + diffs[n // 2]) / 2
+    p90 = diffs[-(-9 * n // 10) - 1]
+    return {
+        "data_year": year,
+        "weeks_in_file": len(weeks),
+        "first_week": weeks[0],
+        "last_week": weeks[-1],
+        "mid_year_week": mid,
+        "ndcs_in_mid_year_week": listed,
+        "rows": sum(1 for r in rows.values() if "nadac_same_year" in r),
+        "rows_other_unit": other_unit,
+        "stand_in": {"ndcs": n, "median_pct": pct1(median), "p90_pct": pct1(p90)},
+    }
 
 
 # ============================================================ FDA NDC Directory
@@ -2777,12 +2887,16 @@ def build() -> int:
     series_names = {name for name, ndcs in by_name.items() if needs_series([points[n] for n in ndcs])}
     for ndc, row in rows.items():
         if points[ndc]:
-            row["nadac_history"] = history_block(row, points[ndc], nadac_src, week_index if row["name"] in series_names else None)
+            row["nadac_history"] = history_block(row, points[ndc], nadac_src, week_index if row["name"] in series_names else None, week_index)
     hist_count = {"rows": sum(1 for r in rows.values() if "nadac_history" in r),
                   "rows_with_series": sum(1 for r in rows.values() if "series" in r.get("nadac_history", {})),
                   "products_with_series": len(series_names),
                   "rows_moved_3x": sum(1 for r in rows.values() if "nadac_history" in r and
                                        Decimal(str(r["nadac_history"]["high"]["value"])) >= HISTORY_SERIES_FROM * Decimal(str(r["nadac_history"]["low"]["value"])))}
+
+    # N5 (decision 95): each row's NADAC in the mid-year weekly file of NADAC's own file of Part D's
+    # data year, and how well that one file stands in for the year.
+    same_year = same_year_rows(rows, S["nadac_same_year"], pd.year)
 
     # FX-09: FDA's proprietary names with the nonproprietary names FDA lists under each, from the FDA
     # NDC Directory's product file only (FDA fields, no other list), so search can name the generic
@@ -2801,7 +2915,7 @@ def build() -> int:
     by_code_matched = sum(1 for r in out_rows if r.pop("_pd_by_code", False))
     # Fixed key order on every row, matching the contract.
     order = ["ndc", "name", "unit", "otc", "rate_class", "explanation_codes", "carried_forward", "identity",
-             "nadac", "generic_nadac", "nadac_history", "part_d", "part_d_unmatched", "part_b", "part_b_unmatched", "mfp",
+             "nadac", "generic_nadac", "nadac_history", "nadac_same_year", "part_d", "part_d_unmatched", "part_b", "part_b_unmatched", "mfp",
              "medicaid_use"]
     out_rows = [{k: r[k] for k in order if k in r} for r in out_rows]
 
@@ -2812,6 +2926,8 @@ def build() -> int:
         if r.get("nadac_history"):
             yield r["nadac_history"]["low"]
             yield r["nadac_history"]["high"]
+        if r.get("nadac_same_year"):
+            yield r["nadac_same_year"]
         if r["part_b"]:
             for k in ("bill_units_per_package", "package_size", "package_qty"):
                 yield r["part_b"][k]
@@ -2892,6 +3008,9 @@ def build() -> int:
         # FX-04: rows with a weekly history, those that carry the weekly series, and rows whose own
         # lowest and highest weekly values are HISTORY_SERIES_FROM or more apart.
         "nadac_history": hist_count,
+        # N5: rows with a NADAC in the mid-year weekly file of Part D's year, and rows that file prices
+        # in another unit than today's (they get none).
+        "nadac_same_year": {"rows": same_year["rows"], "rows_other_unit": same_year["rows_other_unit"]},
         # FX-09: FDA proprietary names in fda_names.
         "fda_names": len(fda_names),
         # N7: names in part_d_totals, and the FDA names left out (several Overall rows under the
@@ -2941,7 +3060,8 @@ def build() -> int:
     sources = {
         "nadac": source_entry("nadac", nadac_src, weeks_in_file=weeks,
                               history={"weeks": all_weeks, "series_from": num(HISTORY_SERIES_FROM),
-                                       "series_columns": ["first week index", "last week index", "NADAC per unit"]}),
+                                       "series_columns": ["first week index", "last week index", "NADAC per unit"],
+                                       "weekly_columns": ["first week index", "last week index", "NADAC per unit", "effective date"]}),
         "fda_ndc": source_entry("fda_ndc", S["fda_ndc"], products=fda_info["products"], packages=fda_info["packages"]),
         "partd": source_entry("partd", S["partd"], data_year=pd.year,
                               maker_columns=["Mftr_Name", f"Tot_Clms_{pd.year}", f"Avg_Spnd_Per_Dsg_Unt_Wghtd_{pd.year}"],
@@ -2956,6 +3076,7 @@ def build() -> int:
                                       transcription=FEES_CSV_NAME),
         "sdud": source_entry("sdud", S["sdud"], quarters=S["sdud"].get("quarters"), datasets=S["sdud"].get("datasets")),
         "mdrp": source_entry("mdrp", S["mdrp"], dataset_id=S["mdrp"].get("dataset_id"), newest_quarter=S["mdrp"].get("newest_quarter")),
+        "nadac_same_year": source_entry("nadac_same_year", S["nadac_same_year"], **{k: v for k, v in same_year.items() if k not in ("rows", "rows_other_unit")}),
     }
     referenced_d = {r["part_d"]["key"] for r in pd_rows}
     referenced_b = {r["part_b"]["hcpcs"] for r in pb_rows}
@@ -2998,6 +3119,8 @@ data/drugs.json  ({OUT.stat().st_size / 1e6:,.1f} MB, schema {SCHEMA})
   state fees      {c['medicaid_dispensing_fees']} entries, {c['medicaid_dispensing_fees_with_figure']} with a dollar figure (quarter ending {fee_header['quarter_ending']}, posted {fee_header['posted_date']}; {FEES_CSV.name})
   Medicaid use    {c['medicaid_use']['rows']:,} rows in State Drug Utilization Data ({c['medicaid_use']['rows_with_prescriptions']:,} with prescriptions, {c['medicaid_use']['rows_all_suppressed']:,} every row suppressed); unit types per row {c['medicaid_use']['rows_by_unit_types']}
                   file {c['medicaid_use']['file_rows']:,} rows, {c['medicaid_use']['file_suppressed_rows']:,} suppressed, {c['medicaid_use']['file_ndcs']:,} NDCs ({c['medicaid_use']['file_ndcs_not_in_nadac']:,} not in NADAC)
+  same year       {c['nadac_same_year']['rows']:,} rows priced in NADAC's {same_year['data_year']} file of {same_year['mid_year_week']} ({same_year['ndcs_in_mid_year_week']:,} NDCs in it; {c['nadac_same_year']['rows_other_unit']:,} rows in another unit then);
+                  that one file against the mean of all {same_year['weeks_in_file']}, over {same_year['stand_in']['ndcs']:,} NDCs in every one: median {same_year['stand_in']['median_pct']}%, 90th percentile {same_year['stand_in']['p90_pct']}%
 """.rstrip())
     for why, k in c["part_d_unmatched"].items():
         print(f"    Part D unmatched  {k:>6,}  {why}")

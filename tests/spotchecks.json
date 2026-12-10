@@ -1242,5 +1242,38 @@
     "verified_via": "curl -g \"https://data.medicaid.gov/api/1/datastore/query/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a/0?conditions[0][property]=ndc&conditions[0][value]=43598097710&conditions[1][property]=year&conditions[1][value]=2026&conditions[2][property]=quarter&conditions[2][value]=2&limit=5\" -> unit_type \"GM\"; and the four rows of mdrp-unit-types-2025q1-2026q3.csv for 2025 Q3 to 2026 Q2 read by hand: GM in each.",
     "verified_on": "2026-12-09",
     "note": "DICLOFENAC SODIUM 1% GEL (N4, decision 94): the rebate program counts this NDC in GM, NADAC's unit for it (GM), so its units count towards the fill."
+  },
+  {
+    "id": "same-year-tresiba-flextouch-100",
+    "where": "row",
+    "ndc": "00169266015",
+    "path": "nadac_same_year.value",
+    "value": 32.53955,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-25-2024.csv",
+    "verified_via": "python -I with the csv module, not tools/build_drugs.py, reading nadac-national-average-drug-acquisition-cost-12-25-2024.csv (sha256 f9ed76c6c40402c061052f362e2ffaf0fe287b949106ba4948bd90635a8f4491; NADAC's 2024 file, data.medicaid.gov dataset 99315a95-37ac-4eee-946a-3c523b4c481e) line 752626: NDC Description \"TRESIBA FLEXTOUCH 100 UNIT/ML\", NDC \"00169266015\", NADAC Per Unit \"32.53955\", Effective Date \"06/19/2024\", Pricing Unit \"ML\", Explanation Code \"1, 5\", As of Date \"07/03/2024\"; the only row of that NDC in that week.",
+    "verified_on": "2026-12-09",
+    "note": "TRESIBA FLEXTOUCH 100 UNIT/ML (N5, decision 95): its one NDC in the mid-year weekly file of 2024-07-03, the NADAC the card's same-year check divides 2024 Part D by (about 0.99 times)."
+  },
+  {
+    "id": "same-year-aripiprazole-10-tab",
+    "where": "row",
+    "ndc": "43598096730",
+    "path": "nadac_same_year.value",
+    "value": 0.11928,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-25-2024.csv",
+    "verified_via": "python -I with the csv module, not tools/build_drugs.py, reading nadac-national-average-drug-acquisition-cost-12-25-2024.csv (sha256 f9ed76c6c40402c061052f362e2ffaf0fe287b949106ba4948bd90635a8f4491; NADAC's 2024 file, data.medicaid.gov dataset 99315a95-37ac-4eee-946a-3c523b4c481e) line 726808: NDC Description \"ARIPIPRAZOLE 10 MG TABLET\", NDC \"43598096730\", NADAC Per Unit \"0.11928\", Effective Date \"06/19/2024\", Pricing Unit \"EA\", Explanation Code \"1\", As of Date \"07/03/2024\"; the only row of that NDC in that week.",
+    "verified_on": "2026-12-09",
+    "note": "ARIPIPRAZOLE 10 MG TABLET, the showcase (N5, decision 95): the lower middle of the 26 of its 31 NDCs priced in the weekly file of 2024-07-03, the NADAC its same-year check uses."
+  },
+  {
+    "id": "same-year-metformin-500-tab",
+    "where": "row",
+    "ndc": "62135068090",
+    "path": "nadac_same_year.value",
+    "value": 0.0152,
+    "source_file": "nadac-national-average-drug-acquisition-cost-12-25-2024.csv",
+    "verified_via": "python -I with the csv module, not tools/build_drugs.py, reading nadac-national-average-drug-acquisition-cost-12-25-2024.csv (sha256 f9ed76c6c40402c061052f362e2ffaf0fe287b949106ba4948bd90635a8f4491; NADAC's 2024 file, data.medicaid.gov dataset 99315a95-37ac-4eee-946a-3c523b4c481e) line 742601: NDC Description \"METFORMIN HCL 500 MG TABLET\", NDC \"62135068090\", NADAC Per Unit \"0.01520\", Effective Date \"06/19/2024\", Pricing Unit \"EA\", Explanation Code \"1\", As of Date \"07/03/2024\"; the only row of that NDC in that week.",
+    "verified_on": "2026-12-09",
+    "note": "METFORMIN HCL 500 MG TABLET (N5, decision 95): the lower middle of the 45 of its 57 NDCs priced in the weekly file of 2024-07-03. Its card compares by name (name-wide), so it shows no same-year check (owner call 95-1); the value is the data's, read by the core on a card that does."
   }
 ]
