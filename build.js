@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { packDrugs, packedText, linkRows } from './src/core/pack.js';
 import { esc, safeHref } from './src/core/esc.js';
-import { REPO_URL, APP_NAME, SITE_URL } from './src/core/config.js';
+import { REPO_URL, APP_NAME, SITE_URL, FAVICON } from './src/core/config.js';
 import { STATE_INFO, PRICE_STATES } from './src/core/provenance.js';
 import { RULES, summarizeProduct, partDNameContext, partDTotal, defaultQuantity, medicaidFillInputs, sameYearNadac, sinceJanuaryFirst, SAME_YEAR_FORMS } from './src/core/rules.js';
 import { groupProducts, buildIndex, searchTables, searchScreen } from './src/core/search.js';
@@ -1335,7 +1335,7 @@ ${sourceLines(doc)}
 <li><a href="${home ? 'methodology.html' : 'openbill.html'}">${home ? 'Methodology' : 'Back to OpenBill'}</a></li>
 ${home ? '' : '<li><a href="methodology.html">Methodology</a></li>\n'}<li><a href="${esc(REPO_URL)}" rel="noopener">Source code on GitHub</a></li>
 <li><a href="data/drugs.json">data/drugs.json</a></li>
-<li><a href="${esc(`${SITE_URL}drugs/a/`)}">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
+<li><a href="${esc(`${SITE_URL}drugs/`)}">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="${esc(`${SITE_URL}help/`)}">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
 <p class="mono build-line">build ${esc(buildId)}</p>
@@ -1381,8 +1381,11 @@ ${items}
  */
 function stampHtml(doc, buildId, { home }) {
   const nadac = doc.sources.nadac;
+  const stamp = `<a class="stamp" href="${home ? '#' : 'openbill.html'}" aria-label="${esc(APP_NAME)} drug price receipt, home"><span class="stamp-name">${esc(APP_NAME)}</span> <span class="stamp-sub">drug price receipt</span></a>`;
+  // On the page itself the stamp is the page's one h1, and each card's title an h2: the home page's
+  // heading is OpenBill, not the example drug (SITE-03, decision 97). methodology.html has its own h1.
   return `<header class="masthead">
-<a class="stamp" href="${home ? '#' : 'openbill.html'}" aria-label="${esc(APP_NAME)} drug price receipt, home"><span class="stamp-name">${esc(APP_NAME)}</span><span class="stamp-sub">drug price receipt</span></a>
+${home ? `<h1 class="masthead-title">${stamp}</h1>` : stamp}
 <p class="mono masthead-line">${esc(say('fresh.masthead', { nadac_asof: nadac.as_of_date }))}</p>
 </header>`;
 }
@@ -1392,8 +1395,8 @@ function stampHtml(doc, buildId, { home }) {
  * reader ever gets: scripts turned off or blocked, or a browser that cannot parse the bundle.
  */
 function cardLoadingHtml(doc) {
-  const az = esc(`${SITE_URL}drugs/a/`);
-  return `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">Drug prices</h1></header>
+  const az = esc(`${SITE_URL}drugs/`);
+  return `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">Drug prices</h2></header>
 <p class="card-loading card-loading-script">${esc(say('fresh.loading', { nadac_asof: doc.sources.nadac.as_of_date }))} Or <a href="${az}">browse every drug as a plain page</a>.</p>
 <noscript><p class="card-loading">The search and the cards here need JavaScript, which is turned off. Every drug also has a plain page that needs none: <a href="${az}">browse every drug A–Z</a> on the website.</p></noscript>`;
 }
@@ -1590,7 +1593,7 @@ function shell({ title, description, bodyHtml, css, script, tail = '', social = 
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-${social ? `${social}\n` : ''}<link rel="icon" href="data:,">
+${social ? `${social}\n` : ''}<link rel="icon" href="${esc(FAVICON)}">
 <style>${css}</style>
 </head>
 <body>
@@ -1715,6 +1718,7 @@ export function buildAll() {
       STYLE: css,
       TITLE: esc(pageTitle),
       DESCRIPTION: esc(say('app.meta')),
+      FAVICON: esc(FAVICON),
       SOCIAL: socialMeta({ title: pageTitle, description: showcaseDescription(doc), url: SITE_URL }),
       MASTHEAD: stampHtml(doc, buildId, { home: true }),
       CARD_LOADING: cardLoadingHtml(doc),

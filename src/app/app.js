@@ -32,7 +32,7 @@ const DATA_UNREADABLE = 'The price data built into this page could not be read, 
 const SEARCH_WAIT = 'Search starts when the data has loaded; keep typing.';
 const SEARCH_READY = 'Search is ready.';
 /** The website's A to Z list of drugs: plain pages that need no script and no data in this page. */
-const AZ_URL = `${SITE_URL}drugs/a/`;
+const AZ_URL = `${SITE_URL}drugs/`;
 
 const app = {
   build: null,
@@ -1648,7 +1648,7 @@ function headHtml(s) {
   const example = app.current && app.current.example ? ` <span class="tag">${esc(say('tag.example'))}</span>` : '';
   return `<header class="card-head">
 <p class="card-kicker"><span class="mono">${esc(sub)}</span>${example}</p>
-<h1 id="card-title" class="card-title" tabindex="-1">${esc(s.name)}</h1>
+<h2 id="card-title" class="card-title" tabindex="-1">${esc(s.name)}</h2>
 </header>`;
 }
 
@@ -1850,7 +1850,8 @@ ${askHtml(s, app.current.generic, product)}
 <div id="after" class="after">${f.after}</div>
 ${helpHtml(product)}
 <div class="card-foot">
-${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener">Wrong? Tell us</a>
+${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel="noopener">Shareable page</a>\n` : ''}<a id="report" class="report" href="${esc(f.report)}" target="_blank" rel="noopener" aria-describedby="report-note">Wrong? Tell us</a>
+<p id="report-note" class="report-note">${esc(say('report.note'))}</p>
 <details id="cite" class="cite"><summary>${esc(say('cite.summary'))}</summary><div id="cite-body" class="cite-body"></div></details>
 <details id="panel" class="panel"><summary>Sources and method</summary><div id="panel-body" class="panel-body"></div></details>
 </div>`;
@@ -1860,7 +1861,9 @@ ${share ? `<a id="share" class="share" href="${esc(share)}" target="_blank" rel=
   syncQtyField(qty, quantityFault(s, qty));
   placeGenericAsk();
   markCardShown();
-  document.title = `${s.name}: OpenBill`;
+  // The default card is the home page's example: the page keeps its own title (app.title), so the
+  // home page is not titled after one drug (SITE-03, decision 97). A card the address names is.
+  document.title = app.current && app.current.example ? say('app.title') : `${s.name}: OpenBill`;
   if (focus) focusTitle({ scroll });
 }
 
@@ -1907,7 +1910,7 @@ function renderFigures() {
 function renderMessage(title, html) {
   const card = $('card');
   dropAnnouncements();
-  card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">${esc(title)}</h1></header>
+  card.innerHTML = `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">${esc(title)}</h2></header>
 <div class="card-message">${html}</div>`;
   markCardShown();
   document.title = `${title}: OpenBill`;
@@ -2279,7 +2282,7 @@ function renderList(entries, notes, { focus = false, scroll = true } = {}) {
   app.list = entries;
   const v = makeListView(entries);
   app.listView = v;
-  card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">${esc(say('list.h1'))}</h1></header>
+  card.innerHTML = `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">${esc(say('list.h1'))}</h2></header>
 <p class="list-privacy">${esc(say('list.privacy'))}</p>
 ${notes.map((l) => `<p class="why list-note">${esc(l.text)}</p>`).join('\n')}
 ${listAddHtml()}
@@ -2963,7 +2966,7 @@ function renderFatal(err) {
     // keep the plain link
   }
   dropAnnouncements();
-  card.innerHTML = `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">The data did not load</h1></header>
+  card.innerHTML = `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">The data did not load</h2></header>
 <div class="card-message" role="alert"><p>${esc(said)}</p><p>No figures are shown rather than wrong ones.</p><p><a href="${esc(AZ_URL)}">Browse every drug A–Z</a> as plain pages on the website, or <a href="${esc(report)}" target="_blank" rel="noopener">report this</a>.</p></div>`;
   markCardShown();
   document.title = 'The data did not load: OpenBill';

@@ -38,7 +38,7 @@ import { unpackDrugs, linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
 import { RULES, summarizeProduct, partDNameContext, defaultQuantity, medicaidFill } from '../src/core/rules.js';
 import { formatMoney } from '../src/core/money.js';
-import { SITE_URL } from '../src/core/config.js';
+import { SITE_URL, FAVICON } from '../src/core/config.js';
 import { say } from '../src/core/words.js';
 
 const root = new URL('../', import.meta.url);
@@ -147,7 +147,9 @@ test('no external scripts, styles or fonts; no style= attributes, inline handler
       for (const m of css.matchAll(/url\(\s*['"]?([^'")\s]+)/g)) assert.match(m[1], /^data:/, `${rel}: CSS url() must be data:, got ${m[1].slice(0, 40)}`);
     }
     const icons = [...html.matchAll(/<link[^>]*rel="icon"[^>]*href="([^"]*)"/g)].map((m) => m[1]);
-    for (const h of icons) assert.match(h, /^data:/);
+    // The site's icon is inline (SITE-03, decision 97): one, and a data: URI, so it asks the network for nothing.
+    assert.deepEqual(icons, [FAVICON], `${rel}: the site's icon`);
+    assert.match(FAVICON, /^data:image\/svg\+xml,[A-Za-z0-9%._~!*()-]+$/, 'an SVG data: URI with nothing to escape in an attribute');
     const markup = withoutScriptsAndStyles(html);
     assert.doesNotMatch(markup, /\sstyle\s*=/i, `${rel}: no style= attributes`);
     assert.doesNotMatch(markup, /<[^>]+\son[a-z]+\s*=/i, `${rel}: no inline event handlers`);
@@ -365,7 +367,7 @@ test('both pages carry a canonical URL and link-preview tags; og:description is 
   // The required line sits mid-sentence in build.showcase_text, so it ends with ";" there, not ".".
   assert.ok(desc.includes("Medicare's price is not your price;"), 'a summary that shows the Medicare figure says it is not your price');
   // SEO-2: both pages link the static A–Z index in their HTML, so crawlers can reach the drug pages.
-  for (const rel of Object.keys(pages)) assert.ok(built.files[rel].includes(`href="${SITE_URL}drugs/a/"`), `${rel}: a static link to the A–Z index`);
+  for (const rel of Object.keys(pages)) assert.ok(built.files[rel].includes(`href="${SITE_URL}drugs/"`), `${rel}: a static link to the A–Z index`);
   // Owner decision 2026-10-18: the estimate is never called a cash price.
   for (const rel of Object.keys(pages)) assert.doesNotMatch(built.files[rel].slice(0, built.files[rel].indexOf('</head>')), /cash price/i);
   assert.throws(() => socialMeta({ title: 't', description: 'd', url: 'http://example.com/' }), /https/);
@@ -694,12 +696,12 @@ test('the bundle refuses a regular expression lookbehind', () => {
 // Decision 53: what the page says before, and instead of, the script drawing a card.
 test('the static card has a way out that needs no script, and the search box is not disabled', () => {
   const html = built.files['openbill.html'];
-  const az = `${SITE_URL}drugs/a/`;
+  const az = `${SITE_URL}drugs/`;
   const static_ = withoutScriptsAndStyles(html);
   const card = /<article id="card"[^>]*>([\s\S]*?)<\/article>/.exec(static_);
   assert.ok(card, 'the card is in the page');
   assert.match(card[0], /^<article id="card" class="card card-pending" aria-labelledby="card-title">/, 'aria-busy comes from the script, so it cannot stick');
-  assert.match(card[1], /<h1 id="card-title"[^>]*tabindex="-1"/, 'aria-labelledby points at a heading from the start');
+  assert.match(card[1], /<h2 id="card-title"[^>]*tabindex="-1"/, "aria-labelledby points at a heading from the start: an h2 under the stamp's h1 (SITE-03, decision 97)");
   assert.match(card[1], new RegExp(`card-loading-script">Loading[^<]*<a href="${az}">`), 'the loading line links the plain pages');
   assert.match(card[1], new RegExp(`<noscript><p class="card-loading">[^<]*<a href="${az}">`), 'so does the no-script line');
   assert.doesNotMatch(card[1], /data\/drugs\.json/, 'never the 38 MB file');

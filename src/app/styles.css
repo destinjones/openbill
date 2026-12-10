@@ -148,6 +148,13 @@ pre {
   border-bottom: 1px solid var(--rule);
 }
 
+/* The page's h1 holds the stamp (SITE-03, decision 97): it adds no box of its own. */
+.masthead-title {
+  display: flex;
+  margin: 0;
+  font: inherit;
+}
+
 .stamp {
   display: inline-flex;
   flex-direction: column;
@@ -1428,6 +1435,13 @@ pre.cite-bibtex {
   text-decoration: underline;
 }
 
+/* What the report link asks of a reader: an account, and a public issue (W21, decision 97). */
+.report-note {
+  margin: -6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
 .card a {
   display: inline-flex;
   align-items: center;
@@ -2066,7 +2080,8 @@ pre.cite-bibtex {
   }
 
   .card-foot .panel,
-  .card-foot .cite {
+  .card-foot .cite,
+  .card-foot .report-note {
     flex: 1 1 100%;
   }
 }
@@ -2110,6 +2125,7 @@ pre.cite-bibtex {
   .search,
   .try,
   .report,
+  .report-note,
   .share,
   .paid,
   .card a.told,

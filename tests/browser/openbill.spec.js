@@ -34,6 +34,8 @@ const METHODOLOGY = pathToFileURL(path.join(ROOT, 'methodology.html')).href;
 const TODAY = '2026-11-08';
 // The default card: the showcase (docs/ARCHITECTURE.md, "Showcase"; owner decision 2026-10-18).
 const DEFAULT = 'ARIPIPRAZOLE 10 MG TABLET';
+/** The page's own title, which the default (example) card keeps (SITE-03, decision 97). */
+const APP_TITLE = say('app.title');
 const DEFAULT_QTY = 30;
 // The first showcase, now a Try link; still covered by the search, NDC and Try-link checks.
 const METFORMIN = 'METFORMIN HCL 500 MG TABLET';
@@ -768,6 +770,9 @@ test('"Wrong? Tell us" opens a prefilled wrong-price issue in a new tab, before 
   await open(page, PAGE);
   const link = page.locator('#report');
   await expect(link).toHaveText('Wrong? Tell us');
+  // W21 (decision 97): what it asks of a reader, said before the click, and read with the link.
+  await expect(page.locator('#report-note')).toHaveText(say('report.note'));
+  await expect(link).toHaveAccessibleDescription(say('report.note'));
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('rel', /noopener/);
   const href = await link.getAttribute('href');
@@ -2829,7 +2834,7 @@ test('products whose names share a slug each link their own page, with the site 
 // and instead of the data arriving.
 
 const OTHER = ['ELIQUIS 5 MG TABLET'].find((n) => byName.has(n)) || products.find((p) => p.name !== METFORMIN && p.name !== DEFAULT && /\s/.test(p.name)).name;
-const AZ = `${SITE_URL}drugs/a/`;
+const AZ = `${SITE_URL}drugs/`;
 // Each of these took from 5 to 25 seconds in BigInt maths, or crashed the tab, or (WebKit) put the
 // engine's own "Out of memory: BigInt" on the card.
 const CRAFTED_QUANTITIES = ['1e300000000', '1e999999999', '1e10000000', '0e-999999999', '0e-99999999999999', '1e-999999999', '9'.repeat(400000)];
@@ -3002,13 +3007,31 @@ test('an address of #card opens the default card, focused on its title, and whil
 // SITE-20: a link shared with #utm_source=reddit used to open on the same error.
 const NOT_ADDRESSED_TO_US = ['#main', '#top', '#foo', '#how-to', '#ndc-00093104801', '#utm_source=reddit', '#utm_source=reddit&utm_medium=social', '#fbclid=abc', '#=', '#&', '#%', '#__proto__=1'];
 
+// SITE-03 (decision 97): the home page rendered its title and its h1 as the example drug, so a search
+// engine saw a page about aripiprazole. The page's h1 is the stamp, every card's title an h2, and the
+// example card keeps the page's title; a card the address names is titled after its drug.
+test('the home page is titled and headed OpenBill, a named card after its drug', async ({ page }) => {
+  const seen = await open(page, PAGE);
+  await expect(page).toHaveTitle(APP_TITLE);
+  await expect(page.locator('h1')).toHaveCount(1);
+  await expect(page.locator('h1')).toHaveText(/^OpenBill\s+drug price receipt$/i);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(/^OpenBill drug price receipt/);
+  await expect(page.locator('h2#card-title')).toHaveText(DEFAULT);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml,/);
+  await load(page, PAGE + hashFor(METFORMIN, 60));
+  await expect(page).toHaveTitle(`${METFORMIN}: OpenBill`);
+  await expect(page.locator('h1')).toHaveCount(1);
+  await seen.check();
+});
+
 test('a plain fragment or someone else’s parameter opens the default card, never an error', async ({ page }) => {
   const seen = await open(page, PAGE);
   for (const fragment of NOT_ADDRESSED_TO_US) {
     await load(page, PAGE + fragment);
     await expect(page.locator('#card-title'), fragment).toHaveText(DEFAULT);
     await expect(page.locator('[data-figure]').first(), fragment).toBeVisible();
-    await expect(page, fragment).toHaveTitle(`${DEFAULT}: OpenBill`);
+    // The default card is the home page's example, so the page keeps its own title (SITE-03, decision 97).
+    await expect(page, fragment).toHaveTitle(APP_TITLE);
   }
   await seen.check();
 });
@@ -3784,7 +3807,7 @@ test('the stamp returns to the default card without loading the page again', asy
   await settledClick(page, stamp);
   await expect(page.locator('#card-title')).toHaveText(DEFAULT);
   await expect(page.locator('[data-figure]').first()).toBeVisible();
-  await expect(page).toHaveTitle(`${DEFAULT}: OpenBill`);
+  await expect(page).toHaveTitle(APP_TITLE);
   // On the default card it changes nothing.
   await settledClick(page, stamp);
   await expect(page.locator('#card-title')).toHaveText(DEFAULT);
