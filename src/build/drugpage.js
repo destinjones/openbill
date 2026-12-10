@@ -10,7 +10,7 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES, medicaidFill, fillInputRecords, formatFillAmount } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES, medicaidFill, fillInputRecords, formatFillAmount, productWeeklyMove, SINCE_JANUARY_FACTOR } from '../core/rules.js';
 import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText } from '../core/words.js';
 import { formatMoney, formatUnitPrice, formatCount, formatPercent, formatFiledTotal, roundHalfUp } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
@@ -915,15 +915,141 @@ function figCompare(f) {
   const value = c.shown
     ? html`<span class="multiple" data-figure="spread" aria-hidden="true">${c.hero}</span><span class="visually-hidden">${c.words}</span> ${chip(c.multiple.state)}`
     : html`<span class="unknown not-compared" data-figure="spread">${c.hero}</span>`;
-  const lines = c.lines.map((l, i) => html`<p class="${i === 0 && !c.headline ? 'spread-sentence' : 'caveat'}" data-line="${l.key}">${l.text}</p>`);
+  // One lead caveat: the form's headline, else the same-year lead (N5, decision 95).
+  const head = c.headline ? { key: null, text: c.headline } : c.lead;
+  const lines = c.lines.map((l, i) => html`<p class="${i === 0 && !head ? 'spread-sentence' : 'caveat'}" data-line="${l.key}">${l.text}</p>`);
   const form = c.form === 'extreme' ? ' spread-extreme' : c.shown ? '' : ' spread-missing';
   return html`<section class="spread${form}" aria-labelledby="fig-sp">
 <h2 id="fig-sp" class="fig-label">${say('static.h2.compare')}</h2>
 <p class="fig-value">${value}</p>
-${c.headline ? html`<p class="spread-sentence spread-headline">${c.headline}</p>` : ''}
-${joinHtml(lines, '\n')}
+${head ? (head.key ? html`<p class="spread-sentence spread-headline" data-line="${head.key}">${head.text}</p>` : html`<p class="spread-sentence spread-headline">${head.text}</p>`) : ''}
+${joinHtml(lines.slice(0, 1), '\n')}
+${figSameYear(f)}${joinHtml(lines.slice(1), '\n')}
 ${c.shown && !isMissing(sp) ? provLines('spread', sp.range.records, sp.inputs) : ''}
 </section>`;
+}
+
+/**
+ * The same-year check (N5, decision 95), as the app's card shows it (sameYearHtml in
+ * src/app/app.js): the sentence, its chip and "Medicare's price is not your price." in one
+ * paragraph, then its source line; or "We don't know yet" and why.
+ */
+function figSameYear(f) {
+  const y = f.s.same_year;
+  if (!y) return '';
+  if (isMissing(y)) {
+    return html`<div class="same-year" data-same="missing"><p class="same-line"><span class="same-k">${say('same.prefix')}</span> <span class="unknown">${say('value.unknown')}</span></p><p class="caveat" data-line="same.${y.code || 'missing'}">${y.reason}</p></div>
+`;
+  }
+  return html`<div class="same-year" data-same="shown"><p class="same-line"><span data-figure="same-year">${y.text}</span> ${chip(y.record.state)} <strong class="same-not-yours">${NOT_YOUR_PRICE}</strong></p>
+${provLines('same-year', [y.record], y.inputs)}</div>
+`;
+}
+
+/** The since-January line (N5), as the app's card shows it (sinceHtml in src/app/app.js). */
+function figSince(f) {
+  const t = f.s.since_january;
+  if (!t) return '';
+  return html`<section class="fig fig-since" aria-labelledby="fig-since">
+<h2 id="fig-since" class="fig-label">${t.label}</h2>
+<p class="since-line" data-figure="since-january">${t.text} ${chip(t.state)}</p>
+<p class="fig-note" data-note="since.note">${t.note}</p>
+${t.ndcs_line ? html`<p class="fig-note" data-note="since.ndcs">${t.ndcs_line}</p>` : ''}
+${provLines('since-january', [t.first, t.now])}
+</section>`;
+}
+
+/**
+ * Every weekly NADAC value of the year for one NDC of the product (N5, decision 95; static pages
+ * only): the lower middle of its NDCs by today's price (ties by NDC), when the product's weekly NADAC
+ * moved SINCE_JANUARY_FACTOR or more (productWeeklyMove). One entry per weekly file of the NADAC
+ * file (sources.nadac.history.weeks): the value and the date it took effect, as filed, or null when
+ * the NDC is not in that week's file in today's unit. Null for a product that did not move so.
+ */
+function weeklyFacts(model, product) {
+  const weeks = model.doc.sources && model.doc.sources.nadac && model.doc.sources.nadac.history && model.doc.sources.nadac.history.weeks;
+  if (!Array.isArray(weeks) || weeks.length < 2) return null;
+  if (!(productWeeklyMove(product.rows, weeks.length) >= SINCE_JANUARY_FACTOR)) return null;
+  const rows = product.rows
+    .filter((r) => r.nadac && r.nadac_history && Array.isArray(r.nadac_history.weekly) && r.nadac_history.weekly.length)
+    .sort((a, b) => a.nadac.value - b.nadac.value || cmp(a.ndc, b.ndc));
+  if (!rows.length) return null;
+  const row = rows[Math.floor((rows.length - 1) / 2)];
+  const points = weeks.map((week, i) => {
+    const run = row.nadac_history.weekly.find((x) => x[0] <= i && i <= x[1]);
+    return run ? { week, value: run[2], eff: run[3] } : { week, value: null, eff: null };
+  });
+  const values = points.filter((x) => x.value !== null).map((x) => x.value);
+  return { ndc: row.ndc, unit: row.unit, record: row.nadac, points, lo: Math.min(...values), hi: Math.max(...values), year: weeks[weeks.length - 1].slice(0, 4) };
+}
+
+// The chart's drawing area, in viewBox units: a step line from the first weekly file to the last.
+const CHART = Object.freeze({ width: 600, height: 160, left: 96, right: 8, top: 12, bottom: 12 });
+
+const pt = (n) => (Math.round(n * 10) / 10).toString();
+
+/**
+ * An inline SVG step chart of weeklyFacts()'s values (decision 95): presentation attributes only,
+ * no style attribute, no script and no external reference, so the page's CSP needs nothing new;
+ * colours from currentColor, so it follows the light and dark themes. A week the NDC is not in
+ * breaks the line. Its text alternative is the aria-label; the table under it lists every value.
+ */
+export function weeklyChart(w, unitWord) {
+  // Week i spans [x(i), x(i + 1)): the last weekly file gets a step as wide as the others.
+  const n = w.points.length;
+  const x = (i) => CHART.left + (i * (CHART.width - CHART.left - CHART.right)) / n;
+  const span = CHART.height - CHART.top - CHART.bottom;
+  const y = (v) => (w.hi === w.lo ? CHART.top + span / 2 : CHART.top + ((w.hi - v) / (w.hi - w.lo)) * span);
+  let d = '';
+  let prev = null;
+  w.points.forEach((p, i) => {
+    if (p.value === null) {
+      if (prev !== null) d += `H${pt(x(i))}`;
+      prev = null;
+      return;
+    }
+    if (prev === null) d += `M${pt(x(i))} ${pt(y(p.value))}`;
+    else if (p.value !== prev) d += `H${pt(x(i))}V${pt(y(p.value))}`;
+    prev = p.value;
+  });
+  if (prev !== null) d += `H${pt(x(n))}`;
+  const label = say('static.weekly.chart', { unit_word: unitWord, ndc: showNdc(w.ndc), year: w.year, lo: formatUnitPrice(w.lo), hi: formatUnitPrice(w.hi) });
+  return html`<svg class="weekly-chart" viewBox="0 0 ${String(CHART.width)} ${String(CHART.height)}" role="img" aria-label="${label}" focusable="false">
+<text x="0" y="${pt(CHART.top + 4)}" font-size="13" fill="currentColor">${formatUnitPrice(w.hi)}</text>
+<text x="0" y="${pt(CHART.height - CHART.bottom + 4)}" font-size="13" fill="currentColor">${formatUnitPrice(w.lo)}</text>
+<line x1="${pt(CHART.left)}" y1="${pt(CHART.height - CHART.bottom)}" x2="${pt(CHART.width - CHART.right)}" y2="${pt(CHART.height - CHART.bottom)}" stroke="currentColor" stroke-width="1" stroke-opacity="0.35"/>
+<path d="${d}" fill="none" stroke="currentColor" stroke-width="2"/>
+</svg>`;
+}
+
+/**
+ * The year's weekly NADAC on a static page (decision 95): the chart, then a table with one row per
+ * weekly file of the year: its date, the NDC's NADAC per unit in it with its state, and the date it
+ * took effect; then which NDC it is and what it does not say, and the one source file.
+ */
+function weeklySection(model, f) {
+  const w = weeklyFacts(model, f.product);
+  if (!w) return '';
+  const word = f.s.unit_words.word;
+  const rec = w.record;
+  const rows = w.points.map((p) =>
+    p.value === null
+      ? html`<tr><th scope="row">${p.week}</th><td colspan="2">${say('static.td.not_listed')}</td></tr>`
+      : html`<tr><th scope="row">${p.week}</th><td class="num">${formatUnitPrice(p.value)} ${chip('filed')}</td><td>${p.eff}</td></tr>`,
+  );
+  return html`<h3 id="h-weekly">${say('static.weekly.caption', { unit_word: word, ndc: showNdc(w.ndc), year: w.year })}</h3>
+<figure class="weekly">
+${weeklyChart(w, word)}
+</figure>
+<table class="compare weekly-table" data-weeks="${String(w.points.length)}">
+<caption>${say('static.weekly.caption', { unit_word: word, ndc: showNdc(w.ndc), year: w.year })}</caption>
+<thead><tr><th scope="col">${say('static.th.week')}</th><th scope="col">${say('static.th.week_nadac')}</th><th scope="col">${say('static.th.week_eff')}</th></tr></thead>
+<tbody>
+${joinHtml(rows, '\n')}
+</tbody>
+</table>
+<p>${say('static.weekly.note')}</p>
+<p class="prov mono" data-prov="weekly">${say('static.weekly.source', { file: rec.source_file, retrieved: rec.retrieved_date })}</p>`;
 }
 
 /**
@@ -986,7 +1112,7 @@ ${figMedicare(f)}
 ${figCompare(f)}
 ${figFill(f)}
 ${figF4(f)}
-${figTotal(f)}${ladderHtml(f, g)}
+${figSince(f)}${figTotal(f)}${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
 <p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.placeholder ? null : f.qty)}`, say('list.add'), ' class="button"')}</p>
 </section>`;
@@ -1884,6 +2010,7 @@ ${paragraphs(nadacProse(f))}
 ${genericNadac}
 ${pharmacyLinks(f)}
 ${ndcList(f)}
+${weeklySection(model, f)}
 </section>
 ${siblingTable(model, f, sibs)}
 ${classSection(model, f)}

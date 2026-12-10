@@ -17,7 +17,7 @@ import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, paidLadder } from '../src/core/rules.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, paidLadder, productWeeklyMove, SINCE_JANUARY_FACTOR } from '../src/core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, strongParts } from '../src/core/words.js';
 import { citeNumber } from '../src/core/cite.js';
 import { listView } from '../src/core/list.js';
@@ -124,6 +124,8 @@ const PINNED = {
   'ALL DAY RELIEF 220 MG CAPLET': 'SEO-7: the NADAC name lacks the generic name',
   'PNV-SELECT TABLET': 'SEO-7: a twenty-ingredient generic name stays out of the title',
   'MOUNJARO 5 MG/0.5 ML PEN': 'decision 79: a GIP agonist is not an insulin and has no insulin line',
+  // Decision 95: the price moved too much to compare, the same-year check about 0.99 times, a since-January line.
+  'TRESIBA FLEXTOUCH 100 UNIT/ML': 'decision 95: Not compared for time, the same-year check, since January',
   // Decision 84: the generic row's class B, and a class C page whose sibling FDA's names match is
   // not named. ABILIFY and GRALISE above hold class A, ELIQUIS and BASAGLAR class C.
   'ADVAIR 250-50 DISKUS': 'decision 84: class B, CMS’s figure for a generic with no link',
@@ -141,6 +143,12 @@ const FORMS = [
   ['the NADAC price moved too much to compare (FX-04)', (p, s) => s.compare.form === 'time_gap'],
   ['a Medicare negotiated price, not compared', (p, s) => s.compare.form === 'mfp'],
   ['a placeholder start: not compared, F4 held (FX-01)', (p, s) => s.compare.form === 'placeholder' && s.medicaid_fee.held],
+  // Decision 95: price over time.
+  ['the same-year check (decision 95)', (p, s) => !miss(s.same_year)],
+  ['the same-year check, "We don\'t know yet" (decision 95)', (p, s) => Boolean(s.same_year) && miss(s.same_year)],
+  ['the same-year check leads the comparison (decision 95)', (p, s) => Boolean(s.compare.lead)],
+  ['a since-January line (decision 95)', (p, s) => Boolean(s.since_january)],
+  ['every week of the year, drawn and listed (decision 95)', (p) => productWeeklyMove(p.rows, doc.sources.nadac.history.weeks.length) >= SINCE_JANUARY_FACTOR],
 ];
 for (const [why, pred] of FORMS) {
   let found = [...sample.keys()].find((name) => pred(byName.get(name), sum(byName.get(name))));
@@ -303,8 +311,9 @@ test('the site has sw.js and manifest.webmanifest at its root, and the app byte 
 
 test('the sample covers every case', () => {
   assert.deepEqual(uncovered, [], `no product in data/drugs.json for: ${uncovered.join(', ')}`);
-  // 62 since decision 84 pinned two pages for the generic row (60 before).
-  assert.ok(sample.size >= 35 && sample.size <= 62, `sample has ${sample.size} products`);
+  // 62 since decision 84 pinned two pages for the generic row (60 before); 64 since decision 95
+  // pinned TRESIBA FLEXTOUCH 100 UNIT/ML and its forms may add one.
+  assert.ok(sample.size >= 35 && sample.size <= 64, `sample has ${sample.size} products`);
   assert.equal(site.pages.drug, sample.size);
 });
 
@@ -425,7 +434,10 @@ test('every figure: the number core computes, its state chip, and a source line 
     // How the two compare (s.compare): a multiple only on the plain and extreme forms, always
     // estimated, heard as words; every other form says "Not compared" and why, with no multiple.
     const c = s.compare;
-    const sp = figureSection(html, 'spread');
+    // The same-year check sits inside this section with its own chip and source line (decision 95);
+    // it is checked on its own below, so the comparison's own value is read without it.
+    const spAll = figureSection(html, 'spread');
+    const sp = spAll.replace(/<div class="same-year"[\s\S]*?<\/div>\n/, '');
     assert.ok(sp.includes(`<h2 id="fig-sp" class="fig-label">${esc(say('static.h2.compare'))}</h2>`), `${rel}: the comparison's label`);
     assert.equal(figure(html, 'spread'), c.hero, `${rel}: the comparison's value`);
     if (c.shown) {
@@ -447,6 +459,7 @@ test('every figure: the number core computes, its state chip, and a source line 
       assert.ok(c.lines.length >= 1, `${rel}: it says why it is not compared`);
     }
     if (c.form === 'extreme') assert.equal(c.headline, EXTREME_HEADLINE, `${rel}: the extreme-gap headline`);
+    if (!c.headline && c.lead) assert.ok(sp.includes(`<p class="spread-sentence spread-headline" data-line="${c.lead.key}">${esc(c.lead.text)}</p>`), `${rel}: the same-year lead`);
     if (c.headline) assert.ok(sp.includes(`<p class="spread-sentence spread-headline">${esc(c.headline)}</p>`), `${rel}: the headline`);
     // Every line is core's, with its key, in core's order.
     let at = -1;
@@ -1413,4 +1426,82 @@ test('sitemapXml and the command line', () => {
   assert.deepEqual(parseArgs(['--out', 'x', '--limit', '3', '--no-og', '--only', 'A']), { out: 'x', limit: 3, og: false, only: ['A'] });
   assert.throws(() => parseArgs(['--limit', '3']), /usage/);
   assert.throws(() => parseArgs(['--out', 'x', '--bogus']), /unknown option/);
+});
+
+// ---------------------------------------------------------------- decision 95: price over time
+
+const CAUSE_WORDS = /\b(because|due to|caused|owing|thanks to|result of|led to|after|shortage|competition|launch|patent|discontinu\w*)\b/i;
+
+test('decision 95: the same-year check where core gives one, the since-January line, and every week drawn and listed', () => {
+  const weeks = doc.sources.nadac.history.weeks;
+  const seen = { shown: 0, missing: 0, lead: 0, since: 0, chart: 0 };
+  for (const [name, { rel, html }] of pages) {
+    const p = site.model.byName.get(name);
+    const s = sum(p);
+    // The same-year check: its sentence, its chip and the required line in one paragraph, its source.
+    const y = s.same_year;
+    const block = /<div class="same-year" data-same="(shown|missing)">([\s\S]*?)<\/div>\n/.exec(html);
+    if (!y) assert.equal(block, null, `${rel}: no same-year check`);
+    else if (miss(y)) {
+      seen.missing += 1;
+      assert.equal(block[1], 'missing', rel);
+      assert.ok(block[2].includes(`<span class="unknown">${esc(UNKNOWN)}</span>`) && block[2].includes(`>${esc(y.reason)}</p>`), `${rel}: "We don't know yet" and why`);
+      assert.doesNotMatch(block[2], /chip|data-prov/, `${rel}: no figure, no chip, no source`);
+    } else {
+      seen.shown += 1;
+      assert.equal(block[1], 'shown', rel);
+      assert.ok(block[2].includes(`<p class="same-line"><span data-figure="same-year">${esc(y.text)}</span> <span class="chip chip-estimated">`), `${rel}: the sentence and its estimated chip`);
+      assert.ok(block[2].includes(`<strong class="same-not-yours">${esc(NOT_YOUR_PRICE)}</strong></p>`), `${rel}: Medicare's price is not your price, in the same paragraph`);
+      assert.match(block[2], /<p class="prov mono" data-prov="same-year">OpenBill calculation · [^<]+ \+ nadac-[^<]+-2024\.csv · Part D 2024-01-01 to 2024-12-31 [^<]+ · NADAC eff\. 2024-\d\d-\d\d \(file of 2024-07-03, retrieved [^<]+\)<\/p>/, `${rel}: the source line names both files and the mid-year week`);
+      assert.doesNotMatch(y.text, /×/, `${rel}: "times", never ×`);
+      assert.match(y.text, / times$/, rel);
+      if (s.compare.lead) seen.lead += 1;
+    }
+    // The since-January line: filed, two NADAC figures, no cause.
+    const t = s.since_january;
+    const since = figureSection(html, 'since-january');
+    if (!t) assert.equal(since, null, `${rel}: no since-January line`);
+    else {
+      seen.since += 1;
+      assert.ok(since.includes(`data-figure="since-january">${esc(t.text)} <span class="chip chip-filed">`), `${rel}: the line and its filed chip`);
+      assert.ok(since.includes(esc(t.note)), `${rel}: what it does not say`);
+      assert.match(t.text, /^Since 20\d\d-01-\d\d: \$/, `${rel}: ${t.text}`);
+      assert.equal((since.match(/data-prov="since-january"/g) || []).length, 2, `${rel}: both figures' source lines`);
+      assert.doesNotMatch([t.text, t.note, t.ndcs_line || ''].join(' '), CAUSE_WORDS, `${rel}: no cause words`);
+    }
+    // Every weekly file of the year, drawn and listed, on a product whose weekly NADAC moved enough.
+    const moved = productWeeklyMove(p.rows, weeks.length) >= SINCE_JANUARY_FACTOR;
+    const svg = /<svg class="weekly-chart"[\s\S]*?<\/svg>/.exec(html);
+    const table = /<table class="compare weekly-table" data-weeks="(\d+)">[\s\S]*?<tbody>\n([\s\S]*?)\n<\/tbody>/.exec(html);
+    assert.equal(Boolean(svg), moved, `${rel}: a chart only where the price moved ${SINCE_JANUARY_FACTOR} times`);
+    assert.equal(Boolean(table), moved, `${rel}: a table with the chart`);
+    if (!moved) continue;
+    seen.chart += 1;
+    // The chart passes the page's CSP as it is: presentation attributes, no style, script, link or URL.
+    assert.doesNotMatch(svg[0], /\sstyle\s*=|<style|<script|\son[a-z]+\s*=|href|url\(|<image|<foreignObject/i, `${rel}: the chart needs nothing the CSP does not allow`);
+    assert.match(svg[0], /^<svg class="weekly-chart" viewBox="0 0 \d+ \d+" role="img" aria-label="[^"]+" focusable="false">/, `${rel}: an image with a text alternative`);
+    assert.match(svg[0], /<path d="M[\d. HVM]+" fill="none" stroke="currentColor" stroke-width="2"\/>/, `${rel}: one step path`);
+    // One table row per weekly file of the year, in order.
+    const trs = table[2].split('\n');
+    assert.equal(Number(table[1]), weeks.length, `${rel}: data-weeks`);
+    assert.equal(trs.length, weeks.length, `${rel}: one row per weekly file`);
+    trs.forEach((tr, i) => assert.ok(tr.startsWith(`<tr><th scope="row">${weeks[i]}</th>`), `${rel}: row ${i} is ${weeks[i]}`));
+    assert.ok(html.includes(esc(say('static.weekly.note'))), `${rel}: what the chart does not say`);
+  }
+  for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k}: ${JSON.stringify(seen)}`);
+});
+
+test('decision 95: TRESIBA FLEXTOUCH 100 UNIT/ML is Not compared for time, its same-year check about 0.99 times, and a since-January line', (t) => {
+  const NAME = 'TRESIBA FLEXTOUCH 100 UNIT/ML';
+  if (!stillHere(t, NAME)) return;
+  const { rel, html } = pages.get(NAME);
+  const s = sum(site.model.byName.get(NAME));
+  assert.equal(s.compare.form, 'time_gap', rel);
+  assert.equal(s.compare.hero, 'Not compared');
+  assert.ok(Math.abs(s.same_year.record.value - 0.99) < 0.02, `${s.same_year.record.value}`);
+  assert.match(s.same_year.text, /^Same year: 2024 Part D \$[\d.]+ per mL over NADAC \$[\d.]+ per mL in the file of 2024-07-03 = 0\.9\d times$/);
+  assert.ok(html.includes(esc(s.same_year.text)), rel);
+  // The time line stays: the comparison's own reason it is not made.
+  assert.ok(s.compare.lines.some((l) => l.key.startsWith('compare.time')), JSON.stringify(s.compare.lines.map((l) => l.key)));
+  assert.match(s.since_january.text, /^Since 2026-01-07: \$[\d,.]+ to \$[\d,.]+ for /);
 });

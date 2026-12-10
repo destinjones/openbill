@@ -342,7 +342,11 @@ test('the hero: both figures, how they compare and their chips are visible witho
   // After the F4 estimate, the name's Part D total when the showcase has one (N7, decision 92):
   // Aripiprazole is a name CMS files on one row of its own, so it does in the data of 2026-12-02.
   const total = partDTotal(byName.get(DEFAULT).rows, doc.part_d_totals);
-  expect(box.sections).toEqual(['fig', 'fig', 'spread', 'f4', ...(total ? ['fig'] : [])]);
+  // Between them, the since-January line when the showcase's NADAC moved this year (N5, decision 95);
+  // it does in the data of 2026-12-02 ($3.53 to $3.71 for 30).
+  const since = summarizeProduct(byName.get(DEFAULT).rows, DEFAULT_QTY, coreOpts()).since_january;
+  expect(box.sections).toEqual(['fig', 'fig', 'spread', 'f4', ...(since ? ['fig'] : []), ...(total ? ['fig'] : [])]);
+  if (since) await expect(page.locator('#figures > section.f4 + section')).toHaveClass(/\bfig-since\b/);
   if (total) await expect(page.locator('#figures > section:last-of-type')).toHaveClass(/\bfig-total\b/);
   expect(box.f4Next, 'F4 comes straight after the comparison').toBe(true);
   for (const [sel, b] of box.figures) {
@@ -713,7 +717,8 @@ test('the provenance lines show the file, effective date and retrieved date, alw
 test('the spread and a Part B conversion show each input’s own date or period', async ({ page }) => {
   await open(page, PAGE);
   const e = expected(DEFAULT, DEFAULT_QTY);
-  const line = page.locator('.spread .prov');
+  // The comparison's own source line; the same-year check under it has its own (decision 95).
+  const line = page.locator('.spread > .prov');
   await expect(line).toHaveCount(1);
   const n = e.s.nadac.min;
   const d = e.s.reference.range.min;
@@ -729,7 +734,7 @@ test('the spread and a Part B conversion show each input’s own date or period'
   const mline = page.locator('.fig-medicare .prov');
   for (const i of b.reference.inputs) await expect(mline).toContainText(i.text);
   await expect(mline).toContainText(`Part B limit ${b.reference.range.min.period.replace('/', ' to ')}`);
-  await expect(page.locator('.spread .prov')).toContainText('NADAC eff.');
+  await expect(page.locator('.spread > .prov')).toContainText('NADAC eff.');
   // In the panel, each calculated record lists its inputs.
   await openPanel(page);
   await expect(page.locator('#panel-body .input-date').first()).toBeVisible();
@@ -1265,9 +1270,68 @@ test('a card whose NADAC moved threefold this year shows the time-gap form and n
   expect(body.key).toMatch(/^compare\.time\.body(\.one)?$/);
   await expect(page.locator(`.spread [data-line="${body.key}"]`)).toHaveText(body.text);
   await expect(page.locator('.spread .multiple')).toHaveCount(0);
-  await expect(page.locator('.spread .prov')).toHaveCount(0);
+  // No calculation line for a comparison not made; the same-year check keeps its own (decision 95).
+  await expect(page.locator('.spread > .prov')).toHaveCount(0);
   await openPanel(page);
   await expect(page.locator(`#panel-body ul.rules a[href="${SITE_URL}methodology.html#time-gap"]`)).toHaveCount(1);
+});
+
+// N5 (decision 95): price over time. Every expected word is core's (summarizeProduct), from data/drugs.json.
+const sameYearMissing = (products.find((p) => { const y = atStart(p).same_year; return y && y.missing; }) || {}).name;
+const sameYearLead = (products.find((p) => atStart(p).compare.lead) || {}).name;
+
+test('N5: TRESIBA FLEXTOUCH 100 UNIT/ML: Not compared for time, the same-year check about 0.99 times under its time line, and the since-January line', async ({ page }) => {
+  const NAME = 'TRESIBA FLEXTOUCH 100 UNIT/ML';
+  skipIfGone(NAME);
+  // The card opens at its own start: 1 package (15 mL).
+  const s = atStart(byName.get(NAME));
+  expect(s.compare.form).toBe('time_gap');
+  await open(page, PAGE + hashFor(NAME));
+  await expect(page.locator('#card-title')).toHaveText(NAME);
+  const y = s.same_year;
+  expect(y.text).toMatch(/ = 0\.99 times$/);
+  const block = page.locator('.spread .same-year[data-same="shown"]');
+  await expect(block).toHaveCount(1);
+  await expect(block.locator('[data-figure="same-year"]')).toHaveText(y.text);
+  await expect(block.locator('.same-line .chip')).toHaveText('estimated');
+  // The sentence and Medicare's line are one paragraph, so they never part.
+  await expect(block.locator('.same-line .same-not-yours')).toHaveText(NOT_YOUR_PRICE);
+  await expect(block.locator('.prov')).toContainText(`file of ${y.mid_week}`);
+  await expect(block).not.toContainText('×');
+  // Under the time line: the headline, the first line, then the check.
+  const order = await page.locator('.spread').evaluate((el) => [...el.children].map((c) => c.className || c.tagName));
+  expect(order.indexOf('same-year')).toBeGreaterThan(order.indexOf('spread-sentence spread-headline'));
+  const t = s.since_january;
+  await expect(page.locator('.fig-since [data-figure="since-january"]')).toContainText(t.text);
+  await expect(page.locator('.fig-since .since-line .chip')).toHaveText(t.state);
+  await expect(page.locator('.fig-since [data-note="since.note"]')).toHaveText(t.note);
+  await expect(page.locator('.fig-since .prov')).toHaveCount(2);
+  await openPanel(page);
+  for (const id of ['same-year', 'since-january']) await expect(page.locator(`#panel-body ul.rules a[href="${SITE_URL}methodology.html#${id}"]`)).toHaveCount(1);
+});
+
+test('N5: a card with no same-year figure says "We don’t know yet" and why, with no chip and no source line', async ({ page }) => {
+  test.skip(!sameYearMissing, 'every same-year check has a figure in this build');
+  const y = atStart(byName.get(sameYearMissing)).same_year;
+  await open(page, PAGE + hashFor(sameYearMissing));
+  const block = page.locator('.spread .same-year[data-same="missing"]');
+  await expect(block.locator('.unknown')).toHaveText(say('value.unknown'));
+  await expect(block.locator(`[data-line="same.${y.code}"]`)).toHaveText(y.reason);
+  await expect(block.locator('.chip')).toHaveCount(0);
+  await expect(block.locator('.prov')).toHaveCount(0);
+});
+
+test('N5: "Most of this gap is time." leads a plain card where the same-year multiple takes most of the gap away', async ({ page }) => {
+  test.skip(!sameYearLead, 'no card in this build has the same-year lead');
+  const s = atStart(byName.get(sameYearLead));
+  expect(s.compare.form).toBe('plain');
+  await open(page, PAGE + hashFor(sameYearLead));
+  const lead = page.locator('.spread .spread-headline');
+  await expect(lead).toHaveText(say('same.lead'));
+  await expect(lead).toHaveAttribute('data-line', 'same.lead');
+  await expect(page.locator('.spread .spread-sentence')).toHaveCount(1);
+  await expect(page.locator('.spread [data-figure="same-year"]')).toHaveText(s.same_year.text);
+  await expect(page.locator('.spread .visually-hidden')).toHaveText(s.compare.words);
 });
 
 // Review NUM-5: NDCs priced per different units showed only four prices and merged the units.
@@ -1427,6 +1491,13 @@ test('a hostile product name creates no element in the title, search results, pa
   const url = pageWithData(info, 'hostile-name.html', {
     mutate: (d) => {
       for (const r of d.rows) if (r.ndc === target) r.name = hostile;
+      // The page's same-year and since-January blocks count a product's NDCs (decision 95). Moving one
+      // NDC to a product of its own makes those counts wrong, so the showcase's blocks are taken out.
+      for (const r of d.rows) {
+        if (r.name !== hostile && r.name !== DEFAULT) continue;
+        delete r.same_year;
+        delete r.since_january;
+      }
     },
   });
   await page.goto(url + hashFor(hostile));

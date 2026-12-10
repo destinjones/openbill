@@ -71,7 +71,24 @@ const SOURCE_SLOTS = Object.freeze({
   mfp: 'method.source.mfp',
   medicaid_fees: 'method.source.fees',
   sdud: 'method.source.sdud',
+  // N5 (decision 95): filled with this build's numbers (sameYearSourceVars).
+  nadac_same_year: 'method.source.nadac_same_year',
 });
+
+/** method.source.nadac_same_year's numbers, from the source entry (tools/build_drugs.py same_year_rows()). */
+function sameYearSourceVars(entry) {
+  const st = entry.stand_in || {};
+  return {
+    pd_year: String(entry.data_year),
+    weeks: formatCount(entry.weeks_in_file),
+    first_week: entry.first_week || 'not recorded',
+    last_week: entry.last_week || 'not recorded',
+    mid_week: entry.mid_year_week,
+    ndcs: formatCount(st.ndcs),
+    median: String(st.median_pct),
+    p90: String(st.p90_pct),
+  };
+}
 
 /** What happened to a row whose * route came from FDA's product record but kept no Part D figure. */
 const ROUTE_FROM_OUTCOME = Object.freeze({
@@ -615,7 +632,13 @@ function sourceTable(id, entry) {
     add('Stale after', `${plural(info.stale_after_days, 'day')}, ${AGE_FROM_TEXT[info.age_from] || info.age_from}. ${info.stale_note}`);
   }
   add('Licence', entry.license ? link(entry.license, breakable(entry.license.replace(/^https:\/\//, ''))) : 'not recorded');
-  if (typeof entry.weeks_in_file === 'number') add('Weekly files in the download', `${formatCount(entry.weeks_in_file)}; ${APP_NAME} uses the newest`);
+  if (typeof entry.weeks_in_file === 'number') {
+    // The same-year file (decision 95) is read at its mid-year weekly file, not its newest.
+    add('Weekly files in the download', `${formatCount(entry.weeks_in_file)}; ${APP_NAME} uses ${entry.mid_year_week ? `the one of ${entry.mid_year_week}, the first on or after 1 July` : 'the newest'}`);
+  }
+  if (entry.stand_in && typeof entry.stand_in === 'object') {
+    add('One file for the year', `over ${plural(entry.stand_in.ndcs, 'NDC')} priced in every weekly file, the file of ${entry.mid_year_week} differs from the mean of all of them by ${entry.stand_in.median_pct}% at the median and ${entry.stand_in.p90_pct}% at the 90th percentile`);
+  }
   if (typeof entry.products === 'number' && typeof entry.packages === 'number') {
     add('Directory size', `${plural(entry.products, 'product')}, ${plural(entry.packages, 'package')}`);
   }
@@ -627,7 +650,7 @@ function sourceTable(id, entry) {
       }`,
     );
   }
-  const detail = Object.prototype.hasOwnProperty.call(SOURCE_SLOTS, id) ? html`<p>${say(SOURCE_SLOTS[id])}</p>
+  const detail = Object.prototype.hasOwnProperty.call(SOURCE_SLOTS, id) ? html`<p>${say(SOURCE_SLOTS[id], id === 'nadac_same_year' ? sameYearSourceVars(entry) : undefined)}</p>
 ` : '';
   return html`<section id="source-${id}" class="source">
 <h3>${info ? info.label : id}</h3>

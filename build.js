@@ -17,7 +17,7 @@ import { packDrugs, packedText, linkRows } from './src/core/pack.js';
 import { esc, safeHref } from './src/core/esc.js';
 import { REPO_URL, APP_NAME, SITE_URL } from './src/core/config.js';
 import { STATE_INFO, PRICE_STATES } from './src/core/provenance.js';
-import { RULES, summarizeProduct, partDNameContext, partDTotal, defaultQuantity, medicaidFillInputs } from './src/core/rules.js';
+import { RULES, summarizeProduct, partDNameContext, partDTotal, defaultQuantity, medicaidFillInputs, sameYearNadac, sinceJanuaryFirst, SAME_YEAR_FORMS } from './src/core/rules.js';
 import { groupProducts, buildIndex, searchTables, searchScreen } from './src/core/search.js';
 import { totalUnderName } from './src/core/totals.js';
 import { say, SLOTS, fill as fillSlot, HONESTY } from './src/core/words.js';
@@ -1304,7 +1304,7 @@ function periodText(p) {
 }
 
 function sourceLines(doc) {
-  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp'];
+  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp', 'nadac_same_year'];
   const ids = [...order.filter((k) => doc.sources[k]), ...Object.keys(doc.sources).filter((k) => !order.includes(k)).sort()];
   return ids
     .map((id) => {
@@ -1430,6 +1430,12 @@ function sourceDates(doc) {
  * medicaidFillInputs() makes them from the full rows; a product that stays a placeholder although it
  * has data carries why there is no fill ({ missing, code, reason }), for its details panel. The card
  * reads these where the first card reads its rows, so nothing else is decoded for them.
+ *
+ * N5 (decision 95): the rows lose nadac_same_year and nadac_history.weekly too, the weekly values
+ * being for the static pages' chart and table (pageTimes()). The lowest NDC of a product whose card
+ * can show the same-year check carries same_year, and of one whose card has a since-January line,
+ * since_january; sources.nadac_same_year gains page_blocks: true, so a product without a block
+ * shows no same-year check on the page rather than a reason it does not have.
  * @param {object} doc
  * @returns {object}
  */
@@ -1439,6 +1445,7 @@ export function pageDoc(doc) {
   const keep = new Set();
   const products = groupProducts(linkRows(doc));
   const fills = pageFills(products);
+  const times = pageTimes(products, doc);
   for (const p of products) {
     const t = partDTotal(p.rows, totals);
     if (t) keep.add(t.key);
@@ -1452,19 +1459,67 @@ export function pageDoc(doc) {
   const out = {};
   for (const k of Object.keys(doc)) {
     if (k === 'part_d_totals') out[k] = Object.fromEntries(Object.keys(totals).filter((n) => keep.has(n)).map((n) => [n, { spending: totals[n].spending }]));
-    else if (k === 'rows') out[k] = doc.rows.map((r) => pageRow(r, fills.get(r.ndc)));
+    else if (k === 'rows') out[k] = doc.rows.map((r) => pageRow(r, fills.get(r.ndc), times.get(r.ndc)));
+    else if (k === 'sources' && doc.sources && doc.sources.nadac_same_year) out[k] = { ...doc.sources, nadac_same_year: { ...doc.sources.nadac_same_year, page_blocks: true } };
     else out[k] = doc[k];
   }
   return out;
 }
 
-/** A row as the page carries it: without medicaid_use, with the product's medicaid_fill on its lowest NDC. */
-function pageRow(r, fillBlock) {
-  if (!r || typeof r !== 'object' || (!('medicaid_use' in r) && !fillBlock)) return r;
+// The row keys the page leaves out: Medicaid's per-NDC sums (decision 94) and the same-year NADAC (decision 95).
+const PAGE_DROPS = new Set(['medicaid_use', 'nadac_same_year']);
+
+/**
+ * A row as the page carries it: without medicaid_use, nadac_same_year and nadac_history.weekly, with
+ * the product's medicaid_fill, same_year and since_january on its lowest NDC.
+ */
+function pageRow(r, fillBlock, timeBlock) {
+  const weekly = r && r.nadac_history && typeof r.nadac_history === 'object' && 'weekly' in r.nadac_history;
+  if (!r || typeof r !== 'object' || (!Object.keys(r).some((k) => PAGE_DROPS.has(k)) && !weekly && !fillBlock && !timeBlock)) return r;
   const o = {};
-  for (const k of Object.keys(r)) if (k !== 'medicaid_use') o[k] = r[k];
+  for (const k of Object.keys(r)) {
+    if (PAGE_DROPS.has(k)) continue;
+    o[k] = k === 'nadac_history' && weekly ? Object.fromEntries(Object.entries(r.nadac_history).filter(([h]) => h !== 'weekly')) : r[k];
+  }
   if (fillBlock) o.medicaid_fill = fillBlock;
+  if (timeBlock && timeBlock.same_year) o.same_year = timeBlock.same_year;
+  if (timeBlock && timeBlock.since_january) o.since_january = timeBlock.since_january;
   return o;
+}
+
+/**
+ * NDC → { same_year?, since_january? } (decision 95), on the lowest NDC of each product that needs
+ * one. same_year goes to a product whose card, at a quantity the reader set, shows the same-year
+ * check (a Part D card in the forms SAME_YEAR_FORMS) or shows a negotiated price, which a later date
+ * may end: sameYearNadac()'s value, effective date and NDC count, or { ndcs: 0 } when it is 'none'.
+ * The page rebuilds the record from sources.nadac_same_year. since_january goes to a product with a
+ * sinceJanuaryFirst() value whose NDCs all have one other NADAC today. Each holds what the page
+ * cannot work out: a value, its date and how many NDCs it stands for.
+ * @param {{ rows: object[] }[]} products groupProducts() of the full doc
+ * @param {object} doc the full doc
+ * @returns {Map<string, object>}
+ */
+export function pageTimes(products, doc) {
+  const out = new Map();
+  const sources = doc.sources;
+  const bare = (x) => ({ value: x.record.value, effective_date: x.record.effective_date, ndcs: x.ndcs });
+  let context = null;
+  for (const p of products) {
+    const rows = [...p.rows].sort((a, b) => (a.ndc < b.ndc ? -1 : a.ndc > b.ndc ? 1 : 0));
+    const block = {};
+    const n = rows.some((r) => r.part_d) ? sameYearNadac(rows, sources) : null;
+    if (n && (!n.missing || n.code === 'none')) {
+      if (!context) context = partDNameContext(linkRows(doc));
+      // The largest quantity the card takes, set by the reader: never held, never under a cent.
+      const form = summarizeProduct(rows, 9999, { partDContext: context, sources, set: true }).compare.form;
+      if (SAME_YEAR_FORMS.has(form) || form === 'mfp') block.same_year = n.missing ? { ndcs: 0 } : bare(n);
+    }
+    const f = sinceJanuaryFirst(rows, sources);
+    const today = new Set(rows.map((r) => r.nadac && r.nadac.value));
+    if (f && today.size === 1 && !today.has(f.record.value)) block.since_january = bare(f);
+    if (block.same_year || block.since_january) out.set(rows[0].ndc, block);
+  }
+  return out;
 }
 
 /**

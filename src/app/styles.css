@@ -849,6 +849,32 @@ html[data-ready="error"] .try {
   font-size: 0.875rem;
 }
 
+/* The same-year check (N5, decision 95): under the comparison's first line, one paragraph with its
+   chip and "Medicare's price is not your price.", then its source line. */
+.same-year {
+  margin: 6px 0 0;
+}
+
+.same-line {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.same-k {
+  font-weight: 600;
+}
+
+/* The since-January line (N5): two filed NADAC figures, set like a note. */
+.fig-since {
+  border-top: 1px solid var(--rule);
+}
+
+.since-line {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 .input-date {
   font-size: 0.75rem;
   color: var(--ink-2);

@@ -32,6 +32,7 @@ import {
   showcaseDescription,
   pageDoc,
   pageFills,
+  pageTimes,
 } from '../build.js';
 import { unpackDrugs, linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
@@ -184,24 +185,43 @@ test('the inline data unpacks to exactly pageDoc(data/drugs.json)', () => {
   assert.ok(JSON.stringify(back) === JSON.stringify(doc), 'the inline data is pageDoc(data/drugs.json), same key order');
   const { part_d_totals: kept, rows: backRows, ...rest } = back;
   const { part_d_totals: all, rows: fullRows, ...fullRest } = full;
-  assert.ok(JSON.stringify(rest) === JSON.stringify(fullRest), 'everything but part_d_totals and the rows is as in the data file');
+  // N5 (decision 95): sources.nadac_same_year gains page_blocks, so a product without a block shows
+  // no same-year check rather than a reason it does not have; nothing else in sources changes.
+  assert.equal(rest.sources.nadac_same_year.page_blocks, true);
+  const { page_blocks: _pb, ...sameYearSource } = rest.sources.nadac_same_year;
+  rest.sources = { ...rest.sources, nadac_same_year: sameYearSource };
+  assert.ok(JSON.stringify(rest) === JSON.stringify(fullRest), 'everything but part_d_totals, the rows and the page_blocks marker is as in the data file');
   assert.ok(Object.keys(kept).length > 0 && Object.keys(kept).length < Object.keys(all).length, 'the page keeps some totals, not all');
   for (const [k, e] of Object.entries(kept)) assert.ok(JSON.stringify(e) === JSON.stringify({ spending: all[k].spending }), k);
   // N4 (decision 94): each row is the data file's without medicaid_use; a product's lowest NDC adds
-  // medicaid_fill when its card shows Medicaid's average fill or says why it has none.
-  const fills = pageFills(groupProducts(linkRows(full)));
+  // medicaid_fill when its card shows Medicaid's average fill or says why it has none. N5 (decision
+  // 95): without nadac_same_year and nadac_history.weekly either; the lowest NDC adds same_year and
+  // since_january as pageTimes() gives them.
+  const products = groupProducts(linkRows(full));
+  const fills = pageFills(products);
+  const times = pageTimes(products, full);
   assert.equal(backRows.length, fullRows.length);
   let withFill = 0;
+  const withTime = { same_year: 0, since_january: 0 };
   for (let i = 0; i < fullRows.length; i += 1) {
-    const r = Object.fromEntries(Object.entries(fullRows[i]).filter(([k]) => k !== 'medicaid_use'));
-    const { medicaid_fill: fill, ...b } = backRows[i];
-    assert.ok(JSON.stringify(b) === JSON.stringify(r), `${r.ndc}: as in the data file, less medicaid_use`);
-    assert.ok(!('medicaid_use' in backRows[i]), r.ndc);
+    const r = Object.fromEntries(Object.entries(fullRows[i]).filter(([k]) => k !== 'medicaid_use' && k !== 'nadac_same_year'));
+    if (r.nadac_history) r.nadac_history = Object.fromEntries(Object.entries(r.nadac_history).filter(([k]) => k !== 'weekly'));
+    const { medicaid_fill: fill, same_year: sameYear, since_january: since, ...b } = backRows[i];
+    assert.ok(JSON.stringify(b) === JSON.stringify(r), `${r.ndc}: as in the data file, less medicaid_use, nadac_same_year and the weekly runs`);
+    for (const k of ['medicaid_use', 'nadac_same_year']) assert.ok(!(k in backRows[i]), `${r.ndc}: ${k}`);
+    assert.ok(!backRows[i].nadac_history || !('weekly' in backRows[i].nadac_history), `${r.ndc}: weekly`);
     assert.ok(JSON.stringify(fill) === JSON.stringify(fills.get(r.ndc)), r.ndc);
+    const t = times.get(r.ndc) || {};
+    assert.ok(JSON.stringify(sameYear) === JSON.stringify(t.same_year), `${r.ndc}: same_year`);
+    assert.ok(JSON.stringify(since) === JSON.stringify(t.since_january), `${r.ndc}: since_january`);
     if (fill !== undefined) withFill += 1;
+    if (sameYear !== undefined) withTime.same_year += 1;
+    if (since !== undefined) withTime.since_january += 1;
   }
   assert.equal(withFill, fills.size);
   assert.ok(withFill > 4000, `${withFill} products carry a fill or its reason`);
+  assert.equal(withTime.same_year + withTime.since_january, [...times.values()].reduce((n, t) => n + Boolean(t.same_year) + Boolean(t.since_january), 0));
+  assert.ok(withTime.same_year > 1500 && withTime.since_january > 500, JSON.stringify(withTime));
 });
 
 // N4 (decision 94): the page's medicaid_fill gives each card the very fill the full data gives it:

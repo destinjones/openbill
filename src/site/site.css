@@ -414,6 +414,30 @@ a:hover {
   font-size: 0.875rem;
 }
 
+/* The same-year check and the since-January line (N5, decision 95), as the app's card sets them. */
+.same-year {
+  margin: 6px 0 0;
+}
+
+.same-line {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.same-k {
+  font-weight: 600;
+}
+
+.fig-since {
+  border-top: 1px solid var(--rule);
+}
+
+.since-line {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 .fresh {
   margin: 8px 0 0;
   font-size: 0.875rem;
@@ -746,6 +770,26 @@ a:hover {
   font-weight: 600;
 }
 
+/* N5 (decision 95): the year's weekly NADAC for one NDC, a step chart drawn in currentColor, then
+   every week in a table. */
+.weekly {
+  margin: 8px 0;
+  color: var(--ink);
+}
+
+.weekly-chart {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  height: auto;
+}
+
+.weekly-table caption {
+  margin: 0 0 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
 .compare td.num {
   font-family: var(--mono);
 }
@@ -1053,6 +1097,11 @@ pre.cite-bibtex {
   body:has(> .print-sheet) .site-footer p,
   body:has(> .print-sheet) .footer-sources li {
     margin: 2pt 0;
+  }
+
+  /* Ten sources since decision 95: set close, the sheet stays on one Letter page. */
+  body:has(> .print-sheet) .footer-sources li {
+    line-height: 1.25;
   }
 
   body:has(> .print-sheet) .footer-sources a {

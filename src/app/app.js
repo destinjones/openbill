@@ -481,7 +481,9 @@ function compareBlock(s) {
   const value = c.shown
     ? `<span class="multiple" data-figure="spread" aria-hidden="true">${esc(c.hero)}</span><span class="visually-hidden">${esc(c.words)}</span> ${chip(c.multiple.state)}`
     : `<span class="unknown not-compared" data-figure="spread">${esc(c.hero)}</span>`;
-  const lines = c.lines.map((l, i) => `<p class="${i === 0 && !c.headline ? 'spread-sentence' : 'caveat'}" data-line="${esc(l.key)}">${esc(l.text)}</p>`).join('\n');
+  // One lead caveat: the form's headline, else the same-year lead (N5, decision 95).
+  const head = c.headline ? { key: null, text: c.headline } : c.lead;
+  const lines = c.lines.map((l, i) => `<p class="${i === 0 && !head ? 'spread-sentence' : 'caveat'}" data-line="${esc(l.key)}">${esc(l.text)}</p>`);
   // The calculation's source line goes with a multiple the card shows. On a not-compared card
   // (name-wide, time gap, negotiated price) it stays with the multiple in Sources and method
   // (stage 2 review, behaviour F-H).
@@ -490,8 +492,39 @@ function compareBlock(s) {
   return `<section class="spread${form}" aria-labelledby="fig-sp">
 <h2 id="fig-sp" class="fig-label">${esc(c.label)}</h2>
 <p class="fig-value">${value}</p>
-${c.headline ? `<p class="spread-sentence spread-headline">${esc(c.headline)}</p>\n` : ''}${lines}
+${head ? `<p class="spread-sentence spread-headline"${head.key ? ` data-line="${esc(head.key)}"` : ''}>${esc(head.text)}</p>\n` : ''}${lines.slice(0, 1).join('')}
+${sameYearHtml(s)}${lines.slice(1).join('\n')}
 ${prov}</section>`;
+}
+
+/**
+ * The same-year check under the comparison's first line (N5, decision 95): the sentence with its
+ * multiple in words ("= 0.99 times"), its estimated chip, "Medicare's
+ * price is not your price." in the same paragraph, so the two never part, and its source line. With
+ * no figure, "We don't know yet" and why.
+ */
+function sameYearHtml(s) {
+  const y = s.same_year;
+  if (!y) return '';
+  if (isMissing(y)) {
+    return `<div class="same-year" data-same="missing"><p class="same-line"><span class="same-k">${esc(say('same.prefix'))}</span> <span class="unknown">${esc(say('value.unknown'))}</span></p><p class="caveat" data-line="same.${esc(y.code || 'missing')}">${esc(y.reason)}</p></div>\n`;
+  }
+  return `<div class="same-year" data-same="shown"><p class="same-line"><span data-figure="same-year">${esc(y.text)}</span> ${chip(y.record.state)} <strong class="same-not-yours">${esc(NOT_YOUR_PRICE)}</strong></p>${provLines([y.record], y.inputs)}</div>\n`;
+}
+
+/**
+ * The since-January line (N5, decision 95): the product's NADAC in the year's first weekly file and
+ * today, for the amount shown, both filed, with both files' dates and what the line does not say.
+ * NADAC alone, so no Medicare line.
+ */
+function sinceHtml(s) {
+  const t = s.since_january;
+  if (!t) return '';
+  return `<section class="fig fig-since" aria-labelledby="fig-since">
+<h2 id="fig-since" class="fig-label">${esc(t.label)}</h2>
+<p class="since-line" data-figure="since-january">${esc(t.text)} ${chip(t.state)}</p>
+<p class="fig-note" data-note="since.note">${esc(t.note)}</p>
+${t.ndcs_line ? `<p class="fig-note" data-note="since.ndcs">${esc(t.ndcs_line)}</p>\n` : ''}${provLines([t.first, t.now])}</section>`;
 }
 
 /** The days several NADAC prices took effect: "2026-09-23", "2026-09-23 and 2026-10-01". */
@@ -728,7 +761,8 @@ function kickerHtml(s) {
 /**
  * The figures in order: what pharmacies' invoices average, the Medicare figure, how the two compare
  * (right after the two it compares), then the NADAC + median Medicaid fee estimate, which nothing
- * is compared with.
+ * is compared with (decision 70: straight after the comparison), then the since-January line
+ * (decision 95) and the name's Part D total.
  */
 function figuresHtml(s) {
   const refPack = referencePack(s);
@@ -738,7 +772,7 @@ ${figurePharmacy(s)}
 ${figureMedicare(s, refPack)}
 <hr class="rule">
 ${compareBlock(s)}
-${f4Block(s)}${totalBlock(s)}`,
+${f4Block(s)}${sinceHtml(s)}${totalBlock(s)}`,
     after: `${notesHtml(s)}
 <ul class="honesty">
 <li>${honestyLine('range')}</li>
@@ -874,6 +908,8 @@ function rulesApplied(s) {
   if (c.form === 'extreme') used.add('extreme-gap');
   if (c.form === 'name_wide') used.add('name-wide-average');
   if (c.form === 'time_gap') used.add('time-gap');
+  if (s.same_year) used.add('same-year');
+  if (s.since_january) used.add('since-january');
   if (s.mfp.status !== 'none') used.add('negotiated-price');
   for (const x of s.per_ndc) {
     if (!isMissing(x.reference) && (x.reference.kind === 'part_b' || x.reference.alternate)) used.add('part-b-per-nadac-unit');
@@ -1068,6 +1104,14 @@ function panelHtml(s, refPack) {
     parts.push(`<p class="panel-about mono">${esc(`${formatUnitPrice(g.lo.value)} per ${word}, NADAC file of ${g.lo.date}; ${formatUnitPrice(g.hi.value)} per ${word}, NADAC file of ${g.hi.date}`)}</p>`);
   }
   if (c.multiple && (c.kind === 'part_d' || c.kind === 'part_b')) parts.push(aboutHtml(say(c.kind === 'part_b' ? 'panel.f2.partb' : 'panel.f2')));
+  // N5 (decision 95): the same-year multiple (its caveats give the stand-in's numbers), its NADAC and
+  // the year's first file, each behind a summary of its own as a group's further records are: the
+  // multiple alone is about 1,200 px at 360 wide, and the card already says it in one line.
+  const sy = s.same_year;
+  const closed = (title, rec, inputs = null) => `<details class="rec-more" data-key="${esc(title)}"><summary>${esc(title)}</summary>${recordHtml(title, rec, inputs)}</details>`;
+  if (sy && !isMissing(sy)) parts.push(closed(say('panel.group.same_year'), sy.record, sy.inputs), closed(`${say('panel.group.same_year')}: NADAC`, sy.nadac));
+  else if (sy) parts.push(missingHtml(say('panel.group.same_year'), sy.reason));
+  if (s.since_january) parts.push(closed(say('panel.group.since'), s.since_january.first));
 
   if (!isMissing(ref)) {
     for (const alt of ref.alternates) {

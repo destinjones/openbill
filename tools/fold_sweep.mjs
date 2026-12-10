@@ -13,10 +13,13 @@
 // price), the Medicare figure or its "We don't know yet", "Medicare's price is not your price.",
 // how the two compare, and "Told a price?". On a card that shows the name's Medicare Part D total
 // (N7, decision 92) it also records where that figure starts (`total_top`) and where the block's
-// not-your-price line ends (`total`). It prints how many cards have the first figure, the Medicare
-// figure or the not-your-price line below the first screen (decision 70 wants none), how many show
-// some of the total on the first screen but not its not-your-price line (decision 92 wants none),
-// the worst of each, and the comparison's count for the record. With --out it writes every card's row.
+// not-your-price line ends (`total`). On a card that shows the same-year check (N5, decision 95) it
+// records where its sentence starts (`same_top`) and where its "Medicare's price is not your price."
+// ends (`same`). It prints how many cards have the first figure, the Medicare figure or the
+// not-your-price line below the first screen (decision 70 wants none), how many show some of the
+// total or of the same-year check on the first screen but not its not-your-price line (decisions 92
+// and 95 want none), the worst of each, and the comparison's count for the record. With --out it
+// writes every card's row.
 //
 // Run `node build.js` first. Needs the dev dependency (`npm ci`, `npx playwright install`). Takes
 // about four minutes for 5,950 cards in Chromium. The clock is fixed to the NADAC file's retrieved
@@ -71,6 +74,8 @@ async function measureBatch(page, names, suffix, ndcs) {
         not_yours: bottom('.fig-medicare .not-yours'),
         total: bottom('.fig-total .not-yours'),
         total_top: top('[data-figure="partd-total"]'),
+        same: bottom('.same-year .same-not-yours'),
+        same_top: top('[data-figure="same-year"]'),
         compare: bottom('[data-figure="spread"]'),
         told: bottom('#told'),
         ndc: Boolean(document.getElementById('your-ndc')),
@@ -138,7 +143,13 @@ async function main() {
     const shown = rows.filter((r) => r.total_top !== null);
     const onFirst = shown.filter((r) => r.total_top < height);
     console.log(`total     shown on ${shown.length} cards, starting on the first screen on ${onFirst.length}; its line below the first screen there: ${cut.length}${cut.length ? `\n  ${cut.map((r) => `${r.name} ${r.total_top}-${r.total}`).join('\n  ')}` : ''}`);
-    const bad = ['hero', 'medicare', 'not_yours'].reduce((n, k) => n + over(k).length, 0) + cut.length;
+    // The same-year check likewise (decision 95): its sentence and its not-your-price line never
+    // part at the fold.
+    const sameCut = rows.filter((r) => r.same_top !== null && r.same_top < height && r.same > height);
+    const sameShown = rows.filter((r) => r.same_top !== null);
+    const sameFirst = sameShown.filter((r) => r.same_top < height);
+    console.log(`same year shown on ${sameShown.length} cards, starting on the first screen on ${sameFirst.length}; its line below the first screen there: ${sameCut.length}${sameCut.length ? `\n  ${sameCut.map((r) => `${r.name} ${r.same_top}-${r.same}`).join('\n  ')}` : ''}`);
+    const bad = ['hero', 'medicare', 'not_yours'].reduce((n, k) => n + over(k).length, 0) + cut.length + sameCut.length;
     process.exitCode = bad ? 1 : 0;
   } finally {
     await browser.close();
