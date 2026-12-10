@@ -10,6 +10,28 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Added
 
+- A Medicare Part D card adds the same-year check under how the two compare: Part D's 2024 average
+  per unit over NADAC in its own 2024 file, the weekly file of 2024-07-03, such as "Same year: 2024
+  Part D $32.08457 per mL over NADAC $32.53955 per mL in the file of 2024-07-03 = 0.99 times", with
+  its `estimated` chip, its source line and "Medicare's price is not your price." 1,986 cards show
+  it; 307 say why there is none (decision 95).
+- On 180 cards where the same-year multiple takes most of the gap away, how the two compare starts
+  with "Most of this gap is time." (decision 95).
+- A card whose NADAC moved by a quarter or more this year gives the year's first weekly file and
+  today's for the amount shown, such as "Since 2026-01-07: $487.79 to $135.50 for 1 package
+  (15 mL)", both as filed, with no cause given: 1,005 cards (decision 95).
+- Drug pages give the same two lines, and where the product's NADAC moved by a quarter or more, a
+  chart and a table of every weekly file of the year (decision 95).
+- "Use this number" quotes the same-year check, and "Most of this gap is time." where the card leads
+  with it (decision 95).
+- The details panel lists the same-year check's records and the year's first file, each behind a
+  summary of its own (decision 95).
+- methodology.html: "The same-year check" (`#same-year`), "Since January" (`#since-january`) and
+  NADAC's file of Part D's data year among the sources; `data/drugs.json` keeps each NDC's NADAC in
+  the 2024-07-03 file (`nadac_same_year`) and every weekly file of this year (`nadac_history.weekly`),
+  fetched by `tools/fetch_nadac_year.py` (decision 95).
+- The page's size budget is raised to this build's page, 1,196,519 bytes gzipped (decision 96).
+
 - A card for a product that is not a tablet or capsule, with no one package amount, starts at
   Medicaid's average fill instead of a placeholder 1: the units state Medicaid programs reimbursed
   for it over the four quarters 2025 Q3 to 2026 Q2, divided by its prescriptions, from CMS State

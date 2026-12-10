@@ -6,9 +6,9 @@ Every number in `data/drugs.json` comes from one of the files below, read by
 on the server; `--offline` never touches the network; `--force` downloads again).
 
 The source ids (`nadac`, `fda_ndc`, `partd`, `asp_limits`, `asp_crosswalk`, `mfp`,
-`medicaid_fees`, `sdud`, `mdrp`) are the keys of `sources` in `data/drugs.json` and of the
+`medicaid_fees`, `sdud`, `mdrp`, `nadac_same_year`) are the keys of `sources` in `data/drugs.json` and of the
 manifest. Dates below are those of the files in the current build (NADAC as of 2026-12-02),
-retrieved 2026-12-03 (`nadac`, `fda_ndc`, `mfp`), 2026-12-09 (`sdud`, `mdrp`), 2026-11-08
+retrieved 2026-12-03 (`nadac`, `fda_ndc`, `mfp`), 2026-12-09 (`sdud`, `mdrp`, `nadac_same_year`), 2026-11-08
 (`medicaid_fees`) and 2026-10-18 (`partd`, `asp_limits`, `asp_crosswalk`). `retrieved_date` is the UTC date of the download. One source is not read by a
 script at all: the state dispensing fees are transcribed by hand into
 `tools/sources/medicaid_dispensing_fees.csv`, and the PDF is cached only to prove the
@@ -25,6 +25,7 @@ transcription is of that file.
 | `medicaid_fees` | State Medicaid dispensing fees (hand transcription) | CMS, medicaid.gov | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` (536.0 KB, 32 pages) | quarter ending September 2026; posted 2026-10-22 | 53 entries (50 states, DC, Guam, Puerto Rico) |
 | `sdud` | State Drug Utilization Data, national rows (State XX) | CMS, via data.medicaid.gov | `sdud-national-2025q3-2026q2.csv` (27.7 MB, assembled from the 2025 and 2026 datasets) | 2025 Q3 to 2026 Q2 (2025-07-01/2026-06-30); datasets modified 2026-11-24 | 319,800 national rows (81,832 suppressed), 50,908 NDCs; 27,793 NADAC rows |
 | `mdrp` | Drug Products in the Medicaid Drug Rebate Program: NDC, year, quarter, unit type | CMS, via data.medicaid.gov | `mdrp-unit-types-2025q1-2026q3.csv` (7.5 MB) | 2025 Q1 to 2026 Q3; dataset modified 2026-11-09 | 331,263 rows, 54,183 NDCs; read for the four SDUD quarters |
+| `nadac_same_year` | NADAC's own file of Part D's data year, every weekly file of 2024 | CMS, via data.medicaid.gov | `nadac-national-average-drug-acquisition-cost-12-25-2024.csv` (129.7 MB) | 52 weekly files, 2024-01-03 to 2024-12-25; read at the mid-year file of 2024-07-03 | 29,323 NDCs in that file; 22,660 current rows priced there in today's unit |
 
 Join results in the current build: identity 27,178 of 30,157 rows (90.1%); Part D 20,024 rows
 (66.4%) pointing at 1,558 Part D names (19,937 rows and 1,554 names before the cut-name join of
@@ -33,7 +34,9 @@ cards showing one (decision 92); Part B 1,428 rows (4.7%) pointing at 138 HCPCS 
 reconciled to the NADAC unit; negotiated prices on 186 rows (120 descriptions), the prices of 117
 of the file's 200 NDC-9s with a row that applies, with the other 83 listed in `mfp_without_nadac`; Medicaid use
 on 27,793 rows (24,100 with prescriptions), from which 982 cards start at Medicaid's average fill and
-3,285 oral tablet and capsule cards show it on a line (decision 94). `counts` in `data/drugs.json` breaks every null down by reason.
+3,285 oral tablet and capsule cards show it on a line (decision 94); NADAC in the mid-year file of 2024 on
+22,660 rows, from which 1,986 cards show the same-year check and 307 say why there is none, and every
+row's weekly NADAC of this year, from which 1,005 cards show a since-January line ([decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5)). `counts` in `data/drugs.json` breaks every null down by reason.
 
 Counts inside the `nadac`, `fda_ndc`, `partd`, `asp_limits` and `asp_crosswalk` sections below
 that say "today" or name a build date were measured on the build they name (most on that of
@@ -205,7 +208,11 @@ file to both. In short:
   `Tot_Spndng`, `Tot_Clms`, `Tot_Benes`). The top-level keys are, in order, `schema`, `sources`,
   `counts`, `part_d_names`, `part_b_codes`, `mfp_without_nadac`, `medicaid_dispensing_fees`,
   `fda_names`, `part_d_totals`, `rows`.
-- **Size.** 81.9 MB (81,878,963 bytes) for the 2026-12-02 build at `/5`, almost all of the
+- **Size.** 138.5 MB (138,503,869 bytes) for the 2026-12-02 build with decision 95's
+  `nadac_same_year` and weekly runs, 20.2 MB more than after decision 94 (118,313,897 bytes).
+  Inlined in the page the data is 1,294,128 bytes (970,595 bytes of deflate; 8,786,048 bytes of
+  packed JSON), 26,508 more than after decision 94: the page carries each product's two N5
+  results, not the rows' new fields (decision 96). Before them, 81.9 MB (81,878,963 bytes) for the 2026-12-02 build at `/5`, almost all of the
   6,346,911 more bytes being `part_d_totals`. Inlined in the page, with the totals cut to what the
   page shows, the data is 1,210,204 bytes (907,653 bytes of deflate; 7,998,057 bytes of packed
   JSON); the totals add about 17 KB gzipped (decision 93). At `/4`: 75.5 MB (75,532,052 bytes)
@@ -291,6 +298,15 @@ file to both. In short:
   With them the 34 descriptions of the stage 2 measurement can be reproduced: 31 by one NDC's own
   low and high, 3 more only by the weekly lower median. On the 2026-12-02 build the test finds 39
   descriptions: 36 by one NDC's own low and high, 3 only by the weekly lower median.
+- **Every week of every row (`row.nadac_history.weekly`, [decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5)).** Every row also keeps every
+  weekly file it is priced in, in its current unit, as runs of weeks in a row with the same value
+  and effective date: `[first week index, last week index, per unit, effective date]` over
+  `sources.nadac.history.weeks` (`sources.nadac.history.weekly_columns` names the four). 30,157
+  rows, 333,551 runs; 344 rows have one run all year. TRESIBA FLEXTOUCH 100 UNIT/ML's 00169266015
+  has nine: $32.51903 in the 2026-01-07 file (effective 2025-12-17), then $9.04582 from the
+  2026-01-14 file (effective 2026-01-01), and seven smaller changes to $9.03322. The static drug
+  pages draw them, and the since-January line reads the year's first file from them. The page's
+  own data does not carry them (`build.js` `pageDoc()`).
 
 ## `fda_ndc` — FDA NDC Directory
 
@@ -1118,6 +1134,46 @@ file to both. In short:
   hundred.
 - **Known caveats.** A unit type is the labeler's report. Two in four quarters (15 rows) means it
   changed, so that NDC's units are not used.
+
+## `nadac_same_year` — NADAC's own file of Part D's data year
+
+- **What it is.** The same NADAC dataset as `nadac`, for another calendar year: data.medicaid.gov
+  keeps one dataset per year, each a CSV stacking every weekly file of that year (`As of Date`).
+  OpenBill reads the year Part D's figures cover, so that the same-year check can set Part D's
+  average for 2024 against NADAC of 2024 ([decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5)).
+- **Publisher.** Centers for Medicare & Medicaid Services, on data.medicaid.gov.
+- **Landing page.** https://data.medicaid.gov/dataset/99315a95-37ac-4eee-946a-3c523b4c481e
+  (dataset "NADAC (National Average Drug Acquisition Cost) 2024").
+- **Download.** `tools/fetch_nadac_year.py` reads Part D's data year from the manifest's `partd`
+  entry (so `fetch_all.py` runs it after `fetch_partd.py`), finds that year's dataset through the
+  DKAN API as `fetch_nadac.py` finds the current one, and takes whatever URL the API gives:
+  `https://download.medicaid.gov/data/nadac-national-average-drug-acquisition-cost-12-25-2024.csv`,
+  129,680,716 bytes, sha256 `f9ed76c6c404…`, retrieved 2026-12-09. Before a new file replaces the
+  cached one it checks the header, that every weekly file in it is of that year, and that one is on
+  or after 1 July. With no network it checks the cached copy and says NOT REFRESHED; the same
+  `--offline`, `--force` and `--require-online` as the other fetchers.
+- **Cadence.** Once a year in practice: the 2024 dataset is complete (52 weekly files,
+  2024-01-03 to 2024-12-25). A new file is needed when Part D publishes its next data year.
+  `SOURCE_INFO.nadac_same_year` calls it stale 913 days after its last weekly file, as Part D's
+  figure is, and the card gives no freshness chip for it (owner call 95-6).
+- **Licence.** As `nadac`: the dataset's metadata gives https://www.usa.gov/publicdomain/label/1.0/.
+- **How it is read.** `build_drugs.py` `read_same_year()` and `same_year_rows()` read the weekly
+  file of 2024-07-03, the first on or after 1 July (29,323 NDCs), as `read_nadac_history()` reads a
+  week: within one week the row with the latest Effective Date counts. A current row priced there in
+  its current unit gets `row.nadac_same_year`, a `filed` record whose `as_of_date` is that week and
+  whose `effective_date` is the rate's own: 22,660 rows (18,838 per EA, 2,513 per mL, 1,309 per
+  gram; none in another unit, `counts.nadac_same_year`). The builder stops when a weekly file is not
+  of Part D's year, when no file is on or after 1 July, or when the manifest's mid-year week is not
+  the file's.
+- **How well one file stands in for the year** (`sources.nadac_same_year.stand_in`). Over the
+  19,799 current NDCs priced in their current unit in all 52 weekly files of 2024, the build
+  compares the 2024-07-03 value with the mean of all 52: the median difference is 5.3% and the 90th
+  percentile 14.3% (nearest rank). The card's same-year record gives both in its caveats.
+- **Spot checks.** Three entries (`same-year-*`), re-read by `tools/reverify_spotchecks.py` from
+  the 2024 dataset's API at the mid-year week, as the `nadac` entries are at the newest week.
+- **Known caveats.** NDCs come and go: 7,497 of today's rows are not in the 2024-07-03 file in
+  their current unit. The product's figure is the lower middle of the NDCs that are, so it can rest
+  on fewer NDCs than today's (641 of the 1,986 checks shown); the record's reason says how many.
 
 ## Re-verifying the `mfp` and `medicaid_fees` spot checks by hand
 

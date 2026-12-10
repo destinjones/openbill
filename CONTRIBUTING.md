@@ -43,9 +43,10 @@ A refresh commits the rebuilt file as usual; the LFS filter in `.gitattributes` 
 | `node tools/site.mjs --out <dir>` | build the website (drug, class and A–Z pages, the press kit, preview images, sitemap) into `<dir>`; see [The website](#the-website) |
 | `node tools/record.mjs --out <dir>` | record the reveal clips (6-second GIFs of the card, 16:9 and 9:16) into `<dir>`, outside the repository |
 
-The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py`, `fetch_mfp.py` and
+The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py`, `fetch_mfp.py`,
 `fetch_sdud.py` (State Drug Utilization Data and the rebate program's unit types, for Medicaid's
-average fill), with the same flags; `fetch_medicaid_fees.py` has them too, plus `--import FILE`. The builders
+average fill) and `fetch_nadac_year.py` (NADAC's file of Part D's data year, for the same-year
+check; run it after `fetch_partd.py`), with the same flags; `fetch_medicaid_fees.py` has them too, plus `--import FILE`. The builders
 never need the network once `tools/cache/` is filled; `tools/cache/` is never committed.
 
 If you change anything in `src/` or `data/`, run `node build.js` and commit the regenerated
@@ -60,7 +61,7 @@ A refresh should need no test edit: the tests compute weekly figures from the co
 python3 tools/fetch_all.py --require-online   # exit 1 if any source stayed on its cache
 python3 tools/build_drugs.py                  # exit non-zero above 0.5% rejected rows
 python3 tools/check_refresh.py --summary refresh.md   # new data against the previous data
-python3 tools/reverify_spotchecks.py          # NADAC and Part D, from the government APIs
+python3 tools/reverify_spotchecks.py          # NADAC (both files) and Part D, from the government APIs
 node build.js
 node --test                                   # with tools/cache/ here, so its tests run too
 node tools/showcase.mjs >> refresh.md         # for the pull request body
@@ -182,9 +183,10 @@ tools/
   fetch_mfp.py         Medicare negotiated prices (selected drugs), as CMS updates them
   fetch_medicaid_fees.py  the state Medicaid fee table (PDF), checked against its transcription
   fetch_sdud.py        State Drug Utilization Data (national rows) + rebate program unit types, quarterly
+  fetch_nadac_year.py  CMS NADAC, the yearly file of Part D's data year, for the same-year check
   build_drugs.py       tools/cache/ + tools/sources/ -> data/drugs.json
   check_refresh.py     new data against the previous data: rows, NDCs, week, rejects, movers, median
-  reverify_spotchecks.py  NADAC and Part D spot checks against the government APIs
+  reverify_spotchecks.py  NADAC (both files) and Part D spot checks against the government APIs
   showcase.mjs         the showcase's figures, for the refresh pull request
   sweep_rules.mjs      how many products each card rule reaches, and every card's form
   mutate_pipeline.mjs  break each Python rule; fail if the tests still pass

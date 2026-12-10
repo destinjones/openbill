@@ -15,6 +15,10 @@ fixes that go with them, and the owner's calls, each a default the owner may cha
 
 ## 1. NADAC from the yearly cumulative CSV, newest As of Date only
 
+*Amended by [decision 95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5): every weekly file of the year is kept per row
+(`nadac_history.weekly`), and NADAC's yearly file of Part D's data year is read too, at its first
+weekly file on or after 1 July.*
+
 **Context.** data.medicaid.gov publishes one NADAC dataset per calendar year. Its CSV stacks
 every weekly file of that year, told apart by the "As of Date" column. The 2026 file
 retrieved on 2026-10-17 is 107 MB and holds 41 weekly files.
@@ -582,6 +586,9 @@ the script no longer fails to parse below Safari 16.4, and the message links the
 with their own Huffman codes (`deflateRaw`), the packed JSON is `openbill.pack/3` with one chunk of
 items a line, and the page reads the block as it arrives where it can. The inflated text still
 unpacks to exactly `data/drugs.json`, and nothing is used before its length and sha256 check out.*
+*Amended by [decision 95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5): the page's data does not carry the rows'
+`nadac_same_year` or weekly NADAC values, only each product's same-year and since-January results,
+which rebuild the same records.*
 
 **Context.** Decision 6 inlined the JSON text of `packDrugs(doc)` in the page. That text is 6.5
 MB (6,502,204 bytes for the first build, 6,515,285 for the rebuilt data), which is a lot to put
@@ -4751,3 +4758,221 @@ of 2026-12-02; FDA NDC Directory of 2026-12-02.
   `spotchecks`, `quality`, `site`, `sources`, `words`, `cite`, `list`, `generic` and `build`; the
   browser checks of the chip (its text, 44 px, no "this pack"), the lines, the held multiple, the
   generic row and the fold forms at the fill.
+
+## 95. Owner call: price over time: the same-year check and the since-January line (N5)
+
+*Amends [decision 1](#1-nadac-from-the-yearly-cumulative-csv-newest-as-of-date-only): NADAC is also
+read from the yearly file of Part D's data year, and every weekly file of this year is kept per
+row; and [decision 26](#26-inline-data-is-deflate-raw-and-base64-the-browser-floor): the page's data
+carries each product's two results, not the weekly values or the 2024 file's.*
+
+**Context.** A Part D figure is the average of one calendar year, 2024, and the card's NADAC is from
+this year's file. Part of a gap between them can be two years of price change. Decision 65 stops
+the multiple where NADAC moved threefold this year (14 cards, TRESIBA FLEXTOUCH among them: 3.6
+times today, about 1 in the same year), but every other card divides a 2024 figure by a 2026 one
+and says nothing about time. N5 asked for the comparison in the same year and for how far this
+year's NADAC moved.
+
+**Decision.**
+
+*The data (schema `openbill.drugs/5`, no bump).*
+- `tools/fetch_nadac_year.py` (new; run by `fetch_all.py` after `fetch_partd.py`) reads Part D's
+  data year from the manifest and downloads NADAC's own dataset of that year through the DKAN API,
+  as `fetch_nadac.py` finds the current one: 2024, 52 weekly files from 2024-01-03 to 2024-12-25,
+  129,680,716 bytes. It stops when a weekly file is not of that year or none is on or after 1 July.
+- `build_drugs.py` reads the first weekly file on or after 1 July, 2024-07-03 (29,323 NDCs), and
+  writes `row.nadac_same_year` on each current row priced there in its current unit, a `filed`
+  record dated by that week with the rate's own effective date: 22,660 rows, none in another unit.
+  `sources.nadac_same_year` names the file, its weeks and the mid-year week, and `stand_in` says how
+  well one file stands in for the year: over the 19,799 NDCs priced in all 52 files, the median of
+  |mid-year value − mean of the 52| ÷ that mean is 5.3%, the 90th percentile 14.3%. The spec's
+  2.9% and 13.9% were not reproduced; the card states the build's own figures, which a new file
+  recomputes.
+- `row.nadac_history.weekly` keeps every weekly file of this year a row is priced in, as runs of
+  `[first week, last week, per unit, effective date]`: 30,157 rows, 333,551 runs.
+- `nadac_same_year` joins `SOURCE_INFO` (annual, stale 913 days after its last weekly file, as Part
+  D's figure), the methodology's source table, the footer and the spot-check floors.
+
+*The same-year check* (rule `same-year`, `sameYearNadac()` and `sameYearOf()` in
+`src/core/rules.js`). On a Part D card whose comparison is in the plain, extreme or time-gap form,
+Part D's average per unit for 2024 ÷ the product's NADAC in the 2024-07-03 file: of its NDCs priced
+there in today's unit, the lower middle by value, ties by NDC. It is an `estimated` ratio through
+`deriveRecord()`, with the stand-in, Part D's averaging across a name and its spending basis as
+caveats. The card puts it under the comparison's first line, one paragraph with its chip and
+"Medicare's price is not your price.":
+
+> Same year: 2024 Part D $32.08457 per mL over NADAC $32.53955 per mL in the file of 2024-07-03 = 0.99 times
+
+and the source line "OpenBill calculation · … · NADAC eff. 2024-06-19 (file of 2024-07-03, …)".
+With no figure it says "Same year: We don't know yet." and why: none of the product's NDCs in that
+file in today's unit (306 cards), NDCs that join more than one Part D figure (1), or, after Part D
+publishes 2025, a held file of another year. At a quantity the reader sets, 1,986 cards show the
+check (the showcase: 12.5× today, 13.0 times in the same year), 49 of them past the extreme bounds;
+641 rest on fewer NDCs than today's, which the record's reason counts.
+
+*The lead.* On a plain card with one multiple, "Most of this gap is time." leads the comparison when
+the same-year multiple takes most of the gap away (`sameYearLeads()`): at both ends of the card's
+multiple, the two are more than `SAME_YEAR_LEAD_FACTOR` (1.25) times apart, and the same-year one
+is nearer 1 than the square root of the card's (|ln same| ≤ |ln card| ÷ 2). 180 cards, such as
+ACITRETIN 10 MG CAPSULE (2.6× today, 1.6 times in 2024). The headline order is unchanged: the
+extreme headline, then name-wide, then time, then this lead, then the plain first line.
+
+*Since January* (rule `since-january`, `sinceJanuaryFirst()` and `productWeeklyMove()`). When the
+product's weekly NADAC (in each weekly file, the lower middle of its NDCs' values) moved
+`SINCE_JANUARY_FACTOR` (1.25) times or more this year, every NDC of it in the year's first file had
+one value there, the card has one NADAC price today, and the two differ, the card adds a section
+after the fee estimate (decision 70 keeps the estimate straight after the comparison):
+
+> Since 2026-01-07: $487.79 to $135.50 for 1 package (15 mL)
+
+both `filed`, both files' source lines, and "Both are NADAC as filed, in the weekly files of
+2026-01-07 and 2026-12-02. OpenBill does not say why a price moves, and the NDCs under a product
+can change from one weekly file to the next." No cause word ("shortage", "patent", "generic
+entry" and the like) appears in any N5 slot; `tests/time.test.js` checks the slots and every line.
+1,005 cards show it. Where some NDCs were not in the first file, a line says how many were.
+
+*The static pages.* A drug page gives the same two blocks, and, where the product's weekly NADAC
+moved 1.25 times or more (1,177 pages), a step chart and a table of every weekly file for one NDC,
+the lower middle by today's price: an inline SVG with `role="img"`, an `aria-label` that names the
+range and points to the table, presentation attributes only (no `style`), so the site's CSP is
+unchanged; the table has one row per weekly file, "not in this file" where the NDC is missing.
+
+*Use this number.* Where the card shows the check, the quote adds "In the same year, 2024, Medicare
+Part D's average per tablet ($1.54994) was 13.0 times NADAC in NADAC's file of 2024-07-03
+($0.11928); OpenBill's estimate, with one mid-year file standing in for the year. Medicare's price
+is not your price.", and the lead's sentence where the card leads with it.
+
+*The details panel.* The same-year multiple, its NADAC and the year's first file are three records,
+each behind a summary of its own, as a group's further records are: the multiple alone is about
+1,200 px at 360 wide, and ATORVASTATIN 10 MG TABLET's panel would pass its 13,000 px limit. It is
+12,326 px now (12,004 before N5).
+
+*The page carries less.* `pageDoc()` drops `nadac_same_year` and `nadac_history.weekly` from the
+rows. The lowest NDC of a product carries `same_year` (`{ value, effective_date, ndcs }`, or
+`{ ndcs: 0 }` for none) when its card can show the check at a quantity the reader sets, or shows a
+negotiated price that a later date may end (2,345 products), and `since_january` when it has the
+line (1,005). `sources.nadac_same_year.page_blocks` tells the core a product without a block has
+no check. Both rebuild exactly the full data's records: `tests/time.test.js` compares every product
+at its start and at 90.
+
+*The fold* (decisions 70 and 86). The sweep of every card at its start, at 360×780 in Chromium and WebKit
+(`tools/fold_sweep.mjs`), agrees in both: no card has its first figure, its Medicare figure or
+"Medicare's price is not your price." below the first screen (lowest line 772 px, ADVAIR HFA 115-21
+MCG INHALER, as after N4). 1,619 cards show the same-year check at their start; it never starts on
+the first screen, so none shows its sentence there without its not-your-price line. How the two
+compare ends below the first screen on 1,451 cards, as before (lowest 980 px, CELESTONE SOLUSPAN
+30 MG/5 ML). The check sits inside the comparison and the since-January line after the fee
+estimate, so neither moves a hero figure. On paper, the drug page's one-medicine sheet lists ten
+sources in its footer; they are set closer (`line-height: 1.25`), so it stays on one Letter page.
+
+*Spot checks (decision 12).* Three `same-year-*` entries, read from the cached 2024 file with
+Python's csv module: TRESIBA FLEXTOUCH 100 UNIT/ML's 00169266015 at $32.53955 per mL, the
+showcase's lower middle 43598096730 at $0.11928, and METFORMIN HCL 500 MG TABLET's 62135068090 at
+$0.01520, all effective 2024-06-19. `tests/spotchecks.test.js` wants at least 3, and
+`tools/reverify_spotchecks.py` re-reads them from the 2024 dataset's API at its mid-year week.
+[HAND-CHECK.md](HAND-CHECK.md#stage-4-price-over-time) gives the rows and the arithmetic.
+
+*The load budget.* The page grows by 25,076 bytes gzipped; [decision 96](#96-owner-call-the-pages-gzip-budget-after-n5).
+
+**Owner calls.**
+1. Which cards show the check. Default: a Part D card in the plain, extreme or time-gap form.
+   Alternatives: every Part D card, which puts a multiple back on the name-wide cards decision 66
+   took it from (981); or only the time-gap cards (14), where the need is plainest.
+2. When "Most of this gap is time." leads. Default: on a plain card with one multiple, the two more
+   than 1.25 times apart and the same-year one nearer 1 than the square root of the card's (180
+   cards). Alternatives: any same-year multiple under the card's (more cards, including some
+   where time explains little); or never, leaving the reader to compare the two lines.
+3. When the since-January line shows. Default: the product's weekly lower median moved 1.25 times
+   or more this year; one value across its NDCs in the first file; one price today; the two differ
+   (1,005 cards). Alternatives: any change (most cards, mostly cents); or decision 65's 3 times (a
+   few dozen).
+4. Where the chart and table go. Default: the static pages only, on the 1,177 products that moved
+   1.25 times or more. Alternatives: every drug page (5,950 tables of 48 rows); or the card too,
+   which would carry the weekly values in the page (decision 26's bytes, below).
+5. What the page carries. Default: one `same_year` and one `since_january` per product, from the
+   build, marked by `page_blocks`. Alternative: the rows' `nadac_same_year` and weekly runs, many
+   times the bytes.
+6. Freshness. Default: the 2024 file's cadence and stale limit in `SOURCE_INFO` and on the
+   methodology page, and no freshness chip on the check: it is as old as Part D's figure on purpose.
+   Alternative: a chip on the line.
+7. A product whose NDCs join more than one Part D figure. Default: "We don't know yet" and why (1
+   card). Alternative: a range of same-year multiples.
+
+**Sources.** NADAC (National Average Drug Acquisition Cost) 2024, data.medicaid.gov dataset
+99315a95-37ac-4eee-946a-3c523b4c481e, file `nadac-national-average-drug-acquisition-cost-12-25-2024.csv`,
+retrieved 2026-12-09; facts:
+- nadac-34: data.medicaid.gov keeps one NADAC dataset per calendar year, each stacking that year's
+  weekly files (the 2024 one: 52, from 2024-01-03 to 2024-12-25), so the year Part D's figures cover
+  has a NADAC of its own.
+- nadac-35: one weekly file stands in for the year; how far it is from the year's mean is measured
+  on the data itself (above).
+- pd-15: Part D's figures are a calendar year's (2024-01-01 to 2024-12-31 in the file of 2026-06).
+NADAC 2026 of 2026-12-02 (nadac-14, nadac-28: the weekly files of this year); Part D 2024.
+
+**Consequences.**
+- `tools/fetch_nadac_year.py` (new), `fetch_all.py`, `cachelib.py`, `fetch_nadac.py` (the dataset
+  finder shared); `build_drugs.py` `read_same_year()`, `same_year_rows()`, the weekly runs and
+  `counts.nadac_same_year`; `reverify_spotchecks.py` reads the 2024 dataset at its mid-year week.
+- `src/core/rules.js`: `sameYearNadac()`, `sameYearOf()`, `sameYearLeads()`,
+  `sinceJanuaryFirst()`, `productWeeklyMove()`, `SAME_YEAR_FORMS`, `SAME_YEAR_LEAD_FACTOR`,
+  `SINCE_JANUARY_FACTOR`, the rules `same-year` and `since-january`, and `summarizeProduct()`'s
+  `same_year` and `since_january`; `cite.js`; `SOURCE_INFO.nadac_same_year`; 29 slots in
+  `words.js`.
+- `build.js` `pageDoc()`, `pageRow()` and `pageTimes()`; app.js `sameYearHtml()`, `sinceHtml()`
+  and the panel's records; drugpage.js `figSameYear()`, `figSince()`, `weeklySection()` and
+  `weeklyChart()`; the methodology's `#same-year`, `#since-january` and the new source;
+  `tools/fold_sweep.mjs` measures the check's line.
+- `tests/time.test.js` (new), the pipeline fixture `nadac_2024.csv`, and the pins in `rules`,
+  `data`, `pipeline`, `spotchecks`, `quality`, `site`, `sources`, `cite`, `build` and `totals`; the
+  browser checks of TRESIBA's check and since line, the lead, the missing path, the hero's order
+  and the panel's height.
+
+## 96. Owner call: the page's gzip budget after N5
+
+*Amends [decision 93](#93-owner-call-the-pages-gzip-budget-after-n7), and through it
+[decision 78](#78-owner-call-a-load-budget-for-the-page), for the byte budget only.*
+
+**Context.** Decision 93 set `openbill.html` at 1,122,932 bytes gzipped, plus 5% (1,179,078). N4
+left 7,635 bytes of that. N5 adds 25,076 bytes gzipped (48,320 before gzip): 1,196,519 bytes, 17,441
+over.
+
+**Decision.** `GZIP_BUDGET` in `tests/perf.test.js` becomes 1,196,519 bytes, this build's
+`openbill.html` gzipped at level 9. The test still fails at 5% over it. Decision 78's bounds on the
+phone are unchanged, and this build meets them.
+
+Measured with `tools/measure.mjs 5`, the page served by `tools/serve-gz.mjs` (gzip as GitHub Pages
+does), in Playwright's Chromium, medians of five, the page before N5 (the HEAD of the branch, after
+N4) and this one in the same run, twice with the order swapped. The page measured is this build's
+but for its build id (12 hex digits, which change with every file under `src/`), 1,196,517 bytes:
+
+| | Bound | Before N5 | N5 |
+|---|---|---|---|
+| `openbill.html` gzipped (level 9) | 1,179,078 B before, 1,256,344 B now | 1,171,443 B | 1,196,519 B |
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,898 and 7,878 ms | 7,982 and 8,055 ms |
+| Phone: longest task | 600 ms | 319 and 313 ms | 314 and 333 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| Phone, 6× CPU, no network: first card | | 2,724 and 2,522 ms | 2,754 and 2,645 ms |
+| Desktop, no slowdown: first card | | 393 and 366 ms | 407 and 374 ms |
+
+About 21,300 of the 25,076 bytes are the page's two N5 blocks, measured by packing the page's data
+with and without them (`same_year` on 2,345 products, `since_january` on 1,005); the rest is the
+code and wording. At slow 4G's 188,744 bytes a second, 25,076 bytes are about 133 ms; the first card
+came 84 and 177 ms later. The work before the first card did not grow: unpacking, linking and the
+showcase's summary cost what they cost before, within the runs' spread. The showcase shows both
+blocks, so they cannot wait for an idle moment.
+
+**Owner calls.**
+1. Raise the byte budget. Default: re-baseline to this build, because the phone's first card,
+   longest task and CLS still meet decision 78. Alternatives:
+   - Carry no since-January block on the page (about 5.8 KB): the card would lose the line and the
+     drug pages keep it.
+   - Carry the same-year block only for cards that show the check at their start (1,619 of the
+     2,345), so a card the reader sets to an amount would lose it.
+   - Move the wording the page never shows out of its bundle (decision 93's first alternative).
+   - Hold N5.
+
+**Sources.** `tools/measure.mjs` and `tools/serve-gz.mjs` (outside the repository, as decision 78's
+measurements), run on 2026-12-09.
+
+**Consequences.** `tests/perf.test.js`: `GZIP_BUDGET` = 1,196,519, with this decision in its message.
+A later stage that adds bytes measures against this figure; 5% over it is 1,256,344 bytes.

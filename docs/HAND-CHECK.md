@@ -496,6 +496,69 @@ The card keeps 30 / 60 / 90 and says, under the chips, "Medicaid's average fill 
 56 of its 65 NDCs with prescriptions (60 have rows, every one `TAB`; 4 have every row suppressed).
 The quantity stays 30.
 
+## Stage 4: price over time
+
+[Decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5):
+a Part D card in the plain, extreme or time-gap form adds the same-year check, Part D's average per
+unit for 2024 over the product's NADAC in the weekly file of 2024-07-03 of NADAC's own 2024 file;
+and a card whose NADAC moved by a quarter or more this year adds the since-January line. Read on
+2026-12-09 from the cached 2024 file
+(`nadac-national-average-drug-acquisition-cost-12-25-2024.csv`, sha256 `f9ed76c6c404…`) with
+Python's csv module, not the builder (spot checks `same-year-*`). In that file, keep the rows whose
+As of Date is `07/03/2024`; within one NDC and week, the row with the latest Effective Date counts.
+To ask the datastore for one NDC:
+`https://data.medicaid.gov/api/1/datastore/query/99315a95-37ac-4eee-946a-3c523b4c481e/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&conditions[1][property]=as_of_date&conditions[1][value]=2024-07-03`
+(`tools/reverify_spotchecks.py` asks it the same way).
+
+### TRESIBA FLEXTOUCH 100 UNIT/ML (time gap: not compared, the same-year check about 0.99 times)
+
+**The card:** How the two compare "Not compared" with the time line (decision 26 and owner call 4),
+then "Same year: 2024 Part D $32.08457 per mL over NADAC $32.53955 per mL in the file of
+2024-07-03 = 0.99 times", `estimated`, and "Medicare's price is not your price." in the same
+paragraph. Under the estimate: "Since 2026-01-07: $487.79 to $135.50 for 1 package (15 mL)",
+`filed`.
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| NADAC, mid-2024 | NADAC 2024, NDC `00169266015`, As of Date `07/03/2024` | one row: NADAC Per Unit `32.53955`, Effective Date `06/19/2024`, Pricing Unit `ML` (spot check `same-year-tresiba-flextouch-100`) | ☐ | |
+| Part D, 2024 | Part D 2024, `Tresiba Flextouch U-100` / `Insulin Degludec`, Overall | Avg Spnd Per Dsg Unt Wghtd `32.08456827`, per mL | ☐ | |
+| arithmetic | | 32.08456827 ÷ 32.53955 = 0.98602 → "0.99 times" | ☐ | |
+| since January | NADAC 2026, NDC `00169266015`, As of Dates `01/07/2026` and `12/02/2026` | `32.51903` (effective `12/17/2025`) and `9.03322` (effective `11/18/2026`); 15 × 32.51903 = 487.785 → $487.79; 15 × 9.03322 = 135.498 → $135.50 | ☐ | |
+
+### ARIPIPRAZOLE 10 MG TABLET × 30 (the showcase: 12.5× today, 13.0 times in the same year)
+
+**The card:** 12.5× as before; under its first line "Same year: 2024 Part D $1.54994 per tablet over
+NADAC $0.11928 per tablet in the file of 2024-07-03 = 13.0 times". No lead: the two multiples
+tell the same story. After the estimate: "Since 2026-01-07: $3.53 to $3.71 for 30 tablets",
+and "29 of this product's 31 NDCs were in the file of 2026-01-07; the first figure is theirs."
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| NADAC, mid-2024 | NADAC 2024, the card's 31 NDCs, As of Date `07/03/2024` | 26 of them priced per `EA`, every one at `0.11928` (Effective Date `06/19/2024`); the lower middle, the 13th by value then NDC, is `43598096730` (spot check `same-year-aripiprazole-10-tab`) | ☐ | |
+| Part D, 2024 | Part D 2024, `Aripiprazole` / `Aripiprazole`, Overall | `1.5499353611` per tablet | ☐ | |
+| arithmetic | | 1.5499353611 ÷ 0.11928 = 12.994 → "13.0 times" | ☐ | |
+| since January | NADAC 2026, `01/07/2026` and `12/02/2026` | the 29 NDCs in the first file all at `0.11763`; today `0.12366`: 30 × 0.11763 = 3.5289 → $3.53; 30 × 0.12366 = 3.7098 → $3.71 | ☐ | |
+
+### ACITRETIN 10 MG CAPSULE × 30 ("Most of this gap is time.")
+
+**The card:** 2.6× today. The comparison leads with "Most of this gap is time.", then its first line,
+then "Same year: 2024 Part D $7.46341 per capsule over NADAC $4.70809 per capsule in the file of
+2024-07-03 = 1.6 times". Since January: $108.22 to $86.78 for 30 capsules.
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| the lead | | 2.6 ÷ 1.585 = 1.64, more than 1.25; the natural log of 1.585, 0.46, is under half that of 2.6, 0.48, at both ends of the card's multiple |\|ln 1.585\| = 0.46 ≤ \|ln 2.6\| ÷ 2 = 0.48 at both ends of the card's multiple | ☐ | |
+| NADAC, mid-2024 | NADAC 2024, the card's 5 NDCs | 4 priced; the lower middle `4.70809` | ☐ | |
+| arithmetic | | 7.4634127782 ÷ 4.70809 = 1.5852 → "1.6 times" | ☐ | |
+
+### METFORMIN HCL 500 MG TABLET (the data only)
+
+Its card is not compared, as Part D's average does not fit the name's products (decision 66), so it
+shows no same-year check (owner call
+95-1). The data still carries each NDC's mid-2024 NADAC: 45 of its 57 NDCs are in the 2024-07-03
+file; the lower middle, `62135068090`, is `0.01520` per `EA`, effective `06/19/2024` (spot check
+`same-year-metformin-500-tab`).
+
 ## What did not agree
 
 No number disagreed. Three things are worth a look:
