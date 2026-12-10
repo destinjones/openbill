@@ -26,17 +26,23 @@ function cmp(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+// A number in a name. NADAC writes thousands with a comma ("CREON DR 3,000 UNIT CAPSULE",
+// "ACETAMINOPHEN 1,000 MG/30 ML": 138 names in the file of 2026-12-02), so "1,000" is one number,
+// not 1 and then ",000" (SITE-21, decision 97). A comma not followed by exactly three digits is text.
+const NAME_NUMBER = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/;
+
 /**
- * Names in reading order, numbers by value: "… 2 MG TABLET" before "… 10 MG TABLET".
+ * Names in reading order, numbers by value: "… 2 MG TABLET" before "… 10 MG TABLET", and
+ * "… 500 MG TAB" before "… 1,000 MG TAB".
  * @param {string} a
  * @param {string} b
  * @returns {number}
  */
 export function cmpNatural(a, b) {
-  const pa = String(a).split(/(\d+(?:\.\d+)?)/);
-  const pb = String(b).split(/(\d+(?:\.\d+)?)/);
+  const pa = String(a).split(NAME_NUMBER);
+  const pb = String(b).split(NAME_NUMBER);
   for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
-    const d = i % 2 ? Number(pa[i]) - Number(pb[i]) : cmp(pa[i], pb[i]);
+    const d = i % 2 ? Number(pa[i].replace(/,/g, '')) - Number(pb[i].replace(/,/g, '')) : cmp(pa[i], pb[i]);
     if (d) return d;
   }
   return pa.length - pb.length || cmp(a, b);
