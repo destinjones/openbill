@@ -29,14 +29,14 @@ transcription is of that file.
 
 Join results in the current build: identity 27,178 of 30,157 rows (90.1%); Part D 20,024 rows
 (66.4%) pointing at 1,558 Part D names (19,937 rows and 1,554 names before the cut-name join of
-decision 91; 19,232 rows before the join changes of 2026-11); Part D totals for 2,021 names, 2,403
-cards showing one (decision 92); Part B 1,428 rows (4.7%) pointing at 138 HCPCS codes, 1,343 of those rows with the package unit
+decision 91; 19,232 rows before the join changes of 2026-11); Part D totals for 2,004 names, 2,292
+cards showing one (decisions 92 and 99); Part B 1,428 rows (4.7%) pointing at 138 HCPCS codes, 1,343 of those rows with the package unit
 reconciled to the NADAC unit; negotiated prices on 186 rows (120 descriptions), the prices of 117
 of the file's 200 NDC-9s with a row that applies, with the other 83 listed in `mfp_without_nadac`; Medicaid use
-on 27,793 rows (24,100 with prescriptions), from which 982 cards start at Medicaid's average fill and
-3,285 oral tablet and capsule cards show it on a line (decision 94); NADAC in the mid-year file of 2024 on
+on 27,793 rows (24,100 with prescriptions), from which 981 cards start at Medicaid's average fill and
+3,284 oral tablet and capsule cards show it on a line (decisions 94 and 99); NADAC in the mid-year file of 2024 on
 22,660 rows, from which 1,986 cards show the same-year check and 307 say why there is none, and every
-row's weekly NADAC of this year, from which 1,005 cards show a since-January line ([decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5)). `counts` in `data/drugs.json` breaks every null down by reason.
+row's weekly NADAC of the file's year, from which 1,005 cards show a since-January line ([decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5)). `counts` in `data/drugs.json` breaks every null down by reason.
 
 Counts inside the `nadac`, `fda_ndc`, `partd`, `asp_limits` and `asp_crosswalk` sections below
 that say "today" or name a build date were measured on the build they name (most on that of
@@ -62,11 +62,12 @@ file to both. In short:
   (`part_b.bill_units_per_package`, `package_size`, `package_qty`, `package_unit`).
 - **Per NDC, on the row: `medicaid_use` (added to `/5` by [decision 94](DECISIONS.md#94-owner-call-medicaids-average-fill-n4), with no schema bump).**
   An NDC with any row in State Drug Utilization Data's four quarters carries `{ units?,
-  prescriptions?, reimbursed?, unit_types, suppressed_rows }`: `units` (kind `quantity`, `per` the
+  prescriptions?, reimbursed?, fee_for_service?, unit_types, suppressed_rows }`: `units` (kind `quantity`, `per` the
   NDC's one rebate program unit type, or no `per` when the quarters give it two), `prescriptions`
   (kind `count`, per `prescription`) and `reimbursed` (kind `usd`, no `per`), each summed over the
   NDC's unsuppressed national rows of the four quarters, fee for service and managed care, and each
-  left out when it is 0; `unit_types`, the unit types the rebate program file gives the NDC in those
+  left out when it is 0; `fee_for_service`, `[units, prescriptions]` of the fee-for-service rows
+  alone, left out when they have none (22,831 rows have it, [decision 99](DECISIONS.md#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns)); `unit_types`, the unit types the rebate program file gives the NDC in those
   quarters (`[]` when it lists none); and how many of its rows CMS suppressed. Each record's
   `effective_date` is the period's start and `period` is set. Today 27,793 rows: 24,100 with
   prescriptions, 3,693 with every row suppressed, 24,092 with an amount reimbursed; one unit type
@@ -171,7 +172,8 @@ file to both. In short:
   ([decision 92](DECISIONS.md#92-owner-call-what-part-d-spent-under-a-name-n7)), keyed by CMS's `Brnd_Name` exactly as written (`Ozempic`). An
   entry is built only for a name that is, letter for letter (spacing and case aside), an FDA
   proprietary name: a key of `fda_names`, or the proprietary name of a prescription NDC in the NADAC
-  file. The name must have exactly one Overall row with a positive `Tot_Spndng` in the data year.
+  file. The name must have exactly one Overall row with a positive `Tot_Spndng` in the data year, and
+  no second Overall row under the same name with a star after it.
   It holds:
   - `brand_name` and `generic_name`, as CMS writes them;
   - five `filed` records for the data year: `spending` (`Tot_Spndng`, usd, no `per`), `claims`
@@ -181,13 +183,17 @@ file to both. In short:
     are left out, never written as zero. Their reasons name the column with its year
     (`Tot_Spndng_2024`).
   - `years`: `[year, Tot_Spndng, Tot_Clms, Tot_Benes]` for each of the file's five data years,
-    2020 to 2024, as values, with `null` where CMS leaves the cell blank. 507 names have a blank
+    2020 to 2024, as values, with `null` where CMS leaves the cell blank. 506 names have a blank
     somewhere, most often an early year before the drug was sold.
+  - `outlier`: CMS's `Outlier_Flag` of the data year on that row, `true`, `false` or `null` where the
+    flag is blank ([decision 99](DECISIONS.md#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns)). The flag is about the average
+    per unit; the card and the search say it next to the total.
 
-  2,021 names today, 387 of them generic names, which CMS files as the `Brnd_Name`. 30 names with
+  2,004 names today, 386 of them generic names, which CMS files as the `Brnd_Name`. 30 names with
   several Overall rows are left out (`counts.part_d_totals.several_rows`; Cipro, Dilantin, Geodon,
-  Orencia and Zyvox among them), since their total would be OpenBill's sum. The page carries the
-  1,537 entries a card or the search shows, each with `spending` only (`pageDoc()` in `build.js`).
+  Orencia and Zyvox among them), since their total would be OpenBill's sum, and so are 17 that CMS
+  files both plain and starred (`starred_row`; Imitrex and Solu-Medrol among them), since neither row
+  is every form of the name. The page carries the 1,503 entries a card or the search shows, each with `spending` only (`pageDoc()` in `build.js`).
   The static drug pages read the whole table.
 - **Counts (new in `/4`).** `counts.part_d_join_changes` (each join change of 2026-11 alone, and
   all of them: rows and names gained and lost, and `rows_before` / `rows_after` on `all`),
@@ -195,7 +201,7 @@ file to both. In short:
   spending, each `[key, Tot_Clms, Tot_Spndng, NADAC rows joined, {code: NADAC rows refused}]`),
   `counts.nadac_history` (rows with a history, rows and descriptions with the series, rows whose
   own high is 3x their low or more), `counts.fda_names` and, new in `/5`, `counts.part_d_totals`
-  (`{ names, several_rows }`, 2,021 and 30); `counts.part_d_unmatched` and
+  (`{ names, several_rows, starred_row }`, 2,004, 30 and 17); `counts.part_d_unmatched` and
   `counts.part_b_unmatched` tally the rows' codes.
 - **Sources (new fields in `/4`).** `sources.mfp.member` names the CSV member read from the zip,
   and `sources.mfp.served_name` the name the server gave the zip when its address carries no date
@@ -704,7 +710,8 @@ file to both. In short:
   - **Totals (`part_d_totals`, N7, [decision 92](DECISIONS.md#92-owner-call-what-part-d-spent-under-a-name-n7)).** A card shows the name's 2024
     total only when every NDC on it is a prescription drug, every NDC with an FDA record carries
     the same FDA proprietary name, that name has an entry, and every NDC joined to a Part D figure
-    is joined to that name (`partDTotal()`). 2,403 cards, 1,108 names; 381 of the cards have no
+    is joined to that name (`partDTotal()`); a product with no NDC joined also has none when the join's
+    reason says its row could be another (decision 99). 2,292 cards, 1,074 names; 297 of the cards have no
     Medicare figure of their own. A search for a name NADAC does not have shows the name's total
     under the absent line. The total is never per unit, never compared and never summed.
     Spot-checked on 2026-12-09 against the CMS data API: Ozempic's five fields, Revlimid's and
@@ -1062,7 +1069,7 @@ file to both. In short:
   reimbursed: per NDC, per quarter, the units reimbursed, the number of prescriptions and the
   amounts reimbursed, on separate rows for fee for service (`FFSU`) and managed care (`MCOU`). The
   rows whose State is `XX` are CMS's national totals; OpenBill reads only those (facts sdud-01,
-  sdud-04).
+  sdud-04, sdud-05).
 - **Publisher.** Centers for Medicare & Medicaid Services, on data.medicaid.gov.
 - **Landing pages.** One dataset a year: "State Drug Utilization Data 2026"
   (https://data.medicaid.gov/dataset/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3) and "State Drug
@@ -1102,6 +1109,10 @@ file to both. In short:
     syringe where NADAC prices the kit. `src/core` uses an NDC's units only when its one unit type
     maps to NADAC's unit, checks the quotient against FDA's packages, and checks the amount
     reimbursed against NADAC's price for the same units (decision 94).
+  - The two programs can count one NDC in different units: VOQUEZNA DUAL PAK's fee-for-service rows
+    count packs and its managed care rows tablets and capsules. `medicaid_use.fee_for_service` keeps
+    the fee-for-service rows' units and prescriptions beside the sums, and `src/core` uses no fill
+    when the two are over 3 times apart (decision 99).
   - Total Amount Reimbursed is what Medicaid and others (a third party, the patient's share) paid
     the pharmacy, dispensing fees included (fact sdud-04). It is never shown: it is only a check
     on the units.

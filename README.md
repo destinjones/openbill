@@ -161,6 +161,8 @@ request for a person to check and merge. It never pushes to `main` and never mer
 - **Let it open the pull request:** the repository's owner turns on Settings > Actions > General >
   Workflow permissions > "Allow GitHub Actions to create and approve pull requests". Until then it
   opens an issue with a link to open the pull request by hand.
+- **What it leaves to a person:** the pull request names it, such as the spot checks of a source with
+  no API at a new quarter. Its check `test` stays red until that is on the branch.
 - **Its pull request's checks:** GitHub holds the CI runs of a pull request a workflow opened until
   someone with write access selects "Approve workflows to run" on it. Those runs are the ones that
   count as the required checks.

@@ -37,7 +37,7 @@ A refresh commits the rebuilt file as usual; the LFS filter in `.gitattributes` 
 | `python3 tools/reverify_spotchecks.py` | re-verify NADAC and Part D spot checks against the government APIs |
 | `node tools/showcase.mjs` | print the showcase's figures for the refresh pull request |
 | `node --max-old-space-size=6000 tools/sweep_rules.mjs` | count how many products each card rule reaches, and every card's comparison form, after a refresh or a rule change |
-| `node tools/mutate_pipeline.mjs` | break each Python rule in turn and fail if the tests still pass; run it after changing a fetcher |
+| `node tools/mutate_pipeline.mjs` | break each Python rule in turn and fail if the tests still pass; run it after changing a fetcher (`--check`, part of `node --test`, only looks for a rule that has moved) |
 | `node build.js` | write `openbill.html`, `methodology.html`, `docs/DATA-QUALITY.md` |
 | `node tools/shots.mjs` | remake the README screenshots in `docs/img/` from `openbill.html` (after `node build.js`) |
 | `node tools/site.mjs --out <dir>` | build the website (drug, class and A–Z pages, the press kit, preview images, sitemap) into `<dir>`; see [The website](#the-website) |
@@ -95,8 +95,15 @@ It runs from `main` only, and never two at once.
   `docs/DATA-QUALITY.md`) to the branch `data/refresh-<file date>`, pushes that branch and opens a
   pull request into `main`. The summary from `check_refresh.py` and the figures from
   `showcase.mjs` are in its body. If GitHub refuses the pull request, it opens an issue with the
-  compare link instead.
+  compare link instead. If an earlier run pushed the branch, it looks for that pull request or issue
+  first, and opens one only if there is none.
+- When a person has something to finish (the spot checks of a source with no API reader at a new
+  quarter, or the help table's yearly review at a new year's first file), the body names it, and the
+  check `test` on the pull request stays red until it is on the branch
+  ([decision 99](docs/DECISIONS.md#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns)).
 - It then runs CI on the branch. GitHub does not count that run toward the required checks.
+- A new quarter of the state Medicaid fee table still stops the run at the fetch: a person
+  transcribes the PDF into `tools/sources/medicaid_dispensing_fees.csv` on `main` first.
 - A failed run is red, and its notes are kept with the run as the artifact `refresh-failed`.
 - It never pushes to `main` and never merges.
 
@@ -110,14 +117,14 @@ What a person does with each refresh pull request:
 
 1. Select "Approve workflows to run" on it. GitHub holds the CI runs of a pull request that a
    workflow opened, and those runs give the required checks `test` and `links`.
-2. Do what the block above leaves to a person: the Part B, negotiated-price, fee and Medicaid
-   utilization spot checks at a new quarter, the README's figures if `showcase.mjs` says so, and the
-   hand check.
+2. Do what the pull request names, on its branch: the Part B, negotiated-price, fee and Medicaid
+   utilization spot checks at a new quarter, and the yearly review of `src/core/help.js`. Then the
+   README's figures if `showcase.mjs` says so, and the hand check.
 3. Merge it, or close it and delete its branch.
 
 To run it by hand: Actions > Refresh data > Run workflow, on `main`, or
 `gh workflow run refresh.yml --ref main`. A branch `data/refresh-<file date>` that is already on
-GitHub is left alone. To refresh the same file again, close its pull request and delete the branch
+GitHub is not pushed again. To refresh the same file again, close its pull request and delete the branch
 first.
 
 ### The website
@@ -236,7 +243,7 @@ tools/
   reverify_spotchecks.py  NADAC (both files) and Part D spot checks against the government APIs
   showcase.mjs         the showcase's figures, for the refresh pull request
   sweep_rules.mjs      how many products each card rule reaches, and every card's form
-  mutate_pipeline.mjs  break each Python rule; fail if the tests still pass
+  mutate_pipeline.mjs  break each Python rule; fail if the tests still pass (--check: every rule is still there)
   shots.mjs            README screenshots of openbill.html -> docs/img/ (Playwright)
   site.mjs             the website: drug, class and A–Z pages, press kit, previews, sitemap -> --out
   record.mjs           the reveal clip, 6-second GIFs of the card (Playwright) -> --out

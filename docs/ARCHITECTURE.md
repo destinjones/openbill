@@ -49,7 +49,7 @@ build.js           src/ + data/ -> openbill.html, methodology.html, docs/DATA-QU
 | `node tools/showcase.mjs` | print the showcase's figures for this data, for the refresh pull request |
 | `node --max-old-space-size=6000 tools/sweep_rules.mjs` | count how many products each card rule reaches (FX-01, FX-02, FX-04, FX-05, negotiated prices, FX-11) and every card's comparison form; `--date YYYY-MM-DD`, `--json` |
 | `node tools/fold_sweep.mjs` | open every card at 360×780 in one browser page and count the cards whose hero figure, Medicare figure or "Medicare's price is not your price." ends below the first screen; exit 1 if any does (about four minutes; `--engine=webkit`, `--out=rows.json`, `--suffix=&asof=YYYY-MM-DD` to sweep dated links; a fresh page every 150 cards, under WebKit's 200 navigations a page; [decision 86](DECISIONS.md#86-every-cards-first-screen-after-the-sweep-f-c-fx-12s-last-items), [decision 89](DECISIONS.md#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where)) |
-| `node tools/mutate_pipeline.mjs` | break each Python rule in turn; exit 1 if the tests still pass (about 40 s, not part of `node --test`) |
+| `node tools/mutate_pipeline.mjs` | break each Python rule in turn; exit 1 if the tests still pass (not part of `node --test`); `--check`, which `node --test` runs, only holds that each rule's text is still there, once |
 | `node build.js` | write `openbill.html`, `methodology.html`, `docs/DATA-QUALITY.md` |
 | `node build.js --check` | exit 1 if any generated file is out of date |
 | `node --test` | unit, data, spot-check, sync, quality-floor and docs-link tests |
@@ -224,9 +224,10 @@ gives each field's source and today's counts.
   "fda_names": { "XTANDI": ["enzalutamide"] },  // FDA proprietary name -> the nonproprietary names FDA lists under it
                                            // (prescription records only), for search
   "part_d_totals": {                       // /5: keyed by CMS's Brnd_Name exactly as written; only a name that is an
-                                           // FDA proprietary name, on one Overall row of its own
+                                           // FDA proprietary name, on one Overall row of its own and with no starred row beside it
     "Ozempic": {
       "brand_name": "Ozempic", "generic_name": "Semaglutide",
+      "outlier": false,                                               // CMS's Outlier_Flag of the data year: true, false, or null where it is blank
       "spending": <record usd, no per, period = data year>,           // Tot_Spndng: 12970296347
       "claims": <record count, per = "claim">,                        // Tot_Clms: 10417182
       "beneficiaries": <record count, per = "beneficiary">,           // Tot_Benes: 1952637 (left out where CMS leaves it blank)
@@ -331,6 +332,7 @@ Real example values (ELIQUIS 5 MG TABLET in the 2026-11-04 NADAC file):
     "prescriptions": <record count, per = "prescription">,                            // Number of Prescriptions, summed: 2897461
     "reimbursed": <record usd, no per>,        // Total Amount Reimbursed, summed: 124310490.51 (a check on the units, never shown)
                                                // each of the three left out when it is 0 (every row suppressed)
+    "fee_for_service": [16436769.044, 813231],  // the fee-for-service (FFSU) rows' units and prescriptions, values; left out when they have none
     "unit_types": ["GM"],                      // the rebate program's Unit Types for this NDC in those quarters, sorted; [] when it lists none
     "suppressed_rows": 0                       // rows CMS suppressed (under 11 prescriptions); they add nothing
   }                                            // (values: ALBUTEROL HFA 90 MCG INHALER, 66993001968, 2025-07-01/2026-06-30)
@@ -468,7 +470,7 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
      names the Part D name, both figures are shown, and the multiple is in Sources and method only.
   8. `time_gap` (Part D only; FX-04, rule `time-gap`,
      [decision 65](DECISIONS.md#65-nadac-that-moved-threefold-this-year-is-not-compared-fx-04)):
-     the product's NADAC moved `TIME_GAP_FACTOR` (3) times or more this year (below). "Not
+     the product's NADAC moved `TIME_GAP_FACTOR` (3) times or more across the file's weeks (below). "Not
      compared", in the same way.
   9. `plain`: the multiple ("13.1×"; "a× to b×" across NDCs) and its sentence.
 
@@ -506,7 +508,7 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   same result as `nameWideTests()` over all rows
   ([decision 78](DECISIONS.md#78-owner-call-a-load-budget-for-the-page)).
 - **Time gap** (`timeGap()`, owner call 4): from `row.nadac_history`, any NDC whose highest weekly
-  NADAC this year ÷ its lowest is `TIME_GAP_FACTOR` (3) or more, or the product's weekly lower
+  NADAC of the file's year ÷ its lowest is `TIME_GAP_FACTOR` (3) or more, or the product's weekly lower
   median, over the NDCs that carry a `series`, moving that much. The card gives the lowest and
   highest and the Part D data year.
 - **Same year** (rule `same-year`, `sameYearNadac()` and `sameYearOf()`, [decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5)): on a Part D card
@@ -523,7 +525,7 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   (`sameYearLeads()`). Never on a negotiated-price, name-wide, held or Part B card.
 - **Since January** (rule `since-january`, `sinceJanuaryFirst()`, `productWeeklyMove()`): when the
   product's weekly NADAC (the lower middle of its NDCs' values in each weekly file) moved
-  `SINCE_JANUARY_FACTOR` (1.25) times or more this year, and its NDCs in the year's first weekly
+  `SINCE_JANUARY_FACTOR` (1.25) times or more in the NADAC file's year, and its NDCs in the year's first weekly
   file all had one value there, the card gives that value and today's for the amount shown, both
   `filed`: "Since 2026-01-07: $487.79 to $135.50 for 1 package (15 mL)". It says no cause, and that
   the NDCs under a product can change from one weekly file to the next. A static drug page of such a
@@ -575,7 +577,9 @@ ES modules. Conventions (the bundler in `build.js` relies on them):
   unit (not for oral solids; per EA the smallest is 1), over 10 times FDA's largest or over
   `FILL_CEILING_UNITS` (1,000 each, 5,000 mL, 1,000 g), or when the amount reimbursed is under a
   quarter of NADAC's price for the same units or, less $22.17 a prescription
-  (`FILL_FEE_ALLOWANCE`), over 20 times it. Each refusal is a Missing with a `code` and a reason;
+  (`FILL_FEE_ALLOWANCE`), over 20 times it, or when fee-for-service and managed care are over
+  `FILL_TYPE_FACTOR` (3) times apart in units a prescription, each with over a tenth of the
+  prescriptions ([decision 99](DECISIONS.md#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns)). Each refusal is a Missing with a `code` and a reason;
   with no fill the card says "We don't know yet" and why. A card that starts at it shows the chip
   "11.6 g, average Medicaid fill" (one decimal), the line "This is Medicaid's average fill, not your
   prescription. Check your label.", the fill with its `derived` chip and sources, its two totals
@@ -730,7 +734,8 @@ data, and a floor per source: 5 NADAC, 5 Part D, 3 Part B limits, 2 crosswalk, 3
 prices, 3 Medicaid fees, 8 State Drug Utilization Data, 2 rebate program unit types, 3 same-year
 NADAC); `time.test.js` (decision 95: the same-year check and the since-January line on the real
 data and on fixtures, the page's blocks against the full data, the lead at its boundaries and the
-year rollover); `fill.test.js`
+year rollover); `year.test.js` (31 December and 2 January with last year's NADAC file still the
+newest: the negotiated price in force, what follows the files, and the static pages); `fill.test.js`
 (Medicaid's average fill: every refusal at its boundary, the page's copy, and the four
 hand-checked products on the real data); `pipeline.test.js`
 (every fetcher and `build_drugs.py`, `check_refresh.py` and `reverify_spotchecks.py` on the tiny

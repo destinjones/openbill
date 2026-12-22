@@ -4297,7 +4297,7 @@ before, so the capsule's card shows Part D's average.
 - CMS's one average for the name already mixed grams of cream with millilitres of lotion. The rule
   now sees that mix. See owner call 1.
 
-The 7 AMOX-CLAV products' 90 NDCs join `Amoxicillin-Clavulanate Potass|Amoxicillin/Potassium Clav`
+The 7 AMOX-CLAV products' 89 NDCs join `Amoxicillin-Clavulanate Potass|Amoxicillin/Potassium Clav`
 by its cut name. CMS's one average covers their tablets (EA) and suspensions (ML), so they get
 `mixed_units` and still show no figure. Their cards now give that reason instead of "no row".
 
@@ -4370,6 +4370,8 @@ a cut name is now matched, and `reason.partd.no_row` keeps its words.
 
 *Amends [decision 8](#8-the-part-d-join-is-by-name-helped-by-the-fda-ndc-directory-precision-over-recall)
 for one figure: the name's total, never a figure for a product.*
+
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): a name CMS files both plain and starred has no entry, a product whose own Part D row could not be picked has no total, a flagged average is said beside the total, and the note says what the total covers. Now 2,004 names (1,503 on the page), and 2,292 cards under 1,074 names.*
 
 **Context.** Part D Spending by Drug gives each Overall row more than an average per dosage unit:
 - the year's total spending (`Tot_Spndng`), claims (`Tot_Clms`) and beneficiaries (`Tot_Benes`);
@@ -4558,6 +4560,8 @@ message. A later stage that adds bytes measures against this figure.
 [85](#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2) and
 [86](#86-every-cards-first-screen-after-the-sweep-f-c-fx-12s-last-items): a placeholder 1 gives way
 to Medicaid's average fill where one is known.*
+
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): no fill when fee-for-service and managed care count units more than 3 times apart (`types_disagree`), so 981 cards start at a fill, 189 stay placeholders and 3,284 oral solids show it; My list labels it `derived` and names its source.*
 
 **Context.** 1,170 cards started at a placeholder 1 (decisions 63 and 86): products that are not an
 oral tablet or capsule and have no one package amount in FDA's NDC Directory, such as inhalers,
@@ -4770,6 +4774,8 @@ of 2026-12-02; FDA NDC Directory of 2026-12-02.
 read from the yearly file of Part D's data year, and every weekly file of this year is kept per
 row; and [decision 26](#26-inline-data-is-deflate-raw-and-base64-the-browser-floor): the page's data
 carries each product's two results, not the weekly values or the 2024 file's.*
+
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): the since-January block's label names the file's year, equal rounded totals are given per unit, the extreme form's quote has no same-year sentence, the chart's prices are the page's text, and the one-medicine sheet needed two columns of sources to stay on one page.*
 
 **Context.** A Part D figure is the average of one calendar year, 2024, and the card's NADAC is from
 this year's file. Part of a gap between them can be two years of price change. Decision 65 stops
@@ -5113,6 +5119,8 @@ and browser tests.
 
 ## 98. Owner call: a weekly refresh that proposes a pull request and never merges
 
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): a new quarter's spot checks and a new year's help review are named in the pull request, whose `test` check stays red until they are done, in place of a red run; `propose` looks for the branch's pull request or issue before it opens one.*
+
 **Context.** A refresh has been a person running seven commands (CONTRIBUTING.md, "Refreshing the
 data"). CMS posts each weekly NADAC file before the Wednesday it is dated: by the Last-Modified
 headers of the 48 files of 2026 on download.medicaid.gov (2026-05-20's address answers 404), every
@@ -5205,3 +5213,137 @@ and agreed with PyYAML 6.0.2 on all of them. `tests/workflows.test.js` checks th
 triggers, permissions, step order, the five files, the branch name, the issue fallback and the cache
 key, and runs the push and propose scripts with `git` and `gh` stubbed. Nothing in this repository
 was run on GitHub, and no setting was changed.
+
+## 99. The final stage 4 review: whose total it is, one fill for one kind of count, and a year that turns
+
+*Amends [decision 92](#92-owner-call-what-part-d-spent-under-a-name-n7),
+[94](#94-owner-call-medicaids-average-fill-n4),
+[95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5) and
+[98](#98-owner-call-a-weekly-refresh-that-proposes-a-pull-request-and-never-merges), and corrects a
+count in [decision 91](#91-part-d-names-cms-cut-at-30-characters).*
+
+**Context.** Four reviewers read stage 4 on the NADAC file of 2026-12-02, one each for honesty, numbers,
+behaviour and code. They reported 20 findings. Each was reproduced before anything changed. 19 were
+right and are fixed here with a test; one (F6) was right about the product and its proposed cure was
+not taken (owner call 4). Then the page and the static pages were read with the clock at 2026-12-31
+and at 2027-01-02, still on the file of 2026-12-02, and that found two more faults.
+
+**Decision.**
+
+*Part D totals (decision 92).*
+- *The starred names.* CMS files 17 of the names twice, once plain and once with a star. For 2024
+  "Imitrex" has $28,423.89 and "Imitrex*" $5,135,591.41. Four IMITREX cards showed the plain row's as
+  "all strengths and forms under the name". `part_d_totals()` now leaves such a name out and counts it
+  (`counts.part_d_totals.starred_row`).
+- *Whose name it is.* A product none of whose NDCs joined a Part D figure gets no total when the join's
+  own reason says that more than one row could be the product's (`PARTD_UNPICKED` in
+  `src/core/rules.js`), that CMS files it under another name, or, for a generic, that the row of this name
+  is another medicine's.
+- *CMS's outlier flag.* CMS flags a name's average per unit as an outlier. The total block said the
+  total of the same name with no word about it, one line under "we do not use it". The entry now carries
+  `outlier` (true, false, or null where CMS leaves the flag blank), and the card, the search's screen,
+  the drug page and "Use this number" add "CMS flags its 2024 average per unit under this name as an
+  outlier. The claims behind that average are in this total." 81 cards, 46 names.
+- *What the total is.* Its note now says "every claim in 2024. It is not a cost of this product or of
+  any one fill."; only the quote said so before.
+- Today 2,004 names have an entry, 1,503 of them on the page, and 2,292 cards show a total under 1,074
+  names. 297 of the cards have no Medicare figure of their own.
+
+*Medicaid's average fill (decision 94).*
+- VOQUEZNA DUAL PAK started at "7.2 each". Its fee-for-service rows count packs and its managed care
+  rows count tablets and capsules, so the sum averages two kinds of unit. `medicaid_use` now carries
+  `fee_for_service` (`[units, prescriptions]` of the rows whose Utilization Type is FFSU, fact
+  sdud-05), and `medicaidFill()` refuses with `types_disagree` when the two programs' units a
+  prescription are more than `FILL_TYPE_FACTOR` (3) times apart and each has over a tenth of the
+  prescriptions. It refuses two products: that one, now a placeholder that says why, and the line on
+  NORVASC 5 MG TABLET. Today 981 cards start at the fill, 189 stay placeholders, and 3,284 oral solids
+  show the line.
+- My list said "Medicaid's average fill" with no state chip and no source. The row, the copied text and
+  the sheet now say "derived", and the sources name State Drug Utilization Data's file.
+
+*Price over time (decision 95).*
+- Two totals that round to the same cents ("$1.30 to $1.30") are given per unit, as filed.
+- On the extreme form, "Use this number" said that OpenBill gives no multiple to cite and then gave the
+  same-year one. It now leaves that sentence out; the card still shows the check with its own caveat.
+- *The year's turn.* From 1 January until the new year's first NADAC file is in the page, the newest
+  file is last year's. The block's label said "Average invoice price this year" over prices of 2026. It
+  now names the file's year: "Average invoice price, 2026". The methodology says "the current NADAC
+  year". Everything else on the two days was right: ELIQUIS's 2026 price until 31 December and 2027's
+  after it, OZEMPIC's Part D figure with its same-year check until 31 December and its first negotiated
+  price, uncompared, after it, ENTRESTO's leaving, and the ages of the files. A static page has no
+  clock: it judges the price in force on its NADAC file's date and names every date it uses.
+- *A tab left open.* The page read its clock once, at load, so a tab opened on 31 December went on
+  showing 2026's negotiated price as the one in force, and yesterday's ages, on every card opened
+  after midnight. `readClock()` in `src/app/app.js` reads it again at each address.
+- *The first screen on those two days* (decisions 70 and 86). On 2027-01-02 71 cards lead with a negotiated
+  price, against 37 the week before, and every NADAC figure carries its "stale" chip. The sweep of
+  every card on both days still has no first figure, Medicare figure or not-your-price line below 780 px;
+  the lowest line is at 779 px (ANORO ELLIPTA 62.5-25 MCG INH), so a taller card there has no room left.
+
+*The pages.*
+- The headings inside a card are one level under the medicine's name (`h3`, and `h4` in the help
+  panel), so a screen reader's list of headings has them under it, on the list screen too.
+- The one-medicine sheet's sources are set in two columns. Decision 95 said that it stays on one Letter
+  page; with a stand-in amount's row it did not, on 1,170 drug pages. Laid out for print, 12 of 5,950
+  now need a second page, against 30 before stage 4.
+- The letters of `drugs/` and every other list link are at least 44 px wide, not only tall.
+- The weekly chart's highest and lowest prices are the page's own text above and below the drawing.
+  Inside it they were 7 px on a phone.
+- `PAGES_REWRITTEN` becomes 2026-12-22, because what the drug pages say has changed.
+
+*Refreshes (decision 98).*
+- `node --test` no longer pins what the weekly file may change: the README's multiple is held only while
+  the README names the data's own file, the stage 4 floors that need a year of weekly files wait for 30
+  of them, and a year with no hand-written dataset id (`NADAC_DATASETS`, used by dated links) is a
+  diagnostic, not a failure. Both cases, a monthly change of price and January's first file, were
+  built from simulated downloads and run through the refresh's steps.
+- At a new quarter, the spot checks of the six sources without an API reader were a red run and no pull
+  request. The refresh alone sets `OPENBILL_BY_HAND`; the tests then write what a person must do into
+  the pull request's body and go on. The first NADAC file of a year does the same with the help table's
+  yearly review (decision 79). The pull request's own `test` check has no such variable and stays red
+  until it is done.
+- `propose` runs whenever there is a new file, and asks GitHub for the branch's pull request or issue
+  before it opens one. A run that failed after its push had left the branch with neither, and the next
+  run said that one was there.
+- `tools/mutate_pipeline.mjs --check`, run by `node --test`, holds that every rule's text is still in
+  its file once. One had moved, so its rule was no longer tested. 16 new mutants cover the rules that
+  the review broke by hand without a failing test.
+
+*A count.* Decision 91's seven AMOX-CLAV products have 89 NDCs, not 90.
+
+**Owner calls.**
+1. A name CMS files both plain and starred. Default: no total. Alternatives: show the starred row's,
+   which the entry's exact-name rule (decision 92) does not reach; or add the two, which is OpenBill's sum.
+2. A name whose average CMS flags. Default: show the total with CMS's flag in words. Alternative: no
+   total, which also hides it from 54 search screens of medicines NADAC does not have, where it is the
+   only figure.
+3. A product that was refused Part D's figure. Default: no total when the reason is about whose row it
+   is, and only on a generic's row for a generic name that disagrees. Alternative: no total for any
+   refusal, which also takes it from Creon, Procrit, Pertzye and Viokace, whose brand rows are theirs.
+4. Two kinds of count in one average. Default: refuse when the two programs are over 3 times apart, each
+   with over a tenth of the prescriptions. Alternative, the review's own: lower the dollars factor from
+   20 to 5. That also refuses fills that are right and that Medicaid pays well for: VYLIBRA (12.3 times),
+   AUBRA EQ (8.1), CYRED EQ (10.4), CEFAZOLIN (15.9), LACTATED RINGERS (10.9) and a LIDOCAINE 1% VIAL (14.7).
+5. The quote on the extreme form. Default: no same-year sentence. Alternative: the sentence with a second
+   caveat, which makes the quote longer than the claim.
+6. The since-January heading. Default: the file's year. Alternatives: "this year" with the year judged on
+   the reader's clock; or no block once the year has turned, which hides a filed price for a week or two.
+7. The clock. Default: read again at each address. Alternatives: a timer at midnight, which would redraw a
+   card while someone reads it; or once at load, as before.
+8. The chart's prices. Default: the page's text beside the drawing. Alternative: larger text in a second,
+   narrower drawing for phones.
+9. What a person must still do on a refresh. Default: the pull request opens and names it, and its `test`
+   check is red until it is done. Alternative: a red run and no pull request, so that nobody can merge a
+   refresh by overriding a check.
+
+**Sources.** CMS Medicare Part D Spending by Drug (`Outlier_Flag_2024` and the starred names), State
+Drug Utilization Data and its data dictionary, fact sdud-05: Utilization Type is FFSU for
+fee-for-service units and MCOU for managed care units. NADAC of 2026-12-02.
+
+**Consequences.**
+- `tools/build_drugs.py`: `part_d_totals()` and `medicaid_use_block()`. `data/drugs.json` stays
+  `openbill.drugs/5`, with the optional `outlier` and `fee_for_service`.
+- `src/core/rules.js`, `words.js`, `list.js`, `cite.js` and `search.js`; `src/app/app.js`;
+  `src/build/drugpage.js`; `src/site/site.css`; `.github/workflows/refresh.yml`.
+- New: `tests/year.test.js`, `tests/browser/static.spec.js`, and a browser test of the year's turn.
+  The other tests of each fix are beside the rule they hold.

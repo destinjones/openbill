@@ -501,7 +501,7 @@ The quantity stays 30.
 [Decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5):
 a Part D card in the plain, extreme or time-gap form adds the same-year check, Part D's average per
 unit for 2024 over the product's NADAC in the weekly file of 2024-07-03 of NADAC's own 2024 file;
-and a card whose NADAC moved by a quarter or more this year adds the since-January line. Read on
+and a card whose NADAC moved by a quarter or more in the file's year adds the since-January line. Read on
 2026-12-09 from the cached 2024 file
 (`nadac-national-average-drug-acquisition-cost-12-25-2024.csv`, sha256 `f9ed76c6c404…`) with
 Python's csv module, not the builder (spot checks `same-year-*`). In that file, keep the rows whose

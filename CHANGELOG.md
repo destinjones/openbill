@@ -52,13 +52,13 @@ Data refreshes are listed too, with the source dates they bring in.
   Medicaid's average fill instead of a placeholder 1: the units state Medicaid programs reimbursed
   for it over the four quarters 2025 Q3 to 2026 Q2, divided by its prescriptions, from CMS State
   Drug Utilization Data. The chip reads "11.6 g, average Medicaid fill" and the card says "This is
-  Medicaid's average fill, not your prescription. Check your label." 982 cards start there; 188 stay
+  Medicaid's average fill, not your prescription. Check your label." 981 cards start there; 189 stay
   placeholders, each saying why there is no fill (decision 94).
 - At Medicaid's average fill nothing is compared until you tap a number or type the amount on your
   label: no multiple, no estimate and no paid difference. The two totals are set smaller, and a
   brand's generic is given per unit (decision 94).
 - An oral tablet or capsule keeps 30, 60 and 90 and says "Medicaid's average fill for this product:
-  52.0 tablets" on a line of its own, with its `derived` chip and sources: 3,285 cards (decision 94).
+  52.0 tablets" on a line of its own, with its `derived` chip and sources: 3,284 cards (decision 94).
 - Drug pages show a second total, at Medicaid's average fill, beside the card's own (decision 94).
 - methodology.html: "Medicaid's average fill" (`#medicaid-fill`) and the two new sources;
   `data/drugs.json` keeps each NDC's Medicaid units, prescriptions and amount reimbursed, and its
@@ -66,7 +66,7 @@ Data refreshes are listed too, with the source dates they bring in.
 
 - A card for a drug whose name CMS files on one row of its own shows Medicare Part D's total cost
   under that name for 2024, after the card's figures: every strength and form, gross, before
-  rebates, including what patients paid, with "Medicare's price is not your price." 2,403 cards show
+  rebates, including what patients paid, with "Medicare's price is not your price." 2,292 cards show
   one (decision 92).
 - Searching for a drug the NADAC file does not have, such as REVLIMID, shows Part D's 2024 total
   under that name, with its source and "Medicare's price is not your price." (decision 92).
@@ -425,6 +425,33 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Fixed
 
+- No Medicare Part D total is shown for a name CMS files twice, once plain and once with a star. The
+  IMITREX cards had shown $28,423.89, the plain row's, as "all strengths and forms"; the starred row
+  has $5,135,591.41 (decision 99).
+- No Part D total is shown when the product's own Part D row could not be picked, or is filed under
+  another name (decision 99).
+- Where CMS flags a name's average per unit as an outlier, the card, the search, the drug page and
+  "Use this number" say so beside the name's total (81 cards; decision 99).
+- A name's Part D total says that it is every claim in the year, and "not a cost of this product or
+  of any one fill" (decision 99).
+- VOQUEZNA DUAL PAK no longer starts at "7.2 each": Medicaid's two programs count it in different
+  units, so its card says that there is no average fill to use (decision 99).
+- My list calls Medicaid's average fill `derived`, and its sources name CMS's State Drug Utilization
+  Data (decision 99).
+- "Use this number" on an extreme comparison no longer says that OpenBill gives no multiple and then
+  gives one (decision 99).
+- The since-January line gives prices per unit when both totals round to the same amount (decision 99).
+- "Average invoice price this year" is now "Average invoice price, 2026", the year of the file, so it
+  stays right in January, before the new year's first file is in (decision 99).
+- A page left open past midnight uses the new day for the next card you open: which negotiated price
+  is in force, and how old each file is (decision 99).
+- Screen readers list a card's headings under the medicine's name, not beside it (decision 99).
+- A drug page prints on one Letter sheet again, but for 12 of 5,950; the longer list of sources had
+  pushed 1,140 more onto a second (decision 99).
+- The A–Z index's letters are full-size targets on a phone (decision 99).
+- The weekly chart's highest and lowest prices are readable on a phone (decision 99).
+- The weekly refresh no longer stops when the showcase's price moves, at a new quarter or at a new
+  year's first file; its pull request names what a person must still check (decision 99).
 - In dark mode, a printed list, a drug page's printed sheet and a printed card came out as pale text
   on white paper. Every printed page now uses dark ink (decision 89).
 - A printed card no longer shows "Told a price?", "Add to my list" or "Other strengths, forms and
