@@ -8,9 +8,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { readData } from '../tools/site.mjs';
-import { pageDoc } from '../build.js';
+import { pageDoc, pageTimes } from '../build.js';
+import { buildModel, renderDrugPage } from '../src/build/drugpage.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
 import { validateRecord } from '../src/core/provenance.js';
@@ -37,6 +39,11 @@ const byName = new Map(REAL.map((p) => [p.name, p]));
 const OPTS = { partDContext: partDNameContext(LINKED), fees: doc.medicaid_dispensing_fees, sources: doc.sources, date: doc.sources.nadac.retrieved_date };
 const WEEKS = doc.sources.nadac.history.weeks;
 const SY = doc.sources.nadac_same_year;
+// NADAC's yearly file starts again in January with one week, so how many products have moved since
+// January, or changed a lot in the year, depends on how much of the year the file holds: replaying
+// 2026's weeks gives 0 since-January lines on 2026-01-07, 192 on 04-01, 595 on 07-29 and 1,005 on
+// 12-02. The counts below hold from here on; the fixtures cover every week (decision 99).
+const FULL_ENOUGH = WEEKS.length >= 30;
 
 const card = (p, qty, more = {}) => summarizeProduct(p.rows, qty === undefined ? defaultQuantity(p).qty : qty, { ...OPTS, ...more });
 const miss = (x) => !x || x.missing === true;
@@ -56,6 +63,10 @@ const MISSING_CODES = ['none', 'mixed_units', 'several', 'other_year', 'too_smal
 test('TRESIBA FLEXTOUCH 100 UNIT/ML: Not compared for time, its same-year check about 0.99 times, a since-January line', (t) => {
   const NAME = 'TRESIBA FLEXTOUCH 100 UNIT/ML';
   if (!stillHere(t, NAME)) return;
+  if (WEEKS[0].slice(0, 4) !== '2026' || !FULL_ENOUGH) {
+    t.diagnostic(`${NAME}'s price moved during 2026; this data is NADAC's ${WEEKS[0].slice(0, 4)} file with ${WEEKS.length} weeks, so its checks did not run`);
+    return;
+  }
   const s = card(byName.get(NAME));
   assert.equal(s.compare.form, 'time_gap');
   assert.equal(s.compare.hero, 'Not compared');
@@ -143,11 +154,12 @@ test('every product: the same-year check only on a Part D card in the plain, ext
       assert.equal(c.lead.text, say('same.lead'));
     }
   }
-  assert.ok(tally.shown > 1500 && tally.lead > 50 && tally.extreme > 0 && tally.time_gap > 0, JSON.stringify(tally));
+  assert.ok(tally.shown > 1500 && tally.lead > 50 && tally.extreme > 0, JSON.stringify(tally));
+  if (FULL_ENOUGH) assert.ok(tally.time_gap > 0, JSON.stringify(tally));
   assert.ok(codes.none > 0, JSON.stringify(codes));
 });
 
-test('every since-January line: two NADAC figures as filed with their dates, different, and no cause words', () => {
+test('every since-January line: two NADAC figures as filed with their dates, different, and no cause words', (t) => {
   let n = 0;
   for (const p of REAL) {
     const s = card(p);
@@ -165,10 +177,27 @@ test('every since-January line: two NADAC figures as filed with their dates, dif
     assert.ok(s.nadac.same && s.nadac.units.length === 1, `${p.name}: one price today`);
     assert.notEqual(x.first.value, x.now.value, p.name);
     assert.ok(x.text.startsWith(`Since ${WEEKS[0]}: `), x.text);
+    // Decision 99 (review F4): never "$0.12 to $0.12", and never a total under a cent.
+    const [, a, b] = /: (\S+) to (\S+) /.exec(x.text) || [];
+    assert.ok(a && b && a !== b, `${p.name}: ${x.text}`);
+    assert.doesNotMatch(x.text, /<\$0\.01/, p.name);
     assert.equal(x.note, say('since.note', { first_date: WEEKS[0], now_date: x.now_date }));
     assert.doesNotMatch([x.text, x.note, x.ndcs_line || ''].join(' '), CAUSE_WORDS, p.name);
   }
-  assert.ok(n > 500, `${n} since-January lines`);
+  if (FULL_ENOUGH) assert.ok(n > 500, `${n} since-January lines`);
+  else t.diagnostic(`${n} since-January lines from ${WEEKS.length} weekly files`);
+});
+
+test('at 1 unit too, a since-January line never reads the same price twice (decision 99, the static pages’ smallest amount)', () => {
+  let perUnit = 0;
+  for (const p of REAL) {
+    const x = card(p, 1, { set: true }).since_january;
+    if (!x) continue;
+    const [, a, b] = /: (\S+) to (\S+) /.exec(x.text) || [];
+    assert.ok(a && b && a !== b, `${p.name}: ${x.text}`);
+    if (/\.\d{5}/.test(x.text)) perUnit += 1;
+  }
+  if (FULL_ENOUGH) assert.ok(perUnit > 0, `${perUnit} lines per unit at 1`);
 });
 
 test('the words of price over time carry no cause; the same-year quote carries Medicare’s line', () => {
@@ -231,6 +260,86 @@ function fixRow(ndc, today, sameYear, weekly, unit = 'EA') {
   if (sameYear !== null) r.nadac_same_year = { ...REC, value: sameYear, source_file: 'nadac-2024.csv', effective_date: '2024-06-19', as_of_date: '2024-07-03', per: unit };
   return r;
 }
+
+// A card made from the sample fixture's METFORMIN (per tablet, joined to a Part D figure), with weekly
+// NADAC values of its own, so the since-January line and the same-year check stay tested in January.
+const SAMPLE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json', import.meta.url), 'utf8'));
+const METFORMIN = linkRows(SAMPLE).find((r) => r.name === 'METFORMIN HCL 500 MG TABLET' && r.part_d);
+function metRow(ndc, today, weekly, { sameYear = null, partd = null } = {}) {
+  const r = JSON.parse(JSON.stringify(METFORMIN));
+  r.ndc = ndc;
+  r.nadac.value = today;
+  r.nadac_history = { weekly };
+  if (sameYear !== null) r.nadac_same_year = { ...REC, value: sameYear, source_file: 'nadac-2024.csv', effective_date: '2024-06-19', as_of_date: '2024-07-03', per: 'EA' };
+  if (partd) r.part_d.avg_per_unit = { ...r.part_d.avg_per_unit, ...partd };
+  return r;
+}
+const metCard = (rows, qty) => summarizeProduct(rows, qty, { sources: { ...SAMPLE.sources, ...FIX_SOURCES, nadac: { ...SAMPLE.sources.nadac, ...FIX_SOURCES.nadac } }, set: true });
+
+test('the since-January line on a card: totals for the amount, or per unit when the totals read the same or one is under a cent (decision 99)', () => {
+  const rows = (first, today) => [metRow('90001000101', today, [[0, 1, first, '2025-12-17'], [2, 3, today, '2026-01-21']])];
+  const line = (first, today, qty) => metCard(rows(first, today), qty).since_january.text;
+  assert.equal(line(0.02, 0.03, 30), 'Since 2026-01-07: $0.60 to $0.90 for the 30 tablets you set');
+  // $0.0021 to $0.003 a tablet for 2: both read $0.01 or less, and one is under a cent.
+  assert.equal(line(0.0021, 0.003, 2), 'Since 2026-01-07: $0.0021 to $0.003 per tablet');
+  assert.equal(line(0.004, 0.0144, 1), 'Since 2026-01-07: $0.004 to $0.0144 per tablet', 'the first total is under a cent');
+  assert.equal(line(0.011, 0.014, 1), 'Since 2026-01-07: $0.011 to $0.014 per tablet', 'both read $0.01');
+  assert.equal(line(0.011, 0.016, 1), 'Since 2026-01-07: $0.01 to $0.02 for the 1 tablet you set', 'two different cents');
+  // Moved four times and back to January's value: nothing to say, on the card or in the page's data.
+  const back = [metRow('90001000101', 0.02, [[0, 0, 0.02, '2025-12-17'], [1, 2, 0.08, '2026-01-07'], [3, 3, 0.02, '2026-01-21']])];
+  assert.equal(productWeeklyMove(back, 4), 4);
+  assert.equal(metCard(back, 30).since_january, null);
+  // (Without part_d, so pageTimes() needs no Part D names: the same-year block is not at issue.)
+  const blocks = (rs) => pageTimes([{ name: rs[0].name, rows: rs.map(({ part_d: _d, ...r }) => r) }], { sources: FIX_SOURCES }).get(rs[0].ndc) || {};
+  assert.equal(blocks(back).since_january, undefined, 'no block for a line the card does not show');
+  assert.deepEqual(blocks(rows(0.02, 0.03)).since_january, { value: 0.02, effective_date: '2025-12-17', ndcs: 1 });
+  // Two prices today: no line and no block either.
+  const two = [...rows(0.02, 0.03), metRow('90001000102', 0.031, [[0, 1, 0.02, '2025-12-17'], [2, 3, 0.031, '2026-01-21']])];
+  assert.equal(metCard(two, 30).since_january, null);
+  assert.equal(blocks(two).since_january, undefined);
+});
+
+test('a drug page made from a file of four weeks: the since-January line, the chart with its edges as page text, and one table row a week', (t) => {
+  const NAME = 'ARIPIPRAZOLE 10 MG TABLET';
+  if (!stillHere(t, NAME)) return;
+  // The real rows with made-up prices: $0.02 in the first two weeks, not listed in the third, $0.03 in the last.
+  const weekly = [[0, 1, 0.02, '2025-12-17'], [3, 3, 0.03, '2026-01-21']];
+  const rows = doc.rows.filter((r) => r.name === NAME).map((r) => {
+    const nadac = { ...r.nadac, value: 0.03 };
+    return { ...r, nadac, nadac_history: { from: '2026-01-07', low: { ...nadac, value: 0.02 }, high: nadac, weekly } };
+  });
+  const model = buildModel({ ...doc, rows, sources: { ...doc.sources, nadac: { ...doc.sources.nadac, history: { ...doc.sources.nadac.history, weeks: [...FIX_SOURCES.nadac.history.weeks] } } } });
+  const { html } = renderDrugPage(model, model.products.find((p) => p.name === NAME));
+  assert.ok(html.includes('data-figure="since-january">Since 2026-01-07: $0.60 to $0.90 for 30 tablets '), 'the line');
+  const fig = /<figure class="weekly">\n([\s\S]*?)<\/figure>/.exec(html)[1];
+  assert.match(fig, /^<p class="weekly-edge" aria-hidden="true">Highest: \$0\.03<\/p>\n<svg class="weekly-chart" viewBox="0 0 600 160" role="img" aria-label="[^"]+from \$0\.02 to \$0\.03; every value is in the table below\."/);
+  assert.match(fig, /<\/svg>\n<p class="weekly-edge" aria-hidden="true">Lowest: \$0\.02<\/p>\n$/);
+  assert.doesNotMatch(fig, /<text/, 'text in the drawing shrinks with it');
+  // The line breaks at the week the NDC is not in: two moves, the low run then the high one.
+  assert.match(fig, /<path d="M2 152H300M449 8H598" /);
+  assert.deepEqual([...html.matchAll(/<tr><th scope="row">(2026-01-\d\d)<\/th><td([^>]*)>([^<]+)/g)].map((m) => [m[1], m[3].trim()]), [
+    ['2026-01-07', '$0.02'],
+    ['2026-01-14', '$0.02'],
+    ['2026-01-21', say('static.td.not_listed')],
+    ['2026-01-28', '$0.03'],
+  ]);
+});
+
+test('the same-year check on a card: NDCs joined to two Part D figures, or a figure in another unit, have none, and say why', () => {
+  const weekly = [[0, 3, 0.02, '2025-12-17']];
+  const one = metCard([metRow('90001000101', 0.02, weekly, { sameYear: 0.03 })], 30).same_year;
+  assert.ok(!miss(one));
+  assert.ok(Math.abs(one.record.value - METFORMIN.part_d.avg_per_unit.value / 0.03) < 1e-9);
+  // Two NDCs whose Part D averages differ: no one figure to set against 2024's NADAC.
+  const several = metCard([metRow('90001000101', 0.02, weekly, { sameYear: 0.03 }), metRow('90001000102', 0.02, weekly, { sameYear: 0.03, partd: { value: 0.09 } })], 30);
+  assert.equal(several.reference.kind, 'part_d');
+  assert.deepEqual([several.same_year.code, several.same_year.reason], ['several', say('same.missing.several')]);
+  assert.equal(several.compare.lead, null);
+  // NADAC's 2024 price is per another unit: not set against the figure per tablet.
+  const other = metRow('90001000101', 0.02, weekly, { sameYear: 0.03 });
+  other.nadac_same_year.per = 'ML';
+  assert.equal(metCard([other], 30).same_year.code, 'none');
+});
 
 test('sameYearNadac: the lower middle NDC priced in the mid-year file, ties by NDC; "We don\'t know yet" and why; the page’s block', () => {
   const rows = [
@@ -313,6 +422,9 @@ test('sameYearLeads: more than 1.25 times apart, and the same-year multiple near
   assert.equal(sameYearLeads(1.2, 1.2, 1), false, 'within 1.25 times');
   assert.equal(sameYearLeads(3, 3, 1 / 3), false, 'as far from 1 the other way');
   assert.equal(sameYearLeads(0, 4, 1), false);
+  // A card with a range of multiples: both ends must be mostly time, not one of them.
+  assert.equal(sameYearLeads(1.2, 8, 1), false, 'the low end is within 1.25 times');
+  assert.equal(sameYearLeads(4, 8, 1.5), true);
 });
 
 test('the year rollover: a same-year file of another year than Part D’s is "We don\'t know yet", and a year of one weekly file has no since-January line', (t) => {

@@ -1384,14 +1384,16 @@ function partDYear(rec) {
  * strength, form, maker and route under the name, gross, before rebates, with what patients paid.
  * null when: there is no table; any row is sold without a prescription (Part D leaves those out,
  * pd-05); no row has an FDA record, or the rows' FDA names differ; no entry is under that name;
- * a row joined to a Part D name other than that one; every row was first marketed after the data
- * year (reason.partd.not_in_year: the year's total cannot include the product); or the entry has
- * no spending record.
+ * a row joined to a Part D name other than that one; no row joined to it and a row's own Part D
+ * reason says its spending may be under another row (otherPartDRow, decision 99); every row was
+ * first marketed after the data year (reason.partd.not_in_year: the year's total cannot include
+ * the product); or the entry has no spending record. `outlier` is true when CMS flags the name's
+ * average per unit that year, and `lines` then says so (note.partd.total.outlier).
  * facts: pd-01, pd-02, pd-03 (gross cost, with patient pay, before rebates), pd-15 (the year's
  * aggregate), pd-05
  * @param {readonly object[]} rows linked rows of one product
  * @param {object|null|undefined} totals doc.part_d_totals
- * @returns {Readonly<{ key: string, name: string, record: object, claims: object|null, beneficiaries: object|null, pd_year: string, label: string, amount: string, lines: readonly { key: string, text: string }[] }>|null}
+ * @returns {Readonly<{ key: string, name: string, record: object, claims: object|null, beneficiaries: object|null, outlier: boolean, pd_year: string, label: string, amount: string, lines: readonly { key: string, text: string }[] }>|null}
  */
 export function partDTotal(rows, totals) {
   if (!Array.isArray(rows) || !rows.length) return null;
@@ -1401,22 +1403,49 @@ export function partDTotal(rows, totals) {
   const hit = totalUnderName(totals, names[0]);
   if (!hit) return null;
   if (rows.some((r) => r.part_d && totalsName(r.part_d.brand_name) !== names[0])) return null;
+  if (!rows.some((r) => r.part_d) && rows.some((r) => otherPartDRow(r, names[0]))) return null;
   if (rows.every((r) => r.part_d_unmatched && r.part_d_unmatched.code === 'not_in_data_year')) return null;
   const rec = hit.entry.spending;
   if (!usable(rec, 'usd')) return null;
   const year = partDYear(rec);
   const name = hit.key.trim();
+  const outlier = hit.entry.outlier === true;
   return Object.freeze({
     key: hit.key,
     name,
     record: rec,
     claims: usable(hit.entry.claims, 'count') ? hit.entry.claims : null,
     beneficiaries: usable(hit.entry.beneficiaries, 'count') ? hit.entry.beneficiaries : null,
+    outlier,
     pd_year: year,
     label: say('label.partd.total', { pd_year: year }),
     amount: formatFiledTotal(rec.value),
-    lines: Object.freeze([line('note.partd.total', say('note.partd.total', { name }))]),
+    lines: Object.freeze([
+      line('note.partd.total', say('note.partd.total', { name, pd_year: year })),
+      ...(outlier ? [line('note.partd.total.outlier', say('note.partd.total.outlier', { pd_year: year }))] : []),
+    ]),
   });
+}
+
+// The builder's codes that say more than one Part D row could be this product's, or that none
+// could be picked: the name's total would then be a guess too (decision 99).
+const PARTD_UNPICKED = new Set(['ambiguous_name', 'ambiguous_generic', 'ambiguous_presentation', 'ambiguous_salt', 'ambiguous_cut_name', 'release_form_conflict']);
+
+/**
+ * True when a row's own Part D reason says the product's Part D spending may be under a row other
+ * than `name` (totalsName): the reason says no row could be picked (PARTD_UNPICKED); it is about a
+ * row of another name that CMS files the product under (COSENTYX SENSOREADY PEN's is 'Cosentyx
+ * Sensoready Pen', not 'Cosentyx'); or, for a generic, CMS's row of this name has another generic
+ * name than FDA's listing ('Insulin Glargine' for insulin glargine-yfgn). A trade name is the
+ * product's own whatever generic name stands beside it (Creon). The two "no row" codes name
+ * another form's row only to describe it, so they say nothing here.
+ */
+function otherPartDRow(row, name) {
+  const u = row && row.part_d_unmatched;
+  if (!u || !u.code || u.code === 'no_brand_name' || u.code === 'no_generic_name') return false;
+  if (PARTD_UNPICKED.has(u.code)) return true;
+  if (u.name && totalsName(u.name) !== name) return true;
+  return u.code === 'generic_name_disagrees' && row.rate_class === 'G';
 }
 
 function partDReference(row) {
@@ -2305,8 +2334,9 @@ export function sinceJanuaryFirst(rows, sources) {
 /**
  * The card's since-January line (N5): the product's NADAC in the year's first weekly file and today,
  * both filed, for the amount shown (per unit without one), with both files' dates. Null unless
- * sinceJanuaryFirst() has a value, the card has one NADAC price today, and the two differ. Timing
- * only: it never says why a price moved (since.note).
+ * sinceJanuaryFirst() has a value, the card has one NADAC price today, and the two differ. Per unit
+ * too when the two totals read the same to the cent, or one is under a cent, so the line never says
+ * "$0.12 to $0.12" (decision 99). Timing only: it never says why a price moved (since.note).
  * @returns {{ label: string, first: object, now: object, from: object, to: object, state: string, text: string, note: string, ndcs_line: string|null }|null}
  */
 function sinceJanuaryOf(rows, sources, nadac, pack, quantity, unitWord) {
@@ -2314,15 +2344,16 @@ function sinceJanuaryOf(rows, sources, nadac, pack, quantity, unitWord) {
   if (!f || nadac.units.length !== 1 || !nadac.same) return null;
   const now = nadac.min;
   if (f.record.value === now.value) return null;
-  const perPack = !pack.missing && quantity.vars;
-  const from = perPack ? unitTotal(f.record, pack.qty) : f.record;
+  const total = !pack.missing && quantity.vars ? unitTotal(f.record, pack.qty) : null;
+  const perPack = Boolean(total && total.value >= 0.01 && pack.min.value >= 0.01 && formatMoney(total.value) !== formatMoney(pack.min.value));
+  const from = perPack ? total : f.record;
   const to = perPack ? pack.min : now;
   const nowDate = now.as_of_date || now.effective_date;
   const text = perPack
     ? say('since.line', { first_date: f.first_date, from: formatMoney(from.value), to: formatMoney(to.value), qty_phrase: quantity.vars.qty_phrase })
     : say('since.line.unit', { first_date: f.first_date, from: formatUnitPrice(f.record.value), to: formatUnitPrice(now.value), unit_word: unitWord });
   return Object.freeze({
-    label: say('since.label'),
+    label: say('since.label', { year: f.first_date.slice(0, 4) }),
     first: f.record,
     now,
     from,
@@ -3392,6 +3423,14 @@ export const FILL_CEILING_UNITS = Object.freeze({ EA: 1000, ML: 5000, GM: 1000 }
 export const FILL_DOLLARS_BELOW = 4;
 export const FILL_DOLLARS_ABOVE = 20;
 /**
+ * How many times apart the average fills of fee-for-service and managed care may be (decision 99)
+ * when each has over 1 − FILL_AGREE_SHARE of the prescriptions. Past it the two count the product's
+ * units in different ways although its unit type is one: fee-for-service counts most VOQUEZNA DUAL
+ * PAKs as 1 a prescription and managed care as its 14 daily blisters, where NADAC prices each of
+ * the pack's tablets and capsules.
+ */
+export const FILL_TYPE_FACTOR = 3;
+/**
  * The highest professional dispensing fee in CMS's table of state Medicaid reimbursement for the
  * quarter ending September 2026: Alaska's upper tier (fact mcd-14). tests/rules.test.js checks it
  * against data/drugs.json → medicaid_dispensing_fees, so a new table moves it.
@@ -3424,13 +3463,14 @@ const milli = (v) => Math.round(Number(v) * 1000);
  *
  * From data/drugs.json `dollars` is also given, for medicaidFill's check (FILL_DOLLARS_BELOW): over
  * the NDCs summed that have an amount reimbursed, that amount, NADAC's price for their units (each
- * NDC's units times its NADAC per unit) and their prescriptions. The page's data has no dollars: a
- * fill they refuse is carried as missing.
+ * NDC's units times its NADAC per unit) and their prescriptions; and `types`, the units and
+ * prescriptions of the NDCs summed in fee-for-service and in managed care (FILL_TYPE_FACTOR). The
+ * page's data has neither: a fill they refuse is carried as missing.
  *
  * Codes: 'no_data' (no NDC in the data), 'suppressed' (every row under 11 prescriptions), 'mixed_units'
  * (NADAC prices the NDCs in different units), 'units_disagree', 'few_prescriptions'.
  * @param {object[]} rows a product's rows
- * @returns {{ units: object, prescriptions: object, unit: string, ndcs: number, of: number, dollars?: { paid: number, nadac: number, prescriptions: number }|null }|Missing}
+ * @returns {{ units: object, prescriptions: object, unit: string, ndcs: number, of: number, dollars?: { paid: number, nadac: number, prescriptions: number }|null, types?: { ffs: { units: number, prescriptions: number }, mco: { units: number, prescriptions: number } } }|Missing}
  */
 export function medicaidFillInputs(rows) {
   const packed = rows.filter((r) => r.medicaid_fill);
@@ -3475,6 +3515,9 @@ export function medicaidFillInputs(rows) {
         prescriptions: rxOf(paidRows),
       })
     : null;
+  const ffsOf = (i) => agree.reduce((n, r) => n + (r.medicaid_use.fee_for_service ? milli(r.medicaid_use.fee_for_service[i]) : 0), 0) / 1000;
+  const ffs = Object.freeze({ units: ffsOf(0), prescriptions: ffsOf(1) });
+  const types = Object.freeze({ ffs, mco: Object.freeze({ units: (milli(u) - milli(ffs.units)) / 1000, prescriptions: rx - ffs.prescriptions }) });
   const base = agree[0].medicaid_use.prescriptions;
   const common = {
     state: 'filed',
@@ -3493,7 +3536,18 @@ export function medicaidFillInputs(rows) {
     ndcs: agree.length,
     of: withRx.length,
     dollars,
+    types,
   });
+}
+
+// True when fee-for-service and managed care each carry over 1 − FILL_AGREE_SHARE of a fill's
+// prescriptions and their own average fills are more than FILL_TYPE_FACTOR times apart.
+function fillTypesDisagree({ ffs, mco }) {
+  const most = (ffs.prescriptions + mco.prescriptions) * FILL_AGREE_SHARE;
+  if (!(ffs.prescriptions < most && mco.prescriptions < most)) return false;
+  const a = ffs.units / ffs.prescriptions;
+  const b = mco.units / mco.prescriptions;
+  return Math.max(a, b) > Math.min(a, b) * FILL_TYPE_FACTOR;
 }
 
 /**
@@ -3529,10 +3583,11 @@ function fillInputsOf(rec) {
  * reimbursed for it divided by its prescriptions, over four quarters of State Drug Utilization
  * Data's national rows, in NADAC's unit. A derived quantity record, per NADAC's unit, with the
  * exact quotient as its value; or Missing with a `code` (medicaidFillInputs' codes, and
- * 'below_package', 'above_ceiling' and 'dollars_disagree'). The fill is refused below FILL_FLOOR_SHARE
- * of the smallest FDA package (not for oral solids), above the ceiling (FILL_CEILING_PACKAGES,
- * FILL_CEILING_UNITS), and when Medicaid's dollars for the units stand too far from NADAC's
- * (FILL_DOLLARS_BELOW, FILL_DOLLARS_ABOVE).
+ * 'below_package', 'above_ceiling', 'dollars_disagree' and 'types_disagree'). The fill is refused
+ * below FILL_FLOOR_SHARE of the smallest FDA package (not for oral solids), above the ceiling
+ * (FILL_CEILING_PACKAGES, FILL_CEILING_UNITS), when Medicaid's dollars for the units stand too far
+ * from NADAC's (FILL_DOLLARS_BELOW, FILL_DOLLARS_ABOVE), and when fee-for-service and managed care
+ * count the units differently (FILL_TYPE_FACTOR, decision 99).
  * @param {object[]} rows a product's rows
  * @param {{ oralSolid?: boolean }} [opts]
  * @returns {object|Missing}
@@ -3565,6 +3620,7 @@ export function medicaidFill(rows, opts = {}) {
   const d = inputs.dollars;
   if (d && d.paid * FILL_DOLLARS_BELOW < d.nadac) return missing(say('fill.missing.dollars_low'), { code: 'dollars_disagree' });
   if (d && d.paid - d.prescriptions * FILL_FEE_ALLOWANCE > d.nadac * FILL_DOLLARS_ABOVE) return missing(say('fill.missing.dollars_high'), { code: 'dollars_disagree' });
+  if (inputs.types && fillTypesDisagree(inputs.types)) return missing(say('fill.missing.types', { factor: FILL_TYPE_FACTOR }), { code: 'types_disagree' });
   const rec = deriveRecord({
     value,
     kind: 'quantity',

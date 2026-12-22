@@ -959,10 +959,12 @@ test('the search lines are the wording spec’s, with its caps, and use no banne
     'search.hint': 'Type a drug name, brand or generic, or the 10- or 11-digit NDC printed on the package.',
     // Stage 4, N7 (decision 92): what Part D spent under the name, on the screen for a name NADAC does not have.
     'search.total': "Medicare Part D total cost in {pd_year}, under the name {name}: {amount} ({state}). Medicare's price is not your price.",
-    'search.total.note': 'All strengths and forms under the name {name}. Gross, before rebates. Includes what patients paid.',
+    // Decision 99: every claim of the year, not the cost of one fill; and CMS's outlier flag, where set.
+    'search.total.note': 'All strengths and forms under the name {name}, every claim in {pd_year}. It is not the cost of any one fill. Gross, before rebates. Includes what patients paid.',
+    'search.total.outlier': 'CMS flags its {pd_year} average per unit under this name as an outlier. The claims behind that average are in this total.',
     'search.total.source': 'CMS Medicare Part D Spending by Drug, {file}, data year {pd_year}, published {pd_asof}.',
   });
-  assert.deepEqual(SEARCH_TEXT_MAX, { 'search.alias': 160, 'search.alias.guard': 140, 'search.alias.source': 80, 'search.absent': 160, 'search.absent.scope': 140, 'search.absent.report': 60, 'search.mfp_no_nadac': 140, 'search.suggest.different': 80, 'search.suggest.close': 80, 'search.no_match': 140, 'search.partial': 100, 'search.hint': 140, 'search.total': 160, 'search.total.note': 160, 'search.total.source': 160 });
+  assert.deepEqual(SEARCH_TEXT_MAX, { 'search.alias': 160, 'search.alias.guard': 140, 'search.alias.source': 80, 'search.absent': 160, 'search.absent.scope': 140, 'search.absent.report': 60, 'search.mfp_no_nadac': 140, 'search.suggest.different': 80, 'search.suggest.close': 80, 'search.no_match': 140, 'search.partial': 100, 'search.hint': 140, 'search.total': 160, 'search.total.note': 200, 'search.total.outlier': 160, 'search.total.source': 160 });
   assert.deepEqual(ALIAS_SOURCES, { fda_ndc: "FDA's NDC Directory", orange_book: "FDA's Orange Book" });
   for (const text of [...Object.values(SEARCH_TEXT), ...Object.values(ALIAS_SOURCES)]) assert.deepEqual(banned(text), [], text);
   // And every line the screens above produce.

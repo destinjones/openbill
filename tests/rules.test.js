@@ -2350,7 +2350,7 @@ test('summarizeProduct: why there is no Medicare figure, in the spec’s words (
     return s.medicare_reason && [s.medicare_reason.key, s.medicare_reason.text];
   };
   assert.equal(why(rowsNamed('METFORMIN')), null, 'a card with a figure needs no reason');
-  assert.deepEqual(why(rowsNamed('LEVOTHYROXINE')), ['reason.partd.outlier', 'CMS flags its 2024 Part D figure for this name as an outlier, so we do not use it.']);
+  assert.deepEqual(why(rowsNamed('LEVOTHYROXINE')), ['reason.partd.outlier', 'CMS flags its 2024 Part D average per unit for this name as an outlier, so we do not use that average.']);
   assert.deepEqual(why(rowsNamed('TESTOSTERONE')), ['reason.partb.unit', 'Part B bills it per 1 MG. We could not turn that into a price per mL.']);
   // The crosswalk's "PER 1000 UNITS" is not written "per PER".
   assert.deepEqual(why(rowsNamed('HEPARIN')), ['reason.partb.unit', 'Part B bills it per 1000 UNITS. We could not turn that into a price per mL.']);
@@ -2665,13 +2665,14 @@ test('sweep_rules: the stage 2 rules over every product of the real data, as mea
   }
   const { sweep } = await import('../tools/sweep_rules.mjs');
   const s = sweep(doc);
-  // FX-01: 188 placeholder starts; none shows a multiple, and the reader's number is held on every one.
-  // 1,170 (EA 659, GM 216, ML 283, mixed 12) before decision 94: 982 of them now start at Medicaid's
-  // average fill, held the same way.
-  assert.deepEqual([s.fx01.placeholder, s.fx01.placeholder_by_unit], [188, { EA: 130, GM: 8, ML: 38, mixed: 12 }]);
-  assert.deepEqual([s.fx01.multiple_shown_on_placeholder, s.fx01.paid_held_on_placeholder], [0, 188]);
-  assert.deepEqual([s.fx01.fill, s.fx01.fill_by_unit, s.fx01.multiple_shown_on_fill, s.fx01.paid_held_on_fill], [982, { EA: 529, GM: 208, ML: 245 }, 0, 982]);
-  assert.equal(s.fx01.paid_held_at_start, 188 + 982);
+  // FX-01: 189 placeholder starts; none shows a multiple, and the reader's number is held on every one.
+  // 1,170 (EA 659, GM 216, ML 283, mixed 12) before decision 94: 981 of them now start at Medicaid's
+  // average fill, held the same way (982 until decision 99 refused VOQUEZNA DUAL PAK's, whose
+  // fee-for-service and managed care averages are 7.7 times apart).
+  assert.deepEqual([s.fx01.placeholder, s.fx01.placeholder_by_unit], [189, { EA: 131, GM: 8, ML: 38, mixed: 12 }]);
+  assert.deepEqual([s.fx01.multiple_shown_on_placeholder, s.fx01.paid_held_on_placeholder], [0, 189]);
+  assert.deepEqual([s.fx01.fill, s.fx01.fill_by_unit, s.fx01.multiple_shown_on_fill, s.fx01.paid_held_on_fill], [981, { EA: 528, GM: 208, ML: 245 }, 0, 981]);
+  assert.equal(s.fx01.paid_held_at_start, 189 + 981);
   assert.equal(s.fx01.is_package, 223 + 1213, 'FX-02 counts and the 1,213 ML or GM package readings');
   // FX-02: 223 oral solids start at one FDA package count, with this build's spread of counts.
   assert.equal(s.fx02.package_count_starts, 223);

@@ -21,6 +21,7 @@ import {
   FILL_DOLLARS_BELOW,
   FILL_DOLLARS_ABOVE,
   FILL_FEE_ALLOWANCE,
+  FILL_TYPE_FACTOR,
   medicaidFill,
   medicaidFillInputs,
   fillInputRecords,
@@ -176,6 +177,36 @@ test('medicaidFill: Medicaid’s dollars for the units must be within a quarter 
   assert.deepEqual({ ...page.dollars }, { paid: 1900, nadac: 1164.25 * 1.25, prescriptions: 100 });
 });
 
+// Decision 99 (review F6): VOQUEZNA DUAL PAK's 7.2 "each" mixed fee-for-service's 2.1 a prescription
+// with managed care's 15.9, one counting packs and the other what is in them.
+test('medicaidFill: fee-for-service and managed care averages over 3 times apart, each over a tenth of the prescriptions, give no fill', () => {
+  assert.equal(FILL_TYPE_FACTOR, 3);
+  const f = (ffsUnits, ffsRx, units = 1200, rx = 100) => medicaidFill([withUse(HEPARIN, { ...use(units, rx, ['ML']), ...(ffsRx ? { fee_for_service: [ffsUnits, ffsRx] } : {}) })]);
+  // 50 of 100 prescriptions each way: 300 mL against 900, exactly 3 times, stands; a little more does not.
+  assert.equal(f(300, 50).value, 12);
+  assert.deepEqual([f(299, 50).code, f(299, 50).reason], ['types_disagree', say('fill.missing.types', { factor: 3 })]);
+  assert.equal(f(901, 50).code, 'types_disagree', 'either way round');
+  // A tenth of the prescriptions or fewer on one side cannot move the average much: it stands.
+  assert.equal(f(10, 10).value, 12);
+  assert.equal(f(10, 11).code, 'types_disagree');
+  assert.equal(f(1190, 90).value, 12);
+  assert.equal(f(1190, 89).code, 'types_disagree');
+  // Managed care alone (no fee-for-service rows), or fee-for-service alone: nothing to compare.
+  assert.equal(f(0, 0).value, 12);
+  assert.equal(f(1200, 100).value, 12);
+  // Fee-for-service rows of an NDC left out for its unit are left out here too.
+  const pair = [withUse(HEPARIN, { ...use(1000, 90, ['ML']), fee_for_service: [500, 45] }), withUse(HEPARIN, { ...use(900, 9, ['EA']), fee_for_service: [900, 9] }, '90010000126')];
+  assert.deepEqual({ ...medicaidFillInputs(pair).types.ffs }, { units: 500, prescriptions: 45 });
+  assert.equal(medicaidFill(pair).value, 1000 / 90);
+});
+
+test('medicaidFill: an oral tablet or capsule keeps a fill under half of FDA’s smallest package (the floor is for liquids and creams)', () => {
+  // 20 mL a prescription of a 50 mL bottle: under the floor of 25, unless the product is an oral solid.
+  const rows = [withUse(AMOX, use(2000, 100, ['ML']))];
+  assert.equal(medicaidFill(rows).code, 'below_package');
+  assert.equal(medicaidFill(rows, { oralSolid: true }).value, 20);
+});
+
 test('medicaidFillInputs: the page’s medicaid_fill block reads back as the data’s, reasons rebuilt; a missing block keeps its code', () => {
   const data = medicaidFillInputs([withUse(HEPARIN, HEP_USE())]);
   const strip = ({ reason, ...rest }) => rest;
@@ -291,11 +322,19 @@ test('every fill on the real data: NADAC’s unit, not under half a package, not
       assert.ok(paid * FILL_DOLLARS_BELOW >= nadac * (1 - 1e-9), `${p.name}: $${paid} against NADAC's $${nadac}`);
       assert.ok(paid - prx * FILL_FEE_ALLOWANCE <= nadac * FILL_DOLLARS_ABOVE * (1 + 1e-9), `${p.name}: $${paid} against NADAC's $${nadac}`);
     }
+    // Decision 99: fee-for-service and managed care count it alike, where each is over a tenth of it.
+    const ffs = agree.filter((r) => r.medicaid_use.fee_for_service).reduce((n, r) => [n[0] + r.medicaid_use.fee_for_service[0], n[1] + r.medicaid_use.fee_for_service[1]], [0, 0]);
+    const mco = [units - ffs[0], rx - ffs[1]];
+    if (ffs[1] > rx * 0.1 && mco[1] > rx * 0.1) {
+      const [lo, hi] = [ffs[0] / ffs[1], mco[0] / mco[1]].sort((a, b) => a - b);
+      assert.ok(hi <= lo * FILL_TYPE_FACTOR * (1 + 1e-9), `${p.name}: ${lo} against ${hi} a prescription`);
+    }
   }
   assert.ok(shown > 4000, `${shown} fills`);
-  // What the 2026-12-02 build refuses, by reason (decision 94).
+  // What the 2026-12-02 build refuses, by reason (decision 94; types_disagree since decision 99:
+  // VOQUEZNA DUAL PAK, and NORVASC 5 MG TABLET's line).
   if (REAL.sources.nadac.as_of_date === '2026-12-02' && REAL.sources.sdud.source_file === 'sdud-national-2025q3-2026q2.csv') {
-    assert.deepEqual(codes, { suppressed: 215, no_data: 118, units_disagree: 93, dollars_disagree: 24, mixed_units: 12, below_package: 8 });
+    assert.deepEqual(codes, { suppressed: 215, no_data: 118, units_disagree: 93, dollars_disagree: 24, mixed_units: 12, below_package: 8, types_disagree: 2 });
   }
 });
 

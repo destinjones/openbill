@@ -944,6 +944,7 @@ const SEARCH_KEYS = Object.freeze([
   'search.mfp_no_nadac',
   'search.total',
   'search.total.note',
+  'search.total.outlier',
   'search.total.source',
   'search.suggest.different',
   'search.suggest.close',
@@ -1027,7 +1028,7 @@ function missingTotal(index, gone) {
   if (!rec || rec.kind !== 'usd' || typeof rec.value !== 'number' || !(rec.value > 0) || typeof rec.state !== 'string') return null;
   const p = parsePeriodYear(rec.period);
   if (!p) return null;
-  return Object.freeze({ key: hit.key, name: hit.key.trim(), record: rec, pd_year: p, amount: formatFiledTotal(rec.value) });
+  return Object.freeze({ key: hit.key, name: hit.key.trim(), record: rec, outlier: hit.entry.outlier === true, pd_year: p, amount: formatFiledTotal(rec.value) });
 }
 
 /** The year a YYYY-MM-DD/YYYY-MM-DD period ends in, or null. */
@@ -1103,7 +1104,8 @@ export function searchScreen(index, query, { limit = 20, today = null } = {}) {
     const total = missingTotal(index, gone);
     if (total) {
       const t = { key: 'search.total', text: searchText('search.total', { pd_year: total.pd_year, name: total.name, amount: total.amount, state: total.record.state }), record: total.record, amount: total.amount };
-      lines.push(t, line('search.total.note', { name: total.name }));
+      lines.push(t, line('search.total.note', { name: total.name, pd_year: total.pd_year }));
+      if (total.outlier) lines.push(line('search.total.outlier', { pd_year: total.pd_year }));
       if (total.record.source_file && total.record.as_of_date) lines.push(line('search.total.source', { file: total.record.source_file, pd_year: total.pd_year, pd_asof: total.record.as_of_date }));
     }
     lines.push(line('search.absent.scope', {}));

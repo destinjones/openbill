@@ -1558,7 +1558,11 @@
   "pd_year": "2024"
  },
  "note.partd.total": {
-  "name": "Dexamethasone Sodium Phosphate"
+  "name": "Dexamethasone Sodium Phosphate",
+  "pd_year": "2024"
+ },
+ "note.partd.total.outlier": {
+  "pd_year": "2024"
  },
  "search.total": {
   "pd_year": "2024",
@@ -1567,7 +1571,11 @@
   "state": "filed"
  },
  "search.total.note": {
-  "name": "Dexamethasone Sodium Phosphate"
+  "name": "Dexamethasone Sodium Phosphate",
+  "pd_year": "2024"
+ },
+ "search.total.outlier": {
+  "pd_year": "2024"
  },
  "search.total.source": {
   "file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
@@ -1640,6 +1648,9 @@
  },
  "fill.missing.dollars_low": {},
  "fill.missing.dollars_high": {},
+ "fill.missing.types": {
+  "factor": "3"
+ },
  "method.qty.fill": {},
  "method.rule.fill.title": {},
  "method.rule.fill.summary": {},
@@ -1648,8 +1659,19 @@
  "method.source.sdud.measures": {},
  "method.source.mdrp.measures": {},
  "method.source.sdud": {},
- "list.qty.fill": {},
- "list.qty.fill.long": {},
+ "list.qty.fill": {
+  "state": "derived"
+ },
+ "list.qty.fill.long": {
+  "state": "derived"
+ },
+ "list.source.sdud": {
+  "start": "2025-07-01",
+  "end": "2026-06-30",
+  "file": "sdud-national-2025q3-2026q2.csv",
+  "asof": "2026-11-24",
+  "retrieved": "2026-12-09"
+ },
  "same.lead": {},
  "same.sentence": {
   "pd_year": "2024",
@@ -1678,7 +1700,9 @@
   "pd_year": "2025",
   "nadac_year": "2024"
  },
- "since.label": {},
+ "since.label": {
+  "year": "2026"
+ },
  "since.line": {
   "first_date": "2026-01-07",
   "from": "$487.79",
@@ -1728,6 +1752,12 @@
   "year": "2026",
   "lo": "$9.02986",
   "hi": "$32.51903"
+ },
+ "static.weekly.hi": {
+  "price": "$32.51903"
+ },
+ "static.weekly.lo": {
+  "price": "$9.02986"
  },
  "static.weekly.note": {},
  "static.weekly.source": {

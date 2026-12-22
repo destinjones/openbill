@@ -407,8 +407,10 @@ export function citeNumber(s, opts = {}) {
   const cq = compareQuote(s);
   if (cq) quote.push(cq);
   // N5 (decision 95): the same-year multiple where the card shows it, after its lead when the card
-  // leads with it; a bare number, never "×".
-  const sy = s.same_year;
+  // leads with it; a bare number, never "×". Not on the extreme form: its sentence says OpenBill
+  // gives no multiple to cite, and what makes that gap doubtful (units, strengths averaged under one
+  // name) is in the same-year figure too (decision 99). The card shows it beside that caution.
+  const sy = s.compare && s.compare.form === 'extreme' ? null : s.same_year;
   if (sy && !sy.missing) {
     if (s.compare && s.compare.lead) quote.push(line('cite.quote.same_year.lead', say('cite.quote.same_year.lead')));
     quote.push(
@@ -430,6 +432,7 @@ export function citeNumber(s, opts = {}) {
   const t = s.partd_total;
   if (t && t.record && isIsoDate(t.record.as_of_date)) {
     quote.push(line('cite.quote.partd_total', say('cite.quote.partd_total', { pd_year: t.pd_year, name: t.name, amount: t.amount, state: t.record.state, pd_asof: t.record.as_of_date })));
+    if (t.outlier) quote.push(line('note.partd.total.outlier', say('note.partd.total.outlier', { pd_year: t.pd_year })));
   }
 
   const can = [line('cite.can.nadac', say('cite.can.nadac', { nadac_asof: nf.asOf, name: s.name, unit_amount: nf.unitAmount })), line('note.nadac.full', say('note.nadac.full'))];

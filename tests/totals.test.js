@@ -24,7 +24,10 @@ const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json
 const viaJson = (x) => JSON.parse(JSON.stringify(x));
 const fixtureProducts = (doc = FIXTURE) => groupProducts(linkRows(doc));
 const fixtureProduct = (name, doc = FIXTURE) => fixtureProducts(doc).find((p) => p.name === name);
-const NOTE = (name) => `All strengths and forms under the name ${name}. Gross, before rebates. Includes what patients paid.`;
+// Decision 99: the note says the total is every claim of the year, not one product or one fill's cost.
+const NOTE = (name, search = false) =>
+  `All strengths and forms under the name ${name}, every claim in 2024. ${search ? 'It is not the cost of any one fill.' : 'It is not a cost of this product or of any one fill.'} Gross, before rebates. Includes what patients paid.`;
+const OUTLIER_NOTE = 'CMS flags its 2024 average per unit under this name as an outlier. The claims behind that average are in this total.';
 
 test('formatFiledTotal: whole dollars as CMS files them, cents only when the file has them', () => {
   assert.equal(formatFiledTotal(12970296347), '$12,970,296,347');
@@ -85,6 +88,55 @@ test('partDTotal attaches nothing to a similar name, an OTC product, a row joine
   assert.equal(partDTotal(fixtureProduct('METFORMIN HCL 500 MG TABLET').rows, totals), null, 'no total under the name');
 });
 
+// Decision 99 (review F1, CODE-5): "All strengths and forms under the name" is said only when the
+// name is the product's: its rows carry one FDA name, and nothing says CMS files it elsewhere.
+test('partDTotal: two FDA names, or a Part D reason that points at another CMS row, give no total', () => {
+  const rows = fixtureProduct('ELIQUIS 5 MG TABLET').rows;
+  const totals = { Abacavir: { ...FIXTURE.part_d_totals.Eliquis, brand_name: 'Abacavir', generic_name: 'Abacavir Sulfate' } };
+  const named = (names, unmatched, rateClass = 'G') =>
+    names.map((proprietary_name, i) => {
+      const { part_d: _d, part_d_unmatched: _u, ...r } = rows[0];
+      return Object.freeze({ ...r, ndc: String(10000000000 + i), rate_class: rateClass, identity: proprietary_name ? { ...r.identity, proprietary_name } : null, ...(unmatched ? { part_d: null, part_d_unmatched: unmatched } : {}) });
+    });
+  const one = { code: 'mixed_units' };
+  assert.equal(partDTotal(named(['Abacavir', 'ABACAVIR', null], one), totals).key, 'Abacavir', 'one name, however FDA writes it');
+  assert.equal(partDTotal(named(['Abacavir', 'Abacavir Sulfate', null], one), totals), null, 'two FDA names: whose total it is cannot be said');
+  // The reason no row could be picked for the product: its spending may be under another name.
+  for (const code of ['ambiguous_name', 'ambiguous_generic', 'ambiguous_presentation', 'ambiguous_salt', 'ambiguous_cut_name', 'release_form_conflict']) {
+    assert.equal(partDTotal(named(['Abacavir'], { code, name: 'Abacavir' }), totals), null, code);
+  }
+  // The reason is about a CMS row of another name (COSENTYX SENSOREADY PEN: 'Cosentyx Sensoready Pen').
+  assert.equal(partDTotal(named(['Abacavir'], { code: 'generic_name_disagrees', name: 'Abacavir Pen' }, 'B'), totals), null, 'filed under another name');
+  // A generic whose CMS row has another generic name ('Insulin Glargine' for insulin glargine-yfgn) is
+  // another product; a trade name (Creon) is the product's own whatever generic name stands beside it.
+  assert.equal(partDTotal(named(['Abacavir'], { code: 'generic_name_disagrees', name: 'Abacavir' }, 'G'), totals), null);
+  assert.equal(partDTotal(named(['Abacavir'], { code: 'generic_name_disagrees', name: 'Abacavir' }, 'B'), totals).key, 'Abacavir');
+  // Another form has no row, or the units cannot be compared: the name's total still covers the product.
+  for (const code of ['no_brand_name', 'no_generic_name']) assert.equal(partDTotal(named(['Abacavir'], { code, name: 'Abacavir Er' }), totals).key, 'Abacavir', code);
+  // One row that joined the name settles it for the product.
+  const joined = [...named(['Abacavir'], { code: 'ambiguous_salt' }), Object.freeze({ ...named(['Abacavir'])[0], ndc: '10000000009', part_d: { ...rows[0].part_d, brand_name: 'Abacavir' } })];
+  assert.equal(partDTotal(joined, totals).key, 'Abacavir');
+});
+
+test('a name whose average CMS flags as an outlier keeps its total, and every place that shows it says so (decision 99)', () => {
+  const p = fixtureProduct('ELIQUIS 5 MG TABLET');
+  const flagged = (outlier) => ({ ...FIXTURE.part_d_totals, Eliquis: { ...FIXTURE.part_d_totals.Eliquis, outlier } });
+  for (const v of [false, null]) {
+    const t = partDTotal(p.rows, flagged(v));
+    assert.equal(t.outlier, false, String(v));
+    assert.deepEqual(t.lines.map((l) => l.key), ['note.partd.total'], String(v));
+  }
+  const t = partDTotal(p.rows, flagged(true));
+  assert.equal(t.outlier, true);
+  assert.deepEqual(t.lines.map((l) => l.text), [NOTE('Eliquis'), OUTLIER_NOTE]);
+  const c = citeNumber(summarizeProduct(p.rows, 60, { totals: flagged(true), sources: FIXTURE.sources }));
+  const keys = c.quote.lines.map((l) => l.key);
+  assert.equal(keys[keys.indexOf('cite.quote.partd_total') + 1], 'note.partd.total.outlier', 'the quoted text says it too');
+  assert.ok(c.quote.text.includes(OUTLIER_NOTE));
+  // The page keeps the flag beside the spending record, only where it is set.
+  assert.deepEqual(viaJson(pageDoc({ ...FIXTURE, part_d_totals: flagged(true) }).part_d_totals.Eliquis), { spending: viaJson(FIXTURE.part_d_totals.Eliquis.spending), outlier: true });
+});
+
 // ---- the real data ------------------------------------------------------------------------------
 
 const { doc } = readData();
@@ -106,7 +158,8 @@ test('OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN: the name\'s 2024 total, $12,970,296,347
   assert.equal(s.partd_total.key, 'Ozempic');
   assert.equal(s.partd_total.amount, '$12,970,296,347');
   assert.equal(s.partd_total.record.state, 'filed');
-  assert.equal(s.reference && s.reference.kind, 'part_d', 'the pen keeps its own Medicare figure');
+  // Its negotiated price starts on 2027-01-01 (tests/year.test.js); until then the pen has a Part D figure of its own.
+  assert.equal(s.reference && s.reference.kind, OPTS.date < '2027-01-01' ? 'part_d' : 'mfp', 'the pen keeps its own Medicare figure');
   // The tablet was not on the market in 2024: no total, as it has no Part D figure.
   if (byName.has('OZEMPIC 4 MG TABLET')) assert.equal(card(byName.get('OZEMPIC 4 MG TABLET')).partd_total, null);
 });
@@ -139,13 +192,41 @@ test('REVLIMID: no NADAC row, and the search says what Part D spent under the na
   assert.deepEqual(keys.slice(0, 4), ['search.absent', 'search.total', 'search.total.note', 'search.total.source']);
   const text = (k) => s.lines.find((l) => l.key === k).text;
   assert.equal(text('search.total'), "Medicare Part D total cost in 2024, under the name Revlimid: $4,179,511,486.30 (filed). Medicare's price is not your price.");
-  assert.equal(text('search.total.note'), NOTE('Revlimid'));
+  assert.equal(text('search.total.note'), NOTE('Revlimid', true));
   assert.equal(text('search.total.source'), `CMS Medicare Part D Spending by Drug, ${doc.sources.partd.source_file}, data year 2024, published ${doc.sources.partd.as_of_date}.`);
   assert.equal(s.total.amount, '$4,179,511,486.30');
   // The generic name is not the brand: no total under it, and no line that says one.
   const g = searchScreen(index, 'lenalidomide');
   assert.equal(g.total || null, null);
   assert.ok(!g.lines.some((l) => l.key.startsWith('search.total')));
+});
+
+test('the search says so too when CMS flags the name (decision 99)', () => {
+  const totals = { ...doc.part_d_totals, Revlimid: { ...doc.part_d_totals.Revlimid, outlier: true } };
+  const keys = (d) => searchScreen(buildIndex(REAL, searchTables(d)), 'REVLIMID').lines.map((l) => l.key);
+  assert.deepEqual(keys({ ...doc, part_d_totals: totals }).slice(1, 5), ['search.total', 'search.total.note', 'search.total.outlier', 'search.total.source']);
+  const unflagged = { ...totals, Revlimid: { ...totals.Revlimid, outlier: false } };
+  assert.ok(!keys({ ...doc, part_d_totals: unflagged }).includes('search.total.outlier'));
+});
+
+test('on the real data no card has the total of a name CMS also files with a *, or of a row CMS files another product under', (t) => {
+  const starred = new Set(Object.values(doc.part_d_names).map((n) => n.brand_name).filter((n) => n.endsWith('*')).map((n) => totalsName(n.slice(0, -1))));
+  assert.ok(starred.size > 0);
+  let cards = 0;
+  let flagged = 0;
+  for (const p of REAL) {
+    const x = partDTotal(p.rows, doc.part_d_totals);
+    if (!x) continue;
+    cards += 1;
+    if (x.outlier) flagged += 1;
+    assert.ok(!starred.has(totalsName(x.key)), `${p.name}: ${x.key} is also filed with a *`);
+  }
+  assert.ok(cards > 1500, `${cards} cards with a total`);
+  assert.ok(flagged > 0, 'some are flagged, and say so');
+  // The review's examples: CMS files the pens, and the ER vials, apart from the name FDA gives them.
+  for (const name of ['COSENTYX SENSOREADY 150 MG/ML PEN', 'HUMIRA(CF) PEN 40 MG/0.4 ML', 'INSULIN GLARGINE-YFGN U100 PEN', 'RISPERIDONE ER 25 MG VIAL']) {
+    if (here(t, name)) assert.equal(card(byName.get(name)).partd_total, null, name);
+  }
 });
 
 test('decision 91: TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB gets a Part D figure from the cut name, and no total (its FDA name is not CMS\'s cut name)', (t) => {
@@ -186,7 +267,7 @@ test('the drug page shows the block and the five-year table, says "not filed" fo
   assert.doesNotMatch(renderDrugPage(model, none).html, /fig-total|class="compare totals"/);
 });
 
-test('pageDoc: the page carries only the totals a card or the search shows, each as its spending record alone', () => {
+test('pageDoc: the page carries only the totals a card or the search shows, each as its spending record and its outlier flag when set', () => {
   const page = pageDoc(doc);
   const kept = page.part_d_totals;
   assert.deepEqual(Object.keys(page), Object.keys(doc), 'every other part of the doc is the same object');
@@ -198,7 +279,7 @@ test('pageDoc: the page carries only the totals a card or the search shows, each
   for (const k of Object.keys(doc.sources)) if (k !== 'nadac_same_year') assert.ok(page.sources[k] === doc.sources[k], `sources.${k}`);
   assert.equal(page.rows.length, doc.rows.length);
   for (const [k, e] of Object.entries(kept)) {
-    assert.deepEqual(Object.keys(e), ['spending'], k);
+    assert.deepEqual(Object.keys(e), doc.part_d_totals[k].outlier === true ? ['spending', 'outlier'] : ['spending'], k);
     assert.equal(e.spending, doc.part_d_totals[k].spending, k);
   }
   // Every card shows the same total from the page's table as from the full one.
@@ -207,6 +288,7 @@ test('pageDoc: the page carries only the totals a card or the search shows, each
     const full = partDTotal(p.rows, doc.part_d_totals);
     const onPage = partDTotal(p.rows, kept);
     assert.equal(onPage && onPage.amount, full && full.amount, p.name);
+    assert.deepEqual(onPage && onPage.lines, full && full.lines, p.name);
     if (full) shown.add(full.key);
   }
   for (const k of ['Ozempic', 'Eliquis', 'Revlimid']) assert.ok(Object.hasOwn(kept, k), k);
