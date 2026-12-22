@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -34,7 +35,9 @@ import fetch_fda_ndc  # noqa: E402
 import fetch_medicaid_fees  # noqa: E402
 import fetch_mfp  # noqa: E402
 import fetch_nadac  # noqa: E402
+import fetch_nadac_year  # noqa: E402
 import fetch_partd  # noqa: E402
+import fetch_sdud  # noqa: E402
 import reverify_spotchecks  # noqa: E402
 from cachelib import FetchError  # noqa: E402
 
@@ -83,6 +86,8 @@ def fake_http(url, method="GET", headers=None, timeout=60):
     sent.append((url, method, dict(headers or {})))
     for prefix, answer in routes.items():
         if url == prefix or url.startswith(prefix + "?"):
+            if callable(answer):
+                answer = answer(url)
             if isinstance(answer, BaseException):
                 raise answer
             data, head, length = (answer + ("auto",))[:3] if isinstance(answer, tuple) else (answer, {}, "auto")
@@ -377,18 +382,61 @@ def fake_call(codes):
     return call
 
 
-fetch_all.subprocess.call = fake_call([0, 5, 0, 5, 0, 0])
+# One exit code per fetcher, in fetch_all.FETCHERS' order: NADAC, FDA, Part D, NADAC of Part D's
+# year (N5), Part B, negotiated prices, state fees, State Drug Utilization Data.
+fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 5, 0, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_plain"] = {"code": r["code"], "out": r["out"], "err": r["err"], "flags": seen_flags[0]}
-fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 5, 0, 0, 0, 0, 0, 0])
 out["fetch_all_required"] = run(fetch_all.main, ["--require-online"])["code"]
-fetch_all.subprocess.call = fake_call([0, 4, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 4, 0, 0, 0, 0, 0, 0])
 r = run(fetch_all.main, [])
 out["fetch_all_failed"] = {"code": r["code"], "out": r["out"]}
 seen_flags.clear()
-fetch_all.subprocess.call = fake_call([0, 0, 0, 0, 0, 0])
+fetch_all.subprocess.call = fake_call([0, 0, 0, 0, 0, 0, 0, 0])
 out["fetch_all_offline"] = {"code": run(fetch_all.main, ["--offline"])["code"], "flags": seen_flags[0]}
 fetch_all.subprocess.call = real_call
+
+# ---------------------------------------------------------------- NADAC of Part D's year (fetch_nadac_year, N5)
+
+NADAC_2024 = text("nadac_2024.csv")
+
+
+def ny_routes(csv_by_year):
+    """The DKAN search lists NADAC 2023 to 2026; each year in csv_by_year has its CSV."""
+    nadac_routes([{"title": f"NADAC (National Average Drug Acquisition Cost) {y}", "identifier": f"d{y}"} for y in (2023, 2024)])
+    for y, body in csv_by_year.items():
+        routes[NADAC_CSV_URL.replace("10-14-2026", f"d{y}")] = (body.encode(), {"ETag": f'"{y}"'})
+
+
+def ny_run(partd_year, csv_by_year, args=None):
+    """fetch_nadac_year with Part D's data year in the manifest; what it did and recorded."""
+    new_cache(f"nadac_year_{partd_year}_{len(out)}")
+    if partd_year is not None:
+        cachelib.save_entry("partd", {**{f: None for f in cachelib.ENTRY_FIELDS}, "file": "partd.csv", "data_year": partd_year})
+    ny_routes(csv_by_year)
+    r = run(fetch_nadac_year.main, args or [])
+    e = cachelib.load_manifest().get("nadac_same_year") or {}
+    return {"code": r["code"], "err": r["err"], "out": r["out"],
+            "entry": {k: e.get(k) for k in ("file", "year", "dataset_id", "as_of_date", "weeks_in_file", "mid_year_week", "title")}}
+
+
+set_today("2026-12-09")
+out["nadac_year_ok"] = ny_run(2024, {2024: NADAC_2024})
+# Year rollover: when Part D's data year moves on, the fetcher takes that year's file.
+out["nadac_year_rollover"] = ny_run(2025, {2025: NADAC_2024.replace("/2024", "/2025").replace("/2023", "/2024")})
+out["nadac_year_missing_year"] = ny_run(2022, {})
+out["nadac_year_no_partd"] = ny_run(None, {2024: NADAC_2024})
+# The file must be all of that year, with a weekly file on or after 1 July.
+out["nadac_year_other_year"] = ny_run(2024, {2024: NADAC_2024.replace("12/25/2024", "01/01/2025")})
+out["nadac_year_no_july"] = ny_run(2024, {2024: "".join(l for l in NADAC_2024.splitlines(keepends=True) if "07/03/2024" not in l and "12/25/2024" not in l)})
+out["nadac_year_mid_week"] = fetch_nadac_year.mid_year_week(["2024-06-26", "2024-07-03", "2024-07-10"], 2024)
+# The same file, but the manifest's mid-year week is not the file's: written again, with nothing downloaded.
+ny_run(2024, {2024: NADAC_2024})
+cachelib.update_entry("nadac_same_year", mid_year_week="2024-07-10")
+downloads.clear()
+r = run(fetch_nadac_year.main, [])
+out["nadac_year_mid_week_repaired"] = {"code": r["code"], "downloads": len(downloads), "mid_year_week": cachelib.load_manifest()["nadac_same_year"]["mid_year_week"]}
 
 # ---------------------------------------------------------------- Part B: which quarter
 
@@ -844,12 +892,203 @@ cachelib._OPENER = real_opener
 out["http_headers"] = rec.headers
 out["user_agent"] = cachelib.USER_AGENT
 
+# ---------------------------------------------------------------- State Drug Utilization Data (fetch_sdud)
+
+SD_API = fetch_sdud.API
+SDUD_HEAD = ",".join(fetch_sdud.SDUD_COLUMNS)
+SDUD_ROWS = list(csv.reader(io.StringIO(text("sdud.csv"))))[1:]
+MDRP_ROWS = list(csv.reader(io.StringIO(text("mdrp.csv"))))[1:]
+SD_DATASETS = {
+    "sdud26": {"identifier": "sdud26", "title": "State Drug Utilization Data 2026", "modified": "2026-11-24T18:57:05+00:00", "year": 2026},
+    "sdud25": {"identifier": "sdud25", "title": "State Drug Utilization Data 2025", "modified": "2026-11-24T16:28:32+00:00", "year": 2025},
+    "sdud24": {"identifier": "sdud24", "title": "State Drug Utilization Data 2024", "modified": "2026-05-01T00:00:00+00:00", "year": 2024},
+}
+sd = {}  # what the fake datastore serves; each case changes a copy
+
+
+def sd_reset():
+    sd.clear()
+    sd.update({
+        "rows": [list(r) for r in SDUD_ROWS],
+        "mdrp": [list(r) for r in MDRP_ROWS],
+        "extra": {},  # (year, quarter) -> rows the count says but the download leaves out (negative) or adds
+        "modified": {k: v["modified"] for k, v in SD_DATASETS.items()},
+        "downloads": 0,
+    })
+
+
+def sd_conditions(url):
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+    out_ = {}
+    i = 0
+    while f"conditions[{i}][property]" in q:
+        out_[q[f"conditions[{i}][property]"]] = (q[f"conditions[{i}][operator]"], q[f"conditions[{i}][value]"])
+        i += 1
+    return out_
+
+
+def sd_rows_for(ident, cond):
+    if ident == "mdrp1":
+        op, v = cond["year"]
+        assert op == ">="
+        return [r for r in sd["mdrp"] if int(r[1]) >= int(v)]
+    year = SD_DATASETS[ident]["year"]
+    assert cond["state"] == ("=", "XX") and cond["year"] == ("=", str(year))
+    # The state is not matched here, so a row of another state reaches the fetcher's own check.
+    return [r for r in sd["rows"] if r[6] == str(year) and r[7] == cond["quarter"][1]]
+
+
+def sd_search(url):
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["fulltext"]
+    if q == "State Drug Utilization Data":
+        items = [{"identifier": k, "title": v["title"]} for k, v in SD_DATASETS.items()]
+        items.append({"identifier": "sdud-old", "title": "State Drug Utilization Data 2026 (old layout)"})
+        return json.dumps({"total": len(items), "results": {f"dkan_dataset/{i['identifier']}": i for i in items}}).encode()
+    if q == fetch_sdud.MDRP_TITLE:
+        items = [{"identifier": "mdrp1", "title": fetch_sdud.MDRP_TITLE}, {"identifier": "mdrp-x", "title": fetch_sdud.MDRP_TITLE + " - Archive"}]
+        return json.dumps({"total": 2, "results": items}).encode()
+    return json.dumps({"total": 0, "results": []}).encode()
+
+
+def sd_item(ident):
+    def answer(url):
+        if ident == "mdrp1":
+            return json.dumps({"identifier": "mdrp1", "title": fetch_sdud.MDRP_TITLE, "modified": "2026-11-09T12:00:00+00:00", "license": "https://www.usa.gov/government-works",
+                               "publisher": {"data": {"name": "data.medicaid.gov"}},
+                               "distribution": [{"data": {"downloadURL": "https://download.medicaid.gov/data/drugproducts-q3-2026.csv"}}]}).encode()
+        d = SD_DATASETS[ident]
+        return json.dumps({"identifier": ident, "title": d["title"], "modified": sd["modified"][ident], "license": "https://www.usa.gov/publicdomain/label/1.0/",
+                           "publisher": {"data": {"name": "data.medicaid.gov"}}}).encode()
+    return answer
+
+
+def sd_query(ident):
+    def answer(url):
+        cond = sd_conditions(url)
+        rows = sd_rows_for(ident, cond)
+        key = (cond["year"][1], cond.get("quarter", ("", ""))[1])
+        return json.dumps({"count": len(rows) + max(0, sd["extra"].get(key, 0)), "results": []}).encode()
+    return answer
+
+
+def sd_download(ident):
+    def answer(url):
+        sd["downloads"] += 1
+        cond = sd_conditions(url)
+        rows = sd_rows_for(ident, cond)
+        if ident == "mdrp1":
+            props = [v for k, v in sorted(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)) if k.startswith("properties[")]
+            assert props == fetch_sdud.MDRP_PROPERTIES, props
+            head = ",".join(fetch_sdud.MDRP_COLUMNS)
+        else:
+            head = SDUD_HEAD
+            key = (cond["year"][1], cond["quarter"][1])
+            if sd["extra"].get(key, 0) < 0:
+                rows = rows[: sd["extra"][key]]
+        body = io.StringIO()
+        csv.writer(body, lineterminator="\n").writerows(rows)
+        return (head + "\n" + body.getvalue()).encode()
+    return answer
+
+
+def sd_routes():
+    routes[f"{SD_API}/search"] = sd_search
+    for ident in [*SD_DATASETS, "mdrp1"]:
+        routes[f"{SD_API}/metastore/schemas/dataset/items/{ident}"] = sd_item(ident)
+        routes[f"{SD_API}/datastore/query/{ident}/0"] = sd_query(ident)
+        routes[f"{SD_API}/datastore/query/{ident}/0/download"] = sd_download(ident)
+
+
+def sd_run(args=None):
+    r = run(fetch_sdud.main, args or [])
+    m = cachelib.load_manifest()
+    e, me = m.get("sdud") or {}, m.get("mdrp") or {}
+    return {
+        "code": r["code"], "out": r["out"], "err": r["err"], "downloads": sd["downloads"],
+        "sdud": {k: e.get(k) for k in ("file", "quarters", "period", "as_of_date", "landing_url", "fingerprint", "datasets")},
+        "mdrp": {k: me.get(k) for k in ("file", "newest_quarter", "as_of_date", "dataset_id", "period")},
+        "files": sorted(p.name for p in cachelib.CACHE.iterdir() if p.name != "manifest.json"),
+    }
+
+
+new_cache("sdud_ok")
+sd_reset()
+sd_routes()
+out["sdud_ok"] = sd_run()
+cached = (cachelib.CACHE / "sdud-national-2025q3-2026q2.csv").read_text(encoding="utf-8").splitlines()
+out["sdud_file"] = {"header": cached[0] == SDUD_HEAD, "rows": len(cached) - 1, "first_quarter": cached[1].split(",")[6:8], "last_quarter": cached[-1].split(",")[6:8]}
+sd["downloads"] = 0
+out["sdud_unchanged"] = sd_run()
+sd["downloads"] = 0
+sd["modified"]["sdud26"] = "2026-12-01T00:00:00+00:00"
+out["sdud_modified"] = sd_run()
+out["sdud_offline"] = sd_run(["--offline"])
+
+# A newer quarter: the window moves on, and the rebate program file must cover it.
+new_cache("sdud_next")
+sd_reset()
+sd_routes()
+sd["rows"].append(["FFSU", "XX", "00003089421", "00003", "0894", "21", "2026", "3", "false", "ELIQUIS 5", "30", "1", "1.00", "1.00", "0.00"])
+out["sdud_next"] = sd_run()
+
+# Refusals: each leaves nothing new behind.
+for label, change in (
+    ("gap", lambda: sd["rows"].__setitem__(slice(None), [r for r in sd["rows"] if not (r[6] == "2026" and r[7] == "1")])),
+    ("short", lambda: sd["extra"].__setitem__(("2026", "2"), -1)),
+    ("state", lambda: sd["rows"].__setitem__(0, [*sd["rows"][0][:1], "CA", *sd["rows"][0][2:]])),
+    ("numbers", lambda: sd["rows"].__setitem__(0, [*sd["rows"][0][:10], "12.5x", *sd["rows"][0][11:]])),
+    ("suppressed_numbers", lambda: sd["rows"].__setitem__(2, [*sd["rows"][2][:10], "5", "1", *sd["rows"][2][12:]])),
+    ("amount", lambda: sd["rows"].__setitem__(0, [*sd["rows"][0][:12], "32,000.00", *sd["rows"][0][13:]])),
+    ("mdrp_missing_quarter", lambda: sd["mdrp"].__setitem__(slice(None), [r for r in sd["mdrp"] if (r[1], r[2]) != ("2025", "3")])),
+    ("mdrp_unit", lambda: sd["mdrp"].__setitem__(0, [*sd["mdrp"][0][:3], "each"])),
+):
+    new_cache(f"sdud_{label}")
+    sd_reset()
+    sd_routes()
+    change()
+    out[f"sdud_refused_{label}"] = sd_run()
+
+new_cache("sdud_two_mdrp")
+sd_reset()
+sd_routes()
+routes[f"{SD_API}/search"] = lambda url: (sd_search(url) if "Utilization" in url else json.dumps({"results": [{"identifier": "mdrp1", "title": fetch_sdud.MDRP_TITLE}, {"identifier": "mdrp2", "title": fetch_sdud.MDRP_TITLE}]}).encode())
+out["sdud_refused_two_mdrp"] = sd_run()
+
+# Four quarters found, but a year is missing between the datasets: not four in a row.
+real_count = fetch_sdud._count
+have = {("2026", "2"), ("2026", "1"), ("2024", "4"), ("2024", "3")}
+fetch_sdud._count = lambda ident, cond: int(tuple(v for k, _, v in cond if k != "state") in have)
+out["sdud_year_gap"] = refused(fetch_sdud.newest_quarters, [{"id": "sdud26", "year": 2026}, {"id": "sdud24", "year": 2024}])
+fetch_sdud._count = real_count
+
+# An assembled file its validate() refuses is not kept, and leaves no manifest entry.
+d = new_cache("assembled_refused")
+routes["https://data.medicaid.gov/part.csv"] = b"a,b\n1,2\n"
+
+
+def never_right(path, meta):
+    raise cachelib.FetchError("the assembled file is not what it should be")
+
+
+meta = {"landing_url": "https://data.medicaid.gov/x", "file": "assembled.csv", "download_url": "https://data.medicaid.gov/part.csv", "fingerprint": "1",
+        "parts": [{"url": "https://data.medicaid.gov/part.csv", "label": "part 1"}]}
+out["assembled_refused"] = {"why": refused(cachelib.ensure_assembled, "sdud", meta, lambda got: got[0][1], False, never_right),
+                            "files": sorted(p.name for p in d.iterdir() if p.name != "manifest.json"), "entry": "sdud" in cachelib.load_manifest()}
+out["assembled_kept"] = {"why": refused(cachelib.ensure_assembled, "sdud", meta, lambda got: got[0][1], False, lambda path, meta: None),
+                         "files": sorted(p.name for p in d.iterdir() if p.name != "manifest.json")}
+
+new_cache("sdud_required")
+sd_reset()
+sd_routes()
+out["sdud_required"] = required_fallback(fetch_sdud.main, [f"{SD_API}/search"])
+routes.clear()
+
 # ---------------------------------------------------------------- build_drugs
 
 NADAC_FILE = "nadac-national-average-drug-acquisition-cost-20261014.csv"
 
 
-def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31", mfp_csv=None, fees_pdf=None):
+def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-01/2026-12-31", mfp_csv=None, fees_pdf=None, sdud_csv=None, sdud_quarters=None, same_year_csv=None):
     d = new_cache(name)
     mfp_zip = MFP_ZIP if mfp_csv is None else zip_bytes({MFP_MEMBER: mfp_csv.replace("\n", "\r\n").encode("utf-8")})
     files = {
@@ -860,6 +1099,15 @@ def seed_build(name, nadac_csv=None, as_of="2026-10-14", xwalk_period="2026-10-0
         "asp_crosswalk": ("october-2026-crosswalk.zip", XWALK_ZIP, {"as_of_date": "2026-09-17", "period": xwalk_period, "member": XWALK_MEMBER, "landing_url": fetch_asp.PAGE}),
         "mfp": (MFP_NAME, mfp_zip, {"as_of_date": "2026-11-25", "period": None, "member": MFP_MEMBER, "served_name": MFP_SERVED, "landing_url": fetch_mfp.PAGE}),
         "medicaid_fees": (FEES_NAME, fees_pdf or FEES_PDF, {"as_of_date": "2026-10-22", "period": None, "quarter_ending": "September 2026", "landing_url": fetch_medicaid_fees.PAGE}),
+        "sdud": ("sdud-national-2025q3-2026q2.csv", (sdud_csv or text("sdud.csv")).encode(), {
+            "as_of_date": "2026-11-24", "period": "2025-07-01/2026-06-30", "quarters": sdud_quarters or ["2025Q3", "2025Q4", "2026Q1", "2026Q2"],
+            "datasets": [{"id": "sdud25", "title": "State Drug Utilization Data 2025", "modified": "2026-11-24T16:28:32+00:00"}],
+            "landing_url": "https://data.medicaid.gov/dataset/sdud26"}),
+        "mdrp": ("mdrp-unit-types-2025q1-2026q3.csv", text("mdrp.csv").encode(), {
+            "as_of_date": "2026-11-09", "period": None, "dataset_id": "mdrp1", "newest_quarter": "2026Q3", "landing_url": "https://data.medicaid.gov/dataset/mdrp1"}),
+        # N5 (decision 95): NADAC's file of Part D's data year.
+        "nadac_same_year": ("nadac-fixture-12-25-2024.csv", (same_year_csv or text("nadac_2024.csv")).encode(), {
+            "as_of_date": "2024-12-25", "period": None, "year": 2024, "weeks_in_file": 3, "mid_year_week": "2024-07-03", "landing_url": "https://data.medicaid.gov/dataset/d2024"}),
     }
     for key, (fname, data, meta) in files.items():
         (d / fname).write_bytes(data)
@@ -921,6 +1169,28 @@ out["built"] = {
     "carried": doc["counts"]["carried_forward"],
     "keys": list(doc),
 }
+# N4 (decision 94): each NDC's Medicaid units and prescriptions, summed over the four quarters.
+out["built_sdud"] = {
+    "eliquis": by["00003089421"].get("medicaid_use"),
+    "ondansetron": by["00409000925"].get("medicaid_use"),
+    "metformin": by["00378718505"].get("medicaid_use"),
+    "not_in_file": "medicaid_use" in by["90000000022"],
+    "counts": doc["counts"]["medicaid_use"],
+    "sdud": {k: doc["sources"]["sdud"].get(k) for k in ("name", "source_file", "period", "as_of_date", "quarters")},
+    "mdrp": {k: doc["sources"]["mdrp"].get(k) for k in ("name", "source_file", "period", "newest_quarter", "dataset_id")},
+}
+# N5 (decision 95): each row's NADAC in the mid-year weekly file of Part D's year, the stand-in
+# measure, and every week of the current year as runs.
+out["built_same_year"] = {
+    "eliquis": by["00003089421"].get("nadac_same_year"),
+    "humulin": {k: by["00002821501"]["nadac_same_year"][k] for k in ("value", "per", "effective_date", "as_of_date", "state", "source_file")},
+    "ondansetron_other_unit": "nadac_same_year" in by["00409000925"],
+    "not_in_file": "nadac_same_year" in by["90000000041"],
+    "source": {k: doc["sources"]["nadac_same_year"].get(k) for k in ("name", "source_file", "data_year", "weeks_in_file", "first_week", "last_week", "mid_year_week", "ndcs_in_mid_year_week", "stand_in", "as_of_date")},
+    "counts": doc["counts"]["nadac_same_year"],
+    "weekly": by["00003089421"]["nadac_history"].get("weekly"),
+    "weekly_columns": doc["sources"]["nadac"]["history"].get("weekly_columns"),
+}
 # Stage 2 data: the weekly history, the join's own reasons, the makers, FDA's names, the top names.
 hist = by["00003089421"]["nadac_history"]
 out["built_stage2"] = {
@@ -937,6 +1207,96 @@ out["built_stage2"] = {
     "join_changes": doc["counts"]["part_d_join_changes"]["all"],
     "join_change_keys": list(doc["counts"]["part_d_join_changes"]),
     "top_by_claims": doc["counts"]["part_d_top"]["by_claims"],
+}
+# Stage 4 (decisions 91 and 92): the totals table, and the cut-name test on CMS's own names.
+tot = doc["part_d_totals"]
+el_t = tot.get("Eliquis", {})
+out["built_totals"] = {
+    "keys": list(tot),
+    "eliquis": {k: el_t[k]["value"] for k in ("spending", "claims", "beneficiaries", "per_claim", "per_beneficiary") if k in el_t},
+    "eliquis_per": {k: el_t[k].get("per") for k in ("spending", "claims", "beneficiaries", "per_claim", "per_beneficiary") if k in el_t},
+    "eliquis_years": el_t.get("years"),
+    "eliquis_record": el_t.get("spending"),
+    "columns": doc["sources"]["partd"].get("totals_columns"),
+    "count": doc["counts"].get("part_d_totals"),
+}
+# Decision 99: the rules that keep a total off a name it does not cover, on made-up Overall rows.
+def pd_csv(brand, generic, **cols):
+    r = dict.fromkeys(text("partd.csv").splitlines()[0].split(","), "")
+    r.update({"Brnd_Name": brand, "Gnrc_Name": generic, "Tot_Mftr": "1", "Mftr_Name": "Overall", "Tot_Spndng_2024": "100", "Tot_Clms_2024": "20",
+              "Avg_Spnd_Per_Dsg_Unt_Wghtd_2024": "2.5", "Outlier_Flag_2024": "0"})
+    r.update(cols)
+    return r
+
+
+PD_SRC = {"landing_url": "https://data.cms.gov/x", "file": "partd.csv", "retrieved_date": "2026-10-17", "as_of_date": "2026-06-25", "period": "2024-01-01/2024-12-31", "data_year": 2024}
+tot, tot_count = build_drugs.part_d_totals([
+    pd_csv("Fixtizo", "Fixtizumab"), pd_csv("Fixtizo", "Fixtizumab/Hyaluronidase"),  # two Overall rows of one name
+    pd_csv("Fixtol", "Fixtolol"), pd_csv("Fixtol*", "Fixtolol"),  # and a name CMS also files with a *
+    pd_csv("Fixtem", "Fixtemab"), pd_csv("Fixtem *", "Fixtemab"),
+    pd_csv("Fixtemp", "Fixtempril", Tot_Spndng_2024=""),
+    pd_csv("Fixta  Pen", "Fixtaglutide", Outlier_Flag_2024="1"),  # two spaces, as CMS writes some names
+    pd_csv("Fixtra", "Fixtramine", Outlier_Flag_2024=""),
+    pd_csv("Fixtory", "Fixtorine"),
+    pd_csv("Fixtory", "Fixtorine", Mftr_Name="Fixture Labs"),
+    pd_csv("Unasked", "Unaskedol"),
+], PD_SRC, 2024, [], dict.fromkeys(["FIXTIZO", "FIXTOL", "FIXTEM", "FIXTEMP", "FIXTA PEN", "FIXTRA", "FIXTORY"], []))
+out["totals_rules"] = {"keys": {k: v["outlier"] for k, v in tot.items()}, "count": tot_count}
+
+
+# Decision 99: the cut-name join (decision 91) on made-up products, straight through PartD.match().
+def fda_rec(generic, brand="", form="TABLET", route="ORAL"):
+    return {"NONPROPRIETARYNAME": generic, "PROPRIETARYNAME": brand, "PROPRIETARYNAMESUFFIX": "", "DOSAGEFORMNAME": form, "ROUTENAME": route, "MARKETINGCATEGORYNAME": "ANDA"}
+
+
+def joined(name, fda, *overall, rate_class="G", otc=False):
+    pd = build_drugs.PartD(PD_SRC, {}, rows=list(overall))
+    e, basis, how, code, about = pd.match({"ndc": "90000000001", "name": name, "otc": otc, "rate_class": rate_class}, fda)
+    return {"to": e and e["row"]["Brnd_Name"], "basis": basis, "how": how, "code": code, "about": about and about["row"]["Brnd_Name"]}
+
+
+TRI = pd_csv("Triamterene-Hydrochlorothiazid", "Triamterene/Hydrochlorothiazid")
+TRI_FDA = fda_rec("Triamterene and Hydrochlorothiazide", "Triamterene and Hydrochlorothiazide")
+MULTI = pd_csv("Fixturol Complete Multi-Action", "Fixturolate")
+MULTI_FDA = fda_rec("Fixturolate", "Fixturol Complete Multi-Actions")
+SALT = pd_csv("Fixtamol Maleate-Dorzolamide H", "Fixtamol Maleate/Dorzolamide")
+out["cut_join"] = {
+    "generic": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, TRI),
+    # 31 characters ending in CMS's *: the cut name and its mark. Only the brand name is cut here.
+    "starred": joined("FIXTUROL COMPLETE MULTI-ACTIONS 5 MG TABLET", MULTI_FDA, {**MULTI, "Brnd_Name": "Fixturol Complete Multi-Action*"}, rate_class="B"),
+    # Two Overall rows of the cut name: which one cannot be said.
+    "two": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, TRI, {**TRI, "Brnd_Name": "Triamterene-Hydrochlorothiazid*"}),
+    # An extended-release product beside a cut row with no release marker.
+    "extended_release": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE ER 37.5-25 MG TB", {**TRI_FDA, "DOSAGEFORMNAME": "TABLET, EXTENDED RELEASE"}, TRI),
+    # The cut row's own generic name is another substance.
+    "other_substance": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, {**TRI, "Gnrc_Name": "Losartan/Hydrochlorothiazide"}),
+    # FDA states another salt than the cut row found through NADAC's name.
+    "other_salt": joined("FIXTAMOL MALEATE-DORZOLAMIDE HCL 1-1% DROPS", fda_rec("Fixtamol Tartrate and Dorzolamide Hydrochloride", form="SOLUTION/ DROPS", route="OPHTHALMIC"), SALT),
+    "same_salt": joined("FIXTAMOL MALEATE-DORZOLAMIDE HCL 1-1% DROPS", fda_rec("Fixtamol Maleate and Dorzolamide Hydrochloride", form="SOLUTION/ DROPS", route="OPHTHALMIC"), SALT),
+    # A trade name's row whose generic name is cut is another product's row.
+    "trade_row": joined("CANDESARTAN-HYDROCHLOROTHIAZID 16-12.5 MG TAB", fda_rec("Candesartan and Hydrochlorothiazide", "Candesartan and Hydrochlorothiazide"),
+                        pd_csv("Fixtacand HCT", "Candesartan/Hydrochlorothiazid")),
+    # A brand joins a cut trade name only, never a row named by the generic; and never when sold without a prescription.
+    "brand": joined("FIXTUROL COMPLETE MULTI-ACTIONS 5 MG TABLET", MULTI_FDA, MULTI, rate_class="B"),
+    "brand_generic_row": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, TRI, rate_class="B"),
+    "brand_otc": joined("FIXTUROL COMPLETE MULTI-ACTIONS 5 MG TABLET", MULTI_FDA, MULTI, rate_class="B", otc=True),
+}
+out["cut"] = {
+    "names": [build_drugs.cut_names({"Brnd_Name": b, "Gnrc_Name": g}) for b, g in (
+        ("Triamterene-Hydrochlorothiazid", "Triamterene/Hydrochlorothiazid"),
+        ("Pantoprazole Sodium*", "Pantoprazole Sodium"),
+        ("Amoxicillin-Clavulanate Potas*", "Amoxicillin/Potassium Clav"),
+        ("Eliquis", "Apixaban"))],
+    "prefix": [build_drugs.cut_prefix(c, f) for c, f in (
+        ("Triamterene-Hydrochlorothiazid", "TRIAMTERENE-HYDROCHLOROTHIAZIDE"),
+        ("Amoxicillin-Clavulanate Potass", "Amoxicillin and Clavulanate Potassium"),
+        ("Drospirenone-Ethinyl Estradiol", "Drospirenone/Ethinyl Estradiol/Levomefolate Calcium"),
+        ("Telmisartan-Hydrochlorothiazid", "TELMISARTAN-AMLODIPINE"),
+        ("Bismuth/Metronid/Tetracycline", "bismuth subcitrate potassium, metronidazole, and tetracycline hydrochloride"),
+        ("Triamterene-Hydrochlorothiazid", "TRIAMTERENE"),
+        ("Triamterene", ""))],
+    "nadac_words": [build_drugs.nadac_words(n) for n in (
+        "TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", "BUTALBITAL-ACETAMINOPHEN-CAFFEINE 50-325-40 MG TABLET", "AMOXICILLIN-CLAV ER 1,000-62.5 TAB")],
 }
 price = lambda p: [p["effective_date"], p["end_date"], p.get("unit_price", {}).get("value"), p.get("price_30day", {}).get("value")]  # noqa: E731
 el = by["00003089421"]["mfp"]
@@ -963,7 +1323,7 @@ out["built_fees"] = {
     "kansas": [fees["Kansas"]["tiered"], fees["Kansas"]["fee_low"]["value"], fees["Kansas"]["fee_high"]["value"], fees["Kansas"]["note"]],
     "texas": {k: fees["Texas"].get(k) for k in ("fee_low", "fee_high", "formula", "fee_text", "tiered")},
     "record": fees["Ohio"]["fee_low"],
-    "counts": {k: v for k, v in doc["counts"].items() if k.startswith("medicaid_")},
+    "counts": {k: v for k, v in doc["counts"].items() if k.startswith("medicaid_dispensing_")},
     "source": doc["sources"]["medicaid_fees"],
 }
 first = build_drugs.OUT.read_bytes()
@@ -1141,9 +1501,9 @@ asked = []
 reverify_spotchecks.API_WAIT_SECONDS = 0
 
 
-def reverify_run(nadac_row=NADAC_ROW, partd_row=PARTD_ROW, nadac_error=None, extra=(), checks=CHECKS, partd_busy=0, nadac_rows=None, nadac_busy=0, partd_pages=None):
+def reverify_run(nadac_row=NADAC_ROW, partd_row=PARTD_ROW, nadac_error=None, extra=(), checks=CHECKS, partd_busy=0, nadac_rows=None, nadac_busy=0, partd_pages=None, doc=None):
     data, chk = WORK / "rdoc.json", WORK / "spot.json"
-    data.write_text(json.dumps(RDOC), encoding="utf-8")
+    data.write_text(json.dumps(doc or RDOC), encoding="utf-8")
     chk.write_text(json.dumps(checks, indent=2) + "\n", encoding="utf-8")
     before = chk.read_text(encoding="utf-8")
     asked.clear()
@@ -1218,6 +1578,37 @@ V4_CHECKS = [
 ]
 out["reverify_v4_sources"] = reverify_run(checks=V4_CHECKS, extra=["--all"])
 out["reverify_v4_source_of"] = {e["id"]: reverify_spotchecks.source_of(e) for e in V4_CHECKS}
+
+# N5 (decision 95): a same-year entry is read from NADAC's dataset of Part D's year, at its mid-year week.
+SY_FILE = "nadac-national-average-drug-acquisition-cost-12-31-2025.csv"
+SY_DOC = copy.deepcopy(RDOC)
+SY_DOC["sources"]["nadac_same_year"] = {"source_file": SY_FILE, "as_of_date": "2025-12-31", "mid_year_week": "2025-07-02",
+                                        "source_url": "https://data.medicaid.gov/dataset/d2025", "title": "NADAC 2025"}
+SY_DOC["rows"][0]["nadac_same_year"] = {"value": 5.1, "effective_date": "2025-06-18", "per": "EA", "source_file": SY_FILE}
+SY_CHECK = {"id": "sy", "where": "row", "ndc": "00003089421", "path": "nadac_same_year.value", "value": 4.9,
+            "source_file": "nadac-national-average-drug-acquisition-cost-12-25-2024.csv", "verified_via": "old", "verified_on": "2026-12-09", "note": "old"}
+SY_ROW = {**NADAC_ROW, "nadac_per_unit": "5.10000", "effective_date": "2025-06-18", "as_of_date": "2025-07-02"}
+out["reverify_same_year"] = reverify_run(nadac_row=SY_ROW, checks=[SY_CHECK], doc=SY_DOC)
+out["reverify_same_year_disagrees"] = reverify_run(nadac_row={**SY_ROW, "nadac_per_unit": "5.20000"}, checks=[SY_CHECK], doc=SY_DOC)
+out["reverify_same_year_no_source"] = reverify_run(nadac_row=SY_ROW, checks=[SY_CHECK])
+out["reverify_same_year_source_of"] = reverify_spotchecks.source_of(SY_CHECK)
+
+# build_drugs refuses a State Drug Utilization Data file that is not four quarters of national rows.
+seed_build("build_sdud_three_quarters", sdud_quarters=["2025Q4", "2026Q1", "2026Q2"])
+r = run(build_drugs.build)
+out["build_sdud_three_quarters"] = {"code": r["code"], "err": r["err"][-300:]}
+seed_build("build_sdud_other_state", sdud_csv=text("sdud.csv").replace("FFSU,XX,00409000925", "FFSU,CA,00409000925"))
+r = run(build_drugs.build)
+out["build_sdud_other_state"] = {"code": r["code"], "err": r["err"][-300:]}
+
+# N5 (decision 95), the year rollover: the same-year file must be of Part D's data year, and the
+# manifest's mid-year week must be the file's.
+seed_build("build_same_year_other_year", same_year_csv=text("nadac_2024.csv").replace("/2024", "/2025").replace("/2023", "/2024"))
+r = run(build_drugs.build)
+out["build_same_year_other_year"] = {"code": r["code"], "err": r["err"][-300:], "wrote": build_drugs.OUT.exists()}
+seed_build("build_same_year_mid_week", same_year_csv=text("nadac_2024.csv").replace("07/03/2024", "07/10/2024"))
+r = run(build_drugs.build)
+out["build_same_year_mid_week"] = {"code": r["code"], "err": r["err"][-300:], "wrote": build_drugs.OUT.exists()}
 
 shutil.rmtree(WORK, ignore_errors=True)
 print(json.dumps(out))

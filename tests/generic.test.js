@@ -1,6 +1,6 @@
 // N1 (decision 84): the generic row under a brand's name, over the real data (data/drugs.json):
 // the products the feature's spec names, a sweep of every product's row, and the words the row may
-// never use. genericOption() is in src/core/related.js and genericOnFile() in src/core/rules.js;
+// never use. genericOption() and cardGeneric() are in src/core/related.js and genericOnFile() in src/core/rules.js;
 // tests/related.test.js has their unit tests on the fixture.
 //
 // A named product can leave NADAC in any week, and that must not turn these tests red: a named
@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readData } from '../tools/site.mjs';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { siblings, genericOption, exactGenericSiblings } from '../src/core/related.js';
+import { siblings, cardGeneric, exactGenericSiblings } from '../src/core/related.js';
 import { defaultQuantity, summarizeProduct, unitTotal, startingGeneric } from '../src/core/rules.js';
 import { SLOTS, say } from '../src/core/words.js';
 import { formatMoney } from '../src/core/money.js';
@@ -30,7 +30,7 @@ function rowFor(p, qty) {
   const dq = defaultQuantity(p);
   const q = qty === undefined ? dq.qty : qty;
   const s = summarizeProduct(p.rows, q, qty === undefined ? {} : { set: true });
-  return genericOption(p, () => siblings(p, products), q, { vars: s.quantity.vars, words: s.unit_words, placeholder: s.quantity.placeholder });
+  return cardGeneric(p, () => siblings(p, products), s, q);
 }
 
 function stillHere(t, name) {
@@ -215,4 +215,38 @@ test('docs/GENERIC-CHECK.md: thirty pairs drawn with the fixed seed, and no clin
   const { pairs } = drawPairs(doc);
   assert.ok(md.includes(pairsTable(pairs)), 'the table is the tool’s');
   for (const x of pairs) assert.equal(rowFor(x.brand).sibling.name, x.generic.name, `${x.brand.name}: the card links the pair’s generic`);
+});
+
+// Decision 94: at Medicaid's average fill the generic row is per unit, with no gap line, on the card
+// and on the search result's second line. The fill is the brand's own, not the generic's, and
+// nothing is compared until the reader sets the amount; then the row is the total at that amount.
+test('decision 94: at Medicaid’s average fill the generic row and the search line are per unit; set, the row is a total', (t) => {
+  for (const name of ['SPIRIVA HANDIHALER 18 MCG CAP', 'ALPHAGAN P 0.15% EYE DROPS']) {
+    if (!stillHere(t, name)) continue;
+    const p = byName.get(name);
+    const dq = defaultQuantity(p);
+    if (dq.start !== 'fill') {
+      t.diagnostic(`${name} does not start at Medicaid's average fill in this data`);
+      continue;
+    }
+    const g = rowFor(p);
+    assert.ok(g.pack.missing, name);
+    assert.equal(g.figure, say('generic.figure.unit', { nadac_label: say('label.nadac'), generic_unit: g.amount }));
+    assert.doesNotMatch(g.figure, /average fill|this pack/i);
+    assert.equal(g.gap_line, null);
+    assert.equal(startingGeneric(p.rows).text, say('result.generic.unit', { generic_unit: g.amount }));
+    const set = rowFor(p, dq.qty);
+    assert.ok(!set.pack.missing, `${name}: set to ${dq.qty}, a total`);
+    assert.match(set.figure, new RegExp(`for the ${String(dq.qty).replace('.', '\.')} `));
+  }
+  let fills = 0;
+  for (const p of products) {
+    if (defaultQuantity(p).start !== 'fill') continue;
+    const g = rowFor(p);
+    if (!g || g.kind === 'none') continue;
+    fills += 1;
+    assert.ok(g.pack.missing && g.gap_line === null, p.name);
+    assert.equal(startingGeneric(p.rows).text, say('result.generic.unit', { generic_unit: g.amount }), p.name);
+  }
+  assert.ok(fills > 20, `${fills} brand cards at the fill with a generic figure`);
 });

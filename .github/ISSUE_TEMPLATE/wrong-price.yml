@@ -9,6 +9,7 @@ body:
         Thanks for checking our work. "Wrong? Tell us" on the card fills in the first fields for you.
         A maintainer will check the number against the source file it names.
         Please don't include your own or anyone else's health information.
+        Issues are public: anyone can read what you write here.
   - type: input
     id: product
     attributes:

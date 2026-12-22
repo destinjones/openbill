@@ -10,9 +10,9 @@
 import { esc } from '../core/esc.js';
 import { linkRows } from '../core/pack.js';
 import { groupProducts } from '../core/search.js';
-import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES } from '../core/rules.js';
+import { summarizeProduct, partDNameContext, defaultQuantity, freshness, inputDates, distinctLabelers, labelerKey, rangesByUnit, unitRangeWords, unitGroupsWords, mfpVsPartDText, paidLadder, RULES, medicaidFill, fillInputRecords, formatFillAmount, productWeeklyMove, SINCE_JANUARY_FACTOR } from '../core/rules.js';
 import { say, fill, swap, choices, strongParts, SLOTS, HONESTY, NOT_YOUR_PRICE, quarterText } from '../core/words.js';
-import { formatMoney, formatUnitPrice, formatCount, formatPercent } from '../core/money.js';
+import { formatMoney, formatUnitPrice, formatCount, formatPercent, formatFiledTotal, roundHalfUp } from '../core/money.js';
 import { STATE_INFO, weakestState, formatRecordPrice } from '../core/provenance.js';
 import { formatNdc, isNdc11 } from '../core/ndc.js';
 import { SOURCE_INFO, NADAC_EXPLANATION_CODES } from '../core/sources.js';
@@ -22,7 +22,7 @@ import { epcClasses, classIndex, siblings, related, epcName, classStanding, SIBL
 // pages and tools still import it from here. src/build is not bundled into the page, so the
 // bundler's rule against re-exports (docs/ARCHITECTURE.md, src/core) does not apply to this file.
 export { exactGenericSiblings } from '../core/related.js';
-import { SITE_URL, APP_NAME, REPO_URL } from '../core/config.js';
+import { SITE_URL, APP_NAME, REPO_URL, FAVICON } from '../core/config.js';
 import { parsePeriod } from '../core/dates.js';
 import { issueUrl } from '../core/report.js';
 import { SECTIONS } from './methodology.js';
@@ -37,7 +37,7 @@ import { listView } from '../core/list.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-03'; // the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
+export const PAGES_REWRITTEN = '2026-12-22'; // decision 99: what the name's Part D total covers, the chart's prices as text, the since-January heading with its year (decision 92); before, 2026-12-03: the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -443,7 +443,14 @@ export function buildModel(doc, opts = {}) {
     letters.get(l).push(p);
   }
   const letterOrder = [...letters.keys()].sort((a, b) => rankLetter(a) - rankLetter(b) || cmp(a, b));
+  // An A–Z page and a class page list names in reading order, numbers by value ("… 500 MG" before
+  // "… 1,000 MG", SITE-21, decision 97); classIndex() keeps its own order for related() and the tables.
+  for (const [l, list] of letters) letters.set(l, list.sort((a, b) => cmpNatural(a.name, b.name)));
+  const classLists = new Map([...classes].map(([k, list]) => [k, Object.freeze(list.slice().sort((a, b) => cmpNatural(a.name, b.name)))]));
   const dataDate = opts.dataDate || doc.sources.nadac.as_of_date;
+  // The date the pages' content last changed: the sitemap's lastmod and each page's dateModified
+  // (tools/site.mjs, siteDates; decision 55). No code commit moves it.
+  const pagesDate = opts.pagesDate || [dataDate, PAGES_REWRITTEN].sort().at(-1);
   return {
     doc,
     rows,
@@ -452,10 +459,12 @@ export function buildModel(doc, opts = {}) {
     slugs,
     partDContext: partDNameContext(rows),
     classes,
+    classLists,
     classSlugs,
     letters,
     letterOrder,
     dataDate,
+    pagesDate,
     insulinNames: insulinNames(products), // for a product FDA lists with no class (help.js isInsulin)
     // openbill.html's build id (tools/site.mjs reads it), named in each page's citations; null
     // when the pages are built without the app (they then say "not recorded").
@@ -593,8 +602,11 @@ function f4Facts(s) {
  */
 export function drugFacts(model, product) {
   if (model.facts.has(product.name)) return model.facts.get(product.name);
-  const dq = defaultQuantity(product);
-  const s = summarizeProduct(product.rows, dq.qty, { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources });
+  // A static page keeps its start and shows Medicaid's average fill as a second total beside it
+  // (decision 94): it runs no script, so its figures stay where its title and preview put them.
+  const dq = defaultQuantity(product, { fill: false });
+  const sumOpts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources, totals: model.doc.part_d_totals, fillStart: false };
+  const s = summarizeProduct(product.rows, dq.qty, sumOpts);
   const qty = dq.qty;
   const vars = s.quantity.vars;
   const qtyText = vars ? vars.qty_phrase : formatCount(qty);
@@ -635,7 +647,10 @@ export function drugFacts(model, product) {
     stale: {
       nadac: staleList(model, s, ['nadac']),
       medicare: isMissing(ref) ? [] : staleList(model, s, REF_SOURCES[ref.kind] || []),
+      total: s.partd_total ? [freshness(s.partd_total.record, SOURCE_INFO.partd, model.dataDate)].filter((x) => x.stale).map((x) => ({ source: 'partd', ...x })) : [],
     },
+    // N7 (decision 92): the name's Part D total and its years (part_d_totals[key].years), or null.
+    total: s.partd_total ? { ...s.partd_total, years: (model.doc.part_d_totals[s.partd_total.key] || {}).years || [] } : null,
     classes: epcClasses(product),
     // An oral tablet or capsule by FDA (or its NADAC name): the products that start at 30, a plain
     // one-month supply of a once-a-day medicine. Everything else priced per EA starts at 1 or at
@@ -646,6 +661,7 @@ export function drugFacts(model, product) {
     // page then needs no more than the one-month sentence; otherwise it gives the full reason
     // (sublingual and buccal tablets and films, an outlier NDC; decision 49).
     plainStart: Boolean(dq.form && dq.form.plain),
+    fill: fillFacts(product, dq, sumOpts),
   };
   f.genericName = missingGenericName(f);
   model.facts.set(product.name, f);
@@ -792,9 +808,90 @@ ${provLines('medicare', m.records, m.inputs)}
 }
 
 /**
+ * Medicare Part D's total under the product's name (N7, decision 92), the block the app's card
+ * shows (totalBlock in src/app/app.js), after the product's own figures on every page, with or
+ * without a Medicare figure: a figure for the whole name is never set in this product's place.
+ * Its own data-figure, never "medicare"; never in the JSON-LD.
+ */
+function figTotal(f) {
+  const t = f.total;
+  if (!t) return '';
+  return html`<section class="fig fig-total" aria-labelledby="fig-tot">
+<h2 id="fig-tot" class="fig-label">${t.label}</h2>
+<p class="fig-value"><span class="amount amount-total" data-figure="partd-total">${t.amount}</span> ${chip(t.record.state)}${freshChips(f.stale.total)}</p>
+<p class="not-yours">${honestyLine('not-your-price', { firstSentenceOnly: true })}</p>
+${t.lines.map((l) => html`<p class="fig-note" data-note="${l.key}">${l.text}</p>`)}
+${provLines('total', [t.record])}
+</section>`;
+}
+
+/**
+ * The name's totals for each data year the Part D file carries (N7, static pages only): year,
+ * total cost, claims and people with a claim, as CMS files them, "not filed" where CMS leaves a
+ * cell blank; then what the table is not, and its one source file.
+ */
+function totalsTable(f) {
+  const t = f.total;
+  if (!t || !t.years.length) return '';
+  const cell = (v, money) => (typeof v === 'number' ? (money ? formatFiledTotal(v) : formatCount(v)) : say('static.td.blank'));
+  const rows = t.years.map(([y, spend, claims, benes]) => html`<tr><th scope="row">${String(y)}</th><td class="num">${cell(spend, true)}</td><td class="num">${cell(claims)}</td><td class="num">${cell(benes)}</td></tr>`);
+  const rec = t.record;
+  return html`<table class="compare totals">
+<caption>${say('static.total.caption', { name: t.name })}</caption>
+<thead><tr><th scope="col">${say('static.th.year')}</th><th scope="col">${say('static.th.total')}</th><th scope="col">${say('static.th.claims')}</th><th scope="col">${say('static.th.benes')}</th></tr></thead>
+<tbody>
+${joinHtml(rows, '\n')}
+</tbody>
+</table>
+<p>${say('static.total.note')}</p>
+<p class="prov mono" data-prov="total-years">${say('static.total.source', { file: rec.source_file, pd_asof: rec.as_of_date || rec.effective_date, retrieved: rec.retrieved_date })}</p>`;
+}
+
+/**
  * F4, "NADAC + median Medicaid fee": our estimate for one fill, always estimated, never a cash
  * price; nothing is compared with it as a multiple. Withheld on a placeholder quantity (f4.held).
  */
+/**
+ * Medicaid's average fill on a static page (decision 94), or null: the fill record, the NADAC total
+ * at it (one decimal, as the card's chip), and that total's arithmetic and records. Only for a
+ * product whose fill is known and whose pack has one unit.
+ */
+function fillFacts(product, dq, sumOpts) {
+  const rec = dq.fill || medicaidFill(product.rows, { oralSolid: Boolean(dq.form && dq.form.oral_solid) });
+  if (!rec || rec.missing || !dq.unit) return null;
+  const qty = roundHalfUp(rec.value, 1);
+  const s = summarizeProduct(product.rows, qty, { ...sumOpts, set: true });
+  if (isMissing(s.pack)) return null;
+  const plural = dq.form && dq.form.oral_solid ? dq.unit_words.plural : undefined;
+  return {
+    record: rec,
+    inputs: inputDates(fillInputRecords(rec).map((record, i) => ({ label: i === 0 ? 'units reimbursed' : 'prescriptions', record }))),
+    amount: formatFillAmount(rec.value, dq.unit, plural),
+    text: moneyRange(s.pack.min, s.pack.max, s.pack.same),
+    state: s.pack.min.state === s.pack.max.state ? s.pack.min.state : s.nadac.state,
+    arith: s.pack.arith,
+    records: s.nadac.records,
+  };
+}
+
+/**
+ * The second total (decision 94): the average invoice price at Medicaid's average fill, beside the
+ * card's own, each with its provenance, and the fill's own line, chip and sources.
+ */
+function figFill(f) {
+  const x = f.fill;
+  if (!x) return '';
+  return html`<section class="fig fig-fill" aria-labelledby="fig-fill">
+<h2 id="fig-fill" class="fig-label">${say('static.fill.label', { amount: x.amount })}</h2>
+<p class="fig-value"><span class="amount" data-figure="fill-total">${x.text}</span> ${chip(x.state)}</p>
+<p class="arith mono">${x.arith}</p>
+<p class="fig-note">${say('qty.reason.fill')}</p>
+${provLines('fill-total', x.records)}
+<p class="fig-note" data-figure="fill">${say('qty.fill.info', { amount: x.amount })} ${chip(x.record.state)}</p>
+${provLines('fill', [x.record], x.inputs)}
+</section>`;
+}
+
 function figF4(f) {
   const c = f.f4;
   const label = say('label.f4');
@@ -827,15 +924,143 @@ function figCompare(f) {
   const value = c.shown
     ? html`<span class="multiple" data-figure="spread" aria-hidden="true">${c.hero}</span><span class="visually-hidden">${c.words}</span> ${chip(c.multiple.state)}`
     : html`<span class="unknown not-compared" data-figure="spread">${c.hero}</span>`;
-  const lines = c.lines.map((l, i) => html`<p class="${i === 0 && !c.headline ? 'spread-sentence' : 'caveat'}" data-line="${l.key}">${l.text}</p>`);
+  // One lead caveat: the form's headline, else the same-year lead (N5, decision 95).
+  const head = c.headline ? { key: null, text: c.headline } : c.lead;
+  const lines = c.lines.map((l, i) => html`<p class="${i === 0 && !head ? 'spread-sentence' : 'caveat'}" data-line="${l.key}">${l.text}</p>`);
   const form = c.form === 'extreme' ? ' spread-extreme' : c.shown ? '' : ' spread-missing';
   return html`<section class="spread${form}" aria-labelledby="fig-sp">
 <h2 id="fig-sp" class="fig-label">${say('static.h2.compare')}</h2>
 <p class="fig-value">${value}</p>
-${c.headline ? html`<p class="spread-sentence spread-headline">${c.headline}</p>` : ''}
-${joinHtml(lines, '\n')}
+${head ? (head.key ? html`<p class="spread-sentence spread-headline" data-line="${head.key}">${head.text}</p>` : html`<p class="spread-sentence spread-headline">${head.text}</p>`) : ''}
+${joinHtml(lines.slice(0, 1), '\n')}
+${figSameYear(f)}${joinHtml(lines.slice(1), '\n')}
 ${c.shown && !isMissing(sp) ? provLines('spread', sp.range.records, sp.inputs) : ''}
 </section>`;
+}
+
+/**
+ * The same-year check (N5, decision 95), as the app's card shows it (sameYearHtml in
+ * src/app/app.js): the sentence, its chip and "Medicare's price is not your price." in one
+ * paragraph, then its source line; or "We don't know yet" and why.
+ */
+function figSameYear(f) {
+  const y = f.s.same_year;
+  if (!y) return '';
+  if (isMissing(y)) {
+    return html`<div class="same-year" data-same="missing"><p class="same-line"><span class="same-k">${say('same.prefix')}</span> <span class="unknown">${say('value.unknown')}</span></p><p class="caveat" data-line="same.${y.code || 'missing'}">${y.reason}</p></div>
+`;
+  }
+  return html`<div class="same-year" data-same="shown"><p class="same-line"><span data-figure="same-year">${y.text}</span> ${chip(y.record.state)} <strong class="same-not-yours">${NOT_YOUR_PRICE}</strong></p>
+${provLines('same-year', [y.record], y.inputs)}</div>
+`;
+}
+
+/** The since-January line (N5), as the app's card shows it (sinceHtml in src/app/app.js). */
+function figSince(f) {
+  const t = f.s.since_january;
+  if (!t) return '';
+  return html`<section class="fig fig-since" aria-labelledby="fig-since">
+<h2 id="fig-since" class="fig-label">${t.label}</h2>
+<p class="since-line" data-figure="since-january">${t.text} ${chip(t.state)}</p>
+<p class="fig-note" data-note="since.note">${t.note}</p>
+${t.ndcs_line ? html`<p class="fig-note" data-note="since.ndcs">${t.ndcs_line}</p>` : ''}
+${provLines('since-january', [t.first, t.now])}
+</section>`;
+}
+
+/**
+ * Every weekly NADAC value of the year for one NDC of the product (N5, decision 95; static pages
+ * only): the lower middle of its NDCs by today's price (ties by NDC), when the product's weekly NADAC
+ * moved SINCE_JANUARY_FACTOR or more (productWeeklyMove). One entry per weekly file of the NADAC
+ * file (sources.nadac.history.weeks): the value and the date it took effect, as filed, or null when
+ * the NDC is not in that week's file in today's unit. Null for a product that did not move so.
+ */
+function weeklyFacts(model, product) {
+  const weeks = model.doc.sources && model.doc.sources.nadac && model.doc.sources.nadac.history && model.doc.sources.nadac.history.weeks;
+  if (!Array.isArray(weeks) || weeks.length < 2) return null;
+  if (!(productWeeklyMove(product.rows, weeks.length) >= SINCE_JANUARY_FACTOR)) return null;
+  const rows = product.rows
+    .filter((r) => r.nadac && r.nadac_history && Array.isArray(r.nadac_history.weekly) && r.nadac_history.weekly.length)
+    .sort((a, b) => a.nadac.value - b.nadac.value || cmp(a.ndc, b.ndc));
+  if (!rows.length) return null;
+  const row = rows[Math.floor((rows.length - 1) / 2)];
+  const points = weeks.map((week, i) => {
+    const run = row.nadac_history.weekly.find((x) => x[0] <= i && i <= x[1]);
+    return run ? { week, value: run[2], eff: run[3] } : { week, value: null, eff: null };
+  });
+  const values = points.filter((x) => x.value !== null).map((x) => x.value);
+  return { ndc: row.ndc, unit: row.unit, record: row.nadac, points, lo: Math.min(...values), hi: Math.max(...values), year: weeks[weeks.length - 1].slice(0, 4) };
+}
+
+// The chart's drawing area, in viewBox units: a step line from the first weekly file to the last.
+const CHART = Object.freeze({ width: 600, height: 160, left: 2, right: 2, top: 8, bottom: 8 });
+
+const pt = (n) => (Math.round(n * 10) / 10).toString();
+
+/**
+ * An inline SVG step chart of weeklyFacts()'s values (decision 95): presentation attributes only,
+ * no style attribute, no script and no external reference, so the page's CSP needs nothing new;
+ * colours from currentColor, so it follows the light and dark themes. A week the NDC is not in
+ * breaks the line. Its text alternative is the aria-label; the table under it lists every value. It
+ * holds no text of its own: the drawing shrinks to a phone's width, and text in it shrank to 7 px
+ * (decision 99), so weeklySection() puts its highest and lowest values in the page's own text.
+ */
+export function weeklyChart(w, unitWord) {
+  // Week i spans [x(i), x(i + 1)): the last weekly file gets a step as wide as the others.
+  const n = w.points.length;
+  const x = (i) => CHART.left + (i * (CHART.width - CHART.left - CHART.right)) / n;
+  const span = CHART.height - CHART.top - CHART.bottom;
+  const y = (v) => (w.hi === w.lo ? CHART.top + span / 2 : CHART.top + ((w.hi - v) / (w.hi - w.lo)) * span);
+  let d = '';
+  let prev = null;
+  w.points.forEach((p, i) => {
+    if (p.value === null) {
+      if (prev !== null) d += `H${pt(x(i))}`;
+      prev = null;
+      return;
+    }
+    if (prev === null) d += `M${pt(x(i))} ${pt(y(p.value))}`;
+    else if (p.value !== prev) d += `H${pt(x(i))}V${pt(y(p.value))}`;
+    prev = p.value;
+  });
+  if (prev !== null) d += `H${pt(x(n))}`;
+  const label = say('static.weekly.chart', { unit_word: unitWord, ndc: showNdc(w.ndc), year: w.year, lo: formatUnitPrice(w.lo), hi: formatUnitPrice(w.hi) });
+  return html`<svg class="weekly-chart" viewBox="0 0 ${String(CHART.width)} ${String(CHART.height)}" role="img" aria-label="${label}" focusable="false">
+<line x1="${pt(CHART.left)}" y1="${pt(CHART.height - CHART.bottom)}" x2="${pt(CHART.width - CHART.right)}" y2="${pt(CHART.height - CHART.bottom)}" stroke="currentColor" stroke-width="1" stroke-opacity="0.35"/>
+<path d="${d}" fill="none" stroke="currentColor" stroke-width="2"/>
+</svg>`;
+}
+
+/**
+ * The year's weekly NADAC on a static page (decision 95): the chart, then a table with one row per
+ * weekly file of the year: its date, the NDC's NADAC per unit in it with its state, and the date it
+ * took effect; then which NDC it is and what it does not say, and the one source file.
+ */
+function weeklySection(model, f) {
+  const w = weeklyFacts(model, f.product);
+  if (!w) return '';
+  const word = f.s.unit_words.word;
+  const rec = w.record;
+  const rows = w.points.map((p) =>
+    p.value === null
+      ? html`<tr><th scope="row">${p.week}</th><td colspan="2">${say('static.td.not_listed')}</td></tr>`
+      : html`<tr><th scope="row">${p.week}</th><td class="num">${formatUnitPrice(p.value)} ${chip('filed')}</td><td>${p.eff}</td></tr>`,
+  );
+  return html`<h3 id="h-weekly">${say('static.weekly.caption', { unit_word: word, ndc: showNdc(w.ndc), year: w.year })}</h3>
+<figure class="weekly">
+<p class="weekly-edge" aria-hidden="true">${say('static.weekly.hi', { price: formatUnitPrice(w.hi) })}</p>
+${weeklyChart(w, word)}
+<p class="weekly-edge" aria-hidden="true">${say('static.weekly.lo', { price: formatUnitPrice(w.lo) })}</p>
+</figure>
+<table class="compare weekly-table" data-weeks="${String(w.points.length)}">
+<caption>${say('static.weekly.caption', { unit_word: word, ndc: showNdc(w.ndc), year: w.year })}</caption>
+<thead><tr><th scope="col">${say('static.th.week')}</th><th scope="col">${say('static.th.week_nadac')}</th><th scope="col">${say('static.th.week_eff')}</th></tr></thead>
+<tbody>
+${joinHtml(rows, '\n')}
+</tbody>
+</table>
+<p>${say('static.weekly.note')}</p>
+<p class="prov mono" data-prov="weekly">${say('static.weekly.source', { file: rec.source_file, retrieved: rec.retrieved_date })}</p>`;
 }
 
 /**
@@ -896,10 +1121,11 @@ ${figPharmacy(f)}
 ${figMedicare(f)}
 <hr class="rule">
 ${figCompare(f)}
+${figFill(f)}
 ${figF4(f)}
-${ladderHtml(f, g)}
+${figSince(f)}${figTotal(f)}${ladderHtml(f, g)}
 <p class="card-cta">${link(`${UP}${appHash(f.name, f.qty)}`, 'Open the interactive card', ' class="button"')} <span class="why">Change the quantity, type what you were charged, and see every record in full.</span></p>
-<p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.qty)}`, say('list.add'), ' class="button"')}</p>
+<p class="card-cta card-add">${link(`${UP}${addHash(f.name, f.placeholder ? null : f.qty)}`, say('list.add'), ' class="button"')}</p>
 </section>`;
 }
 
@@ -911,10 +1137,12 @@ ${ladderHtml(f, g)}
  * <main>, so the unique-prose measure (decision 52) reads the page as before.
  */
 function sheetHtml(model, f) {
-  const opts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources };
-  const v = listView([{ name: f.name, qty: String(f.qty) }], {
+  const opts = { partDContext: model.partDContext, fees: model.doc.medicaid_dispensing_fees, sources: model.doc.sources, fillStart: false };
+  // A stand-in amount is the card's start, with no amount of its own, so the sheet says it is a
+  // stand-in (decision 90: an amount on a list is the reader's).
+  const v = listView([{ name: f.name, qty: f.placeholder ? null : String(f.qty) }], {
     find: () => f.product,
-    summarize: (p, q) => (q === String(f.qty) ? f.s : summarizeProduct(p.rows, q, opts)),
+    summarize: (p, q) => (q === undefined || q === String(f.qty) ? f.s : summarizeProduct(p.rows, q, opts)),
     asOf: model.doc.sources.nadac.as_of_date,
     buildId: model.buildId || undefined,
   });
@@ -1256,7 +1484,7 @@ export function headHtml({ title, description, canonical, ogImage, ogAlt, type =
 <title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${canonical}">
-<link rel="icon" href="data:,">
+<link rel="icon" href="${FAVICON}">
 <link rel="stylesheet" href="${up}assets/site.css">
 <meta property="og:type" content="${type}">
 <meta property="og:site_name" content="${APP_NAME}">
@@ -1298,8 +1526,38 @@ export function crumbs(list) {
 function breadcrumbLd(list) {
   return {
     '@type': 'BreadcrumbList',
+    '@id': `${list.at(-1).url}#breadcrumb`,
     itemListElement: list.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })),
   };
+}
+
+/** The site, as the WebSite every page is part of. */
+function websiteLd() {
+  return { '@type': 'WebSite', '@id': `${SITE_URL}#website`, name: APP_NAME, url: SITE_URL };
+}
+
+/**
+ * The page itself, first in every static page's JSON-LD (SITE-04, decision 97): a WebPage (a
+ * CollectionPage for a list) with the page's own title and description, part of the WebSite, its
+ * breadcrumb, the date its content last changed (the sitemap's lastmod, decision 55), the thing it is
+ * about (mainEntity, by @id) and the figures it shows (mentions). schema.org's Drug has no property
+ * for a cost, so the DrugCost items are what the page mentions, not properties of the Drug.
+ */
+function pageLd(model, { type = 'WebPage', canonical, title, description, main, mentions }) {
+  const node = {
+    '@type': type,
+    '@id': canonical,
+    url: canonical,
+    name: title,
+    description,
+    inLanguage: 'en',
+    isPartOf: websiteLd(),
+    breadcrumb: { '@id': `${canonical}#breadcrumb` },
+    dateModified: model.pagesDate,
+  };
+  if (main) node.mainEntity = { '@id': main };
+  if (mentions && mentions.length) node.mentions = mentions;
+  return node;
 }
 
 export function sourceList(model) {
@@ -1329,14 +1587,15 @@ ${sourceList(model)}
 </ul>
 <ul class="footer-links">
 <li>${link(up, 'OpenBill: search any drug')}</li>
-<li>${link(`${up}${letterPath(model.letterOrder.includes('a') ? 'a' : model.letterOrder[0])}`, 'Drugs A–Z')}</li>
+<li>${link(`${up}${AZ_INDEX_PATH}`, 'Drugs A–Z')}</li>
+<li>${link(`${up}${CLASS_INDEX_PATH}`, 'Drug classes')}</li>
 <li>${link(`${up}methodology.html`, 'Methodology')}</li>
 <li>${link(`${up}press/`, 'Press kit')}</li>
 <li>${link(`${up}help/`, 'Help paying for a drug')}</li>
 <li>${link(REPO_URL, 'Source code on GitHub', ' rel="noopener"')}</li>
 <li>${link(`${up}data/drugs.json`, 'data/drugs.json', ' rel="nofollow"')}</li>
 </ul>
-<p class="mono build-line">Static page, no JavaScript. Data changed ${model.dataDate}.</p>
+<p class="mono build-line">Static page, no JavaScript. Data changed ${model.dataDate}. Page updated ${model.pagesDate}.</p>
 </footer>`;
 }
 
@@ -1506,7 +1765,7 @@ function linksSection(model, f, rel) {
 <li>${link(`${UP}methodology.html`, 'How OpenBill works out every number')}</li>
 <li>${link(`${UP}methodology.html#honesty`, 'The rules every price on this page follows')}</li>
 <li>${link(`${UP}help/`, 'Help paying for a drug: official routes')}</li>
-<li>${link(reportUrl(f), 'Wrong? Tell us', ' rel="nofollow noopener"')}</li>
+<li>${link(reportUrl(f), 'Wrong? Tell us', ' rel="nofollow noopener"')} <span class="item-meta">${say('report.note')}</span></li>
 </ul>`);
   return html`<section class="prose links" aria-labelledby="h-links">
 <h2 id="h-links">Related pages</h2>
@@ -1577,11 +1836,11 @@ function drugCosts(f) {
   const costs = [];
   const add = (perUnit, unit, origin, category) => {
     const c = { '@type': 'DrugCost', costCurrency: 'USD', costPerUnit: perUnit, drugUnit: unit, costOrigin: origin };
-    if (category) c.costCategory = category;
+    if (category) c.costCategory = `https://schema.org/${category}`;
     costs.push(c);
   };
   const s = f.s;
-  const nadacOrigin = (rec) => say('jsonld.nadac', { file_date: rec.as_of_date || rec.effective_date, eff: rec.effective_date, state: rec.state });
+  const nadacOrigin = (rec) => say('jsonld.nadac', { file_date: rec.as_of_date || rec.effective_date, eff: rec.effective_date, state: rec.state, source_file: rec.source_file, retrieved: rec.retrieved_date });
   for (const g of s.nadac_by_unit) {
     for (const [which, rec] of endsOf(g.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${nadacOrigin(rec)}`);
   }
@@ -1593,9 +1852,9 @@ function drugCosts(f) {
     const ref = s.reference;
     const isB = ref.kind === 'part_b';
     const label = isB ? `Medicare Part B payment limit converted to the NADAC unit, ${m.quarter || m.period}; ${NOT_YOUR_PRICE.replace(/\.$/, '')}` : say('jsonld.partd', { pd_year: m.year, partd_names: partDNamesWords(m) });
-    for (const [which, rec] of endsOf(ref.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${label} (${rec.source_file}, ${rec.state})`, isB ? 'ReimbursementCap' : undefined);
+    for (const [which, rec] of endsOf(ref.range)) add(shownNumber(formatUnitPrice(rec.value)), rec.per || 'unit', `${which}${label} (${fromFile(rec)}${rec.state})`, isB ? 'ReimbursementCap' : undefined);
     if (m.pack) {
-      for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${label}, for ${f.qtyText} (${rec.state})`, isB ? 'ReimbursementCap' : undefined);
+      for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${label}, for ${f.qtyText} (${fromFile(rec)}${rec.state})`, isB ? 'ReimbursementCap' : undefined);
     }
   }
   // Negotiated prices: one per distinct price among the NDCs that have one in force.
@@ -1608,15 +1867,24 @@ function drugCosts(f) {
     seen.add(key);
     const year = String(x.mfp.price.effective_date).slice(0, 4);
     const until = x.mfp.price.end_date ? ` to ${x.mfp.price.end_date}` : '';
-    add(shownNumber(formatUnitPrice(rec.value, 6)), rec.per || 'unit', `${say('label.mfp', { mfp_year: year })} (maximum fair price), ${say('source.mfp.name')} of ${rec.as_of_date || rec.effective_date}, in force ${x.mfp.price.effective_date}${until}, ${rec.state}, not what a pharmacy charges; ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
+    add(shownNumber(formatUnitPrice(rec.value, 6)), rec.per || 'unit', `${say('label.mfp', { mfp_year: year })} (maximum fair price), ${say('source.mfp.name')} of ${rec.as_of_date || rec.effective_date} (${fromFile(rec)}in force ${x.mfp.price.effective_date}${until}), ${rec.state}, not what a pharmacy charges; ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
   }
   if (!m.missing && m.kind === 'mfp' && m.pack) {
-    for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${m.label}, for ${f.qtyText} (${rec.state}); ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
+    for (const [which, rec] of endsOf(m.pack)) add(shownNumber(formatMoney(rec.value)), rec.per, `${which}${m.label}, for ${f.qtyText} (${fromFile(rec)}${rec.state}); ${NOT_YOUR_PRICE.replace(/\.$/, '')}`, 'ReimbursementCap');
   }
   return costs;
 }
 
-function drugLd(model, f, crumbList, faq) {
+// "<file>, retrieved <date>, " for a cost's origin (SITE-24): the file a figure was read from and the
+// day OpenBill downloaded it, as the page's source lines give them; empty for a record without them.
+function fromFile(rec) {
+  return [rec.source_file, rec.retrieved_date ? `retrieved ${rec.retrieved_date}` : null]
+    .filter(Boolean)
+    .map((x) => `${x}, `)
+    .join('');
+}
+
+function drugLd(model, f, crumbList, faq, meta) {
   const s = f.s;
   const canonical = `${SITE_URL}${f.path}`;
   const listed = f.product.rows.filter((r) => r.identity);
@@ -1637,8 +1905,9 @@ function drugLd(model, f, crumbList, faq) {
   if (f.classes.length) drug.drugClass = f.classes.map((c) => ({ '@type': 'DrugClass', name: c.name, url: `${SITE_URL}${classPath(model, c.key)}` }));
   if (s.otc === true) drug.prescriptionStatus = 'https://schema.org/OTC';
   drug.code = s.ndcs.map((n) => ({ '@type': 'MedicalCode', codeValue: showNdc(n), codingSystem: 'NDC' }));
-  drug.cost = drugCosts(f);
-  const graph = [breadcrumbLd(crumbList), drug];
+  const graph = [pageLd(model, { canonical, title: meta.title, description: meta.description, main: drug['@id'], mentions: drugCosts(f) }), breadcrumbLd(crumbList), drug];
+  // Kept (owner call, decision 52): Google shows FAQ results for few sites now, but the markup is
+  // valid and every answer is the page's own visible text.
   if (faq.length) {
     graph.push({
       '@type': 'FAQPage',
@@ -1647,6 +1916,21 @@ function drugLd(model, f, crumbList, faq) {
     });
   }
   return graph;
+}
+
+// The sections the row under the card links to, in the page's order, when the page has them.
+const JUMP_SECTIONS = Object.freeze(['h-what', 'h-pharmacy', 'h-medicare', 'h-f4', 'h-faq', 'h-links']);
+
+/**
+ * J18 (decision 97): a row under the card and its questions (which follow the card directly, N2),
+ * with a link to each main section of the page by its own heading, and back to the search of every
+ * drug. A page read from a search result had no way to the search but the stamp.
+ */
+function jumpNav(rest) {
+  const found = new Map([...rest.s.matchAll(/<h2 id="(h-[a-z0-9-]+)">([^<]+)<\/h2>/g)].map((m) => [m[1], m[2]]));
+  const items = JUMP_SECTIONS.filter((id) => found.has(id)).map((id) => html`<li><a href="#${id}">${new Html(found.get(id))}</a></li>`);
+  items.push(html`<li>${link(UP, say('index.search'))}</li>`);
+  return html`<nav class="jump" aria-label="On this page"><ul>${joinHtml(items, '')}</ul></nav>`;
 }
 
 /**
@@ -1772,15 +2056,7 @@ export function renderDrugPage(model, product) {
 ${provLines('generic-nadac', f.s.generic_nadac.records)}${genericGapHtml(g)}`
     : '';
   const staleNotes = [...f.stale.nadac, ...f.stale.medicare].map((x) => html`<p class="fresh fresh-stale">${freshChip(x)} As of ${model.dataDate}, the date this page’s data last changed: ${x.message}</p>`);
-  const body = html`<a class="skip" href="#main">Skip to the figures</a>
-${masthead(model)}
-${crumbs(crumbList)}
-<main id="main">
-<h1 class="page-title">${f.name}</h1>
-${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
-${cardHtml(f, genericRowHtml(model, g), g)}
-${askSection(model, product, f, g)}
-${insulinLine(model, product)}
+  const rest = html`${insulinLine(model, product)}
 ${citeSection(model, f)}
 ${joinHtml(staleNotes, '\n')}
 <section class="prose" aria-labelledby="h-what">
@@ -1793,12 +2069,14 @@ ${paragraphs(nadacProse(f))}
 ${genericNadac}
 ${pharmacyLinks(f)}
 ${ndcList(f)}
+${weeklySection(model, f)}
 </section>
 ${siblingTable(model, f, sibs)}
 ${classSection(model, f)}
 <section class="prose" aria-labelledby="h-medicare">
 <h2 id="h-medicare">${say('static.h2.medicare')}</h2>
 ${paragraphs(medicareProse(f))}
+${totalsTable(f)}
 ${medicareLinks(f)}
 </section>
 <section class="prose" aria-labelledby="h-f4">
@@ -1815,7 +2093,17 @@ ${faq.length
       )}</dl>
 </section>`
     : ''}
-${linksSection(model, f, rel)}
+${linksSection(model, f, rel)}`;
+  const body = html`<a class="skip" href="#main">Skip to the figures</a>
+${masthead(model)}
+${crumbs(crumbList)}
+<main id="main">
+<h1 class="page-title">${f.name}</h1>
+${f.genericName ? html`<p class="page-generic">FDA nonproprietary name: ${f.genericName}</p>` : ''}
+${cardHtml(f, genericRowHtml(model, g), g)}
+${askSection(model, product, f, g)}
+${jumpNav(rest)}
+${rest}
 </main>
 ${sheetHtml(model, f)}
 ${footer(model)}`;
@@ -1830,7 +2118,7 @@ ${footer(model)}`;
   return {
     path: f.path,
     file: `${f.path}index.html`,
-    html: page({ head: head.s, body: body.s, ld: jsonLd(drugLd(model, f, crumbList, faq)).s }),
+    html: page({ head: head.s, body: body.s, ld: jsonLd(drugLd(model, f, crumbList, faq, { title, description })).s }),
     title,
     description,
     facts: f,
@@ -1873,7 +2161,7 @@ function listMeta(key, vars, n, withMedicare) {
  * @returns {{ path: string, file: string, html: string, title: string, description: string }}
  */
 export function renderClassPage(model, key) {
-  const products = model.classes.get(key);
+  const products = model.classLists.get(key);
   if (!products) throw new Error(`no class ${JSON.stringify(key)}`);
   const name = epcName(key);
   const path = classPath(model, key);
@@ -1885,7 +2173,8 @@ export function renderClassPage(model, key) {
   const description = listMeta('class.meta', { n_class: formatCount(n), class_name: name, nadac_asof: model.doc.sources.nadac.as_of_date, k_class: formatCount(withMedicare) }, n, withMedicare);
   const crumbList = [
     { name: APP_NAME, href: UP, url: SITE_URL },
-    { name: `Class: ${name}`, href: '', url: canonical },
+    { name: 'Drug classes', href: `${UP}${CLASS_INDEX_PATH}`, url: `${SITE_URL}${CLASS_INDEX_PATH}` },
+    { name, href: '', url: canonical },
   ];
   const body = html`<a class="skip" href="#main">Skip to the list</a>
 ${masthead(model)}
@@ -1920,8 +2209,9 @@ ${footer(model)}`;
     ogAlt: say('og.page_alt'),
   });
   const ld = [
+    pageLd(model, { type: 'CollectionPage', canonical, title, description, main: `${canonical}#class` }),
     breadcrumbLd(crumbList),
-    { '@type': 'DrugClass', '@id': `${canonical}#class`, name, url: canonical, drug: products.map((p) => ({ '@type': 'Drug', name: p.name, url: `${SITE_URL}${drugPath(model, p.name)}` })) },
+    { '@type': 'DrugClass', '@id': `${canonical}#class`, name, url: canonical, drug: products.map((p) => ({ '@type': 'Drug', '@id': `${SITE_URL}${drugPath(model, p.name)}#drug`, name: p.name, url: `${SITE_URL}${drugPath(model, p.name)}` })) },
   ];
   return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
 }
@@ -1947,7 +2237,8 @@ export function renderLetterPage(model, letter) {
   const description = listMeta('az.meta', { n_az: formatCount(n), what, nadac_asof: model.doc.sources.nadac.as_of_date, k_az: formatCount(withMedicare) }, n, withMedicare);
   const crumbList = [
     { name: APP_NAME, href: UP, url: SITE_URL },
-    { name: `Drugs A–Z: ${label}`, href: '', url: canonical },
+    { name: 'Drugs A–Z', href: `${UP}${AZ_INDEX_PATH}`, url: `${SITE_URL}${AZ_INDEX_PATH}` },
+    { name: label, href: '', url: canonical },
   ];
   const body = html`<a class="skip" href="#main">Skip to the list</a>
 ${masthead(model)}
@@ -1971,7 +2262,99 @@ ${footer(model)}`;
     ogImage: `${SITE_URL}${ogImagePath('site')}`,
     ogAlt: say('og.page_alt'),
   });
-  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd([breadcrumbLd(crumbList)]).s }), title, description };
+  const ld = [pageLd(model, { type: 'CollectionPage', canonical, title, description }), breadcrumbLd(crumbList)];
+  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
+}
+
+// ---------------------------------------------------------------- the two indexes
+
+/** The A–Z index: drugs/index.html. */
+export const AZ_INDEX_PATH = 'drugs/';
+/** The class index: class/index.html. */
+export const CLASS_INDEX_PATH = 'class/';
+
+/**
+ * drugs/index.html (SITE-16, decision 97): every first letter with its count of products, so
+ * /drugs/ is a page and not a 404, and the one page a link to "every drug A–Z" opens.
+ * @param {object} model
+ * @returns {{ path: string, file: string, html: string, title: string, description: string }}
+ */
+export function renderAzIndexPage(model) {
+  const path = AZ_INDEX_PATH;
+  const up = '../';
+  const canonical = `${SITE_URL}${path}`;
+  const n = model.products.length;
+  const withMedicare = model.products.filter((p) => !drugFacts(model, p).medicare.missing).length;
+  const asOf = model.doc.sources.nadac.as_of_date;
+  const vars = { n_az: formatCount(n), k_az: formatCount(withMedicare), nadac_asof: asOf };
+  const title = `${say('index.az.title', vars)} | ${APP_NAME}`;
+  const description = listMeta('az.meta', { ...vars, what: 'from A to Z' }, n, withMedicare);
+  const crumbList = [
+    { name: APP_NAME, href: up, url: SITE_URL },
+    { name: 'Drugs A–Z', href: '', url: canonical },
+  ];
+  const body = html`<a class="skip" href="#main">Skip to the letters</a>
+${masthead(model, up)}
+${crumbs(crumbList)}
+<main id="main">
+<h1 class="page-title">Drugs A–Z</h1>
+<p class="lede">${say('index.az.lede', vars)}</p>
+${listSource(model)}
+<ul class="link-list">${joinHtml(
+    model.letterOrder.map((l) => html`<li>${link(`${letterPath(l).slice(path.length)}`, letterLabel(l))} <span class="item-meta">${plural(model.letters.get(l).length, 'product')}</span></li>`),
+    '\n',
+  )}</ul>
+<ul class="link-list">
+<li>${link(`${up}${CLASS_INDEX_PATH}`, say('index.class.link'))}</li>
+<li>${link(up, say('index.search'))}</li>
+</ul>
+<p class="honesty-one">${honestyLine('range')}</p>
+</main>
+${footer(model, up)}`;
+  const head = headHtml({ title, description, canonical, ogImage: `${SITE_URL}${ogImagePath('site')}`, ogAlt: say('og.page_alt'), up });
+  const ld = [pageLd(model, { type: 'CollectionPage', canonical, title, description }), breadcrumbLd(crumbList)];
+  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
+}
+
+/**
+ * class/index.html (SITE-16, decision 97): every FDA pharmacologic class with its count of
+ * products, in the order of the class pages.
+ * @param {object} model
+ * @returns {{ path: string, file: string, html: string, title: string, description: string }}
+ */
+export function renderClassIndexPage(model) {
+  const path = CLASS_INDEX_PATH;
+  const up = '../';
+  const canonical = `${SITE_URL}${path}`;
+  const asOf = model.doc.sources.nadac.as_of_date;
+  const classed = new Set([...model.classes.values()].flat());
+  const vars = { n_classes: formatCount(model.classes.size), nadac_asof: asOf, n_unclassed: formatCount(model.products.length - classed.size) };
+  const title = `${say('index.class.title', vars)} | ${APP_NAME}`;
+  const description = fitTo(META_MAX, say('index.class.meta', vars), [(t) => t.replace(` (NADAC, ${asOf})`, '')]);
+  const crumbList = [
+    { name: APP_NAME, href: up, url: SITE_URL },
+    { name: 'Drug classes', href: '', url: canonical },
+  ];
+  const body = html`<a class="skip" href="#main">Skip to the classes</a>
+${masthead(model, up)}
+${crumbs(crumbList)}
+<main id="main">
+<h1 class="page-title">Drug classes</h1>
+<p class="lede">${say('index.class.lede', vars)}</p>
+${listSource(model)}
+<ul class="link-list">${joinHtml(
+    [...model.classes].map(([key, list]) => html`<li>${link(`${classPath(model, key).slice(path.length)}`, epcName(key))} <span class="item-meta">${plural(list.length, 'product')}</span></li>`),
+    '\n',
+  )}</ul>
+<ul class="link-list">
+<li>${link(`${up}${AZ_INDEX_PATH}`, 'Every drug A–Z')}</li>
+<li>${link(up, say('index.search'))}</li>
+</ul>
+</main>
+${footer(model, up)}`;
+  const head = headHtml({ title, description, canonical, ogImage: `${SITE_URL}${ogImagePath('site')}`, ogAlt: say('og.page_alt'), up });
+  const ld = [pageLd(model, { type: 'CollectionPage', canonical, title, description }), breadcrumbLd(crumbList)];
+  return { path, file: `${path}index.html`, html: page({ head: head.s, body: body.s, ld: jsonLd(ld).s }), title, description };
 }
 
 // ---------------------------------------------------------------- 404.html
@@ -1986,7 +2369,6 @@ export const SITEMAP_CLASS_MIN = 3;
  * @returns {{ file: string, html: string }}
  */
 export function renderNotFoundPage(model) {
-  const first = model.letterOrder.includes('a') ? 'a' : model.letterOrder[0];
   const title = `Page not found | ${APP_NAME}`;
   const body = html`<header class="masthead">
 <a class="stamp" href="${checkHref(SITE_URL)}" aria-label="${APP_NAME} drug price receipt, home"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></a>
@@ -1996,7 +2378,7 @@ export function renderNotFoundPage(model) {
 <p class="lede">The address may be mistyped, or the drug may have left the NADAC file since the link was made: CMS changes product names and drops NDCs from week to week.</p>
 <ul class="link-list">
 <li>${link(SITE_URL, 'OpenBill: search any drug')}</li>
-<li>${link(`${SITE_URL}${letterPath(first)}`, 'Browse every drug A–Z')}</li>
+<li>${link(`${SITE_URL}${AZ_INDEX_PATH}`, 'Browse every drug A–Z')}</li>
 <li>${link(`${SITE_URL}methodology.html`, 'How OpenBill works out every number')}</li>
 </ul>
 <p>${honestyLine('range')}</p>
@@ -2011,7 +2393,7 @@ export function renderNotFoundPage(model) {
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>${esc(title)}</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="${esc(FAVICON)}">
 <link rel="stylesheet" href="${esc(checkHref(`${SITE_URL}assets/site.css`))}">
 </head>
 <body>
@@ -2095,6 +2477,7 @@ function ogAlt(f) {
  */
 export function renderOgHtml(model, product, { css, site = false }) {
   if (typeof css !== 'string' || /<\/style/i.test(css)) throw new Error('renderOgHtml needs the card CSS as a string');
+  if (site) return ogPage(css, ogSiteBody(model));
   const f = drugFacts(model, product);
   const ph = f.pharmacy;
   const m = f.medicare;
@@ -2117,7 +2500,26 @@ export function renderOgHtml(model, product, { css, site = false }) {
 <div class="rows">${joinHtml(rows, '\n')}</div>
 <p class="foot"><span>${NOT_YOUR_PRICE} ${say('og.week', { nadac_asof: asOf })}.</span><span>${SITE_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></p>
 </div>`;
+  return ogPage(css, body);
+}
+
+function ogPage(css, body) {
   return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<style>${css}</style>\n</head>\n<body>\n${body.s}\n</body>\n</html>\n`;
+}
+
+/**
+ * The site's own card (og/site.png), which the home page, the lists, the press kit and the help
+ * page share: what OpenBill is, and no drug's figures (SITE-22, decision 97). It showed the
+ * showcase's prices, so a link to a class page or to the home page previewed one drug's numbers.
+ */
+function ogSiteBody(model) {
+  const asOf = model.doc.sources.nadac.as_of_date;
+  return html`<div class="og og-site">
+<div class="top"><span class="stamp"><span class="stamp-name">${APP_NAME}</span><span class="stamp-sub">drug price receipt</span></span><span class="week">${say('og.week', { nadac_asof: asOf })}</span></div>
+<h1 class="name len-m">${say('og.site_head')}</h1>
+<p class="site-sub">${say('og.site_sub', { n_products: formatCount(model.products.length), nadac_asof: asOf })}</p>
+<p class="foot"><span>${NOT_YOUR_PRICE}</span><span>${SITE_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}</span></p>
+</div>`;
 }
 
 // ---------------------------------------------------------------- sitemap

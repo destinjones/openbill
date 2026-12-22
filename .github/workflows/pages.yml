@@ -4,7 +4,9 @@
 # openbill.html (also served as index.html), methodology.html, the real data/drugs.json from Git
 # LFS (never its pointer), and tools/site.mjs's static pages: one per drug, one per FDA
 # pharmacologic class, an A–Z index, a 1200×630 preview image per drug, the press kit (press/) with
-# its wordmark, screenshots and reveal clips (decision 51), and sitemap.xml.
+# its wordmark, screenshots and reveal clips (decision 51), sitemap.xml, and the page's offline
+# helper sw.js with its manifest.webmanifest, which the page registers on the website only
+# (decision 90).
 # Settings > Pages > Source must be "GitHub Actions" (set once; free on a public repository).
 name: Website
 
@@ -121,6 +123,9 @@ jobs:
       - name: Check the site before publishing it
         run: |
           test -f _site/index.html || { echo "_site has no index.html" >&2; exit 1; }
+          for f in sw.js manifest.webmanifest; do
+            test -s "_site/${f}" || { echo "_site has no ${f}; the page asks for it" >&2; exit 1; }
+          done
           if head -c 64 _site/data/drugs.json | grep -q '^version https://git-lfs'; then
             echo "data/drugs.json is a Git LFS pointer; refusing to publish it" >&2
             exit 1

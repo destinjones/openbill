@@ -1,0 +1,37 @@
+name: Question or press request
+description: Ask about OpenBill or one of its numbers, or ask for an interview. Anyone can read what you write here.
+title: "Question: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public: anyone can read what you write here, and opening one needs a free GitHub account.
+        OpenBill has no email address or phone line; a maintainer answers here.
+        Please leave out anything private: your own or anyone else's health information, a phone number, an address.
+        A number you think is wrong has its own form: "Wrong? Tell us" on its card or drug page fills it in for you.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - A question about a number or how it is worked out
+        - A press or interview request
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: If it is about one drug, name it as the card or page does, and the page you saw it on.
+    validations:
+      required: true
+  - type: input
+    id: deadline
+    attributes:
+      label: Deadline, if any
+      description: For a press request, the date you need an answer by.
+      placeholder: "2026-12-31"
+    validations:
+      required: false

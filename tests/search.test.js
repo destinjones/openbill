@@ -751,7 +751,12 @@ test('searchTables reads FDA’s names and the negotiated prices without NADAC, 
     { names: ['XOLAIR'], ingredient: 'OMALIZUMAB', prices: [{ effective_date: '2028-01-01', end_date: null, priced: false }] },
   ]);
   assert.equal(t.nadacAsOf, NADAC_DATE);
-  const empty = { aliases: [], negotiated: [], nadacAsOf: null };
+  // Schema /5 (decision 92): the totals table is passed on as the data has it, or null.
+  assert.equal(t.totals, null);
+  const totals = { Revlimid: { spending: { value: 4179511486.3, kind: 'usd' } } };
+  assert.equal(searchTables({ ...doc, part_d_totals: totals }).totals, totals);
+  assert.equal(searchTables({ ...doc, part_d_totals: [] }).totals, null);
+  const empty = { aliases: [], negotiated: [], nadacAsOf: null, totals: null };
   for (const d of [null, undefined, {}, { fda_names: [], mfp_without_nadac: 'x', sources: [] }]) assert.deepEqual(searchTables(d), empty, JSON.stringify(d));
   // No date is null, never a guess.
   assert.deepEqual(searchTables({ fda_names: { A: ['a'] }, sources: { fda_ndc: { as_of_date: 7 } } }).aliases, [{ name: 'A', generics: ['a'], source: 'fda_ndc', date: null }]);
@@ -919,7 +924,7 @@ test('searchText fills a slot, keeps the reader’s words to 80 characters and t
   const guard = searchText('search.alias.guard', { generic, brand: 'C'.repeat(150) });
   assert.ok([...guard].length <= SEARCH_TEXT_MAX['search.alias.guard'], guard);
   // Every slot, filled with long but likely values, keeps its cap.
-  const values = { brand: 'ABACAVIR-LAMIVUDINE-ZIDOVUDINE', generic: 'abacavir sulfate, lamivudine and zidovudine or abacavir sulfate and lamivudine', alias_source: ALIAS_SOURCES.orange_book, alias_date: FDA_DATE, name: 'LIDOCAINE HYDROCHLORIDE AND EPINEPHRINE BITARTRATE', nadac_asof: NADAC_DATE, mfp_year: '2027', suggestion: 'METFORMIN HCL ER 500 MG OSMOTIC TABLET', query: 'q'.repeat(10) };
+  const values = { brand: 'ABACAVIR-LAMIVUDINE-ZIDOVUDINE', generic: 'abacavir sulfate, lamivudine and zidovudine or abacavir sulfate and lamivudine', alias_source: ALIAS_SOURCES.orange_book, alias_date: FDA_DATE, name: 'LIDOCAINE HYDROCHLORIDE AND EPINEPHRINE BITARTRATE', nadac_asof: NADAC_DATE, mfp_year: '2027', suggestion: 'METFORMIN HCL ER 500 MG OSMOTIC TABLET', query: 'q'.repeat(10), pd_year: '2024', amount: '$20,774,929,225.00', state: 'filed', file: 'DSD_PTD_RY26_P04_V10_DY24_BGM.csv', pd_asof: '2026-06-25' };
   for (const key of Object.keys(SEARCH_TEXT)) {
     const text = searchText(key, values);
     assert.ok([...text].length <= SEARCH_TEXT_MAX[key], `${key}: ${[...text].length} > ${SEARCH_TEXT_MAX[key]}: ${text}`);
@@ -952,8 +957,14 @@ test('the search lines are the wording spec’s, with its caps, and use no banne
     'search.no_match': 'No drug matches “{query}”. Check the spelling, or type the package code (NDC) on your label.',
     'search.partial': 'No drug is named “{query}”. These names contain it, so check the spelling.',
     'search.hint': 'Type a drug name, brand or generic, or the 10- or 11-digit NDC printed on the package.',
+    // Stage 4, N7 (decision 92): what Part D spent under the name, on the screen for a name NADAC does not have.
+    'search.total': "Medicare Part D total cost in {pd_year}, under the name {name}: {amount} ({state}). Medicare's price is not your price.",
+    // Decision 99: every claim of the year, not the cost of one fill; and CMS's outlier flag, where set.
+    'search.total.note': 'All strengths and forms under the name {name}, every claim in {pd_year}. It is not the cost of any one fill. Gross, before rebates. Includes what patients paid.',
+    'search.total.outlier': 'CMS flags its {pd_year} average per unit under this name as an outlier. The claims behind that average are in this total.',
+    'search.total.source': 'CMS Medicare Part D Spending by Drug, {file}, data year {pd_year}, published {pd_asof}.',
   });
-  assert.deepEqual(SEARCH_TEXT_MAX, { 'search.alias': 160, 'search.alias.guard': 140, 'search.alias.source': 80, 'search.absent': 160, 'search.absent.scope': 140, 'search.absent.report': 60, 'search.mfp_no_nadac': 140, 'search.suggest.different': 80, 'search.suggest.close': 80, 'search.no_match': 140, 'search.partial': 100, 'search.hint': 140 });
+  assert.deepEqual(SEARCH_TEXT_MAX, { 'search.alias': 160, 'search.alias.guard': 140, 'search.alias.source': 80, 'search.absent': 160, 'search.absent.scope': 140, 'search.absent.report': 60, 'search.mfp_no_nadac': 140, 'search.suggest.different': 80, 'search.suggest.close': 80, 'search.no_match': 140, 'search.partial': 100, 'search.hint': 140, 'search.total': 160, 'search.total.note': 200, 'search.total.outlier': 160, 'search.total.source': 160 });
   assert.deepEqual(ALIAS_SOURCES, { fda_ndc: "FDA's NDC Directory", orange_book: "FDA's Orange Book" });
   for (const text of [...Object.values(SEARCH_TEXT), ...Object.values(ALIAS_SOURCES)]) assert.deepEqual(banned(text), [], text);
   // And every line the screens above produce.
@@ -1082,12 +1093,20 @@ test('real data: names NADAC does not have say so (D12), and are never another m
     assert.equal(s.lines[0].text, `${known.name} is not in the NADAC file of ${realDoc.sources.nadac.as_of_date}, under its own name or its generic's, so we have no average invoice price for it.`);
     assert.ok(s.suggestions.every((x) => x.kind === 'different'), `${q}: ${JSON.stringify(s.suggestions)}`);
     assert.ok(s.lines.at(-1).href.includes('template=missing-drug.yml'), q);
+    // N7 (decision 92): a total only under the brand's own name, exactly as CMS files it.
+    const total = s.lines.find((l) => l.key === 'search.total');
+    if (total) {
+      assert.ok(s.total && Object.hasOwn(realDoc.part_d_totals, s.total.key), q);
+      assert.equal(s.total.key.toUpperCase(), known.name.toUpperCase(), `${q}: the total is under the name typed`);
+      assert.ok(total.text.endsWith("Medicare's price is not your price."), total.text);
+    }
   }
   // IMBRUVICA has a negotiated price in force on 2026-11-08 (doc.mfp_without_nadac).
   const imb = Object.values(realDoc.mfp_without_nadac || {}).find((e) => /IMBRUVICA/.test(e.selected_drug));
   if (imb && !ownName(idx, 'imbruvica') && imb.prices.some((p) => p.unit_price && p.effective_date <= '2026-11-08' && (!p.end_date || p.end_date >= '2026-11-08'))) {
     const s = realScreen(idx, 'imbruvica');
-    assert.deepEqual(keys(s), ['search.absent', 'search.mfp_no_nadac', 'search.absent.scope', 'search.absent.report']);
+    const total = s.total ? ['search.total', 'search.total.note', 'search.total.source'] : [];
+    assert.deepEqual(keys(s), ['search.absent', 'search.mfp_no_nadac', ...total, 'search.absent.scope', 'search.absent.report']);
     assert.equal(s.lines[1].text, 'IMBRUVICA has a Medicare negotiated price for 2026, but the NADAC file has no average invoice price to set beside it.');
   } else t.diagnostic('IMBRUVICA: no negotiated price in force on 2026-11-08 in this data, or NADAC has it');
 });

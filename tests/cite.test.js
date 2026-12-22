@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { readData } from '../tools/site.mjs';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext } from '../src/core/rules.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, multipleNumber } from '../src/core/rules.js';
 import { citeNumber, asofView, bibtexEscape, bibtexKey, queryValue, nadacQueryUrl, fdaNdcUrl, partDRowUrl, datedLink, CANNOT_KEYS } from '../src/core/cite.js';
 import { nadacFileDate } from '../src/core/counter.js';
 import { say, SLOTS, EXTREME_HEADLINE, NOT_YOUR_PRICE } from '../src/core/words.js';
@@ -137,7 +137,7 @@ test('the check links: built from checked parts only, with every value encoded',
   assert.throws(() => partDRowUrl(PARTD_API_DATASETS[2024], '', 'x'), /brand and a generic/);
 });
 
-test('the dataset ids: the data year’s Part D API id is the one the spot checks were verified through; NADAC’s year is the data’s', () => {
+test('the dataset ids: the data year’s Part D API id is the one the spot checks were verified through; NADAC’s year is the data’s', (t) => {
   const year = String(doc.sources.partd.data_year);
   const id = PARTD_API_DATASETS[year];
   assert.match(id || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, `PARTD_API_DATASETS has data year ${year}: add it from tools/reverify_spotchecks.py's catalog lookup`);
@@ -146,7 +146,13 @@ test('the dataset ids: the data year’s Part D API id is the one the spot check
   assert.ok(via.length >= 3, 'Part D spot checks read through the data API');
   for (const v of via) assert.ok(v.includes(`/dataset/${id}/data`), v);
   const nadacId = /\/dataset\/([0-9a-f-]{36})$/.exec(doc.sources.nadac.source_url)[1];
-  assert.equal(NADAC_DATASETS[doc.sources.nadac.as_of_date.slice(0, 4)], nadacId, 'the data’s NADAC year is in NADAC_DATASETS');
+  // The fetcher finds each year's file by its title, and citeNumber() takes the held year's id from
+  // the record itself, so a new year's file needs no edit here: only its dated links do, once the
+  // next year's file replaces it (decision 99).
+  const heldYear = doc.sources.nadac.as_of_date.slice(0, 4);
+  if (Object.hasOwn(NADAC_DATASETS, heldYear)) assert.equal(NADAC_DATASETS[heldYear], nadacId, `NADAC_DATASETS has the data's ${heldYear} file`);
+  else t.diagnostic(`NADAC_DATASETS (src/core/sources.js) has no ${heldYear} yet: add '${heldYear}': '${nadacId}' before the ${Number(heldYear) + 1} file replaces it`);
+  assert.ok(Object.keys(NADAC_DATASETS).every((y) => y <= heldYear || y === String(Number(heldYear) + 1)), 'no year far ahead of the data');
   for (const [y, v] of Object.entries(NADAC_DATASETS)) assert.match(`${y} ${v}`, /^20\d\d [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 });
 
@@ -158,12 +164,17 @@ test('ARIPIPRAZOLE 10 MG TABLET × 30: a state and a date in every sentence, the
   const s = card(byName.get(NAME), 30);
   const c = citeNumber(s, { build_id: BUILD, page_url: `${SITE_URL}drug/aripiprazole-10-mg-tablet/` });
   const asOf = nadacFileDate(s);
-  const [nadac, medicare, compare] = c.quote.lines;
-  assert.deepEqual(c.quote.lines.map((l) => l.key), ['cite.quote.nadac', 'cite.quote.partd', 'cite.quote.compare']);
+  const [nadac, medicare, compare, sameYear] = c.quote.lines;
+  // N5 (decision 95): the card shows the same-year multiple under its own, so the quote carries it too.
+  assert.deepEqual(c.quote.lines.map((l) => l.key), ['cite.quote.nadac', 'cite.quote.partd', 'cite.quote.compare', 'cite.quote.same_year']);
+  assert.ok(sameYear.text.includes(`${multipleNumber(s.same_year.record.value)} times NADAC in NADAC's file of ${s.same_year.mid_week}`), sameYear.text);
+  assert.ok(sameYear.text.endsWith(NOT_YOUR_PRICE), sameYear.text);
+  assert.doesNotMatch(sameYear.text, /×/);
   assert.ok(nadac.text.startsWith(`The average invoice price (NADAC) of ${NAME} is `), nadac.text);
   assert.ok(nadac.text.includes(`for 30 tablets (${s.pack.min.state}; CMS NADAC file of ${asOf}, effective ${s.nadac.min.effective_date}).`), nadac.text);
   const year = s.reference.range.min.period.slice(0, 4);
   assert.ok(medicare.text.includes(`in ${year}, one average over every strength and form`), medicare.text);
+  assert.ok(sameYear.text.startsWith(`In the same year, ${year}, `), sameYear.text);
   assert.ok(medicare.text.includes(`(${s.reference.range.min.state}; CMS Part D Spending by Drug, published ${s.reference.range.min.as_of_date})`), medicare.text);
   assert.ok(medicare.text.endsWith(NOT_YOUR_PRICE));
   assert.equal(s.compare.form, 'plain');
@@ -207,7 +218,10 @@ test('ELIQUIS 5 MG TABLET × 60: the negotiated price with its year, "Not compar
   const m = c.checks.find((x) => x.kind === 'mfp');
   assert.ok(m, 'the negotiated price file’s page');
   assert.equal(m.href, doc.sources.mfp.source_url);
-  assert.match(m.says, /^In the ZIP file's CSV, find NDC-9 00003-0894 with MFP Effective Date 1\/1\/2026: NDC-9 MFP per Unit Price \$4\.145072\. /);
+  // The price in force on the data's day: 2026's ($4.145072) through 2026-12-31, then 2027's.
+  const [y, mo, da] = rec.effective_date.split('-').map(Number);
+  assert.ok(m.says.startsWith(`In the ZIP file's CSV, find NDC-9 00003-0894 with MFP Effective Date ${mo}/${da}/${y}: NDC-9 MFP per Unit Price $${rec.value.toFixed(6)}. `), m.says);
+  if (OPTS.date <= '2026-12-31') assert.deepEqual([rec.effective_date, rec.value], ['2026-01-01', 4.145072]);
   for (const x of c.checks) checkLink(x, s);
 });
 
@@ -259,7 +273,7 @@ test('a product whose name carries TeX specials: the title is escaped, the dated
 // ---------------------------------------------------------------- every product
 
 test('every product: a state and a date, no multiple the card does not show, the honesty line, no banned phrase, links well-formed', () => {
-  const seen = { plain: 0, extreme: 0, mfp: 0, name_wide: 0, partb: 0, links: 0, placeholder: 0 };
+  const seen = { plain: 0, extreme: 0, mfp: 0, name_wide: 0, partb: 0, links: 0, placeholder: 0, fill: 0, same_year: 0, extreme_same_year: 0 };
   for (const p of REAL) {
     const s = card(p);
     const c = citeNumber(s, { build_id: BUILD });
@@ -267,7 +281,27 @@ test('every product: a state and a date, no multiple the card does not show, the
     assert.match(first, /\((filed|published|derived|estimated); CMS NADAC file of 20\d\d-\d\d-\d\d, effective 20\d\d-\d\d-\d\d/, `${p.name}: ${first}`);
     const form = s.compare.form;
     if (form === 'plain') seen.plain += 1;
-    if (form !== 'plain') assert.doesNotMatch(c.quote.text + c.can.map((l) => l.text).join(' '), MULTIPLE, `${p.name} (${form}): no multiple`);
+    // N5 (decision 95): the same-year multiple is quoted where the card shows it (plain and
+    // time_gap), as the card's own number; any other multiple outside the plain form is not shown.
+    // On the extreme form it is not quoted: the sentence before says OpenBill gives no multiple to
+    // cite, and the same doubt about units holds for it (decision 99).
+    const sameLines = c.quote.lines.filter((l) => l.key === 'cite.quote.same_year');
+    if (s.same_year && !s.same_year.missing && form === 'extreme') {
+      seen.extreme_same_year += 1;
+      assert.equal(sameLines.length, 0, `${p.name}: no same-year line on an extreme card's quote`);
+      assert.doesNotMatch(c.quote.text, MULTIPLE, `${p.name}: "gives no multiple" and none after it`);
+      assert.ok(!c.quote.lines.some((l) => l.key.startsWith('cite.quote.same_year')), p.name);
+    } else if (s.same_year && !s.same_year.missing) {
+      seen.same_year += 1;
+      assert.ok(['plain', 'time_gap'].includes(form), `${p.name}: same year on ${form}`);
+      assert.equal(sameLines.length, 1, `${p.name}: one same-year line`);
+      assert.ok(sameLines[0].text.includes(`${multipleNumber(s.same_year.record.value)} times NADAC`), `${p.name}: the card's same-year multiple`);
+      assert.ok(sameLines[0].text.endsWith(NOT_YOUR_PRICE), `${p.name}: Medicare's price is not your price.`);
+    } else assert.equal(sameLines.length, 0, `${p.name}: no same-year line when the card shows none`);
+    if (form !== 'plain') {
+      const rest = c.quote.lines.filter((l) => l.key !== 'cite.quote.same_year').map((l) => l.text).join(' ');
+      assert.doesNotMatch(rest + c.can.map((l) => l.text).join(' '), MULTIPLE, `${p.name} (${form}): no multiple`);
+    }
     if (form === 'extreme') {
       seen.extreme += 1;
       assert.ok(c.quote.text.includes(`${EXTREME_HEADLINE}.`), `${p.name}: the extreme headline`);
@@ -289,8 +323,18 @@ test('every product: a state and a date, no multiple the card does not show, the
       seen.placeholder += 1;
       assert.doesNotMatch(c.link.url, /[&]qty=/, `${p.name}: a placeholder quantity stays out of the dated link`);
     }
-    // F4 is never quoted as a figure, and never a multiple.
-    assert.doesNotMatch(c.quote.text, /Medicaid/, `${p.name}: the estimate is not quoted`);
+    // Medicaid's average fill (decision 94) is not the reader's amount either: no total for it is
+    // quoted, it stays out of the link, and the quote says why it compares nothing.
+    if (s.quantity.start === 'fill') {
+      seen.fill += 1;
+      assert.doesNotMatch(c.link.url, /[&]qty=/, `${p.name}: the fill stays out of the dated link`);
+      assert.ok(form !== 'plain' && form !== 'extreme', `${p.name}: ${form}, never a multiple at the fill`);
+      if (form === 'fill') assert.ok(c.quote.text.includes(say('qty.fill.held')), `${p.name}: why it is not compared`);
+      assert.doesNotMatch(c.quote.lines[0].text, / for \d/, `${p.name}: no total at the fill`);
+    }
+    // F4 is never quoted as a figure, and never a multiple. (The one sentence about the fill above
+    // names Medicaid too; it is not the estimate.)
+    assert.doesNotMatch(c.quote.text.split(say('qty.fill.held')).join(''), /Medicaid/, `${p.name}: the estimate is not quoted`);
     assert.deepEqual(bannedIn(allText(c)), [], p.name);
     assert.ok(balanced(c.bibtex), `${p.name}: ${c.bibtex}`);
     assert.doesNotMatch(c.link.url, /paid=/);
@@ -391,9 +435,16 @@ test('a negotiated price the file ends: "You can say" gives its last day, so the
     } else assert.equal(can.key, 'cite.can.mfp', p.name);
     assert.ok(can.text.endsWith(NOT_YOUR_PRICE), p.name);
   }
-  assert.ok(through > 0, `${through} negotiated prices with an end date`);
+  const inForce = (x) => x.effective_date <= OPTS.date && x.end_date && x.end_date >= OPTS.date;
+  const some = REAL.some((p) => p.rows.some((r) => r.mfp && r.mfp.prices.some((x) => x.unit_price && inForce(x))));
+  if (some) assert.ok(through > 0, `${through} negotiated prices with an end date`);
   const NAME = 'ENTRESTO 24 MG-26 MG TABLET';
   if (!stillHere(t, NAME)) return;
+  if (OPTS.date > '2026-12-31') {
+    t.diagnostic(`${NAME}'s last negotiated price ended on 2026-12-31, before this data's day (${OPTS.date})`);
+    assert.notEqual(card(byName.get(NAME), undefined).reference.kind, 'mfp', 'a price that ended is not in force');
+    return;
+  }
   const s = card(byName.get(NAME), undefined);
   assert.equal(s.mfp.ends, true, `${NAME} leaves the program after this price`);
   const can = citeNumber(s).can.find((l) => l.key.startsWith('cite.can.mfp'));

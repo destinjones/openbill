@@ -15,6 +15,10 @@ fixes that go with them, and the owner's calls, each a default the owner may cha
 
 ## 1. NADAC from the yearly cumulative CSV, newest As of Date only
 
+*Amended by [decision 95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5): every weekly file of the year is kept per row
+(`nadac_history.weekly`), and NADAC's yearly file of Part D's data year is read too, at its first
+weekly file on or after 1 July.*
+
 **Context.** data.medicaid.gov publishes one NADAC dataset per calendar year. Its CSV stacks
 every weekly file of that year, told apart by the "As of Date" column. The 2026 file
 retrieved on 2026-10-17 is 107 MB and holds 41 weekly files.
@@ -135,6 +139,9 @@ reason on the record says so.
 *Superseded in part by
 [decision 16](#16-schema-v3-part-d-and-part-b-figures-in-tables-keyed-the-way-cms-keys-them):
 `part_d.match` is gone. Later join rules are in decisions 22, 24 and 30.*
+
+*Amended by [decision 92](#92-owner-call-what-part-d-spent-under-a-name-n7): one figure, Part D's
+total under a name, is shown for the name, never for a product.*
 
 **Context.** Part D Spending by Drug has no NDCs. NADAC descriptions are not the names Part D
 uses: "METFORMIN HCL 500 MG TABLET" against brand and generic names with no strength or form.
@@ -467,6 +474,8 @@ were correct. Identity stays the FDA NDC Directory alone (decision 14). The meas
 
 *Amended by [decision 63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01) and [decision 64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02): a start of 1 for lack of a package size is a placeholder that shows no multiple, estimate or paid difference; a product whose FDA-listed packages all hold one count under 30 starts at that count.*
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): a start of 1 that is a placeholder gives way to Medicaid's average fill for the product where one is known.*
+
 **Context.** A pack total needs a quantity before the reader types one. NADAC prices a drug per
 EA (a tablet, capsule or other single unit), per ML or per GM. For a liquid, a cream or a pen,
 1 mL or 1 g is rarely what anyone is given, and a guessed amount would be a number without a
@@ -577,6 +586,9 @@ the script no longer fails to parse below Safari 16.4, and the message links the
 with their own Huffman codes (`deflateRaw`), the packed JSON is `openbill.pack/3` with one chunk of
 items a line, and the page reads the block as it arrives where it can. The inflated text still
 unpacks to exactly `data/drugs.json`, and nothing is used before its length and sha256 check out.*
+*Amended by [decision 95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5): the page's data does not carry the rows'
+`nadac_same_year` or weekly NADAC values, only each product's same-year and since-January results,
+which rebuild the same records.*
 
 **Context.** Decision 6 inlined the JSON text of `packDrugs(doc)` in the page. That text is 6.5
 MB (6,502,204 bytes for the first build, 6,515,285 for the rebuilt data), which is a lot to put
@@ -1032,6 +1044,8 @@ recorded here.
 
 *Amended by [decision 52](#52-drug-pages-link-the-explanations-they-share-and-add-their-own-comparisons): a drug page carries a `FAQPage` only when it has questions the rest of the page does not already answer.*
 
+*Amended by [decision 97](#97-static-pages-discovery-titles-structured-data-and-dates-fx-17): schema.org's `Drug` has no `cost` property, so the `DrugCost` entries hang from the page: the graph leads with a `WebPage` whose `mainEntity` is the `Drug` and whose `mentions` are the `DrugCost` entries. Each entry's `costOrigin` names its file and the date it was retrieved, and its `costCategory` is a schema.org URL. The `FAQPage` stays (owner call).*
+
 **Context.** Structured data on the drug pages helps search engines read the numbers.
 schema.org's `Offer` and `PriceSpecification` describe something for sale at a price.
 
@@ -1075,6 +1089,8 @@ other. Classes are FDA's labels for what a drug does. They are not advice about 
 one drug for another, and no page may present them that way.
 
 ## 44. No robots.txt for a project site; the sitemap is submitted instead
+
+*Amended by [decision 97](#97-static-pages-discovery-titles-structured-data-and-dates-fx-17): the generator writes `robots.txt` when the site sits at the root of its host, and `node tools/site.mjs --robots` prints the one the host's owner may publish for this project site. Search engines' verification files are written from `VERIFICATION` in `src/build/discovery.js` when the owner gives tokens.*
 
 **Context.** The site is a GitHub Pages project site at `destinjones.github.io/openbill/`.
 Crawlers read `robots.txt` only at the root of a host, here `destinjones.github.io/robots.txt`,
@@ -1203,6 +1219,8 @@ the brief's house-rule sentences at all.
 
 *Amended by [decision 63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01) and [decision 64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02): a start of 1 with no package size is a placeholder; an oral solid whose FDA-listed packages all hold one count under 30 starts at that count, before 30, 60 and 90.*
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): a product priced per EA that is not an oral solid starts at Medicaid's average fill where one is known, not at 1; an oral solid keeps 30 and shows the fill on a line of its own.*
+
 **Context.** [Decision 23](#23-starting-quantity-30-per-ea-one-package-per-ml-or-gm-when-fda-agrees-else-1)
 started every product priced per EA at 30, a month of a once-a-day tablet. NADAC prices kits,
 pens, syringes, vials, patches, inhalers and suppositories per EA too, so a kit opened at
@@ -1281,6 +1299,8 @@ again, as decision 41 first had them.
 ## 49. Starting quantity: case packs, tablets and films under the tongue, FDA listing outliers
 
 *Amended by [decision 63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01) and [decision 64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02): the wholesale-pack and outlier rules stand; a start that rests on none of them is a placeholder, and an FDA count under 30 comes first.*
+
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): the wholesale-pack and outlier rules stand; a placeholder start gives way to Medicaid's average fill where one is known.*
 
 **Context.** Three cases in [decision 48](#48-starting-quantity-by-dosage-form-preview-images-stay-png)'s
 starting quantities, in the 2026-10-14 build, went back to the owner:
@@ -2242,6 +2262,8 @@ shared. Labels cannot drift between the card, the drug pages and the press kit.
 
 ## 63. A placeholder quantity shows no multiple, no estimate and no paid difference (FX-01)
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): a placeholder whose product has Medicaid's average fill starts at the fill instead, held in the same way (no multiple, no estimate, no paid difference) until the reader taps or types an amount.*
+
 **Context.** A product with nothing to say how much one package holds started at 1 (decision 23), and
 the card then computed a paid multiple and an estimate against that 1 and called it "this pack": a
 reader who typed $400 for an inhaler saw 128 times where the real 60 doses give about 2 times.
@@ -2265,6 +2287,8 @@ r/pharmacy review raised the multiples; the audit found these.
 a total waits for their amount.
 
 ## 64. A product starts at FDA's package count when it is under 30 (FX-02)
+
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): an oral solid that starts at FDA's count also shows Medicaid's average fill on a line; the fill never changes its start.*
 
 **Context.** Oral solids started at 30 even when FDA lists a package of 1, 4 or 20, so a one-dose
 antiviral opened at 30 doses and its paid comparison read 97% less.
@@ -2485,6 +2509,9 @@ decision and a site rebuild.
 
 ## 75. A drug name with no row in Part D's file does not say why CMS left it out
 
+*Amended by [decision 91](#91-part-d-names-cms-cut-at-30-characters): a name CMS cut at 30
+characters is now matched; the line's words stay.*
+
 **Context.** `reason.partd.no_row` said Part D's file has no row under the name and that the file
 leaves out over-the-counter drugs and drugs with fewer than 11 claims. The stage 2 review (claims
 F-B) found 17 products where CMS does have a row, filed under a name CMS cut at 30 characters
@@ -2551,6 +2578,9 @@ Credit: the stage 2 review.
 slot's comment names its facts. A change to the spec that covers these cases replaces this table.
 
 ## 78. Owner call: a load budget for the page
+
+*Amended by [decision 93](#93-owner-call-the-pages-gzip-budget-after-n7): the gzip budget is
+1,122,932 bytes, plus 5%; the phone bounds are unchanged.*
 
 *Amended by [decision 81](#81-the-final-stage-2-review-a-negotiated-price-starts-at-the-readers-midnight): WebKit reads the block as it arrives too, in these checks; the fallback tests run in every engine that does, and CI also checks the sha256 comparison and the slices.*
 
@@ -3108,6 +3138,8 @@ the data it is given.
 
 *Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): the insurance line is right under the ladder's rows too; an amount at a range's end is "the same, to the cent, as" that end; `paidLadder()` has no `qtyState`, and methodology.html's example is built with it.*
 
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): at Medicaid's average fill the paid difference and the ladder are held, as on a placeholder.*
+
 **Context.** The card's field "What were you charged?" gave one sentence: the reader's amount as a
 dollar difference from the average invoice price (NADAC) for the same quantity ([decision
 69](#69-the-owners-calls-in-stage-2-the-defaults-and-their-alternatives), call 6). It did not show
@@ -3271,6 +3303,8 @@ section, also in the drug pages' `LINKED_ANCHORS`.
 ## 86. Every card's first screen, after the sweep (F-C); FX-12's last items
 
 *Amended by [decision 89](#89-the-final-stage-3-review-what-each-screen-and-sheet-says-and-where): a link to another strength carries the quantity only, never the amount (owner call 3), and the WebKit sweep finishes: WebKit blocks a page's navigations after the 200th, so the sweep opens a fresh page every 150 cards.*
+
+*Amended by [decision 94](#94-owner-call-medicaids-average-fill-n4): the sweep holds with the fill cards, whose two totals are set smaller and whose brand's generic is per unit until the reader sets the amount; the do-not-switch line leaves the row on TRUVADA 200 MG-300 MG TABLET alone.*
 
 **Context.** The stage 2 behaviour review (F-C) found two problems at 360×780. "Medicare's price is
 not your price." ended below the first screen on GLUCAGON 1 MG EMERGENCY KIT. How the two compare
@@ -4022,3 +4056,1310 @@ generic)` loses its fourth argument. `rules.js` exports `unitWordFor()`, `unitRa
 `app.setNext` and `app.listEnterWaiting`. `tools/fold_sweep.mjs` takes `--suffix` and opens a fresh
 page every 150 cards. The drug pages' `PAGES_REWRITTEN` stays 2026-12-03. Firefox is not run on
 this Windows machine; CI runs it on Linux.
+
+## 90. Stage 3's open issues, and a copy of the page for offline use
+
+**Context.** Stage 3 ended with three open issues. (1) A link with `&ndc=` put its "Your NDC" note
+above the figures, which pushed "Medicare's price is not your price." to 805 px on the showcase at
+360×780. (2) In My list, a 1 typed for a product whose card starts at a stand-in amount still read
+as the stand-in. (3) `placeGenericAsk()` ran only when a card was drawn, so turning a phone kept
+the place chosen for the old width. The audit plan's FX-14 (a slow first load and missing failure
+states) listed fourteen findings. Each was checked against the code on da89001 before any change:
+all but J21 had already been fixed, as the table below says. J21 asked for a web app manifest and a
+service worker on the website only. Each change a reader sees has a test that fails on da89001 and
+passes now.
+
+**Decision.**
+
+*"Your NDC" after the figures.* A card opened with `&ndc=` (from the panel's NDC list, a search by
+NDC, or a shared link) says which package the link named, or that it is not a package of this drug.
+That note sat above the figures, as the dated link's note did until decision 89 moved it. It now
+comes right after the figures, before the dated link's note. Its words do not change. `tools/fold_sweep.mjs --ndc`
+opens every card with its own first NDC, and `--ndc=foreign` with another product's, so the note
+is on all 5,950 cards. On da89001 the note pushed the first screen's figures down on most cards:
+
+| Sweep, 360×780 (5,950 cards) | First figure below | Medicare below | Not-your-price below (lowest) | Comparison below |
+|---|---|---|---|---|
+| da89001, its own `&ndc=` | 1 | 1,070 | 3,121 (1,134 px) | 5,910 |
+| da89001, another product's `&ndc=` | 2 | 47 | 133 (1,064 px) | 3,759 |
+| Now, no `&ndc=` | 0 | 0 | 0 (777 px) | 1,425 |
+| Now, its own `&ndc=` | 0 | 0 | 0 (777 px) | 1,425 |
+| Now, another product's `&ndc=` | 0 | 0 | 0 (777 px) | 1,425 |
+| Now, WebKit, its own `&ndc=` | 0 | 0 | 0 (778 px) | 1,425 |
+
+No card was left unshown or scrolled sideways in any sweep. On the showcase with its own NDC the
+not-your-price line ends at 593 px (805 before), the same as with no `&ndc=`.
+
+*An amount on My list is the reader's own.* Decision 89 leaves a stand-in amount out of the list's
+sum and labels it on paper. The list decided "stand-in" by comparing the row's amount with the
+product's starting amount, so it could not tell a 1 the reader typed for their one inhaler from the
+card's stand-in 1. Now an amount in a row means the reader gave it: typed in the row, or kept in
+the link. Such an amount, 1 included, is added to the sum, and no stand-in words are printed beside it.
+Only a row with no amount is a stand-in. So whatever puts a stand-in on a list writes no amount:
+the card's "Add to my list" on a card at its stand-in start, a drug page's `#add=` link (`addHash()`)
+and the drug page's printed sheet. Emptying the row's box gives the stand-in back. A row's link to
+its card carries "set", as "Other strengths" does (decision 89). So the card opened from a row
+with 1 keeps 1 as the reader's amount and shows its figures, where a stand-in start holds them
+back. `listView()` asks `summarize(product, qty, own)` with that flag. A list link from stage 3
+that holds `NAME*1` for a stand-in product now reads as the reader's 1 (owner call 1). The drug pages'
+`PAGES_REWRITTEN` stays 2026-12-03: what they say is unchanged. Only the "Add to my list" link on the
+1,170 stand-in pages loses its `&qty=1`.
+
+*The do-not-switch line when the screen turns.* `watchAskPlace()` runs `placeGenericAsk()` again
+when the window's width changes, and when the orientation changes. A change of height alone does not
+move it: a phone's toolbar sliding away, or its keyboard opening, changes only the height. Then the
+line would jump while the reader scrolls or types. Turning a phone fires both events. The second
+finds the size the line was placed for and does nothing, so the line moves at most once per turn.
+The rule is decision 89's: the line is in the row unless that pushes the not-your-price line below
+the first screen and moving it to the notes brings that line back. The browser test turns SPIRIVA
+HANDIHALER 18 MCG CAP between 1280×800, 360×780 and 780×360, and changes the height alone. The line
+is placed for each size, and moves once per change of size. In Chromium the page records no layout
+shift that the resize did not cause.
+
+*A copy of the page for offline use, on the website only (J21).* Once the card is ready, at the
+browser's next idle moment (5 s at most), the page registers `sw.js` (`keepForOffline()`). Then it
+names `manifest.webmanifest` with a `<link rel="manifest">`. It does this only where the page is
+not a file, the context is secure (https, or a server on this machine) and the browser has service
+workers. From `file://` it registers nothing, names no manifest and asks for nothing. The browser
+test checks that, and that the page asks for `sw.js` once, after it is ready.
+
+`sw.js` (`src/site/sw.js`, copied as it is by `tools/site.mjs`) is network-first for a navigation to
+the page's three addresses: the site's root, `index.html` and `openbill.html`.
+- With a network, the reader gets what the website serves, every time, and the worker keeps that copy
+  in place of the last. So a new deploy is picked up on the next visit, and the worker needs no
+  version of its own.
+- With no network, the worker gives back the copy it kept. The copy is a whole build, so it shows its
+  own NADAC file date and build id, as a saved copy does. With no copy, the browser shows its own
+  offline page, as it would with no worker.
+- A 404, a 500, a redirect or another site's answer is passed on and never kept.
+- It keeps one copy, under one key, in one cache (`openbill-page-1`). On install, it fetches the page
+  the reader has open (without the part after `#`, which never leaves the browser), so the first
+  visit is already kept. On activate, it drops any older `openbill-` cache and takes the open page.
+- It answers nothing else. The drug pages, `methodology.html`, `data/drugs.json`, the stylesheet and
+  the fonts go to the network as they would with no worker. Where the browser has static routes
+  (Chrome), install sends those folders straight to the network, so the worker is not even started
+  for them.
+- The page registers it with `updateViaCache: 'none'`, so the browser checks `sw.js` itself against
+  the website, not its HTTP cache.
+
+The manifest gives the page's name, its description (`app.meta`, with "Medicare's price is not your
+price."), `start_url` and `scope` of `./`, `display: "browser"` and the light scheme's paper as its
+colours. It has no icons (owner calls 4 and 5).
+
+`openbill.html`'s CSP adds `worker-src 'self'; manifest-src 'self'`: the website's own files and
+nothing else. Every other directive is as before, `methodology.html`'s CSP is unchanged, and no page
+has `unsafe-inline`. `tests/build.test.js` pins the directives page by page, and `SECURITY.md` gives
+both strings. The deploy refuses a site without `sw.js` or `manifest.webmanifest`, which the page
+asks for. The README's "Run it" says what the browser keeps.
+`method.list.parts` said "OpenBill keeps no account and stores nothing in the browser", which a copy
+of the page would make false. It now says "stores nothing you type in the browser".
+
+`tests/offline.test.js` runs `sw.js` in a stand-in worker scope. `tests/browser/offline.spec.js` serves the
+site's root files from a local server. After one visit, it drops every connection and opens the page,
+by each of its three addresses and in a new tab, and searches and opens a card. Then it comes back
+online with a new build id, and checks that the next visit shows the new build and that the copy is
+then the new build.
+
+*FX-14, checked against da89001.*
+
+| Finding | What it found | Already fixed by | Its test |
+|---|---|---|---|
+| A5, J22 | The search box was disabled until the data unpacked, up to 33 s on a slow phone, and text typed meanwhile was lost | Decision 53: the box is live from the start, "Search starts when the data loads" is its placeholder, and early text runs when the index is ready; an early Enter acts then (decisions 54, 56) | `openbill.spec.js`: "typing before the page has loaded keeps the text, and shows results when it has"; "Enter pressed while the data is unpacking opens an exact name once it has" |
+| A4 | `setOwn()` defined every key as a property, which made unpacking slow | Decision 53: `setOwn()` assigns directly except for `__proto__` (`src/core/pack.js`), and `start()` yields between its stages | `pack.test.js`: a `__proto__` key is kept as data; the load budget (decision 78) |
+| A8, SITE-05 | The card's arrival moved the page by a CLS of 0.63 | Decision 53: `.card-pending` reserves the card's height; CLS 0 since (decision 78's table) | `openbill.spec.js`: "the card arriving does not move the page: layout shift under 0.1, at 6× CPU on slow 4G"; `load.spec.js` |
+| A3, SITE-15, A6 | With no script, or when the data failed, the page linked a relative A–Z page, kept dead controls and showed the engine's text | Decision 53: absolute links to the website's A–Z index, search and Try hidden, `PlainError` for a reader's sentence | `openbill.spec.js`: "with JavaScript off: a heading, a plain sentence and the plain pages, with no dead controls"; "when the data cannot load: a plain sentence, announced, no dead controls, and a way to the plain pages"; `money.test.js`: "an engine error while reading a quantity becomes a plain sentence" |
+| A2 | A lookbehind in `report.js` stopped the script from parsing in Safari below 16.4 | Decision 53: `report.js` uses the replacement FX-14 gives; `bundle()` and the page check refuse `(?<=` and `(?<!` | `build.test.js`: "the bundle refuses a regular expression lookbehind" |
+| A15 | The closed panel was rewritten on every change | Decision 53: the panel is built when it opens, and kept current only while open | `openbill.spec.js`: "the panel is built when it opens, kept current while open, and left alone while closed" |
+| A16 | The stamp reloaded the 1.8 MB page | Decision 53: the stamp is `#` on the page itself (`stampHtml()`) | `build.test.js`: "the stamp stays on the page from the page, and goes to it from anywhere else"; `openbill.spec.js`: "the stamp returns to the default card without loading the page again" |
+| A20 | A saved copy had 11 relative links to files not beside it | Decision 53: from `file:`, links to `methodology.html` and `data/` go to the website | `openbill.spec.js`: "a saved copy, alone in a folder, has no link that needs a file beside it" |
+| A23 | Blocks with their own Huffman codes would save about 188 KB | Decision 78: `deflateRaw()` in `build.js` | `pack.test.js` and `build.test.js` |
+| J21 | No manifest and no service worker | This decision | `offline.test.js`, `offline.spec.js` |
+
+*The load budget (decision 78).* Measured on this commit's `openbill.html` and da89001's, from a
+local server that gzips like GitHub Pages, in Playwright's Chromium, median of 5, in the same run:
+
+| | Bound | da89001 | Now |
+|---|---|---|---|
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,433 ms | 7,434 ms |
+| Phone: longest task | 600 ms | 275 ms | 279 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| `openbill.html` gzipped (level 9) | 1,120,660 B | 1,103,324 B | 1,104,059 B |
+
+The changes add 735 bytes gzipped (2,110 before gzip), all script. The worker registers after the
+first card, at an idle moment, so it adds nothing before it. With 6× CPU and no network slowdown the
+first card came at 2,576 ms (da89001) and 2,326 ms (now); on a desktop with no slowdown, 336 and
+340 ms. CLS was 0 in every run.
+
+**Owner calls.**
+1. What an amount on My list means. Default: any amount in a row is the reader's, 1 included. Only a
+   row with no amount is a stand-in, so whatever puts a stand-in on a list writes no amount.
+   Alternatives: a 1 equal to the stand-in stays a stand-in, which is stage 3's bug; a mark in the
+   link for an amount the reader typed, which keeps stage 3's links as they read but adds syntax to
+   every list link.
+2. Where "Your NDC" goes. Default: right after the figures, as the dated link's note (decision 89).
+   Alternatives: one short line above the figures and the rest after them, which still pushes the
+   not-your-price line past 780 px on some cards; in Sources and method only, where a reader who
+   followed an NDC link would not see that it was read.
+3. When the do-not-switch line is placed again. Default: when the width or the orientation changes,
+   not on a change of height alone. Alternatives: on every resize, so the line jumps as a phone's
+   toolbar slides; never, as before.
+4. The manifest's `display`. Default: `"browser"`, since the reader's card lives in the address and a
+   browser window keeps it visible, shareable and Back-able. Alternatives: `"standalone"` or
+   `"minimal-ui"`, app-like windows that hide or shrink the address bar.
+5. The manifest's icons. Default: none, as the page has none (its favicon is empty), so a home-screen
+   shortcut shows the browser's own. *Since [decision 97](#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)
+   the page has a favicon, an SVG inside the page; the manifest still names no icon file.* Alternatives: an SVG of the stamp; PNGs rendered like the press
+   kit's wordmark, which add files and a step to the site build.
+6. Where the page registers its worker. Default: any secure context that is not a file, which is the
+   website, and a server on this machine as the tests use. Alternatives: the website's origin only,
+   which no test could reach; never on a server that is not the website, which leaves a local
+   server's copy without one. A file cannot have a service worker in any browser.
+7. What the worker keeps. Default: the page only, network-first. Alternatives: also `methodology.html`
+   and the drug pages, which makes a stale copy of each likelier and the cache far larger;
+   cache-first with an update in the background, which shows a reader an old build on a visit with a
+   network.
+
+**Sources.** No new data: the NADAC file of 2026-12-02, Part D's 2024 file, the Part B files of
+October 2026 and CMS's negotiated price file of 2026-11-25, as in `data/drugs.json`. FX-14 is the
+audit plan's finding list. The sweeps above ran on this commit's `openbill.html` and on da89001's.
+
+**Consequences.** `cspFor(scripts, styles, { offline })` in `build.js`. `src/site/sw.js` is new, and
+`tools/site.mjs` writes it and `webManifest()`. `src/core/config.js` exports `OFFLINE_WORKER` and
+`MANIFEST_FILE`. app.js: `keepForOffline()` and `watchAskPlace()`. `listSummary()` and the
+`summarize` that `listView()` calls take a third argument, the reader's own amount. One slot changed: `method.list.parts`.
+`tools/fold_sweep.mjs` takes `--ndc` and `--ndc=foreign`. `.github/workflows/pages.yml` checks for
+`sw.js` and `manifest.webmanifest`. Firefox is not run on this Windows machine. CI runs it on Linux,
+where `offline.spec.js` checks only where the page registers its worker, and the offline round trip
+is left to Chromium and WebKit (open issue).
+
+## 91. Part D names CMS cut at 30 characters
+
+**Context.** Decision 75 left one join for later. CMS writes `Brnd_Name` and `Gnrc_Name` at most
+30 characters long, or 31 when a brand name ends in CMS's `*`. In the 2024 file, 84 Overall rows
+have a `Brnd_Name` exactly that long and 510 have a `Gnrc_Name` exactly that long. A long name is cut
+mid-word, as in `Triamterene-Hydrochlorothiazid` and `Amoxicillin-Clavulanate Potass`. FDA and
+NADAC never cut a name that way, so the join by name found no row for those products. Their cards
+said "We found no row under this name in Medicare Part D's 2024 file" (`reason.partd.no_row`, 321
+cards on the 2026-12-02 build).
+
+**Decision.** A new join change, `cut_name` (`JOIN_CHANGES` in `tools/build_drugs.py`). A product
+that no Part D row carries by name may join a row whose name CMS cut, when all of these hold:
+- The row's `Brnd_Name` is exactly 30 characters long (31 with `*`), or its `Gnrc_Name` is exactly
+  30 (`cut_names()`).
+- That name is FDA's or NADAC's name for the product, word for word, with only its last word
+  shortened (`cut_prefix()`). Both names have the same number of words, every word but the last is
+  the same, and the full last word starts with the cut one. A cut that drops a whole word drops a
+  substance, so it does not count: `Drospirenone-Ethinyl Estradiol` is not FDA's
+  `Drospirenone/Ethinyl Estradiol/Levomefolate Calcium`. FDA's "and" between substances is read as
+  CMS's `-` or `/`. NADAC's name is read without its release markers and trailing form words, and
+  with no abbreviation expanded (`nadac_words()`).
+- For a generic product, the names are FDA's nonproprietary name and NADAC's. The row qualifies by
+  its `Brnd_Name`, which CMS then writes as the generic name. A generic-labelled row also qualifies
+  by its `Gnrc_Name`. A trade-name row whose `Gnrc_Name` is cut, such as Atacand HCT, never
+  qualifies. For a brand, the names are NADAC's and FDA's proprietary name, and only a trade-name
+  row's `Brnd_Name` counts.
+- The release markers are the same, and exactly one Overall row qualifies.
+- The row then passes every check that a row found by name must pass: route and the `*` rule; OTC
+  (an OTC NDC never joins this way); the substance and salt checks; the presentation and
+  salt-family rules; and the unit mix (rule 5: a unit that covers at least 90% of the name's NDCs).
+
+When more than one row qualifies, none is used, and the row records why: `ambiguous_cut_name`, "no
+Part D row carries this product's name, and more than one row whose name CMS cut at 30 characters
+could be it". No row in the 2026-12-02 build has this code.
+
+*What it joins.* On the 2026-12-02 build the change gains 95 rows under 5 names and loses 8 rows
+under 1 name. Each join below was read against the raw CSV
+(`DSD_PTD_RY26_P04_V10_DY24_BGM.csv`, the Overall row and its maker rows) and against FDA's product
+records. For each name, the table compares the labelers of the NDCs with CMS's makers under the
+name.
+
+| CMS's `Brnd_Name` and `Gnrc_Name` | OpenBill's names (NADAC; FDA nonproprietary) | NDCs (products) | FDA labelers and CMS's makers | 2024 average per unit; claims |
+|---|---|---|---|---|
+| `Triamterene-Hydrochlorothiazid`, `Triamterene/Hydrochlorothiazid` | TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG CP, 37.5-25 MG TB and 75-50 MG TAB; "Triamterene and Hydrochlorothiazide" | 30 (3) | 8 of the 9 labelers are among CMS's 10 makers; the ninth is American Health Packaging, a repackager; 3 NDCs have no FDA record | $0.1220538304 per tablet or capsule; 2,790,633 |
+| `Telmisartan-Hydrochlorothiazid`, `Telmisartan/Hydrochlorothiazid` | TELMISARTAN-HYDROCHLOROTHIAZIDE 40-12.5 MG TB, 80-12.5 MG TB and 80-25 MG TAB; "Telmisartan and Hydrochlorothiazide" | 18 (3) | all 4 labelers (Alembic, Aurobindo, Glenmark, Solco) are among CMS's 5 makers; 6 NDCs have no FDA record | $0.9571269017; 248,789 |
+| `Candesartan-Hydrochlorothiazid`, `Candesartan/Hydrochlorothiazid` | CANDESARTAN-HYDROCHLOROTHIAZIDE 16-12.5 MG TB, 32-12.5 MG TB and 32-25 MG TAB; "Candesartan Cilexetil and Hydrochlorothiazide" | 13 (3) | the 4 labelers are CMS's 4 makers (ANI, Macleods, Mylan, Solco) | $1.6770468594; 116,229 |
+| `Butalbital-Acetaminophen-Caffe`, `Butalb/Acetaminophen/Caffeine` | BUTALBITAL-ACETAMINOPHEN-CAFFEINE 50-300-40 MG CAPSULE, 50-325-40 MG CAPSULE and 50-325-40 MG TABLET; "Butalbital, Acetaminophen and Caffeine" | 33 (3) | 11 of the 16 labelers are among CMS's 19 makers; the others are Amici, Aurolife (Aurobindo's), AvPAK (a repackager), Dr. Reddy's and Sun; 3 NDCs have no FDA record | $0.5215981725; 777,029 |
+| `Bismuth-Metronidazole-Tetracyc`, `Bismuth/Metronid/Tetracycline` | BISMUTH-METRONIDAZOLE-TETRACYCLINE 140-125-125 MG CAPSULE; no FDA record for this NDC | 1 (1) | labeler code 61269, H2-Pharma's, one of CMS's 3 makers (H2 Pharma LLC) | $4.4374389573; 4,536 |
+
+The product's other three NDCs have FDA records, whose nonproprietary name, "Bismuth Subcitrate
+Potassium, Metronidazole and Tetracycline Hydrochloride", fails the substance check against
+`Bismuth/Metronid/Tetracycline`. They stay without a figure, now as `generic_name_disagrees`
+instead of `no_generic_name`. A card shows a Medicare figure when some of its NDCs have one, as
+before, so the capsule's card shows Part D's average.
+
+*What it loses.* The cream and the lotion share CMS's
+`Clotrimazole-Betamethasone|Clotrimazole/Betamethasone Dip` row:
+- Its `Gnrc_Name` is cut, and it is generic-labelled. So CLOTRIMAZOLE-BETAMETHASONE LOT (51672130803,
+  priced per mL) now joins it.
+- The NDCs joined to the name are 8 per GM and 1 per ML. GM covers 89% of them, under rule 5's 90%.
+  So all 9 NDCs get `mixed_units`, and CLOTRIMAZOLE-BETAMETHASONE CRM loses the Part D figure it had
+  (8 rows).
+- CMS's one average for the name already mixed grams of cream with millilitres of lotion. The rule
+  now sees that mix. See owner call 1.
+
+The 7 AMOX-CLAV products' 89 NDCs join `Amoxicillin-Clavulanate Potass|Amoxicillin/Potassium Clav`
+by its cut name. CMS's one average covers their tablets (EA) and suspensions (ML), so they get
+`mixed_units` and still show no figure. Their cards now give that reason instead of "no row".
+
+*The recount, on the 2026-12-02 build, before and after.*
+
+| | before | after |
+|---|---|---|
+| NADAC rows with a Part D figure | 19,937 (66.1%) | 20,024 (66.4%) |
+| Part D names in `part_d_names` | 1,554 | 1,558 |
+| Cards with no Medicare figure | 2,504 | 2,492 |
+| Of them `reason.partd.no_row` | 321 | 300 |
+| Of them `reason.partd.mixed_units` | 460 | 469 |
+| "Not compared" because there is no Medicare figure (`none`) | 2,504 | 2,492 |
+| Plain multiples at the start, then with the quantity set | 1,846, 2,291 | 1,856, 2,300 |
+| Name-wide cards, then with the quantity set | 865, 978 | 868, 981 |
+| Placeholder starts with no multiple | 583 | 582 |
+
+On these cards:
+- 13 cards gain a Part D figure: the three products of each of the four combinations, and the
+  bismuth capsule.
+- 8 move from `no_row` to `mixed_units`: the 7 AMOX-CLAV products and the clotrimazole lotion.
+- 1 card, the clotrimazole cream, moves from a Part D figure to `mixed_units`.
+
+All join changes together, on this build: +836 rows (125 names) and -44 rows (11 names); 19,232 rows
+before them and 20,024 after (`counts.part_d_join_changes`). `cut_name` alone: +95 (5 names), -8
+(1). The FX-05 name-wide test now tests 1,492 names and flags 270 (1,488 and 269 before).
+`tools/sweep_rules.mjs` gives the same FX-11 tally as `docs/DATA-QUALITY.md`: 2,492 cards, no
+`reason.fallback`, and the same 11 reason lines over their cap. `tools/fold_sweep.mjs` at 360×780,
+in Chromium and in WebKit, finds no card whose first figure, Medicare figure or not-your-price line
+is below the first screen. The lowest of each is 500, 737 and 777 px (778 in WebKit). The comparison
+is below the first screen on 1,437 cards, 1,425 at decision 90.
+
+*Spot checks (decision 12).* `tests/spotchecks.json` adds 13 checks. They were read on 2026-12-09
+through CMS's data API (dataset `7e0b4365-fd63-4a29-8f5e-e0ac9f66a81b`, the same file as the CSV)
+and the NADAC API:
+- Each of the five names' 2024 average per unit and claims (`partd-cut-*`).
+- Three rows' joins (`join-cut-*`): triamterene-HCTZ capsule 00527163201, the bismuth capsule
+  61269038512, and clotrimazole-betamethasone cream 00168025815, now `mixed_units`.
+
+`tools/reverify_spotchecks.py` re-reads them on every refresh.
+
+**Owner calls.**
+1. The clotrimazole-betamethasone cream. Default: rule 5 holds, so the cream loses the Part D figure
+   that mixed its grams with the lotion's millilitres. Alternatives: bar a cut-name join onto a name
+   that rows already join by name, which keeps the cream's figure from an average that mixes units;
+   or leave the lotion out of the unit count, which hides the mix.
+2. Which names may be cut. Default: only a name exactly as long as CMS writes one (30, or 31 with
+   `*`), with only the last word shortened. Alternatives: any prefix, which would let
+   `Drospirenone-Ethinyl Estradiol` stand for a three-substance product; or an abbreviation table
+   (`Butalb`, `Metronid`), which would be a list kept by hand.
+3. Two possible rows. Default: none is used, and the row says so (`ambiguous_cut_name`).
+   Alternative: the one with more claims, which would guess.
+
+**Sources.** CMS Medicare Part D Spending by Drug, data year 2024
+(`DSD_PTD_RY26_P04_V10_DY24_BGM.csv`, published 2026-06-25), its Overall and maker rows; CMS's data
+API for the same dataset, read on 2026-12-09. The NADAC file of 2026-12-02. FDA NDC Directory of
+2026-12-02. Credit: the stage 2 review (claims F-B) and decision 75.
+
+**Consequences.** Amends [decision 75](#75-a-drug-name-with-no-row-in-part-ds-file-does-not-say-why-cms-left-it-out):
+a cut name is now matched, and `reason.partd.no_row` keeps its words.
+- `tools/build_drugs.py`: `CUT_NAME_LEN`, `cut_names()`, `cut_prefix()`, `nadac_words()` and
+  `PartD._cut_name()`; the reason code `ambiguous_cut_name`; and the join path `cut_name` in
+  `counts.part_d_by_join` (95 rows).
+- The methodology's join rules add the cut name (`#cut-names`).
+- `tests/data.test.js` and `tests/pipeline.test.js` test the rule on the real file and on the
+  pipeline fixture.
+- `tools/mutate_pipeline.mjs` adds five mutants (T01 to T05), all killed.
+
+## 92. Owner call: what Part D spent under a name (N7)
+
+*Amends [decision 8](#8-the-part-d-join-is-by-name-helped-by-the-fda-ndc-directory-precision-over-recall)
+for one figure: the name's total, never a figure for a product.*
+
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): a name CMS files both plain and starred has no entry, a product whose own Part D row could not be picked has no total, a flagged average is said beside the total, and the note says what the total covers. Now 2,004 names (1,503 on the page), and 2,292 cards under 1,074 names.*
+
+**Context.** Part D Spending by Drug gives each Overall row more than an average per dosage unit:
+- the year's total spending (`Tot_Spndng`), claims (`Tot_Clms`) and beneficiaries (`Tot_Benes`);
+- two averages, per claim and per beneficiary;
+- each of these for five data years side by side.
+
+OpenBill used only the newest year's average and claims. N7 asked what Part D spent under a name,
+including for a drug NADAC does not list. REVLIMID is one: CMS files $4,179,511,486.30 under it for
+2024, and the search said only that NADAC does not have it. Decision 8 ties every Part D figure to
+a product. A total is a figure for a name: every strength, form, maker and route CMS files under it.
+
+**Decision.**
+
+*The data (schema `openbill.drugs/5`).* `part_d_totals` holds one entry per Part D name, keyed by
+CMS's `Brnd_Name` exactly as written.
+- *Which names.* An entry is built only for a name that is exactly an FDA proprietary name (a key of
+  `fda_names`), or the FDA proprietary name of a prescription NDC in the NADAC file. "Exactly" means
+  letter for letter, spacing and case aside. The name must have exactly one Overall row and a
+  positive `Tot_Spndng` in the data year.
+- *Left out.* A name with several Overall rows (`several_rows`, 30 names, such as Cipro, Dilantin,
+  Geodon, Orencia and Zyvox) is left out: adding them up would be OpenBill's sum.
+- *Records.* Each entry holds `brand_name`, `generic_name` and five `filed` records for the data
+  year: `spending` (usd, no `per`), `claims` (per "claim"), `beneficiaries` (per "beneficiary"),
+  `per_claim` and `per_beneficiary`.
+- *Years.* `years` holds `[year, Tot_Spndng, Tot_Clms, Tot_Benes]` for each of the file's five years
+  as values, with `null` where CMS leaves a cell blank. `sources.partd.totals_columns` names those
+  columns.
+- *Today.* 2,021 names, 387 of them generic names, since CMS files a generic under its generic name.
+  105 names have no beneficiaries figure: CMS suppresses small counts.
+
+*The card.* `partDTotal(rows, totals)` in `src/core/rules.js` gives a product a total only when all
+of these hold:
+- every NDC on the card is a prescription drug;
+- every NDC with an FDA record carries the same FDA proprietary name, and an entry is under that
+  name;
+- every NDC joined to a Part D figure is joined to that same name;
+- not every NDC was first marketed after the data year.
+
+The block comes after the card's own figures, the comparison and the F4 estimate. It holds the label
+"Medicare Part D total cost, 2024", the amount as CMS files it with its `filed` chip, "Medicare's
+price is not your price.", "All strengths and forms under the name {name}. Gross, before rebates.
+Includes what patients paid.", and its source line.
+- Its `data-figure` is `partd-total`, never `medicare`.
+- It is never divided into a per-unit or per-pack figure, never in a multiple or the comparison,
+  never added up in My list, and never in a drug page's JSON-LD.
+- "Use this number" quotes it in one sentence with its state and the not-your-price line
+  (`cite.quote.partd_total`): "It is not a cost of this product or of any one fill."
+- Today 2,403 cards show a total, under 1,108 names. 381 of them have no Medicare figure of their
+  own. The showcase shows Aripiprazole's, $245,290,113.89. OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN shows
+  $12,970,296,347 under Ozempic.
+
+*The search.* For a name NADAC does not have (`search.absent`), when the name typed is exactly one
+in the table, the screen adds three lines after the absent line (`search.total`,
+`search.total.note`, `search.total.source`):
+
+> Medicare Part D total cost in 2024, under the name Revlimid: $4,179,511,486.30 (filed). Medicare's
+> price is not your price. All strengths and forms under the name Revlimid. Gross, before rebates.
+> Includes what patients paid. CMS Medicare Part D Spending by Drug,
+> DSD_PTD_RY26_P04_V10_DY24_BGM.csv, data year 2024, published 2026-06-25.
+
+The search shows "lenalidomide" with no total, because NADAC has products of that name.
+
+*The drug pages.* The static page shows the same block and a table of the name's five years:
+total cost, claims and people with a claim, with "not filed" where CMS leaves a cell blank. Under
+the table:
+- what the table is not: a year's total moves with how many people took the drug, so it is not a
+  price trend;
+- that 2024 and the years before it are not on the same footing, because CMS changed what a
+  claim's negotiated price is from January 1, 2024;
+- the table's one source file.
+
+Only the static pages show the five years and the claims and beneficiaries. `PAGES_REWRITTEN`
+moves to 2026-12-09.
+
+*The page carries less.* `pageDoc()` in `build.js` keeps the entries a card or the search shows
+(1,537 of 2,021: 1,108 card names and 429 names only the search shows), each with its spending
+record only. `tests/build.test.js` checks that the page's data unpacks to exactly
+`pageDoc(data/drugs.json)`. The packed table is the third of `TABLE_KEYS`, after `part_d_names`
+and `part_b_codes`. The cost to the page is in decision 93.
+
+*Spot checks (decision 12).* Seven checks, read on 2026-12-09 through CMS's data API
+(`partd-total-*`):
+- Ozempic's 2024 spending (12970296347), claims (10417182), beneficiaries (1952637), per claim
+  (1245.0868524) and per beneficiary (6642.451386);
+- Revlimid's spending (4179511486.3);
+- Eliquis's spending (20774929225).
+
+`tools/reverify_spotchecks.py` reads `part_d_totals` with the column of each field
+(`PARTD_TOTAL_FIELDS`).
+
+**Owner calls.**
+1. Widen decision 8 from product to name for this one figure. Default: show it, as a figure for the
+   name, labelled so on every screen and in every quote. Alternative: hold N7, so nothing is shown
+   at the name level and REVLIMID's screen says only that NADAC does not have it.
+2. Where the block goes. Default: after the card's own figures, on every card. Alternatives:
+   - In the Medicare figure's place on a card with none. This was tried. It reads as this product's
+     figure. At 360×780 it put the figure on the first screen of 381 cards, and its not-your-price
+     line below it on 6 (BANZEL 40 MG/ML SUSPENSION, CLEOCIN 2% VAGINAL CREAM, ENDOMETRIN 100 MG VAG
+     INSERT, FYCOMPA 0.5 MG/ML ORAL SUSP, IMITREX 100 MG TABLET, TAMIFLU 75 MG CAPSULE).
+   - In Sources and method only.
+3. Which names. Default: any name CMS files on one Overall row of its own, exactly an FDA
+   proprietary name, generic names included (387). Alternatives: trade names only, which leaves
+   out the showcase's Aripiprazole; or summing a name's several Overall rows, which OpenBill would
+   then be inventing.
+4. Per claim and per beneficiary. Default: kept in the data and spot-checked, shown nowhere. Each
+   averages every strength and form and reads like a price per fill. Alternative: show per claim
+   on the card.
+5. The five years. Default: on the static pages only, with the note that a total is not a price
+   trend. Alternative: on the card too, which costs the page about four times the bytes.
+
+**Sources.** CMS Medicare Part D Spending by Drug, data year 2024 and the four years before it
+(`DSD_PTD_RY26_P04_V10_DY24_BGM.csv`, published 2026-06-25), and its methodology and data dictionary
+(pd-01 to pd-05, pd-15, pd-20). CMS's data API, read on 2026-12-09. FDA NDC Directory of 2026-12-02.
+
+**Consequences.**
+- `src/core/totals.js` (`totalsName()`, `totalUnderName()`).
+- `partDTotal()`, and `summarizeProduct()`'s `partd_total` when `opts.totals` is given.
+- `formatFiledTotal()` in `src/core/money.js`.
+- `searchTables()` passes `totals`; `searchScreen()` gives `total` and the three lines.
+- `citeNumber()`'s `cite.quote.partd_total`.
+- app.js `totalBlock()`, and drugpage.js `figTotal()` and `totalsTable()`.
+- `pageDoc()` in build.js.
+- 15 slots in `src/core/words.js`, and the methodology's `#join-part-d-total`.
+- `tools/build_drugs.py` `part_d_totals()`, and `tools/fold_sweep.mjs` records `total` and
+  `total_top`. With the block after the figures, no card starts its total on the first screen in
+  Chromium or WebKit.
+- `tests/totals.test.js` is new.
+- The schema pins in `tests/data.test.js`, `tests/pack.test.js`, `tests/rules.test.js`,
+  `tests/quality.test.js` and `tests/pipeline.test.js` move to `/5`.
+
+## 93. Owner call: the page's gzip budget after N7
+
+*Amends [decision 78](#78-owner-call-a-load-budget-for-the-page) for its byte budget only.*
+
+**Context.** Decision 78 set `openbill.html` at 1,067,296 bytes gzipped, plus 5% (1,120,660 bytes),
+and said a bigger page has to be a decision. Decision 90's page was 1,104,059 bytes. N7's totals
+add a table the page must carry for the cards and the search that show one.
+
+**Decision.** `GZIP_BUDGET` in `tests/perf.test.js` becomes 1,122,932 bytes, this build's
+`openbill.html` gzipped at level 9. The test still fails at 5% over it. Decision 78's bounds on the
+phone are unchanged, and this build meets them.
+
+Measured from a local server that gzips like GitHub Pages, in Playwright's Chromium, median of 5,
+decision 90's page (`b3f3f13`) and this one in the same run, twice with the order swapped:
+
+| | Bound | Decision 90 | Now |
+|---|---|---|---|
+| `openbill.html` gzipped (level 9) | 1,120,660 B before, 1,179,078 B now | 1,104,059 B | 1,122,932 B |
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,249 and 7,392 ms | 7,349 and 7,774 ms |
+| Phone: longest task | 600 ms | 236 and 266 ms | 244 and 341 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| Phone, 6× CPU, no network: first card | | 2,663 and 3,094 ms | 3,023 and 2,966 ms |
+| Desktop, no slowdown: first card | | 364 and 374 ms | 367 and 376 ms |
+
+The page grows by 18,873 bytes gzipped (30,391 before gzip):
+- about 17,000 of them are the totals, measured by building the page's data with and without
+  `part_d_totals`;
+- the rest is the new code and wording.
+
+At slow 4G's 188,744 bytes a second, 18,873 bytes are about 100 ms. The first run's difference is
+that. The second run had the new page first and was slower for both pages. The table is packed and
+unpacked with the other two. The first card needs it, because the showcase shows Aripiprazole's
+total, so it cannot wait for an idle moment.
+
+**Owner calls.**
+1. Raise the byte budget. Default: re-baseline to this build, because the phone's first card,
+   longest task and CLS still meet decision 78. Alternatives:
+   - Move the wording the page never shows out of its bundle (the methodology, static page, README
+     and press slots, about 14.8 KB gzipped). That is a bundler change of its own.
+   - Carry fewer totals: the search's 429, say. Then REVLIMID's screen would lose its total.
+   - Hold N7.
+
+**Sources.** `tools/measure.mjs` and `tools/serve-gz.mjs` (outside the repository, as decision 78's
+measurements), run on 2026-12-09.
+
+**Consequences.** `tests/perf.test.js`: `GZIP_BUDGET` = 1,122,932, with this decision in its
+message. A later stage that adds bytes measures against this figure.
+
+## 94. Owner call: Medicaid's average fill (N4)
+
+*Amends [decision 23](#23-starting-quantity-30-per-ea-one-package-per-ml-or-gm-when-fda-agrees-else-1),
+[48](#48-starting-quantity-by-dosage-form-preview-images-stay-png),
+[49](#49-starting-quantity-case-packs-tablets-and-films-under-the-tongue-fda-listing-outliers),
+[63](#63-a-placeholder-quantity-shows-no-multiple-no-estimate-and-no-paid-difference-fx-01),
+[64](#64-a-product-starts-at-fdas-package-count-when-it-is-under-30-fx-02),
+[85](#85-told-a-price-your-number-among-the-cards-figures-and-what-to-ask-at-the-counter-n2) and
+[86](#86-every-cards-first-screen-after-the-sweep-f-c-fx-12s-last-items): a placeholder 1 gives way
+to Medicaid's average fill where one is known.*
+
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): no fill when fee-for-service and managed care count units more than 3 times apart (`types_disagree`), so 981 cards start at a fill, 189 stay placeholders and 3,284 oral solids show it; My list labels it `derived` and names its source.*
+
+**Context.** 1,170 cards started at a placeholder 1 (decisions 63 and 86): products that are not an
+oral tablet or capsule and have no one package amount in FDA's NDC Directory, such as inhalers,
+suspensions, gels, eye drops and kits. Each showed the price of 1 gram, 1 mL or 1 each and compared
+nothing until the reader typed the amount on their label. N4 asked for real fill sizes for these.
+CMS's State Drug Utilization Data has them: state Medicaid programs report, per NDC and quarter, the
+units they reimbursed and on how many prescriptions (fact sdud-01). Units over prescriptions is the
+average amount of one Medicaid prescription.
+
+**Decision.**
+
+*The data (schema `openbill.drugs/5`, no bump).*
+- `tools/fetch_sdud.py` finds State Drug Utilization Data's yearly datasets through the
+  data.medicaid.gov metastore and downloads the national rows (State `XX`) of the newest four
+  quarters: 2025 Q3 to 2026 Q2, 319,800 rows, 81,832 of them suppressed. It also downloads the
+  Medicaid Drug Rebate Program's unit type for each NDC and quarter (331,263 rows). Both are cached
+  with the manifest, checked row by row, and run by `fetch_all.py`.
+- `build_drugs.py` sums, per NDC, the unsuppressed rows' Units Reimbursed, Number of Prescriptions
+  and Total Amount Reimbursed over the four quarters and both utilization types. It writes them on
+  the row as `medicaid_use`: three `filed` records (`units` per the NDC's unit type, `prescriptions`
+  per prescription, `reimbursed` in dollars), the rebate program's `unit_types` and the count of
+  `suppressed_rows`. The key is optional, so `/5` gains it with no bump; `tests/data.test.js` holds
+  its contract. Today 27,793 rows carry it: 24,100 with prescriptions, 3,693 with every row
+  suppressed.
+- Two sources join `sources` and `SOURCE_INFO`: `sdud` (quarterly; stale 242 days after the newest
+  quarter ends, since CMS posted 2026 Q2 147 days after it ended) and `mdrp` (quarterly; stale after
+  183 days). They are in the methodology's source table and the footer, after the fee table.
+
+*The rule* (`medicaid-fill`, `medicaidFill()` in `src/core/rules.js`, through `deriveRecord()`). A
+product's fill is units ÷ prescriptions, summed over its NDCs whose one rebate program unit type is
+NADAC's unit (`MDRP_UNIT_FOR`: TAB, CAP, TDP, SUP and EA count as each; ML and GM as themselves;
+fact sdud-03). The record is `derived`, keeps the exact quotient and names its two inputs. There is
+no fill, and the card says why, when:
+
+| code | when | placeholders | oral solids |
+|---|---|---|---|
+| `no_data` | no NDC of the product has rows | 21 | 97 |
+| `suppressed` | every row is suppressed, under 11 prescriptions (fact sdud-02) | 51 | 164 |
+| `mixed_units` | NADAC prices the NDCs in different units | 12 | 0 |
+| `units_disagree` | NDCs in another unit carry over a tenth of the prescriptions (`FILL_AGREE_SHARE` 0.9) | 85 | 8 |
+| `few_prescriptions` | under 11 prescriptions in all | 0 | 0 |
+| `below_package` | under half of FDA's smallest package in NADAC's unit (not for oral solids), or under 0.1 | 8 | 0 |
+| `above_ceiling` | over 10 times FDA's largest package, or over 1,000 each, 5,000 mL or 1,000 g | 0 | 0 |
+| `dollars_disagree` | the amount reimbursed is under a quarter of NADAC's price for the same units, or, less $22.17 a prescription, over 20 times it | 11 | 13 |
+
+The last check catches units that are not NADAC's although the unit type is: AVONEX 30 MCG/0.5 ML
+SYRINGE KIT (4 PACK) is counted per syringe where NADAC prices the kit (0.24 times NADAC's price),
+and XCOPRI's dose packs, VOQUEZNA TRIPLE PAK and ORIAHNN per pack where NADAC prices a tablet or
+capsule (24 to 76 times, after the fee allowance). Total Amount Reimbursed includes the dispensing fee and every payer's
+share (fact sdud-04), so the fee allowance is the highest state fee in CMS's table, Alaska's upper
+tier (fact mcd-14). The check also refuses 13 oral solids' lines: ten where the amount is far
+above NADAC's price, such as new generics of dapagliflozin, teriflunomide and tofacitinib (23 to
+72 times), and ISRADIPINE 5 MG CAPSULE and UNITHROID 25 MCG TABLET, under a quarter of it. Their
+line goes, and the card is unchanged. Today 982 cards start at the fill (529 per each, 208 in grams, 245 in mL),
+188 stay placeholders, and 3,285 oral solids show the fill on a line.
+
+*The card at the fill.* `defaultQuantity()` gives `start: 'fill'` to a placeholder whose product has
+a fill. The card starts at the fill rounded to one decimal, and:
+- the first chip, pressed, reads "11.6 g, average Medicaid fill" (`qty.chip.fill`; its aria-label
+  spells the amount and says it is the average amount of one Medicaid prescription), 44 px tall;
+- the kicker reads "For 11.6 grams, Medicaid's average fill" and the note under the chips "This is
+  Medicaid's average fill, not your prescription. Check your label.";
+- under the chips: "Medicaid's average fill 11.6 g", its `derived` chip, and the source lines of its
+  units reimbursed and prescriptions;
+- nothing is compared until the reader taps a chip or types an amount, as on a placeholder (decision
+  63): no multiple ("This is Medicaid's average fill, not your amount. Enter the amount on your
+  label to compare."), no NADAC + median Medicaid fee estimate, no paid difference and no ladder
+  (decision 85), and "Use this number" quotes no total;
+- the two totals are set at 1.5rem, the size of a per-unit figure, until the reader sets the amount;
+- a brand's generic is given per unit, with no gap line, and the class A link opens the generic at
+  its own start (`cardGeneric()` in `src/core/related.js`; the search's second line likewise): the
+  fill is the brand's, not the generic's;
+- "this pack" appears nowhere: `{qty_phrase}` is "Medicaid's average fill of 11.6 grams";
+- My list keeps the row at the fill as a stand-in, "Medicaid's average fill, not your
+  prescription", and adds no total for it.
+
+A placeholder with no fill keeps its own sentence and adds "Medicaid's average fill: We don't know
+yet." and the code's reason. An oral tablet or capsule keeps 30, 60 and 90 (and FDA's count,
+decision 64) and says under the chips "Medicaid's average fill for this product: 52.0 tablets",
+`derived`, with its sources; it never changes the quantity. The details panel gives the fill, or why
+there is none, on every card.
+
+*The static pages.* A drug page keeps its own start (`fillStart: false`) and adds a second total,
+"At Medicaid's average fill, 11.6 g", with its provenance and the fill's line and chip.
+
+*The page carries less.* `pageDoc()` drops `medicaid_use` from the rows. The lowest NDC of each
+product whose card uses the fill carries `medicaid_fill`: the two summed records without their
+reasons, which the page writes again from how many NDCs were summed; or, for a placeholder with data
+and no fill, `{ missing, code, reason }`. The dollars check is done at build time, so a fill it
+refuses ships as missing.
+
+*The fold* (decisions 70 and 86). The first sweep of the fill cards found "Medicare's price is not
+your price." below 780 px on 21 cards, all brand inhalers and eye drops with a generic row (lowest
+884 px, SPIRIVA HANDIHALER 18 MCG CAP): the generic's total at the brand's fill made the row longer,
+and the three-digit ranges wrapped. With the generic per unit and the totals set smaller at the
+fill, no card has its first figure, its Medicare figure or the line below the first screen, in
+Chromium or WebKit (lowest line 772 px, ADVAIR HFA 115-21 MCG INHALER). How the two compare ends
+below it on 1,451 cards. The do-not-switch line now leaves the row on 1 of 452 class A cards, TRUVADA
+200 MG-300 MG TABLET; SPIRIVA HANDIHALER fits with it in the row.
+
+*Spot checks (decision 12).* 16 entries, read on 2026-12-09 from the cached files and from the live
+datastore, which agreed to the last digit: units, prescriptions and amount reimbursed (`sdud-*`)
+and the unit type (`mdrp-*`) of ALBUTEROL HFA 90 MCG INHALER's 66993001968, FLUTICASONE PROP 50 MCG
+SPRAY's 60505082901, AMOXICILLIN 400 MG/5 ML SUSP's 00143988701 and DICLOFENAC SODIUM 1% GEL's
+43598097710. `tests/spotchecks.test.js` wants at least 8 `sdud` and 2 `mdrp`. Their hand check:
+
+| product | units | prescriptions | NDCs summed | fill | chip |
+|---|---|---|---|---|---|
+| ALBUTEROL HFA 90 MCG INHALER | 123,706,027.862 g | 10,618,864 | 10 of 11 with rows (one counted per each) | 11.6496… | 11.6 g |
+| AMOXICILLIN 400 MG/5 ML SUSP | 804,278,366.725 mL | 5,054,108 | 18 of 18 | 159.1336… | 159.1 mL |
+| DICLOFENAC SODIUM 1% GEL | 401,778,528.217 g | 3,048,998 | 10 of 10 | 131.7740… | 131.8 g |
+| FLUTICASONE PROP 50 MCG SPRAY | | | | none: NADAC prices 6 NDCs per gram and 6 per mL | |
+
+ATORVASTATIN 20 MG TABLET keeps 30 with "Medicaid's average fill for this product: 52.0 tablets"
+(194,775,804.497 over 3,746,284). [HAND-CHECK.md](HAND-CHECK.md#stage-4-medicaids-average-fill)
+gives the rows to read.
+
+*The load budget (decision 78).* `openbill.html` is 1,171,443 bytes gzipped, 48,511 more than
+before N4 and inside decision 93's budget of 1,122,932 plus 5% (1,179,078); the headroom left is
+7,635 bytes. `tools/measure.mjs 5`, served by `tools/serve-gz.mjs`, the page before N4 (base) and
+this build (107fd0a164c0) in two runs, one in each order, medians of five:
+
+| profile | first card, base | first card, N4 | longest task, base | longest task, N4 | CLS |
+|---|---|---|---|---|---|
+| phone, 6× CPU, slow 4G | 8,395 / 8,238 ms | 8,310 / 7,909 ms | 510 / 475 ms | 435 / 311 ms | 0 |
+| phone, 6× CPU, no network | 2,831 / 2,667 ms | 2,745 / 2,697 ms | 312 / 307 ms | 292 / 283 ms | 0 |
+| desktop | 361 / 342 ms | 376 / 361 ms | 80 / 81 ms | 80 / 82 ms | 0 |
+
+The phone's first card is inside 8,395 ms, its longest task under 600 ms and CLS under 0.1. The
+fill adds one small record to a product's lowest NDC and nothing to the first card's work.
+
+**Owner calls.**
+1. Two sources. Default: State Drug Utilization Data for the units and prescriptions, and the
+   rebate program's unit type to tell which units are NADAC's. Alternatives: Part D's claims and
+   dosage units (a name-wide figure, not a product's); or FDA's package sizes alone, which give no
+   amount for 1,170 cards.
+2. How many prescriptions must agree on the unit. Default: 0.9 of them (`FILL_AGREE_SHARE`, the
+   Part D join's majority share), the others left out of the sums. Alternatives: every NDC must
+   agree, which takes the fill from 19 more cards and 5 more lines; or any share, which would mix
+   units.
+3. The floor and the ceiling. Default: half of FDA's smallest package and 10 times its largest, in
+   NADAC's unit, and 1,000 each, 5,000 mL or 1,000 g. Alternatives: no FDA check, which lets a unit
+   ten times too small through; or a ceiling at FDA's largest package, which refuses real fills of
+   several tubes.
+4. The dollars check. Default: refuse under a quarter of NADAC's price for the same units, or over
+   20 times it after $22.17 a prescription. Alternatives: no check, which shows AVONEX at a fill of
+   4.4 syringes as kits and XCOPRI's packs as tablets; or a tighter factor, which also refuses new
+   generics Medicaid pays well above NADAC. VOQUEZNA DUAL PAK, at 15 times, gets through (open
+   issue).
+5. What is held at the fill. Default: everything a placeholder holds (decision 63), until the reader
+   taps or types. Alternative: compare at the fill, which would put a multiple on an amount no one
+   was prescribed.
+6. The chip. Default: "11.6 g, average Medicaid fill", one decimal, the record exact. Alternatives:
+   a whole number, which reads as a package; or "Medicaid average: 11.6 g".
+7. Oral tablets and capsules. Default: keep 30, 60 and 90 (decisions 48 and 64) and show the fill on
+   a line. Alternative: start them at the fill too, which moves the showcase off 30 (decision 36).
+8. My list. Default: a row at the fill is a stand-in with its own line and no total, as a
+   placeholder's. Alternative: add the fill's total to the sum.
+9. What the page carries. Default: one `medicaid_fill` per product, records without their reasons;
+   the dollars check at build time. Alternative: the rows' `medicaid_use`, about four times the bytes.
+10. The static pages. Default: keep their start and add a second total at the fill. Alternative:
+    start them at the fill, which changes every page's headline figure and its preview image.
+11. Freshness. Default: the two sources' cadence and stale limits in `SOURCE_INFO` and on the
+    methodology page; the card's fill line carries its chip and dates but no freshness chip, since
+    the fill is an average over a year. Alternative: a freshness chip on the line.
+12. The kicker's cap. Default: 56 characters for "For {qty} {unit_plural}, Medicaid's average fill"
+    (the others are 40). Alternative: "For 11.6 g, Medicaid's fill", which drops "average".
+13. The fold at the fill. Default: the two totals at 1.5rem and the brand's generic per unit until
+    the reader sets the amount; both are for an amount the reader did not set. Alternatives: move
+    the generic row below the figures on fill cards; or shorten the source lines, which every card
+    shares.
+
+**Sources.** State Drug Utilization Data 2025 and 2026 (data.medicaid.gov, modified 2026-11-24) and
+CMS's page about it (https://www.medicaid.gov/medicaid/prescription-drugs/state-drug-utilization-data),
+facts:
+- sdud-01: states report, per NDC and quarter, the units reimbursed, the number of prescriptions
+  and the amounts reimbursed for covered outpatient drugs; State `XX` is the national total.
+- sdud-02: counts under 11 are suppressed.
+- sdud-03: units are counted in the NDC's unit type in the Medicaid Drug Rebate Program.
+- sdud-04: Total Amount Reimbursed is Medicaid's and other payers' amount together, dispensing fees
+  included.
+- mcd-14: CMS's quarterly table of state reimbursement, whose highest standard fee is $22.17
+  (Alaska).
+
+Drug Products in the Medicaid Drug Rebate Program (data.medicaid.gov, modified 2026-11-09); NADAC
+of 2026-12-02; FDA NDC Directory of 2026-12-02.
+
+**Consequences.**
+- `tools/fetch_sdud.py` (new), `fetch_all.py`, `cachelib.py`; `build_drugs.py` `read_sdud()`,
+  `read_mdrp_unit_types()`, `medicaid_use_block()` and `counts.medicaid_use`;
+  `reverify_spotchecks.py` lists the new entries for a person.
+- `src/core/rules.js`: `medicaidFillInputs()`, `medicaidFill()`, `fillInputRecords()`,
+  `formatFillAmount()`, the `FILL_*` constants and `MDRP_UNIT_FOR`, `defaultQuantity()`'s
+  `fill`, `fill_chip` and `fill_use`, and `summarizeProduct()`'s `fillStart`; `cardGeneric()` in
+  `related.js`; `cite.js`, `counter.js` and `list.js` treat the fill as held; 29 slots in
+  `words.js`; `SOURCE_INFO.sdud` and `.mdrp`; `quality.js` counts the fills for
+  `docs/DATA-QUALITY.md`, and `tools/sweep_rules.mjs` the cards each start reaches.
+- `build.js` `pageDoc()`, `pageRow()` and `pageFills()`; app.js `fillInfoHtml()`,
+  `fillPanelHtml()`, `fillSize()` and `genericQty()`; drugpage.js `fillFacts()`; the
+  methodology's `#medicaid-fill` and its two sources.
+- `tests/fill.test.js` (new, with the refusals and the suppressed path), the pipeline fixtures
+  `sdud.csv` and `mdrp.csv`, and the pins in `rules`, `told`, `totals`, `data`, `pipeline`,
+  `spotchecks`, `quality`, `site`, `sources`, `words`, `cite`, `list`, `generic` and `build`; the
+  browser checks of the chip (its text, 44 px, no "this pack"), the lines, the held multiple, the
+  generic row and the fold forms at the fill.
+
+## 95. Owner call: price over time: the same-year check and the since-January line (N5)
+
+*Amends [decision 1](#1-nadac-from-the-yearly-cumulative-csv-newest-as-of-date-only): NADAC is also
+read from the yearly file of Part D's data year, and every weekly file of this year is kept per
+row; and [decision 26](#26-inline-data-is-deflate-raw-and-base64-the-browser-floor): the page's data
+carries each product's two results, not the weekly values or the 2024 file's.*
+
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): the since-January block's label names the file's year, equal rounded totals are given per unit, the extreme form's quote has no same-year sentence, the chart's prices are the page's text, and the one-medicine sheet needed two columns of sources to stay on one page.*
+
+**Context.** A Part D figure is the average of one calendar year, 2024, and the card's NADAC is from
+this year's file. Part of a gap between them can be two years of price change. Decision 65 stops
+the multiple where NADAC moved threefold this year (14 cards, TRESIBA FLEXTOUCH among them: 3.6
+times today, about 1 in the same year), but every other card divides a 2024 figure by a 2026 one
+and says nothing about time. N5 asked for the comparison in the same year and for how far this
+year's NADAC moved.
+
+**Decision.**
+
+*The data (schema `openbill.drugs/5`, no bump).*
+- `tools/fetch_nadac_year.py` (new; run by `fetch_all.py` after `fetch_partd.py`) reads Part D's
+  data year from the manifest and downloads NADAC's own dataset of that year through the DKAN API,
+  as `fetch_nadac.py` finds the current one: 2024, 52 weekly files from 2024-01-03 to 2024-12-25,
+  129,680,716 bytes. It stops when a weekly file is not of that year or none is on or after 1 July.
+- `build_drugs.py` reads the first weekly file on or after 1 July, 2024-07-03 (29,323 NDCs), and
+  writes `row.nadac_same_year` on each current row priced there in its current unit, a `filed`
+  record dated by that week with the rate's own effective date: 22,660 rows, none in another unit.
+  `sources.nadac_same_year` names the file, its weeks and the mid-year week, and `stand_in` says how
+  well one file stands in for the year: over the 19,799 NDCs priced in all 52 files, the median of
+  |mid-year value − mean of the 52| ÷ that mean is 5.3%, the 90th percentile 14.3%. The spec's
+  2.9% and 13.9% were not reproduced; the card states the build's own figures, which a new file
+  recomputes.
+- `row.nadac_history.weekly` keeps every weekly file of this year a row is priced in, as runs of
+  `[first week, last week, per unit, effective date]`: 30,157 rows, 333,551 runs.
+- `nadac_same_year` joins `SOURCE_INFO` (annual, stale 913 days after its last weekly file, as Part
+  D's figure), the methodology's source table, the footer and the spot-check floors.
+
+*The same-year check* (rule `same-year`, `sameYearNadac()` and `sameYearOf()` in
+`src/core/rules.js`). On a Part D card whose comparison is in the plain, extreme or time-gap form,
+Part D's average per unit for 2024 ÷ the product's NADAC in the 2024-07-03 file: of its NDCs priced
+there in today's unit, the lower middle by value, ties by NDC. It is an `estimated` ratio through
+`deriveRecord()`, with the stand-in, Part D's averaging across a name and its spending basis as
+caveats. The card puts it under the comparison's first line, one paragraph with its chip and
+"Medicare's price is not your price.":
+
+> Same year: 2024 Part D $32.08457 per mL over NADAC $32.53955 per mL in the file of 2024-07-03 = 0.99 times
+
+and the source line "OpenBill calculation · … · NADAC eff. 2024-06-19 (file of 2024-07-03, …)".
+With no figure it says "Same year: We don't know yet." and why: none of the product's NDCs in that
+file in today's unit (306 cards), NDCs that join more than one Part D figure (1), or, after Part D
+publishes 2025, a held file of another year. At a quantity the reader sets, 1,986 cards show the
+check (the showcase: 12.5× today, 13.0 times in the same year), 49 of them past the extreme bounds;
+641 rest on fewer NDCs than today's, which the record's reason counts.
+
+*The lead.* On a plain card with one multiple, "Most of this gap is time." leads the comparison when
+the same-year multiple takes most of the gap away (`sameYearLeads()`): at both ends of the card's
+multiple, the two are more than `SAME_YEAR_LEAD_FACTOR` (1.25) times apart, and the same-year one
+is nearer 1 than the square root of the card's (|ln same| ≤ |ln card| ÷ 2). 180 cards, such as
+ACITRETIN 10 MG CAPSULE (2.6× today, 1.6 times in 2024). The headline order is unchanged: the
+extreme headline, then name-wide, then time, then this lead, then the plain first line.
+
+*Since January* (rule `since-january`, `sinceJanuaryFirst()` and `productWeeklyMove()`). When the
+product's weekly NADAC (in each weekly file, the lower middle of its NDCs' values) moved
+`SINCE_JANUARY_FACTOR` (1.25) times or more this year, every NDC of it in the year's first file had
+one value there, the card has one NADAC price today, and the two differ, the card adds a section
+after the fee estimate (decision 70 keeps the estimate straight after the comparison):
+
+> Since 2026-01-07: $487.79 to $135.50 for 1 package (15 mL)
+
+both `filed`, both files' source lines, and "Both are NADAC as filed, in the weekly files of
+2026-01-07 and 2026-12-02. OpenBill does not say why a price moves, and the NDCs under a product
+can change from one weekly file to the next." No cause word ("shortage", "patent", "generic
+entry" and the like) appears in any N5 slot; `tests/time.test.js` checks the slots and every line.
+1,005 cards show it. Where some NDCs were not in the first file, a line says how many were.
+
+*The static pages.* A drug page gives the same two blocks, and, where the product's weekly NADAC
+moved 1.25 times or more (1,177 pages), a step chart and a table of every weekly file for one NDC,
+the lower middle by today's price: an inline SVG with `role="img"`, an `aria-label` that names the
+range and points to the table, presentation attributes only (no `style`), so the site's CSP is
+unchanged; the table has one row per weekly file, "not in this file" where the NDC is missing.
+
+*Use this number.* Where the card shows the check, the quote adds "In the same year, 2024, Medicare
+Part D's average per tablet ($1.54994) was 13.0 times NADAC in NADAC's file of 2024-07-03
+($0.11928); OpenBill's estimate, with one mid-year file standing in for the year. Medicare's price
+is not your price.", and the lead's sentence where the card leads with it.
+
+*The details panel.* The same-year multiple, its NADAC and the year's first file are three records,
+each behind a summary of its own, as a group's further records are: the multiple alone is about
+1,200 px at 360 wide, and ATORVASTATIN 10 MG TABLET's panel would pass its 13,000 px limit. It is
+12,326 px now (12,004 before N5).
+
+*The page carries less.* `pageDoc()` drops `nadac_same_year` and `nadac_history.weekly` from the
+rows. The lowest NDC of a product carries `same_year` (`{ value, effective_date, ndcs }`, or
+`{ ndcs: 0 }` for none) when its card can show the check at a quantity the reader sets, or shows a
+negotiated price that a later date may end (2,345 products), and `since_january` when it has the
+line (1,005). `sources.nadac_same_year.page_blocks` tells the core a product without a block has
+no check. Both rebuild exactly the full data's records: `tests/time.test.js` compares every product
+at its start and at 90.
+
+*The fold* (decisions 70 and 86). The sweep of every card at its start, at 360×780 in Chromium and WebKit
+(`tools/fold_sweep.mjs`), agrees in both: no card has its first figure, its Medicare figure or
+"Medicare's price is not your price." below the first screen (lowest line 772 px, ADVAIR HFA 115-21
+MCG INHALER, as after N4). 1,619 cards show the same-year check at their start; it never starts on
+the first screen, so none shows its sentence there without its not-your-price line. How the two
+compare ends below the first screen on 1,451 cards, as before (lowest 980 px, CELESTONE SOLUSPAN
+30 MG/5 ML). The check sits inside the comparison and the since-January line after the fee
+estimate, so neither moves a hero figure. On paper, the drug page's one-medicine sheet lists ten
+sources in its footer; they are set closer (`line-height: 1.25`), so it stays on one Letter page.
+
+*Spot checks (decision 12).* Three `same-year-*` entries, read from the cached 2024 file with
+Python's csv module: TRESIBA FLEXTOUCH 100 UNIT/ML's 00169266015 at $32.53955 per mL, the
+showcase's lower middle 43598096730 at $0.11928, and METFORMIN HCL 500 MG TABLET's 62135068090 at
+$0.01520, all effective 2024-06-19. `tests/spotchecks.test.js` wants at least 3, and
+`tools/reverify_spotchecks.py` re-reads them from the 2024 dataset's API at its mid-year week.
+[HAND-CHECK.md](HAND-CHECK.md#stage-4-price-over-time) gives the rows and the arithmetic.
+
+*The load budget.* The page grows by 25,076 bytes gzipped; [decision 96](#96-owner-call-the-pages-gzip-budget-after-n5).
+
+**Owner calls.**
+1. Which cards show the check. Default: a Part D card in the plain, extreme or time-gap form.
+   Alternatives: every Part D card, which puts a multiple back on the name-wide cards decision 66
+   took it from (981); or only the time-gap cards (14), where the need is plainest.
+2. When "Most of this gap is time." leads. Default: on a plain card with one multiple, the two more
+   than 1.25 times apart and the same-year one nearer 1 than the square root of the card's (180
+   cards). Alternatives: any same-year multiple under the card's (more cards, including some
+   where time explains little); or never, leaving the reader to compare the two lines.
+3. When the since-January line shows. Default: the product's weekly lower median moved 1.25 times
+   or more this year; one value across its NDCs in the first file; one price today; the two differ
+   (1,005 cards). Alternatives: any change (most cards, mostly cents); or decision 65's 3 times (a
+   few dozen).
+4. Where the chart and table go. Default: the static pages only, on the 1,177 products that moved
+   1.25 times or more. Alternatives: every drug page (5,950 tables of 48 rows); or the card too,
+   which would carry the weekly values in the page (decision 26's bytes, below).
+5. What the page carries. Default: one `same_year` and one `since_january` per product, from the
+   build, marked by `page_blocks`. Alternative: the rows' `nadac_same_year` and weekly runs, many
+   times the bytes.
+6. Freshness. Default: the 2024 file's cadence and stale limit in `SOURCE_INFO` and on the
+   methodology page, and no freshness chip on the check: it is as old as Part D's figure on purpose.
+   Alternative: a chip on the line.
+7. A product whose NDCs join more than one Part D figure. Default: "We don't know yet" and why (1
+   card). Alternative: a range of same-year multiples.
+
+**Sources.** NADAC (National Average Drug Acquisition Cost) 2024, data.medicaid.gov dataset
+99315a95-37ac-4eee-946a-3c523b4c481e, file `nadac-national-average-drug-acquisition-cost-12-25-2024.csv`,
+retrieved 2026-12-09; facts:
+- nadac-34: data.medicaid.gov keeps one NADAC dataset per calendar year, each stacking that year's
+  weekly files (the 2024 one: 52, from 2024-01-03 to 2024-12-25), so the year Part D's figures cover
+  has a NADAC of its own.
+- nadac-35: one weekly file stands in for the year; how far it is from the year's mean is measured
+  on the data itself (above).
+- pd-15: Part D's figures are a calendar year's (2024-01-01 to 2024-12-31 in the file of 2026-06).
+NADAC 2026 of 2026-12-02 (nadac-14, nadac-28: the weekly files of this year); Part D 2024.
+
+**Consequences.**
+- `tools/fetch_nadac_year.py` (new), `fetch_all.py`, `cachelib.py`, `fetch_nadac.py` (the dataset
+  finder shared); `build_drugs.py` `read_same_year()`, `same_year_rows()`, the weekly runs and
+  `counts.nadac_same_year`; `reverify_spotchecks.py` reads the 2024 dataset at its mid-year week.
+- `src/core/rules.js`: `sameYearNadac()`, `sameYearOf()`, `sameYearLeads()`,
+  `sinceJanuaryFirst()`, `productWeeklyMove()`, `SAME_YEAR_FORMS`, `SAME_YEAR_LEAD_FACTOR`,
+  `SINCE_JANUARY_FACTOR`, the rules `same-year` and `since-january`, and `summarizeProduct()`'s
+  `same_year` and `since_january`; `cite.js`; `SOURCE_INFO.nadac_same_year`; 29 slots in
+  `words.js`.
+- `build.js` `pageDoc()`, `pageRow()` and `pageTimes()`; app.js `sameYearHtml()`, `sinceHtml()`
+  and the panel's records; drugpage.js `figSameYear()`, `figSince()`, `weeklySection()` and
+  `weeklyChart()`; the methodology's `#same-year`, `#since-january` and the new source;
+  `tools/fold_sweep.mjs` measures the check's line.
+- `tests/time.test.js` (new), the pipeline fixture `nadac_2024.csv`, and the pins in `rules`,
+  `data`, `pipeline`, `spotchecks`, `quality`, `site`, `sources`, `cite`, `build` and `totals`; the
+  browser checks of TRESIBA's check and since line, the lead, the missing path, the hero's order
+  and the panel's height.
+
+## 96. Owner call: the page's gzip budget after N5
+
+*Amends [decision 93](#93-owner-call-the-pages-gzip-budget-after-n7), and through it
+[decision 78](#78-owner-call-a-load-budget-for-the-page), for the byte budget only.*
+
+**Context.** Decision 93 set `openbill.html` at 1,122,932 bytes gzipped, plus 5% (1,179,078). N4
+left 7,635 bytes of that. N5 adds 25,076 bytes gzipped (48,320 before gzip): 1,196,519 bytes, 17,441
+over.
+
+**Decision.** `GZIP_BUDGET` in `tests/perf.test.js` becomes 1,196,519 bytes, this build's
+`openbill.html` gzipped at level 9. The test still fails at 5% over it. Decision 78's bounds on the
+phone are unchanged, and this build meets them.
+
+Measured with `tools/measure.mjs 5`, the page served by `tools/serve-gz.mjs` (gzip as GitHub Pages
+does), in Playwright's Chromium, medians of five, the page before N5 (the HEAD of the branch, after
+N4) and this one in the same run, twice with the order swapped. The page measured is this build's
+but for its build id (12 hex digits, which change with every file under `src/`), 1,196,517 bytes:
+
+| | Bound | Before N5 | N5 |
+|---|---|---|---|
+| `openbill.html` gzipped (level 9) | 1,179,078 B before, 1,256,344 B now | 1,171,443 B | 1,196,519 B |
+| Phone (6× CPU, slow 4G): first card, from navigation | 8,395 ms | 7,898 and 7,878 ms | 7,982 and 8,055 ms |
+| Phone: longest task | 600 ms | 319 and 313 ms | 314 and 333 ms |
+| Phone: CLS | 0.1 | 0 | 0 |
+| Phone, 6× CPU, no network: first card | | 2,724 and 2,522 ms | 2,754 and 2,645 ms |
+| Desktop, no slowdown: first card | | 393 and 366 ms | 407 and 374 ms |
+
+About 21,300 of the 25,076 bytes are the page's two N5 blocks, measured by packing the page's data
+with and without them (`same_year` on 2,345 products, `since_january` on 1,005); the rest is the
+code and wording. At slow 4G's 188,744 bytes a second, 25,076 bytes are about 133 ms; the first card
+came 84 and 177 ms later. The work before the first card did not grow: unpacking, linking and the
+showcase's summary cost what they cost before, within the runs' spread. The showcase shows both
+blocks, so they cannot wait for an idle moment.
+
+**Owner calls.**
+1. Raise the byte budget. Default: re-baseline to this build, because the phone's first card,
+   longest task and CLS still meet decision 78. Alternatives:
+   - Carry no since-January block on the page (about 5.8 KB): the card would lose the line and the
+     drug pages keep it.
+   - Carry the same-year block only for cards that show the check at their start (1,619 of the
+     2,345), so a card the reader sets to an amount would lose it.
+   - Move the wording the page never shows out of its bundle (decision 93's first alternative).
+   - Hold N5.
+
+**Sources.** `tools/measure.mjs` and `tools/serve-gz.mjs` (outside the repository, as decision 78's
+measurements), run on 2026-12-09.
+
+**Consequences.** `tests/perf.test.js`: `GZIP_BUDGET` = 1,196,519, with this decision in its message.
+A later stage that adds bytes measures against this figure; 5% over it is 1,256,344 bytes.
+
+## 97. Static pages: discovery, titles, structured data and dates (FX-17)
+
+*Amends [decision 42](#42-json-ld-uses-drugcost-not-offer-or-pricespecification) and
+[decision 44](#44-no-robotstxt-for-a-project-site-the-sitemap-is-submitted-instead).*
+
+**Context.** FX-17 of the stage 4 audit plan gathers 26 findings about the website's static pages:
+how search engines find them, their titles and descriptions, their structured data and their dates.
+Some were fixed by earlier stages. Each was checked against this commit and a full build of the site
+(`node tools/site.mjs --no-og`: 5,950 drug pages, 327 class pages, 27 letter pages, the two new
+indexes, the press kit and the help page; 6,228 URLs in the sitemap).
+
+**Decision.**
+
+*Dates (SITE-08).* Fixed by [decision 55](#55-the-refresh-harness-page-dates-smaller-preview-images-and-ci-hardening):
+"Data changed" is the last commit touching `data/drugs.json`, and a page's date is the later of that
+and `PAGES_REWRITTEN`. That date is now also the page's "Page updated" in its footer and its JSON-LD
+`dateModified`, which `buildModel()` takes from `tools/site.mjs` instead of working it out again.
+`PAGES_REWRITTEN` becomes 2026-12-09, because this decision rewrites what every page says. The site
+was built twice in a copy of the repository, before and after a commit that touched only code,
+dated eleven days later: the two builds give every page the same dates and the same sitemap.
+
+*Descriptions (SITE-06).* Fixed in stage 2 (#11): a description that carries "Medicare's price is
+not your price." ends it within its first 160 characters. Of 6,308 pages, 3,780 carry it, and it
+ends by character 160 on every one. `tests/site.test.js` now checks every page's description,
+not a sample.
+
+*Structured data (SITE-04, SITE-24).* schema.org's `Drug` has no `cost` property, so the `DrugCost`
+entries were on a type that does not take them. A drug page's `@graph` now starts with a `WebPage`:
+its `name` and `description` are the page's title and meta description, its `url` and `@id` the
+canonical address, with `inLanguage`, `isPartOf` (the `WebSite`), its `breadcrumb`, `dateModified`,
+`mainEntity` (the `Drug`) and `mentions` (the `DrugCost` entries). Then come the `BreadcrumbList`,
+the `Drug` without `cost`, and the `FAQPage` where the page has questions (owner call 1). Each
+`costOrigin` names the file and the date OpenBill retrieved it: the NADAC entry reads "CMS NADAC, the
+average of retail pharmacies' invoice prices, file 2026-12-02
+(nadac-national-average-drug-acquisition-cost-12-02-2026.csv, retrieved 2026-12-03), effective
+2026-11-18, …"; Part D, Part B and the negotiated prices name theirs the same way. A
+`costCategory`, which only a reimbursement cap has, is the full schema.org URL. A class page is a `CollectionPage` whose `mainEntity` is the `DrugClass`,
+each of its drugs with an `@id`; a letter page and the two indexes are `CollectionPage`s with their
+breadcrumbs. `tests/schemaorg.js` holds the types, properties and enumeration values OpenBill uses,
+as schema.org defines them, and `ldProblems()` names anything else; over the 6,308 pages it found
+none. Google's Rich Results test was not run: it reads a page on the web, and these are not deployed
+yet.
+
+*Discovery (SITE-02, SITE-16, J18).* A crawler reads `robots.txt` only at the root of a host, and
+this site's host, `destinjones.github.io`, has no user site (its root and `/robots.txt` answered 404
+on 2026-12-09). So the generator writes `robots.txt` only when the site sits at a host's root, and
+`node tools/site.mjs --robots` prints the one that host's owner could publish, which allows every path
+and names `https://destinjones.github.io/openbill/sitemap.xml` (owner call 2). `VERIFICATION` in
+`src/build/discovery.js` holds a Google and a Bing token, both empty: with a token there, the build
+writes `google<token>.html` or `BingSiteAuth.xml` in the format each search engine asks for, and a
+token in any other shape stops the build (owner call 3). Two new pages list everything: `drugs/`,
+every letter with its count of products, and `class/`, every FDA class with its count and the 1,148
+products that have none. The footer of every static page links both, and the app's and
+methodology's "A–Z" links lead to `drugs/`. Both are in the sitemap. A drug page has an "On this
+page" row right after "What to ask": its sections, then "Search all drugs".
+
+*The home page (SITE-03).* The page's `h1` is the stamp, "OpenBill drug price receipt"; the card's
+title is an `h2`, so a reader landing on the example card is not told the page is about
+aripiprazole. Its `<title>` is "OpenBill: public US drug price figures, each with its source and
+date" (`app.title`) while the example shows, and "<name>: OpenBill" once a reader opens a drug. Every
+page has a favicon, a receipt with a torn foot in the stamp's ink, as an SVG inside the page
+(`FAVICON` in `src/core/config.js`), so it adds no request.
+
+*Press contact (SITE-13).* The press kit sends questions and interview requests to a new GitHub issue
+form, `question.yml` (what kind, the question, any deadline), says it needs a GitHub account and is
+public, and says OpenBill gives no email address or phone number. No address was made up.
+
+*The rest.*
+- SITE-09, titles: done in stage 2. 2,897 titles are longer than 70 characters, because owner call 74
+  keeps each product's whole name in its title.
+- SITE-21: `cmpNatural()` reads "3,000" as one number, so CREON 3,000 comes before CREON 12,000 (138
+  names have a number with a thousands comma). The letter, class and index lists use it.
+- SITE-22: the site's preview card (`og/site.png`) shows no drug's figure, only what OpenBill is, its
+  count of products, the NADAC file and "Medicare's price is not your price."
+- W21: "Wrong? Tell us" on the card and the drug pages says it opens a GitHub issue, needs a free
+  account and can be read by anyone, and every issue form says it is public.
+- J24 and the print chrome FX-17 asks to check: a printed static page hides the skip link, the
+  breadcrumbs, the letters, the "On this page" row and the footer's links.
+- J20 is N3 ([decision 88](#88-my-list-one-list-one-sheet-to-bring-n3)); A19 and A21 were fixed in
+  stage 1 (#9).
+- Not done: SITE-10, a page for a product that has left NADAC (about 7 a week): the 404 page says a
+  drug may have left the file, and a tombstone needs a list kept across refreshes (owner call 4).
+  SITE-14, SITE-18, SITE-19, J19, J23, A12, A22 and A24 are named in the plan with no text, and no
+  copy of the audit's own entries was found, so they are left for whoever has it.
+
+*The page's size and first screen.* `openbill.html` is 1,197,794 bytes gzipped, 1,275 more than
+[decision 96](#96-owner-call-the-pages-gzip-budget-after-n5)'s 1,196,519 and well under the test's
+limit of 1,256,344, so the budget stays. The bytes are the favicon, the report note and the heading
+and title code. Measured as decision 96 was (`tools/measure.mjs 5`, the page served gzipped by
+`tools/serve-gz.mjs`, before and after in the same run, twice with the order swapped), the phone's
+first card came 7,922 and 7,946 ms after navigation (before: 8,016 and 8,061; decision 78's bound is
+8,395). Its longest task was 308 and 316 ms (before: 308 and 332; bound 600), and CLS was 0. The
+fold sweep of every card at 360×780 (`tools/fold_sweep.mjs`) gives the same results as after
+[decision 95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5), in
+Chromium and in WebKit: no first figure, Medicare figure or "Medicare's price is not your price."
+below the first screen (lowest line 772 px, ADVAIR HFA 115-21 MCG INHALER); how the two compare ends
+below it on 1,451 cards.
+
+**Owner calls.**
+1. The `FAQPage`. Default: kept, as decision 52 has it: its answers are the page's own, and it says
+   what the page answers. Alternatives: drop it, since Google has shown FAQ rich results only for
+   well-known government and health sites since 2023, so it may never show as one; keep it only on
+   pages with three or more questions.
+2. `robots.txt` and the favicon in Google's results. Both belong to the host: Google shows one
+   favicon per host, from its root. Default: none written for this project site; `--robots` prints
+   the file. Alternatives: create the user site (`destinjones.github.io`, a repository of that name)
+   with that `robots.txt` and an icon at its root; move OpenBill to its own domain, where the build
+   writes `robots.txt` itself and the favicon is its own.
+3. Search engines' verification. Default: no tokens, so no files; the sitemap is submitted in Google
+   Search Console and Bing Webmaster Tools, for which the owner signs in. Alternatives: put the
+   tokens in `VERIFICATION`, which commits them to a public repository (they prove ownership, they
+   are not secrets); verify by DNS, which needs a domain of one's own.
+4. Tombstones for products that leave NADAC. Default: none yet; the 404 page explains. Alternatives:
+   keep a list of departed slugs in the repository and write each a `noindex` page that says when it
+   left and links its class; or a 301, which GitHub Pages cannot send.
+
+**Sources.** schema.org's `Drug`, `DrugCost`, `WebPage`, `CollectionPage` and `DrugClass` pages and
+Google Search Central's page on favicons, read on 2026-12-09; the live site and its host checked the
+same day.
+
+**Consequences.** `src/build/drugpage.js`: `pageLd()`, `websiteLd()`, `jumpNav()`,
+`renderAzIndexPage()`, `renderClassIndexPage()`, `AZ_INDEX_PATH`, `CLASS_INDEX_PATH`, and `buildModel()`
+takes `pagesDate`. `src/build/discovery.js` is new. `src/core/related.js`: `cmpNatural()`.
+`src/core/config.js`: `FAVICON`. New slots: `index.az.*`, `index.class.*`, `index.search`,
+`report.note`, `og.site_head`, `og.site_sub`; changed: `jsonld.nadac`, `og.image_alt_site`. The app's
+card titles are `h2`. `.github/ISSUE_TEMPLATE/question.yml` is new. Tests: `tests/schemaorg.js`,
+`tests/jsonld.test.js`, `tests/discovery.test.js`, and the site, build, press, help, report, related
+and browser tests.
+
+## 98. Owner call: a weekly refresh that proposes a pull request and never merges
+
+*Amended by [decision 99](#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns): a new quarter's spot checks and a new year's help review are named in the pull request, whose `test` check stays red until they are done, in place of a red run; `propose` looks for the branch's pull request or issue before it opens one.*
+
+**Context.** A refresh has been a person running seven commands (CONTRIBUTING.md, "Refreshing the
+data"). CMS posts each weekly NADAC file before the Wednesday it is dated: by the Last-Modified
+headers of the 48 files of 2026 on download.medicaid.gov (2026-05-20's address answers 404), every
+one was there by the Tuesday before. Most came on Tuesday between 11:00 and 16:00 UTC, the latest on
+Tuesday 2026-05-12 at 22:02 UTC, and the two newest on Monday evening.
+
+**Decision.** `.github/workflows/refresh.yml` runs every Wednesday at 15:17 UTC and by hand
+(`workflow_dispatch`), from `main` only. Two refreshes never run at once, and one that has started
+finishes. It has three jobs, each with only the permissions it needs:
+
+- `refresh` (contents: read) checks out `main`, restores CI's LFS cache, runs
+  `tools/fetch_all.py --require-online` with nothing cached, then `build_drugs.py`,
+  `check_refresh.py`, `reverify_spotchecks.py` (decision 12's spot checks, which `node --test` then
+  holds to their floors, at least ten), `node build.js`, `node build.js --check`, `node --test` and
+  the website build. Any failure stops the run, red; its notes are kept as an artifact. If the NADAC
+  file is the one `main` has, every check still runs, and a green run proposes nothing and says so in
+  a notice. Otherwise it keeps exactly five
+  files: `data/drugs.json`, `tests/spotchecks.json`, `openbill.html`, `methodology.html` and
+  `docs/DATA-QUALITY.md`.
+- `push` (contents: write) runs no package and no repository code. It checks that the file date is a
+  date, puts the five files in place, commits them and pushes `data/refresh-<file date>`. It never
+  pushes `main`. If that branch is already on GitHub it pushes nothing. The token reaches git in the
+  environment of that one step and is never written to `.git/config`. It then saves the new
+  `data/drugs.json` in CI's LFS cache, under CI's own key, in `main`'s scope.
+- `propose` (contents: read; pull-requests, issues and actions: write) does not check the repository
+  out. It opens a pull request into `main` whose body has the checks' summary and the showcase's
+  figures. If GitHub refuses, it opens an issue with the compare link instead. Then it runs CI on the
+  branch with `gh workflow run ci.yml`.
+
+Nothing merges it: a person approves the pull request's CI runs, does what a refresh still needs by
+hand (the Part B, negotiated-price and fee spot checks at a new quarter, the README's figures if
+`showcase.mjs` says so, the hand check) and merges. Every value from GitHub reaches a script through
+`env`, never written into a `run:` line. The Actions are pinned as in the other workflows.
+
+What GitHub's documentation says about the checks (read on 2026-12-09):
+- A push or pull request made with the workflow's `GITHUB_TOKEN` starts no workflow, except that a
+  pull request opened with it gets its `pull_request` runs in an approval-required state. Someone
+  with write access starts them with "Approve workflows to run".
+- `workflow_dispatch` and `repository_dispatch` always start a run. But the checks of a
+  `workflow_dispatch` run on a pull request's head branch do not appear in the pull request's checks
+  section, and they do not satisfy a required status check, even when they pass on the head commit.
+  A required check counts only from `push`, `pull_request`, `pull_request_review`,
+  `pull_request_target`, `deployment` or `deployment_status` (and `merge_group` for a merge queue).
+- The same page says a required check must have completed successfully in the repository within the
+  past seven days.
+
+So the CI run the refresh starts on the branch is an early signal. The required checks `test` and
+`links` come from the pull request's own run, once a person approves it. A personal access token or
+a GitHub App token would start that run without the approval (owner call 2).
+
+Git LFS, from GitHub's billing documentation: the free plan includes 10 GiB of storage and 10 GiB of
+bandwidth a month. Only downloads count as bandwidth. Every version of a file that is pushed is
+stored. `data/drugs.json` is 138,503,869 bytes on the NADAC file of 2026-12-02, and this clone's
+history holds 11 versions, 790 MB in all, if every one was pushed.
+
+| Cadence | Stored a year | 10 GiB reached after |
+|---|---|---|
+| weekly | 52 × 138.5 MB = 7.20 GB (6.71 GiB) | about 71 refreshes, 16 months |
+| every two weeks | 3.60 GB (3.35 GiB) | about 2.7 years |
+| monthly | 1.66 GB (1.55 GiB) | about 6 years |
+
+These are at today's size; the file has grown from 35 MB to 138.5 MB since October. Bandwidth: CI,
+the deploy and the external-links check restore the LFS object from the cache. Without the `push`
+job's save, the new object misses the cache in each scope it is first needed in: CI on the branch
+(two jobs), on the pull request (two) and on `main` after the merge (two). That is about 6 × 138.5 MB,
+0.83 GB a refresh, about 3.6 GB a month. With the save, a weekly refresh's automation downloads close
+to nothing. A cache unused for seven days is evicted, and the weekly runs use it well within that.
+Clones by people still count.
+
+**Owner calls.**
+1. The cadence. Default: weekly, as the brief asks, which fits the free storage for about 16 months
+   at today's size. Alternatives: every two weeks or monthly (cron cannot say "every other
+   Wednesday": a step would skip odd weeks); weekly runs that open a pull request only when a
+   reader-visible figure moved; buy LFS storage when the time comes; move old data out of LFS (a
+   release asset per refresh), which keeps the repository's storage flat.
+2. How the pull request's CI starts. Default: `GITHUB_TOKEN`, so a person clicks "Approve workflows to
+   run" on each refresh pull request. Alternatives: a fine-grained personal access token or a GitHub
+   App's token in a secret, which starts CI without the click but is a credential to look after.
+3. GitHub's setting. Default: off until the owner turns on Settings > Actions > General > Workflow
+   permissions > "Allow GitHub Actions to create and approve pull requests"; until then each refresh
+   opens an issue with the compare link. Nothing here changes it.
+
+**Sources.** GitHub Docs: "Triggering a workflow" (events made with `GITHUB_TOKEN`), "Troubleshooting
+required status checks" and "Git LFS" billing, read on 2026-12-09. download.medicaid.gov's
+Last-Modified headers for the 2026 weekly files, read on 2026-12-09.
+
+**Consequences.** `.github/workflows/refresh.yml` is new; `ci.yml` keeps its `workflow_dispatch`.
+`tests/yaml.js` reads the subset of YAML the repository's workflows and issue forms are written in,
+and agreed with PyYAML 6.0.2 on all of them. `tests/workflows.test.js` checks the refresh's
+triggers, permissions, step order, the five files, the branch name, the issue fallback and the cache
+key, and runs the push and propose scripts with `git` and `gh` stubbed. Nothing in this repository
+was run on GitHub, and no setting was changed.
+
+## 99. The final stage 4 review: whose total it is, one fill for one kind of count, and a year that turns
+
+*Amends [decision 92](#92-owner-call-what-part-d-spent-under-a-name-n7),
+[94](#94-owner-call-medicaids-average-fill-n4),
+[95](#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5) and
+[98](#98-owner-call-a-weekly-refresh-that-proposes-a-pull-request-and-never-merges), and corrects a
+count in [decision 91](#91-part-d-names-cms-cut-at-30-characters).*
+
+**Context.** Four reviewers read stage 4 on the NADAC file of 2026-12-02, one each for honesty, numbers,
+behaviour and code. They reported 20 findings. Each was reproduced before anything changed. 19 were
+right and are fixed here with a test; one (F6) was right about the product and its proposed cure was
+not taken (owner call 4). Then the page and the static pages were read with the clock at 2026-12-31
+and at 2027-01-02, still on the file of 2026-12-02, and that found two more faults.
+
+**Decision.**
+
+*Part D totals (decision 92).*
+- *The starred names.* CMS files 17 of the names twice, once plain and once with a star. For 2024
+  "Imitrex" has $28,423.89 and "Imitrex*" $5,135,591.41. Four IMITREX cards showed the plain row's as
+  "all strengths and forms under the name". `part_d_totals()` now leaves such a name out and counts it
+  (`counts.part_d_totals.starred_row`).
+- *Whose name it is.* A product none of whose NDCs joined a Part D figure gets no total when the join's
+  own reason says that more than one row could be the product's (`PARTD_UNPICKED` in
+  `src/core/rules.js`), that CMS files it under another name, or, for a generic, that the row of this name
+  is another medicine's.
+- *CMS's outlier flag.* CMS flags a name's average per unit as an outlier. The total block said the
+  total of the same name with no word about it, one line under "we do not use it". The entry now carries
+  `outlier` (true, false, or null where CMS leaves the flag blank), and the card, the search's screen,
+  the drug page and "Use this number" add "CMS flags its 2024 average per unit under this name as an
+  outlier. The claims behind that average are in this total." 81 cards, 46 names.
+- *What the total is.* Its note now says "every claim in 2024. It is not a cost of this product or of
+  any one fill."; only the quote said so before.
+- Today 2,004 names have an entry, 1,503 of them on the page, and 2,292 cards show a total under 1,074
+  names. 297 of the cards have no Medicare figure of their own.
+
+*Medicaid's average fill (decision 94).*
+- VOQUEZNA DUAL PAK started at "7.2 each". Its fee-for-service rows count packs and its managed care
+  rows count tablets and capsules, so the sum averages two kinds of unit. `medicaid_use` now carries
+  `fee_for_service` (`[units, prescriptions]` of the rows whose Utilization Type is FFSU, fact
+  sdud-05), and `medicaidFill()` refuses with `types_disagree` when the two programs' units a
+  prescription are more than `FILL_TYPE_FACTOR` (3) times apart and each has over a tenth of the
+  prescriptions. It refuses two products: that one, now a placeholder that says why, and the line on
+  NORVASC 5 MG TABLET. Today 981 cards start at the fill, 189 stay placeholders, and 3,284 oral solids
+  show the line.
+- My list said "Medicaid's average fill" with no state chip and no source. The row, the copied text and
+  the sheet now say "derived", and the sources name State Drug Utilization Data's file.
+
+*Price over time (decision 95).*
+- Two totals that round to the same cents ("$1.30 to $1.30") are given per unit, as filed.
+- On the extreme form, "Use this number" said that OpenBill gives no multiple to cite and then gave the
+  same-year one. It now leaves that sentence out; the card still shows the check with its own caveat.
+- *The year's turn.* From 1 January until the new year's first NADAC file is in the page, the newest
+  file is last year's. The block's label said "Average invoice price this year" over prices of 2026. It
+  now names the file's year: "Average invoice price, 2026". The methodology says "the current NADAC
+  year". Everything else on the two days was right: ELIQUIS's 2026 price until 31 December and 2027's
+  after it, OZEMPIC's Part D figure with its same-year check until 31 December and its first negotiated
+  price, uncompared, after it, ENTRESTO's leaving, and the ages of the files. A static page has no
+  clock: it judges the price in force on its NADAC file's date and names every date it uses.
+- *A tab left open.* The page read its clock once, at load, so a tab opened on 31 December went on
+  showing 2026's negotiated price as the one in force, and yesterday's ages, on every card opened
+  after midnight. `readClock()` in `src/app/app.js` reads it again at each address.
+- *The first screen on those two days* (decisions 70 and 86). On 2027-01-02 71 cards lead with a negotiated
+  price, against 37 the week before, and every NADAC figure carries its "stale" chip. The sweep of
+  every card on both days still has no first figure, Medicare figure or not-your-price line below 780 px;
+  the lowest line is at 779 px (ANORO ELLIPTA 62.5-25 MCG INH), so a taller card there has no room left.
+
+*The pages.*
+- The headings inside a card are one level under the medicine's name (`h3`, and `h4` in the help
+  panel), so a screen reader's list of headings has them under it, on the list screen too.
+- The one-medicine sheet's sources are set in two columns. Decision 95 said that it stays on one Letter
+  page; with a stand-in amount's row it did not, on 1,170 drug pages. Laid out for print, 12 of 5,950
+  now need a second page, against 30 before stage 4.
+- The letters of `drugs/` and every other list link are at least 44 px wide, not only tall.
+- The weekly chart's highest and lowest prices are the page's own text above and below the drawing.
+  Inside it they were 7 px on a phone.
+- `PAGES_REWRITTEN` becomes 2026-12-22, because what the drug pages say has changed.
+
+*Refreshes (decision 98).*
+- `node --test` no longer pins what the weekly file may change: the README's multiple is held only while
+  the README names the data's own file, the stage 4 floors that need a year of weekly files wait for 30
+  of them, and a year with no hand-written dataset id (`NADAC_DATASETS`, used by dated links) is a
+  diagnostic, not a failure. Both cases, a monthly change of price and January's first file, were
+  built from simulated downloads and run through the refresh's steps.
+- At a new quarter, the spot checks of the six sources without an API reader were a red run and no pull
+  request. The refresh alone sets `OPENBILL_BY_HAND`; the tests then write what a person must do into
+  the pull request's body and go on. The first NADAC file of a year does the same with the help table's
+  yearly review (decision 79). The pull request's own `test` check has no such variable and stays red
+  until it is done.
+- `propose` runs whenever there is a new file, and asks GitHub for the branch's pull request or issue
+  before it opens one. A run that failed after its push had left the branch with neither, and the next
+  run said that one was there.
+- `tools/mutate_pipeline.mjs --check`, run by `node --test`, holds that every rule's text is still in
+  its file once. One had moved, so its rule was no longer tested. 16 new mutants cover the rules that
+  the review broke by hand without a failing test.
+
+*A count.* Decision 91's seven AMOX-CLAV products have 89 NDCs, not 90.
+
+*The load budget (decisions 78 and 96).* `openbill.html` is 1,199,040 bytes gzipped, 1,246 more than
+before this decision, inside decision 96's budget of 1,196,519 plus 5%, which does not move.
+`tools/measure.mjs 5`, served by `tools/serve-gz.mjs`, against the page before stage 4 (da89001), on
+2026-12-22 while other programs kept the machine about half busy. Six pairs of runs of the slow-4G
+phone, medians of five each:
+
+| first card, slow-4G phone | the six runs, in order | the middle |
+|---|---|---|
+| da89001 | 8,569, 8,842, 7,908, 8,702, 8,860, 7,927 ms | 8,636 ms |
+| this build | 8,369, 8,926, 8,368, 9,420, 8,443, 8,124 ms | 8,406 ms |
+
+The busy machine moves one page by over a second, more than the two pages differ. In the quietest pair
+(the last) this build's first card is at 8,124 ms, its longest task 369 ms and its layout shift 0, inside
+the budget's 8,395 ms, 600 ms and 0.1. Three of the six runs were over 8,395 ms, and so were four of da89001's.
+A run on a quiet machine should confirm it.
+
+**Owner calls.**
+1. A name CMS files both plain and starred. Default: no total. Alternatives: show the starred row's,
+   which the entry's exact-name rule (decision 92) does not reach; or add the two, which is OpenBill's sum.
+2. A name whose average CMS flags. Default: show the total with CMS's flag in words. Alternative: no
+   total, which also hides it from 54 search screens of medicines NADAC does not have, where it is the
+   only figure.
+3. A product that was refused Part D's figure. Default: no total when the reason is about whose row it
+   is, and only on a generic's row for a generic name that disagrees. Alternative: no total for any
+   refusal, which also takes it from Creon, Procrit, Pertzye and Viokace, whose brand rows are theirs.
+4. Two kinds of count in one average. Default: refuse when the two programs are over 3 times apart, each
+   with over a tenth of the prescriptions. Alternative, the review's own: lower the dollars factor from
+   20 to 5. That also refuses fills that are right and that Medicaid pays well for: VYLIBRA (12.3 times),
+   AUBRA EQ (8.1), CYRED EQ (10.4), CEFAZOLIN (15.9), LACTATED RINGERS (10.9) and a LIDOCAINE 1% VIAL (14.7).
+5. The quote on the extreme form. Default: no same-year sentence. Alternative: the sentence with a second
+   caveat, which makes the quote longer than the claim.
+6. The since-January heading. Default: the file's year. Alternatives: "this year" with the year judged on
+   the reader's clock; or no block once the year has turned, which hides a filed price for a week or two.
+7. The clock. Default: read again at each address. Alternatives: a timer at midnight, which would redraw a
+   card while someone reads it; or once at load, as before.
+8. The chart's prices. Default: the page's text beside the drawing. Alternative: larger text in a second,
+   narrower drawing for phones.
+9. What a person must still do on a refresh. Default: the pull request opens and names it, and its `test`
+   check is red until it is done. Alternative: a red run and no pull request, so that nobody can merge a
+   refresh by overriding a check.
+
+**Sources.** CMS Medicare Part D Spending by Drug (`Outlier_Flag_2024` and the starred names), State
+Drug Utilization Data and its data dictionary, fact sdud-05: Utilization Type is FFSU for
+fee-for-service units and MCOU for managed care units. NADAC of 2026-12-02.
+
+**Consequences.**
+- `tools/build_drugs.py`: `part_d_totals()` and `medicaid_use_block()`. `data/drugs.json` stays
+  `openbill.drugs/5`, with the optional `outlier` and `fee_for_service`.
+- `src/core/rules.js`, `words.js`, `list.js`, `cite.js` and `search.js`; `src/app/app.js`;
+  `src/build/drugpage.js`; `src/site/site.css`; `.github/workflows/refresh.yml`.
+- New: `tests/year.test.js`, `tests/browser/static.spec.js`, and a browser test of the year's turn.
+  The other tests of each fix are beside the rule they hold.

@@ -14,10 +14,13 @@ import { formatUnitPrice } from './money.js';
 
 const line = (key, text) => Object.freeze({ key, text });
 
-/** The quantity's phrase when the card has a total for it ("30 tablets"), else null (none, or a placeholder). */
+/**
+ * The quantity's phrase when the card has a total for it ("30 tablets"), else null (none, or a
+ * quantity the reader has not set: a placeholder, or Medicaid's average fill, decision 94).
+ */
 function qtyPhrase(s) {
   const q = s.quantity;
-  if (!q || q.placeholder || !q.vars || !s.pack || s.pack.missing) return null;
+  if (!q || q.held || !q.vars || !s.pack || s.pack.missing) return null;
   return q.vars.qty_phrase;
 }
 

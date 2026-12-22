@@ -26,17 +26,23 @@ function cmp(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+// A number in a name. NADAC writes thousands with a comma ("CREON DR 3,000 UNIT CAPSULE",
+// "ACETAMINOPHEN 1,000 MG/30 ML": 138 names in the file of 2026-12-02), so "1,000" is one number,
+// not 1 and then ",000" (SITE-21, decision 97). A comma not followed by exactly three digits is text.
+const NAME_NUMBER = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/;
+
 /**
- * Names in reading order, numbers by value: "… 2 MG TABLET" before "… 10 MG TABLET".
+ * Names in reading order, numbers by value: "… 2 MG TABLET" before "… 10 MG TABLET", and
+ * "… 500 MG TAB" before "… 1,000 MG TAB".
  * @param {string} a
  * @param {string} b
  * @returns {number}
  */
 export function cmpNatural(a, b) {
-  const pa = String(a).split(/(\d+(?:\.\d+)?)/);
-  const pb = String(b).split(/(\d+(?:\.\d+)?)/);
+  const pa = String(a).split(NAME_NUMBER);
+  const pb = String(b).split(NAME_NUMBER);
   for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
-    const d = i % 2 ? Number(pa[i]) - Number(pb[i]) : cmp(pa[i], pb[i]);
+    const d = i % 2 ? Number(pa[i].replace(/,/g, '')) - Number(pb[i].replace(/,/g, '')) : cmp(pa[i], pb[i]);
     if (d) return d;
   }
   return pa.length - pb.length || cmp(a, b);
@@ -522,4 +528,20 @@ export function genericOption(product, sibs, qty, opts) {
   if (!fits.length) return Object.freeze({ ...filed, kind: 'filed', sibling: null, sibling_span: null, lead: say('generic.lead.filed'), why: say('generic.filed.why') });
   const best = fits[0];
   return Object.freeze({ ...filed, kind: 'linked', sibling: best.p, sibling_span: best.span, lead: say('generic.lead', { generic_name: nameOf(best.p) }), why: null });
+}
+
+/**
+ * The card's generic row at the card's quantity, as the page shows it: genericOption() with the
+ * summary's quantity words. At Medicaid's average fill (decision 94) the figure is per unit and
+ * there is no gap line: the fill is this product's, not the generic's, and nothing is compared
+ * until the reader sets the amount. A held quantity (a placeholder or the fill) has no gap line.
+ * @param {object} product
+ * @param {object[]|function(): object[]} sibs the product's siblings, or a function that returns them
+ * @param {object} s summarizeProduct() at qty
+ * @param {*} qty the card's quantity; '' or undefined for none
+ * @returns {object|null}
+ */
+export function cardGeneric(product, sibs, s, qty) {
+  const atFill = s.quantity.start === 'fill';
+  return genericOption(product, sibs, atFill || qty === '' ? undefined : qty, { vars: atFill ? null : s.quantity.vars, words: s.unit_words, placeholder: s.quantity.held });
 }

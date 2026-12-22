@@ -8,6 +8,7 @@ body:
       value: |
         For a number that doesn't match its source, use the "Wrong price" form instead.
         For a security problem, don't open an issue: follow the security policy.
+        Issues are public: anyone can read what you write here.
   - type: textarea
     id: what_happened
     attributes:

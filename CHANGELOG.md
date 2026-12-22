@@ -10,6 +10,78 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Added
 
+- A weekly data refresh on GitHub (`.github/workflows/refresh.yml`), every Wednesday and by hand: it
+  fetches every source, runs every check and, for a new NADAC file, pushes the branch
+  `data/refresh-<file date>` and opens a pull request, or an issue with the compare link if GitHub
+  refuses one. It never pushes to `main` and never merges (decision 98).
+- Two website pages that list everything: `drugs/`, every letter with its count of products, and
+  `class/`, every FDA drug class with its count. Every static page's footer links both, and both are
+  in the sitemap (decision 97).
+- Drug pages: an "On this page" row after "What to ask", with the page's sections and "Search all
+  drugs" (decision 97).
+- A favicon on every page: a receipt in the stamp's ink, an SVG inside the page (decision 97).
+- A GitHub issue form for questions and interview requests, which the press kit links; OpenBill gives
+  no email address or phone number (decision 97).
+- `node tools/site.mjs --robots` prints the `robots.txt` the site's host could serve, and the build
+  writes search engines' verification files when the owner puts tokens in `src/build/discovery.js`
+  (none yet; decision 97).
+
+- A Medicare Part D card adds the same-year check under how the two compare: Part D's 2024 average
+  per unit over NADAC in its own 2024 file, the weekly file of 2024-07-03, such as "Same year: 2024
+  Part D $32.08457 per mL over NADAC $32.53955 per mL in the file of 2024-07-03 = 0.99 times", with
+  its `estimated` chip, its source line and "Medicare's price is not your price." 1,986 cards show
+  it; 307 say why there is none (decision 95).
+- On 180 cards where the same-year multiple takes most of the gap away, how the two compare starts
+  with "Most of this gap is time." (decision 95).
+- A card whose NADAC moved by a quarter or more this year gives the year's first weekly file and
+  today's for the amount shown, such as "Since 2026-01-07: $487.79 to $135.50 for 1 package
+  (15 mL)", both as filed, with no cause given: 1,005 cards (decision 95).
+- Drug pages give the same two lines, and where the product's NADAC moved by a quarter or more, a
+  chart and a table of every weekly file of the year (decision 95).
+- "Use this number" quotes the same-year check, and "Most of this gap is time." where the card leads
+  with it (decision 95).
+- The details panel lists the same-year check's records and the year's first file, each behind a
+  summary of its own (decision 95).
+- methodology.html: "The same-year check" (`#same-year`), "Since January" (`#since-january`) and
+  NADAC's file of Part D's data year among the sources; `data/drugs.json` keeps each NDC's NADAC in
+  the 2024-07-03 file (`nadac_same_year`) and every weekly file of this year (`nadac_history.weekly`),
+  fetched by `tools/fetch_nadac_year.py` (decision 95).
+- The page's size budget is raised to this build's page, 1,196,519 bytes gzipped (decision 96).
+
+- A card for a product that is not a tablet or capsule, with no one package amount, starts at
+  Medicaid's average fill instead of a placeholder 1: the units state Medicaid programs reimbursed
+  for it over the four quarters 2025 Q3 to 2026 Q2, divided by its prescriptions, from CMS State
+  Drug Utilization Data. The chip reads "11.6 g, average Medicaid fill" and the card says "This is
+  Medicaid's average fill, not your prescription. Check your label." 981 cards start there; 189 stay
+  placeholders, each saying why there is no fill (decision 94).
+- At Medicaid's average fill nothing is compared until you tap a number or type the amount on your
+  label: no multiple, no estimate and no paid difference. The two totals are set smaller, and a
+  brand's generic is given per unit (decision 94).
+- An oral tablet or capsule keeps 30, 60 and 90 and says "Medicaid's average fill for this product:
+  52.0 tablets" on a line of its own, with its `derived` chip and sources: 3,284 cards (decision 94).
+- Drug pages show a second total, at Medicaid's average fill, beside the card's own (decision 94).
+- methodology.html: "Medicaid's average fill" (`#medicaid-fill`) and the two new sources;
+  `data/drugs.json` keeps each NDC's Medicaid units, prescriptions and amount reimbursed, and its
+  rebate program unit types (`medicaid_use`), fetched by `tools/fetch_sdud.py` (decision 94).
+
+- A card for a drug whose name CMS files on one row of its own shows Medicare Part D's total cost
+  under that name for 2024, after the card's figures: every strength and form, gross, before
+  rebates, including what patients paid, with "Medicare's price is not your price." 2,292 cards show
+  one (decision 92).
+- Searching for a drug the NADAC file does not have, such as REVLIMID, shows Part D's 2024 total
+  under that name, with its source and "Medicare's price is not your price." (decision 92).
+- Drug pages show the same total, and a table of the name's total cost, claims and people with a
+  claim for each of Part D's five years, with "not filed" where CMS leaves a cell blank
+  (decision 92).
+- "Use this number" quotes the name's total as one sentence, with its state and "Medicare's price
+  is not your price.". My list never adds it up (decision 92).
+- methodology.html: "Medicare Part D totals: by exact name" (`#join-part-d-total`), and a join rule
+  for names CMS cuts at 30 characters (`#cut-names`) (decisions 91 and 92).
+- On the website, a browser that has opened the page once keeps a copy of it and opens that copy
+  when there is no network. With a network it always loads the newest page. Only the page is kept,
+  never anything you type, and a page opened from a file keeps nothing (decision 90).
+- The website names the page in a web app manifest, so a browser can add it to a home screen
+  (decision 90).
 - Medicare negotiated prices (CMS's maximum fair prices) on the card, from CMS's file of 2026-11-02,
   joined through each NADAC row's own NDC-9: per unit to six decimals as CMS files it, and times the
   quantity. A card leads with the price in force only when every NDC on it has one (37 cards on
@@ -165,6 +237,40 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Changed
 
+- Drug pages' structured data is a `WebPage` whose main entity is the `Drug` and whose mentions are
+  the `DrugCost` entries, since schema.org's `Drug` has no `cost`. Each entry's origin names its file
+  and the date it was retrieved. Class, letter and index pages are `CollectionPage`s (decision 97).
+- The page's heading is the OpenBill stamp, and its title is "OpenBill: public US drug price
+  figures, each with its source and date" while the example card shows. A card's title is a level-2
+  heading, and the browser tab names the drug once a reader opens one (decision 97).
+- "Wrong? Tell us" says it opens a GitHub issue, needs a free GitHub account and can be read by
+  anyone, and each issue form says it is public (decision 97).
+- Lists sort a number written with a thousands comma as one number: CREON 3,000 comes before
+  CREON 12,000 (decision 97).
+- The site's preview card shows what OpenBill is and the NADAC file's date, and no drug's figure
+  (decision 97).
+- A static page's footer says when the page was updated as well as when the data changed, and the
+  page's structured data gives the same date (decision 97).
+- A printed static page leaves out its skip link, breadcrumbs, letters, "On this page" row and
+  footer links (decision 97).
+
+- 13 cards now show Medicare Part D's figure because a name CMS cut at 30 characters is matched,
+  such as TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB under "Triamterene-Hydrochlorothiazid"
+  (decision 91).
+- 7 AMOX-CLAV cards and the clotrimazole-betamethasone lotion now say Part D's one average mixes
+  units, instead of "no row" (decision 91).
+- CLOTRIMAZOLE-BETAMETHASONE CRM no longer shows a Part D figure: CMS's one average mixes its
+  grams with the lotion's millilitres (decision 91).
+- `data/drugs.json` is schema `openbill.drugs/5`, with Part D's totals by name (decision 92).
+- The page is 1.12 MB gzipped, up 19 KB, most of it the totals. On a slow phone the first card
+  still comes in under 8.4 s (decision 93).
+- A card opened from an NDC (`&ndc=`) says "Your NDC" after the figures, not above them, so the
+  figures and "Medicare's price is not your price." stay on a phone's first screen (decision 90).
+- My list: an amount you type is yours, even a 1 for a medicine whose card starts at a stand-in
+  amount. It is added to the sum and printed without the stand-in words, and its link opens the card
+  at your amount (decision 90).
+- On a brand card, "Ask your pharmacist or prescriber; do not switch on your own." moves to where
+  it fits when you turn the phone or change the window's width (decision 90).
 - "Other strengths, forms and brands" carries a quantity you set to the other card, never the amount
   you typed, and that card keeps the quantity as yours (decision 89).
 - On a brand card whose generic row links to the generic's card, "Ask your pharmacist or prescriber;
@@ -319,6 +425,33 @@ Data refreshes are listed too, with the source dates they bring in.
 
 ### Fixed
 
+- No Medicare Part D total is shown for a name CMS files twice, once plain and once with a star. The
+  IMITREX cards had shown $28,423.89, the plain row's, as "all strengths and forms"; the starred row
+  has $5,135,591.41 (decision 99).
+- No Part D total is shown when the product's own Part D row could not be picked, or is filed under
+  another name (decision 99).
+- Where CMS flags a name's average per unit as an outlier, the card, the search, the drug page and
+  "Use this number" say so beside the name's total (81 cards; decision 99).
+- A name's Part D total says that it is every claim in the year, and "not a cost of this product or
+  of any one fill" (decision 99).
+- VOQUEZNA DUAL PAK no longer starts at "7.2 each": Medicaid's two programs count it in different
+  units, so its card says that there is no average fill to use (decision 99).
+- My list calls Medicaid's average fill `derived`, and its sources name CMS's State Drug Utilization
+  Data (decision 99).
+- "Use this number" on an extreme comparison no longer says that OpenBill gives no multiple and then
+  gives one (decision 99).
+- The since-January line gives prices per unit when both totals round to the same amount (decision 99).
+- "Average invoice price this year" is now "Average invoice price, 2026", the year of the file, so it
+  stays right in January, before the new year's first file is in (decision 99).
+- A page left open past midnight uses the new day for the next card you open: which negotiated price
+  is in force, and how old each file is (decision 99).
+- Screen readers list a card's headings under the medicine's name, not beside it (decision 99).
+- A drug page prints on one Letter sheet again, but for 12 of 5,950; the longer list of sources had
+  pushed 1,140 more onto a second (decision 99).
+- The A–Z index's letters are full-size targets on a phone (decision 99).
+- The weekly chart's highest and lowest prices are readable on a phone (decision 99).
+- The weekly refresh no longer stops when the showcase's price moves, at a new quarter or at a new
+  year's first file; its pull request names what a person must still check (decision 99).
 - In dark mode, a printed list, a drug page's printed sheet and a printed card came out as pale text
   on white paper. Every printed page now uses dark ink (decision 89).
 - A printed card no longer shows "Told a price?", "Add to my list" or "Other strengths, forms and

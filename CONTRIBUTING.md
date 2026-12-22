@@ -21,7 +21,7 @@ it is usually `python`. The npm scripts `npm run fetch` and `npm run data` call 
 devcontainer (`.devcontainer/devcontainer.json`), which sets up Node 22, Python 3.12, Git LFS
 and Playwright's Chromium, Firefox and WebKit for you.
 
-`data/drugs.json` (~76 MB) is stored with [Git LFS](https://git-lfs.com), so each data refresh
+`data/drugs.json` (~139 MB) is stored with [Git LFS](https://git-lfs.com), so each data refresh
 adds one LFS object instead of a full copy to the git history (decision 35). Install Git LFS
 before you clone, or run `git lfs install && git lfs pull` afterwards. Without it the file is a
 short pointer: `node build.js` stops with that message, and `tests/lfs.test.js` fails first.
@@ -37,14 +37,16 @@ A refresh commits the rebuilt file as usual; the LFS filter in `.gitattributes` 
 | `python3 tools/reverify_spotchecks.py` | re-verify NADAC and Part D spot checks against the government APIs |
 | `node tools/showcase.mjs` | print the showcase's figures for the refresh pull request |
 | `node --max-old-space-size=6000 tools/sweep_rules.mjs` | count how many products each card rule reaches, and every card's comparison form, after a refresh or a rule change |
-| `node tools/mutate_pipeline.mjs` | break each Python rule in turn and fail if the tests still pass; run it after changing a fetcher |
+| `node tools/mutate_pipeline.mjs` | break each Python rule in turn and fail if the tests still pass; run it after changing a fetcher (`--check`, part of `node --test`, only looks for a rule that has moved) |
 | `node build.js` | write `openbill.html`, `methodology.html`, `docs/DATA-QUALITY.md` |
 | `node tools/shots.mjs` | remake the README screenshots in `docs/img/` from `openbill.html` (after `node build.js`) |
 | `node tools/site.mjs --out <dir>` | build the website (drug, class and A–Z pages, the press kit, preview images, sitemap) into `<dir>`; see [The website](#the-website) |
 | `node tools/record.mjs --out <dir>` | record the reveal clips (6-second GIFs of the card, 16:9 and 9:16) into `<dir>`, outside the repository |
 
-The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py` and `fetch_mfp.py`,
-with the same flags; `fetch_medicaid_fees.py` has them too, plus `--import FILE`. The builders
+The other fetchers are `fetch_fda_ndc.py`, `fetch_partd.py`, `fetch_asp.py`, `fetch_mfp.py`,
+`fetch_sdud.py` (State Drug Utilization Data and the rebate program's unit types, for Medicaid's
+average fill) and `fetch_nadac_year.py` (NADAC's file of Part D's data year, for the same-year
+check; run it after `fetch_partd.py`), with the same flags; `fetch_medicaid_fees.py` has them too, plus `--import FILE`. The builders
 never need the network once `tools/cache/` is filled; `tools/cache/` is never committed.
 
 If you change anything in `src/` or `data/`, run `node build.js` and commit the regenerated
@@ -59,7 +61,7 @@ A refresh should need no test edit: the tests compute weekly figures from the co
 python3 tools/fetch_all.py --require-online   # exit 1 if any source stayed on its cache
 python3 tools/build_drugs.py                  # exit non-zero above 0.5% rejected rows
 python3 tools/check_refresh.py --summary refresh.md   # new data against the previous data
-python3 tools/reverify_spotchecks.py          # NADAC and Part D, from the government APIs
+python3 tools/reverify_spotchecks.py          # NADAC (both files) and Part D, from the government APIs
 node build.js
 node --test                                   # with tools/cache/ here, so its tests run too
 node tools/showcase.mjs >> refresh.md         # for the pull request body
@@ -72,16 +74,65 @@ quarter, re-verify those spot checks by hand: they have no API, and their floor 
 are pinned to the new files. The negotiated price file and the fee table have no API either: a
 person re-reads their spot checks in the new files
 ([DATA_SOURCES.md](docs/DATA_SOURCES.md#re-verifying-the-mfp-and-medicaid_fees-spot-checks-by-hand)),
-and a new fee quarter needs a new transcription of the PDF into
+and those of a new quarter of State Drug Utilization Data from its datastore
+([DATA_SOURCES.md](docs/DATA_SOURCES.md#re-verifying-the-sdud-and-mdrp-spot-checks-by-hand));
+a new fee quarter needs a new transcription of the PDF into
 `tools/sources/medicaid_dispensing_fees.csv` before `fetch_medicaid_fees.py` passes. Update the
 README's headline figures when `showcase.mjs` says to, and a person does
 [the hand check](docs/HAND-CHECK.md).
 
+### The weekly refresh
+
+`.github/workflows/refresh.yml` runs the block above on GitHub every Wednesday at 15:17 UTC, after
+CMS has posted the NADAC file dated that day, and whenever someone runs it by hand
+([decision 98](docs/DECISIONS.md#98-owner-call-a-weekly-refresh-that-proposes-a-pull-request-and-never-merges)).
+It runs from `main` only, and never two at once.
+
+- When the NADAC file is the one `main` has, every check still runs, and a green run says so and
+  proposes nothing.
+- When there is a new file and every check passed, it commits the five files a refresh changes
+  (`data/drugs.json`, `tests/spotchecks.json`, `openbill.html`, `methodology.html`,
+  `docs/DATA-QUALITY.md`) to the branch `data/refresh-<file date>`, pushes that branch and opens a
+  pull request into `main`. The summary from `check_refresh.py` and the figures from
+  `showcase.mjs` are in its body. If GitHub refuses the pull request, it opens an issue with the
+  compare link instead. If an earlier run pushed the branch, it looks for that pull request or issue
+  first, and opens one only if there is none.
+- When a person has something to finish (the spot checks of a source with no API reader at a new
+  quarter, or the help table's yearly review at a new year's first file), the body names it, and the
+  check `test` on the pull request stays red until it is on the branch
+  ([decision 99](docs/DECISIONS.md#99-the-final-stage-4-review-whose-total-it-is-one-fill-for-one-kind-of-count-and-a-year-that-turns)).
+- It then runs CI on the branch. GitHub does not count that run toward the required checks.
+- A new quarter of the state Medicaid fee table still stops the run at the fetch: a person
+  transcribes the PDF into `tools/sources/medicaid_dispensing_fees.csv` on `main` first.
+- A failed run is red, and its notes are kept with the run as the artifact `refresh-failed`.
+- It never pushes to `main` and never merges.
+
+What the owner does once:
+
+- Settings > Actions > General > Workflow permissions: turn on "Allow GitHub Actions to create and
+  approve pull requests". The default permissions can stay read-only, because each job asks for what
+  it needs.
+
+What a person does with each refresh pull request:
+
+1. Select "Approve workflows to run" on it. GitHub holds the CI runs of a pull request that a
+   workflow opened, and those runs give the required checks `test` and `links`.
+2. Do what the pull request names, on its branch: the Part B, negotiated-price, fee and Medicaid
+   utilization spot checks at a new quarter, and the yearly review of `src/core/help.js`. Then the
+   README's figures if `showcase.mjs` says so, and the hand check.
+3. Merge it, or close it and delete its branch.
+
+To run it by hand: Actions > Refresh data > Run workflow, on `main`, or
+`gh workflow run refresh.yml --ref main`. A branch `data/refresh-<file date>` that is already on
+GitHub is not pushed again. To refresh the same file again, close its pull request and delete the branch
+first.
+
 ### The website
 
 The deployed site is more than the app. `tools/site.mjs` writes one static page per product
-(`drug/<slug>/`), one per FDA pharmacologic class (`class/<slug>/`), an A–Z index
-(`drugs/<letter>/`), a preview image per product (`og/<slug>.png`), the press kit (`press/`,
+(`drug/<slug>/`), one per FDA pharmacologic class (`class/<slug>/`) with an index of them all
+(`class/`), an A–Z index (`drugs/`, and `drugs/<letter>/` for each letter), a preview image per
+product (`og/<slug>.png`), the press kit (`press/`,
 with its pictures and the reveal clips) and `sitemap.xml`, next to
 copies of `openbill.html`, `methodology.html` and `data/drugs.json`. The Pages workflow runs it
 on every deploy. Its output is never committed
@@ -111,6 +162,13 @@ point at folders, though, so browsing is easier with any static file server poin
 folder.
 
 The generator stops if two product names share a slug, instead of picking one URL for both.
+
+A crawler reads `robots.txt` only at the root of a host, so the generator writes one only when the
+site sits there. On GitHub Pages the site is at `/openbill/`, and `node tools/site.mjs --robots`
+prints the file that `destinjones.github.io` could serve. To have the build write the search
+engines' verification files (`google<token>.html`, `BingSiteAuth.xml`), put the tokens in
+`VERIFICATION` in `src/build/discovery.js`. Both are empty
+([decision 97](docs/DECISIONS.md#97-static-pages-discovery-titles-structured-data-and-dates-fx-17)).
 
 ## Test it
 
@@ -178,12 +236,14 @@ tools/
   fetch_asp.py         Medicare Part B payment limits + NDC-HCPCS crosswalk, quarterly
   fetch_mfp.py         Medicare negotiated prices (selected drugs), as CMS updates them
   fetch_medicaid_fees.py  the state Medicaid fee table (PDF), checked against its transcription
+  fetch_sdud.py        State Drug Utilization Data (national rows) + rebate program unit types, quarterly
+  fetch_nadac_year.py  CMS NADAC, the yearly file of Part D's data year, for the same-year check
   build_drugs.py       tools/cache/ + tools/sources/ -> data/drugs.json
   check_refresh.py     new data against the previous data: rows, NDCs, week, rejects, movers, median
-  reverify_spotchecks.py  NADAC and Part D spot checks against the government APIs
+  reverify_spotchecks.py  NADAC (both files) and Part D spot checks against the government APIs
   showcase.mjs         the showcase's figures, for the refresh pull request
   sweep_rules.mjs      how many products each card rule reaches, and every card's form
-  mutate_pipeline.mjs  break each Python rule; fail if the tests still pass
+  mutate_pipeline.mjs  break each Python rule; fail if the tests still pass (--check: every rule is still there)
   shots.mjs            README screenshots of openbill.html -> docs/img/ (Playwright)
   site.mjs             the website: drug, class and A–Z pages, press kit, previews, sitemap -> --out
   record.mjs           the reveal clip, 6-second GIFs of the card (Playwright) -> --out
@@ -191,8 +251,8 @@ tools/
   png.mjs              the palette PNG encoder for preview images (no dependency)
   cache/               raw downloads + manifest.json (sha256). Never committed.
   sources/             medicaid_dispensing_fees.csv, the fee table transcribed by hand
-data/drugs.json        schema openbill.drugs/4: Part D, Part B, negotiated price, fee and FDA
-                       name tables, then one row per NDC, one per line
+data/drugs.json        schema openbill.drugs/5: Part D, Part B, negotiated price, fee, FDA
+                       name and Part D total tables, then one row per NDC, one per line
 src/core/              DOM-free ES modules, unit-tested:
                          provenance, money, ndc, dates, sources, words, rules,
                          search, pack, report, esc, sha256, config, slug, related
@@ -280,11 +340,14 @@ gh label create data --description "About the data, not the code"
 
 Git LFS use counts against the repository owner's account. GitHub's free plan includes 10 GiB
 of LFS storage and 10 GiB of LFS bandwidth a month
-([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)). Each
-refresh stores one ~76 MB object, about 4 GB a year. CI caches the LFS objects by id
-(`.github/workflows/ci.yml`), so a run downloads the file only when it has changed; clones and
-CI cache misses spend bandwidth. Check usage under the account's billing settings now and then,
-and decide on more storage or another home for old data well before storage reaches the limit.
+([GitHub Docs](https://docs.github.com/en/billing/concepts/product-billing/git-lfs)). Only
+downloads count as bandwidth. Each refresh stores one ~139 MB object, about 7.2 GB a year if it is
+weekly: the free storage lasts about 16 months at today's size (decision 98 gives the numbers for
+other cadences). CI caches the LFS objects by id (`.github/workflows/ci.yml`), and the weekly
+refresh saves the new file in that cache, so CI and the deploy download it only on a cache miss;
+clones spend bandwidth too. Check usage under the account's billing settings now and then, and
+decide on more storage, a slower cadence or another home for old data well before storage reaches
+the limit.
 
 ## Good first issues
 
