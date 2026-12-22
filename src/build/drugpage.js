@@ -37,7 +37,7 @@ import { listView } from '../core/list.js';
  * a commit that changes the pages' content; a commit that only tidies code leaves it, so it does not
  * tell search engines every page changed (decision 55).
  */
-export const PAGES_REWRITTEN = '2026-12-09'; // FX-17 (decision 97): the page's WebPage JSON-LD with its file and retrieved dates, the row under the card, the two indexes and "Page updated"; also the name's Part D total and its years (decision 92); before, 2026-12-03: the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
+export const PAGES_REWRITTEN = '2026-12-22'; // decision 99: what the name's Part D total covers, the chart's prices as text, the since-January heading with its year (decision 92); before, 2026-12-03: the generic row (decision 84), "Use this number" (decision 87) and "Add to my list" with its printed sheet (decision 88)
 
 /** The CSP of every static page (docs/ARCHITECTURE.md): no script at all, styles and fonts from the site. */
 export const SITE_CSP = "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
@@ -993,7 +993,7 @@ function weeklyFacts(model, product) {
 }
 
 // The chart's drawing area, in viewBox units: a step line from the first weekly file to the last.
-const CHART = Object.freeze({ width: 600, height: 160, left: 96, right: 8, top: 12, bottom: 12 });
+const CHART = Object.freeze({ width: 600, height: 160, left: 2, right: 2, top: 8, bottom: 8 });
 
 const pt = (n) => (Math.round(n * 10) / 10).toString();
 
@@ -1001,7 +1001,9 @@ const pt = (n) => (Math.round(n * 10) / 10).toString();
  * An inline SVG step chart of weeklyFacts()'s values (decision 95): presentation attributes only,
  * no style attribute, no script and no external reference, so the page's CSP needs nothing new;
  * colours from currentColor, so it follows the light and dark themes. A week the NDC is not in
- * breaks the line. Its text alternative is the aria-label; the table under it lists every value.
+ * breaks the line. Its text alternative is the aria-label; the table under it lists every value. It
+ * holds no text of its own: the drawing shrinks to a phone's width, and text in it shrank to 7 px
+ * (decision 99), so weeklySection() puts its highest and lowest values in the page's own text.
  */
 export function weeklyChart(w, unitWord) {
   // Week i spans [x(i), x(i + 1)): the last weekly file gets a step as wide as the others.
@@ -1024,8 +1026,6 @@ export function weeklyChart(w, unitWord) {
   if (prev !== null) d += `H${pt(x(n))}`;
   const label = say('static.weekly.chart', { unit_word: unitWord, ndc: showNdc(w.ndc), year: w.year, lo: formatUnitPrice(w.lo), hi: formatUnitPrice(w.hi) });
   return html`<svg class="weekly-chart" viewBox="0 0 ${String(CHART.width)} ${String(CHART.height)}" role="img" aria-label="${label}" focusable="false">
-<text x="0" y="${pt(CHART.top + 4)}" font-size="13" fill="currentColor">${formatUnitPrice(w.hi)}</text>
-<text x="0" y="${pt(CHART.height - CHART.bottom + 4)}" font-size="13" fill="currentColor">${formatUnitPrice(w.lo)}</text>
 <line x1="${pt(CHART.left)}" y1="${pt(CHART.height - CHART.bottom)}" x2="${pt(CHART.width - CHART.right)}" y2="${pt(CHART.height - CHART.bottom)}" stroke="currentColor" stroke-width="1" stroke-opacity="0.35"/>
 <path d="${d}" fill="none" stroke="currentColor" stroke-width="2"/>
 </svg>`;
@@ -1048,7 +1048,9 @@ function weeklySection(model, f) {
   );
   return html`<h3 id="h-weekly">${say('static.weekly.caption', { unit_word: word, ndc: showNdc(w.ndc), year: w.year })}</h3>
 <figure class="weekly">
+<p class="weekly-edge" aria-hidden="true">${say('static.weekly.hi', { price: formatUnitPrice(w.hi) })}</p>
 ${weeklyChart(w, word)}
+<p class="weekly-edge" aria-hidden="true">${say('static.weekly.lo', { price: formatUnitPrice(w.lo) })}</p>
 </figure>
 <table class="compare weekly-table" data-weeks="${String(w.points.length)}">
 <caption>${say('static.weekly.caption', { unit_word: word, ndc: showNdc(w.ndc), year: w.year })}</caption>

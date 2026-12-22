@@ -340,7 +340,7 @@ function figurePharmacy(s) {
     // No single total (an unusable quantity, or NDCs priced per different units): the per-unit
     // prices, one range per unit, and why there is no total.
     return `<section class="fig fig-pharmacy" aria-labelledby="fig-ph">
-<h2 id="fig-ph" class="fig-label">${esc(label)}</h2>
+<h3 id="fig-ph" class="fig-label">${esc(label)}</h3>
 <p class="fig-value"><span class="amount amount-unit" data-figure="pharmacy-unit">${esc(unitGroupsWords(s, s.nadac_by_unit))}</span> ${chip(s.nadac.state)}${fresh ? ` ${fresh}` : ''}</p>
 <p id="qty-why" class="why">${esc(s.pack.reason)}</p>
 ${provLines(s.nadac.records)}</section>`;
@@ -349,7 +349,7 @@ ${provLines(s.nadac.records)}</section>`;
   const state = p.min.state === p.max.state ? p.min.state : s.nadac.state;
   const hero = p.notes.find((n) => n.key === 'note.nadac.hero');
   return `<section class="fig fig-pharmacy" aria-labelledby="fig-ph">
-<h2 id="fig-ph" class="fig-label">${esc(p.label)}</h2>
+<h3 id="fig-ph" class="fig-label">${esc(p.label)}</h3>
 <p class="fig-value"><span class="amount${fillSize(s)}" data-figure="pharmacy">${esc(moneyRange(p.min, p.max, p.same))}</span> ${chip(state)}${fresh ? ` ${fresh}` : ''}</p>
 <p class="arith mono">${esc(p.arith)}</p>
 ${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${provLines(s.nadac.records)}</section>`;
@@ -390,13 +390,13 @@ function f4Block(s) {
   const label = say('label.f4');
   if (isMissing(m) || m.held) {
     return `<section class="f4 f4-missing" aria-labelledby="fig-f4">
-<div class="f4-row"><h2 id="fig-f4" class="f4-label">${esc(label)}</h2><p class="f4-value"><span class="unknown-sm" data-figure="f4">${esc(say('value.unknown'))}</span></p></div>
+<div class="f4-row"><h3 id="fig-f4" class="f4-label">${esc(label)}</h3><p class="f4-value"><span class="unknown-sm" data-figure="f4">${esc(say('value.unknown'))}</span></p></div>
 <p class="why">${esc(isMissing(m) ? m.reason : m.held_line)}</p>
 </section>`;
   }
   const state = m.min.state === m.max.state ? m.min.state : 'estimated';
   return `<section class="f4" aria-labelledby="fig-f4">
-<div class="f4-row"><h2 id="fig-f4" class="f4-label">${esc(label)}</h2><p class="f4-value"><span class="f4-amount" data-figure="f4">${esc(moneyRange(m.min, m.max, m.same))}</span> ${chip(state)}</p></div>
+<div class="f4-row"><h3 id="fig-f4" class="f4-label">${esc(label)}</h3><p class="f4-value"><span class="f4-amount" data-figure="f4">${esc(moneyRange(m.min, m.max, m.same))}</span> ${chip(state)}</p></div>
 <p class="arith mono f4-formula">${esc(m.formula)}</p>
 ${HERO_NOTES ? `<p class="f4-note">${esc(say('note.f4.hero'))}</p>
 ` : ''}${m.otc_line ? `<p class="why" data-line="note.f4.otc">${esc(m.otc_line.text)}</p>
@@ -431,7 +431,7 @@ function figureMedicare(s, refPack) {
   if (isMissing(ref)) {
     // FX-11: "We don't know yet" and exactly one reason line.
     return `<section class="fig fig-medicare fig-missing" aria-labelledby="fig-md">
-<h2 id="fig-md" class="fig-label">${esc(say('label.medicare_missing'))}</h2>
+<h3 id="fig-md" class="fig-label">${esc(say('label.medicare_missing'))}</h3>
 <p class="fig-value"><span class="unknown">${esc(say('value.unknown'))}</span></p>
 <p class="why">${esc(s.medicare_reason ? s.medicare_reason.text : ref.reason)}</p>
 </section>`;
@@ -444,7 +444,7 @@ function figureMedicare(s, refPack) {
   // next one (note.mfp.next), then each after it (note.mfp.later), never among NADAC's notes.
   const future = ref.kind === 'mfp' ? s.mfp.notes.filter((n) => FUTURE_MFP.has(n.key)) : [];
   return `<section class="fig fig-medicare" aria-labelledby="fig-md">
-<h2 id="fig-md" class="fig-label">${esc(medicareLabel(ref, refPack))}</h2>
+<h3 id="fig-md" class="fig-label">${esc(medicareLabel(ref, refPack))}</h3>
 <p class="fig-value"><span class="amount${refPack ? fillSize(s) : ' amount-unit'}" data-figure="medicare">${esc(medicareValue(s, ref, refPack))}</span> ${chip(r.state)}${fresh ? ` ${fresh}` : ''}${ended}</p>
 ${ref.arith ? `<p class="arith mono">${esc(ref.arith)}</p>\n` : ''}${HERO_NOTES && hero ? `<p class="fig-note">${esc(hero.text)}</p>\n` : ''}${future.map((n) => `<p class="fig-note fig-note-small" data-note="${esc(n.key)}">${esc(n.text)}</p>\n`).join('')}${notYoursHtml()}
 ${provLines(r.records, ref.inputs)}</section>`;
@@ -463,7 +463,7 @@ function totalBlock(s) {
   if (!t) return '';
   const fresh = freshChip(freshness(t.record, SOURCE_INFO.partd, app.today));
   return `<section class="fig fig-total" aria-labelledby="fig-tot">
-<h2 id="fig-tot" class="fig-label">${esc(t.label)}</h2>
+<h3 id="fig-tot" class="fig-label">${esc(t.label)}</h3>
 <p class="fig-value"><span class="amount amount-total" data-figure="partd-total">${esc(t.amount)}</span> ${chip(t.record.state)}${fresh ? ` ${fresh}` : ''}</p>
 ${notYoursHtml()}
 ${t.lines.map((l) => `<p class="fig-note" data-note="${esc(l.key)}">${esc(l.text)}</p>`).join('\n')}
@@ -490,7 +490,7 @@ function compareBlock(s) {
   const prov = c.shown && !isMissing(sp) ? provLines(sp.range.records, sp.inputs) : '';
   const form = c.form === 'extreme' ? ' spread-extreme' : c.shown ? '' : ' spread-missing';
   return `<section class="spread${form}" aria-labelledby="fig-sp">
-<h2 id="fig-sp" class="fig-label">${esc(c.label)}</h2>
+<h3 id="fig-sp" class="fig-label">${esc(c.label)}</h3>
 <p class="fig-value">${value}</p>
 ${head ? `<p class="spread-sentence spread-headline"${head.key ? ` data-line="${esc(head.key)}"` : ''}>${esc(head.text)}</p>\n` : ''}${lines.slice(0, 1).join('')}
 ${sameYearHtml(s)}${lines.slice(1).join('\n')}
@@ -521,7 +521,7 @@ function sinceHtml(s) {
   const t = s.since_january;
   if (!t) return '';
   return `<section class="fig fig-since" aria-labelledby="fig-since">
-<h2 id="fig-since" class="fig-label">${esc(t.label)}</h2>
+<h3 id="fig-since" class="fig-label">${esc(t.label)}</h3>
 <p class="since-line" data-figure="since-january">${esc(t.text)} ${chip(t.state)}</p>
 <p class="fig-note" data-note="since.note">${esc(t.note)}</p>
 ${t.ndcs_line ? `<p class="fig-note" data-note="since.ndcs">${esc(t.ndcs_line)}</p>\n` : ''}${provLines([t.first, t.now])}</section>`;
@@ -827,7 +827,7 @@ function recordHtml(title, rec, inputs) {
   const problems = validateRecord(rec);
   if (problems.length) {
     // Never render a record that breaks the contract as if it were sound, and never as a link.
-    return `<div class="rec rec-invalid"><h4 class="rec-title">${esc(title)}</h4><p>This record is not valid, so it is not shown as a figure: ${esc(problems.join('; '))}.</p></div>`;
+    return `<div class="rec rec-invalid"><h5 class="rec-title">${esc(title)}</h5><p>This record is not valid, so it is not shown as a figure: ${esc(problems.join('; '))}.</p></div>`;
   }
   const info = STATE_INFO[rec.state];
   const href = safeHref(rec.source_url);
@@ -850,7 +850,7 @@ function recordHtml(title, rec, inputs) {
   if (rec.as_of_date) rows.push(['As of', `<span class="mono">${esc(rec.as_of_date)}</span>`]);
   rows.push(['Retrieved', `<span class="mono">${esc(rec.retrieved_date)}</span>`]);
   if (rec.per) rows.push(['Per', `<span class="mono">${esc(rec.per)}</span>`]);
-  return `<div class="rec"><h4 class="rec-title">${esc(title)}</h4><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl></div>`;
+  return `<div class="rec"><h5 class="rec-title">${esc(title)}</h5><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl></div>`;
 }
 
 /** Records, de-duplicated; `inputsOf(record)` gives a calculated record's dated inputs. */
@@ -890,7 +890,7 @@ function inputsIndex(s) {
 }
 
 function missingHtml(title, reason, value = say('value.unknown')) {
-  return `<div class="rec rec-missing"><h4 class="rec-title">${esc(title)}</h4><p>${esc(value)}. ${esc(reason)}</p></div>`;
+  return `<div class="rec rec-missing"><h5 class="rec-title">${esc(title)}</h5><p>${esc(value)}. ${esc(reason)}</p></div>`;
 }
 
 /** One of the panel's explanations (panel.nadac, panel.partd, panel.f4 …), as core words it. */
@@ -972,7 +972,7 @@ function ndcItem(x, yours) {
   const g = row.generic_nadac;
   // Closed unless it is the reader's own: a product can have 70 of these (decision 54).
   return `<li class="ndc" id="ndc-${esc(row.ndc)}"><details class="ndc-more" data-key="${esc(row.ndc)}"${yours ? ' open' : ''}>
-<summary><h4 class="ndc-id mono">NDC ${esc(showNdc(row.ndc))}</h4>${id && id.labeler ? `<span class="ndc-labeler">${esc(id.labeler)}</span>` : ''}</summary>
+<summary><h5 class="ndc-id mono">NDC ${esc(showNdc(row.ndc))}</h5>${id && id.labeler ? `<span class="ndc-labeler">${esc(id.labeler)}</span>` : ''}</summary>
 <div class="ndc-body">
 ${id ? `<p>${esc([id.proprietary_name, id.nonproprietary_name, id.dosage_form, id.route, id.strength].filter(Boolean).join(' · '))}</p><p><span class="k">Labeler:</span> ${esc(id.labeler)}</p><p><span class="k">Package:</span> ${esc(id.package_description)}</p>` : '<p>The FDA NDC Directory file used for this build does not list this NDC as a package of its own with a product record, so OpenBill has no FDA name or package description for it.</p>'}
 ${routeFromProduct(row)}
@@ -1053,7 +1053,7 @@ function panelHtml(s, refPack) {
   const parts = [];
   const inputsOf = inputsIndex(s);
   if (showsMedicare(s)) parts.push(notYoursHtml());
-  parts.push('<h3>Every figure on this card</h3>');
+  parts.push('<h4>Every figure on this card</h4>');
   const q = s.quantity.vars;
   if (!isMissing(s.pack)) parts.push(recordGroup(say('panel.group.nadac_pack', { qty_phrase: q.qty_phrase }), s.pack.same ? [s.pack.min] : [s.pack.min, s.pack.max]));
   else parts.push(missingHtml(say('label.nadac'), s.pack.reason));
@@ -1084,7 +1084,7 @@ function panelHtml(s, refPack) {
       const list = `<ul>${ref.without.map((w) => `<li><span class="mono">${esc(showNdc(w.ndc))}</span> ${esc(w.reason)}</li>`).join('')}</ul>`;
       const count = ref.without.length;
       parts.push(
-        `<div class="rec rec-missing"><h4 class="rec-title">NDCs without this Medicare figure</h4>${
+        `<div class="rec rec-missing"><h5 class="rec-title">NDCs without this Medicare figure</h5>${
           count > 3 ? `<details class="rec-more" data-key="NDCs without"><summary>${esc(formatCount(count))} NDCs, each with its reason</summary>${list}</details>` : list
         }</div>`,
       );
@@ -1115,7 +1115,7 @@ function panelHtml(s, refPack) {
 
   if (!isMissing(ref)) {
     for (const alt of ref.alternates) {
-      parts.push(`<h3>Also: ${esc(alt.label)}</h3>${alt.setting_notes.map((n) => `<p>${esc(n)}</p>`).join('')}`);
+      parts.push(`<h4>Also: ${esc(alt.label)}</h4>${alt.setting_notes.map((n) => `<p>${esc(n)}</p>`).join('')}`);
       if (ref.kind === 'mfp' && alt.kind === 'part_d') parts.push(mfpVsPartD(s, alt));
       parts.push(...medicareRecords(s, alt, inputsOf));
       // A negotiated price shown here says what it would say on its own card: no multiple, and
@@ -1131,7 +1131,7 @@ function panelHtml(s, refPack) {
   }
   if (s.coinsurance) parts.push(recordGroup('Part B coinsurance per billing unit', s.coinsurance.records));
 
-  parts.push('<h3>How old each source is</h3>');
+  parts.push('<h4>How old each source is</h4>');
   const fda = fdaFreshness(s);
   parts.push(
     `<ul class="fresh-list">${s.freshness_inputs
@@ -1142,24 +1142,24 @@ function panelHtml(s, refPack) {
       .join('')}</ul>`,
   );
 
-  parts.push('<h3>Starting quantity</h3>');
+  parts.push('<h4>Starting quantity</h4>');
   parts.push(`<p>${esc(s.default_quantity.reason)}</p>`);
   parts.push(fillPanelHtml(s));
 
   const prop = uniqueCaseless(s.names.proprietary);
   const nonprop = uniqueCaseless(s.names.nonproprietary);
   if (prop.length || nonprop.length) {
-    parts.push('<h3>Names in the FDA NDC Directory</h3>');
+    parts.push('<h4>Names in the FDA NDC Directory</h4>');
     if (prop.length) parts.push(`<p><span class="k">Proprietary:</span> ${esc(prop.join(' · '))}</p>`);
     if (nonprop.length) parts.push(`<p><span class="k">Nonproprietary:</span> ${esc(nonprop.join(' · '))}</p>`);
     parts.push(`<p class="mono">${esc(fdaLine())}</p>`);
   }
 
-  parts.push(`<h3>Each NDC (${esc(formatCount(s.per_ndc.length))})</h3>`);
+  parts.push(`<h4>Each NDC (${esc(formatCount(s.per_ndc.length))})</h4>`);
   const yours = app.current && app.current.ndc && app.current.ndc.row ? app.current.ndc.ndc : null;
   parts.push(`<ol class="ndc-list">${s.per_ndc.map((x) => ndcItem(x, x.row.ndc === yours)).join('')}</ol>`);
 
-  parts.push('<h3>Rules applied</h3>');
+  parts.push('<h4>Rules applied</h4>');
   parts.push(
     `<ul class="rules">${rulesApplied(s)
       .map((r) => `<li><a href="${esc(siteHref(`methodology.html#${r.id}`))}">${esc(r.title)}</a><p class="mono">${esc(r.formula)}</p></li>`)
@@ -1322,7 +1322,7 @@ function ladderHtml(L) {
     .filter((r) => r.records.length)
     .map((r) => `<div class="ladder-src" data-src="${esc(r.id)}"><p class="ladder-src-label">${esc(r.label)}</p>${provLines(r.records, r.inputs || [])}</div>`);
   const missing = L.missing.map((m) => `<li data-missing="${esc(m.id)}"><span class="ladder-label">${esc(m.label)}</span> ${esc(m.text)}</li>`);
-  return `<h3 class="ladder-title">${esc(L.title.text)}</h3>
+  return `<h4 class="ladder-title">${esc(L.title.text)}</h4>
 <ol class="ladder-rows">${rows.join('')}</ol>
 <p class="paid-context" data-line="${esc(L.context.key)}">${esc(L.context.text)}</p>
 <div class="ladder-prov">${sources.join('')}</div>${missing.length ? `\n<ul class="ladder-missing">${missing.join('')}</ul>` : ''}`;
@@ -1420,7 +1420,7 @@ function askHtml(s, g, product) {
   app.current.askCopy = a.copy;
   const share = typeof navigator.share === 'function' ? `<button type="button" id="ask-share" class="ask-button">${esc(say('n2.share'))}</button>` : '';
   return `<section id="ask" class="ask" aria-labelledby="ask-h">
-<h2 id="ask-h" class="ask-title">${esc(a.heading)}</h2>
+<h3 id="ask-h" class="ask-title">${esc(a.heading)}</h3>
 <p class="ask-context">${esc(a.context.text)}</p>
 <ol class="ask-list">${a.questions.map((q) => `<li data-q="${esc(q.key)}">${esc(q.text)}</li>`).join('')}</ol>
 <p class="ask-note">${esc(a.not_advice.text)}</p>
@@ -1513,30 +1513,30 @@ function citeHtml(x) {
     })
     .join('');
   return `<p class="cite-intro">${esc(x.intro)}</p>
-<h3>${esc(say('cite.h.quote'))}</h3>
+<h4>${esc(say('cite.h.quote'))}</h4>
 <div id="cite-quote" class="cite-quote">${x.quote.lines.map((l) => `<p data-key="${esc(l.key)}">${esc(l.text)}</p>`).join('')}</div>
 ${citeCopyButton('quote')}
-<h3>${esc(say('cite.h.can'))}</h3>
+<h4>${esc(say('cite.h.can'))}</h4>
 <ul class="cite-list cite-can">${x.can.map((l) => `<li data-key="${esc(l.key)}">${esc(l.text)}</li>`).join('')}</ul>
-<h3>${esc(say('cite.h.cannot'))}</h3>
+<h4>${esc(say('cite.h.cannot'))}</h4>
 <p>${esc(say('cite.cannot.intro'))}</p>
 <ul class="cite-list cite-cannot">${x.cannot.map((l) => `<li data-key="${esc(l.key)}">${strongHtml(l.text)}</li>`).join('')}</ul>
-<h3>${esc(say('cite.h.cite'))}</h3>
-<h4>${esc(linkLabel)}</h4>
+<h4>${esc(say('cite.h.cite'))}</h4>
+<h5>${esc(linkLabel)}</h5>
 <p id="cite-link" class="cite-text mono">${esc(x.link.url)}</p>
 <p>${esc(x.link.note)}</p>
 ${citeCopyButton('link')}
-<h4>${esc(footLabel)}</h4>
+<h5>${esc(footLabel)}</h5>
 <p id="cite-footnote" class="cite-text">${esc(x.footnote)}</p>
 ${citeCopyButton('footnote')}
-<h4>${esc(apaLabel)}</h4>
+<h5>${esc(apaLabel)}</h5>
 <p id="cite-apa" class="cite-text">${esc(x.apa)}</p>
 ${citeCopyButton('apa')}
-<h4>${esc(bibLabel)}</h4>
+<h5>${esc(bibLabel)}</h5>
 <pre id="cite-bibtex" class="cite-text cite-bibtex">${esc(x.bibtex)}</pre>
 ${citeCopyButton('bibtex')}
 <p id="cite-status" class="ask-status" role="status"></p>
-<h3>${esc(say('cite.h.check'))}</h3>
+<h4>${esc(say('cite.h.check'))}</h4>
 <p>${esc(say('cite.check.intro'))}</p>
 <ul class="cite-list cite-checks">${checks}</ul>
 <p><a href="${esc(siteHref('methodology.html#use-this-number'))}">${esc(say('cite.method'))}</a></p>`;
@@ -1789,7 +1789,7 @@ function helpRouteHtml(r) {
     .join('');
   const links = r.links.map((l) => `<li>${helpLink(l.url, l.text)}</li>`).join('');
   return `<section class="help-route" data-route="${esc(r.id)}">
-<h3>${esc(r.name)}</h3>
+<h4>${esc(r.name)}</h4>
 ${r.lines.map((l) => `<p>${esc(l)}</p>`).join('')}${r.table ? helpTableHtml(r.table) : ''}${notes}${phones}
 <ul class="help-links">${links}</ul>
 </section>`;
@@ -2032,7 +2032,24 @@ function routeHash(focus, scroll) {
   renderCard({ focus, scroll });
 }
 
+/**
+ * The reader's day, read again at every address (decision 99): a tab can stay open past midnight,
+ * and past 1 January, when another negotiated price is in force. On a new day the summaries worked
+ * out for the old one go, and the card is drawn whole.
+ */
+function readClock() {
+  const now = new Date();
+  const [today, priceDay] = [isoDate(now), localIsoDate(now)];
+  if (today === app.today && priceDay === app.priceDay) return;
+  app.today = today;
+  app.priceDay = priceDay;
+  app.cache.clear();
+  app.listCache.clear();
+  app.current = null;
+}
+
 function renderFromHash({ focus = false, scroll = true } = {}) {
+  readClock();
   // An address is untrusted text. If the core ever threw on one, that must cost only this card:
   // the search box and the other cards still work, and the reader gets a sentence, not an error.
   try {
@@ -2159,7 +2176,7 @@ function listFigsHtml(r) {
   const medicare = m.unknown
     ? `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount">${esc(m.text)}</span></p>`
     : `<p class="list-fig"><span class="list-fig-label">${esc(m.label)}</span> <span class="list-amount mono">${esc(m.text)}</span> ${chip(m.state)}${fresh(m.fresh)}</p>`;
-  const placeholder = r.standin ? `<p class="why">${esc(say(r.standin.key === 'list.qty.fill' ? 'list.qty.fill.long' : 'list.qty.placeholder'))}</p>` : '';
+  const placeholder = r.standin ? `<p class="why">${esc(r.standin.long)}</p>` : '';
   return nadac + medicare + placeholder;
 }
 
@@ -2167,14 +2184,14 @@ function listRowHtml(r) {
   if (r.kind === 'gone') {
     const name = clipText(r.name);
     return `<li id="list-row-${r.i}" class="list-row list-row-gone">
-<h2 class="list-name">${esc(name)}</h2>
+<h3 class="list-name">${esc(name)}</h3>
 <p class="list-gone">${esc(r.line.text)}</p>
 <div class="list-row-actions"><button type="button" class="ask-button list-search" data-i="${r.i}" aria-label="${esc(say('list.gone.search.aria', { name }))}">${esc(say('list.gone.search'))}</button><button type="button" class="ask-button list-remove" data-i="${r.i}" aria-label="${esc(say('list.remove.aria', { name }))}">${esc(say('list.remove'))}</button></div>
 </li>`;
   }
   const invalid = listQtyFault(r) ? ' aria-invalid="true"' : '';
   return `<li id="list-row-${r.i}" class="list-row">
-<h2 class="list-name"><a id="list-link-${r.i}" href="${esc(r.href)}" data-name="${esc(r.name)}"${r.qty === null ? '' : ' data-set=""'}>${esc(r.name)}</a></h2>
+<h3 class="list-name"><a id="list-link-${r.i}" href="${esc(r.href)}" data-name="${esc(r.name)}"${r.qty === null ? '' : ' data-set=""'}>${esc(r.name)}</a></h3>
 <div class="list-qty"><label class="list-qty-label" for="list-qty-${r.i}">${esc(say('list.qty.label'))}</label><input id="list-qty-${r.i}" class="qty-input list-qty-input" type="number" inputmode="decimal" min="0.001" max="9999" step="any" data-i="${r.i}" value="${esc(qtyBoxValue(r.qty_text))}" aria-label="${esc(say('list.qty.aria', { name: r.name, unit_plural: r.unit_plural }))}"${invalid}><span class="qty-unit">${esc(r.unit_plural)}</span></div>
 <div id="list-fig-${r.i}" class="list-figs">${listFigsHtml(r)}</div>
 <div class="list-row-actions"><button type="button" class="ask-button list-remove" data-i="${r.i}" aria-label="${esc(say('list.remove.aria', { name: r.name }))}">${esc(say('list.remove'))}</button></div>
@@ -2213,7 +2230,7 @@ function listSumHtml(v) {
 <p class="list-sum-label">${esc(s.label)}</p>${s.left ? `\n<p class="why">${esc(s.left)}</p>` : ''}
 ${provLines(s.min === s.max ? [s.min] : [s.min, s.max], s.inputs)}`;
   return `<section class="list-sum" aria-labelledby="list-sum-h">
-<h2 id="list-sum-h" class="list-sum-h">${esc(say('list.sum.h'))}</h2>
+<h3 id="list-sum-h" class="list-sum-h">${esc(say('list.sum.h'))}</h3>
 ${total}
 <p class="why">${esc(say('list.sum.only'))}</p>
 </section>`;
@@ -2221,7 +2238,7 @@ ${total}
 
 function listFootHtml(v) {
   return `<section class="list-foot" aria-labelledby="list-sources-h">
-<h2 id="list-sources-h" class="list-foot-h">${esc(say('list.sources.h'))}</h2>
+<h3 id="list-sources-h" class="list-foot-h">${esc(say('list.sources.h'))}</h3>
 <ul class="list-sources">${v.sources.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>
 ${v.build ? `<p class="mono list-build">${esc(v.build)}</p>\n` : ''}<p class="list-honesty">${honestyLine('range')}</p>
 </section>`;
@@ -3310,9 +3327,6 @@ async function start() {
     await nextTask();
     app.byName = new Map(app.products.map((p) => [p.name, p]));
     app.caseless = caselessNames(app.byName.keys());
-    const now = new Date();
-    app.today = isoDate(now);
-    app.priceDay = localIsoDate(now);
     // The card first; the search index, which the card does not need, in a later task. Focus already
     // in the card (the skip link's target, the loading line's link) stays in it, at the same place.
     renderFromHash({ focus: $('card').contains(document.activeElement), scroll: false });

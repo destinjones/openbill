@@ -194,7 +194,8 @@ test('the inline data unpacks to exactly pageDoc(data/drugs.json)', () => {
   rest.sources = { ...rest.sources, nadac_same_year: sameYearSource };
   assert.ok(JSON.stringify(rest) === JSON.stringify(fullRest), 'everything but part_d_totals, the rows and the page_blocks marker is as in the data file');
   assert.ok(Object.keys(kept).length > 0 && Object.keys(kept).length < Object.keys(all).length, 'the page keeps some totals, not all');
-  for (const [k, e] of Object.entries(kept)) assert.ok(JSON.stringify(e) === JSON.stringify({ spending: all[k].spending }), k);
+  // outlier only where CMS flags the name's average (decision 99): the card says so beside the total.
+  for (const [k, e] of Object.entries(kept)) assert.ok(JSON.stringify(e) === JSON.stringify({ spending: all[k].spending, ...(all[k].outlier === true ? { outlier: true } : {}) }), k);
   // N4 (decision 94): each row is the data file's without medicaid_use; a product's lowest NDC adds
   // medicaid_fill when its card shows Medicaid's average fill or says why it has none. N5 (decision
   // 95): without nadac_same_year and nadac_history.weekly either; the lowest NDC adds same_year and
@@ -223,7 +224,9 @@ test('the inline data unpacks to exactly pageDoc(data/drugs.json)', () => {
   assert.equal(withFill, fills.size);
   assert.ok(withFill > 4000, `${withFill} products carry a fill or its reason`);
   assert.equal(withTime.same_year + withTime.since_january, [...times.values()].reduce((n, t) => n + Boolean(t.same_year) + Boolean(t.since_january), 0));
-  assert.ok(withTime.same_year > 1500 && withTime.since_january > 500, JSON.stringify(withTime));
+  assert.ok(withTime.same_year > 1500, JSON.stringify(withTime));
+  // NADAC's yearly file starts again in January: 0 lines from one week, 1,005 from 2026's 48 (decision 99).
+  if (full.sources.nadac.history.weeks.length >= 30) assert.ok(withTime.since_january > 500, JSON.stringify(withTime));
 });
 
 // N4 (decision 94): the page's medicaid_fill gives each card the very fill the full data gives it:

@@ -58,7 +58,7 @@ import { quantizePng } from './png.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const FONT_DIR = 'src/app/fonts';
+export const FONT_DIR = 'src/app/fonts';
 
 /** Written into every site this tool builds; prepareOut() empties a non-empty folder only if it has it. */
 export const MARKER = '.openbill-site';
@@ -154,7 +154,7 @@ export function slugCollisions(names) {
   return [...bySlug.entries()].filter(([, list]) => list.length > 1).map(([s, list]) => [s, list.sort()]);
 }
 
-function fontFiles() {
+export function fontFiles() {
   return fs
     .readdirSync(path.join(ROOT, FONT_DIR))
     .filter((f) => f.endsWith('.woff2'))

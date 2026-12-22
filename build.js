@@ -1423,7 +1423,7 @@ function sourceDates(doc) {
  * The doc the page carries (decision 92): data/drugs.json with part_d_totals cut to what the page
  * shows. An entry stays when a card shows it (partDTotal() of the product's rows) or the search
  * shows it for a name NADAC does not have (searchScreen()'s total for the name), and it keeps only
- * its spending record. Claims, beneficiaries, the per-claim and per-beneficiary averages and the
+ * its spending record, with `outlier: true` when CMS flags the name (decision 99). Claims, beneficiaries, the per-claim and per-beneficiary averages and the
  * five years are for the static drug pages, which read data/drugs.json itself. Every other key is
  * the doc's own, in its order. A doc without the table is returned as it is.
  *
@@ -1461,7 +1461,7 @@ export function pageDoc(doc) {
   }
   const out = {};
   for (const k of Object.keys(doc)) {
-    if (k === 'part_d_totals') out[k] = Object.fromEntries(Object.keys(totals).filter((n) => keep.has(n)).map((n) => [n, { spending: totals[n].spending }]));
+    if (k === 'part_d_totals') out[k] = Object.fromEntries(Object.keys(totals).filter((n) => keep.has(n)).map((n) => [n, { spending: totals[n].spending, ...(totals[n].outlier === true ? { outlier: true } : {}) }]));
     else if (k === 'rows') out[k] = doc.rows.map((r) => pageRow(r, fills.get(r.ndc), times.get(r.ndc)));
     else if (k === 'sources' && doc.sources && doc.sources.nadac_same_year) out[k] = { ...doc.sources, nadac_same_year: { ...doc.sources.nadac_same_year, page_blocks: true } };
     else out[k] = doc[k];

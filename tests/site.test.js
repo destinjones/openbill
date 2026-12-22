@@ -139,17 +139,26 @@ for (const [, list] of collisions) for (const n of list) add(n, 'shares a slug w
 // A product already in the sample covers a form when it has it (ELIQUIS 5 MG TABLET a negotiated
 // price, AVONEX a placeholder start); otherwise the first product not picked yet joins.
 const byName = new Map(products.map((p) => [p.name, p]));
+// NADAC's yearly file starts again in January with one week, so a price that has moved since January,
+// or too much to compare, may not be in the data for months. Those forms are needed on a real page only
+// once the file holds 30 weeks; tests/time.test.js and tests/rules.test.js cover them on fixtures (decision 99).
+const FULL_ENOUGH = doc.sources.nadac.history.weeks.length >= 30;
+const NEEDS_WEEKS = new Set();
+const needsWeeks = (why) => {
+  NEEDS_WEEKS.add(why);
+  return why;
+};
 const FORMS = [
   ['one Part D average across the name, not compared (FX-05)', (p, s) => s.compare.form === 'name_wide'],
-  ['the NADAC price moved too much to compare (FX-04)', (p, s) => s.compare.form === 'time_gap'],
+  [needsWeeks('the NADAC price moved too much to compare (FX-04)'), (p, s) => s.compare.form === 'time_gap'],
   ['a Medicare negotiated price, not compared', (p, s) => s.compare.form === 'mfp'],
   ['a placeholder start: not compared, F4 held (FX-01)', (p, s) => s.compare.form === 'placeholder' && s.medicaid_fee.held],
   // Decision 95: price over time.
   ['the same-year check (decision 95)', (p, s) => !miss(s.same_year)],
   ['the same-year check, "We don\'t know yet" (decision 95)', (p, s) => Boolean(s.same_year) && miss(s.same_year)],
   ['the same-year check leads the comparison (decision 95)', (p, s) => Boolean(s.compare.lead)],
-  ['a since-January line (decision 95)', (p, s) => Boolean(s.since_january)],
-  ['every week of the year, drawn and listed (decision 95)', (p) => productWeeklyMove(p.rows, doc.sources.nadac.history.weeks.length) >= SINCE_JANUARY_FACTOR],
+  [needsWeeks('a since-January line (decision 95)'), (p, s) => Boolean(s.since_january)],
+  [needsWeeks('every week of the year, drawn and listed (decision 95)'), (p) => productWeeklyMove(p.rows, doc.sources.nadac.history.weeks.length) >= SINCE_JANUARY_FACTOR],
 ];
 for (const [why, pred] of FORMS) {
   let found = [...sample.keys()].find((name) => pred(byName.get(name), sum(byName.get(name))));
@@ -158,7 +167,7 @@ for (const [why, pred] of FORMS) {
     if (p) found = p.name;
   }
   if (found) add(found, why);
-  else uncovered.push(why);
+  else if (FULL_ENOUGH || !NEEDS_WEEKS.has(why)) uncovered.push(why);
 }
 
 let tmp;
@@ -1211,14 +1220,14 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
 test('"Data changed" and lastmod follow the data and PAGES_REWRITTEN, never a code commit', () => {
   const asked = [];
   const code = '2099-01-01';
-  // A data commit later than PAGES_REWRITTEN (2026-12-09 since decision 92), so the data date leads.
-  const at = { 'data/drugs.json': '2026-12-16', 'CITATION.cff': '2026-01-01' };
+  // A data commit later than PAGES_REWRITTEN (2026-12-22 since decision 99), so the data date leads.
+  const at = { 'data/drugs.json': '2026-12-30', 'CITATION.cff': '2026-01-01' };
   const dates = siteDates((rel) => {
     asked.push(rel);
     return at[rel] ?? code;
   });
   assert.deepEqual(asked.sort(), ['CITATION.cff', 'data/drugs.json'], 'no code path is asked for its date');
-  assert.deepEqual(dates, { data: '2026-12-16', pages: '2026-12-16', press: '2026-12-16' });
+  assert.deepEqual(dates, { data: '2026-12-30', pages: '2026-12-30', press: '2026-12-30' });
   // A person's rewrite of the pages moves lastmod, and not "Data changed".
   const older = siteDates((rel) => (rel === 'data/drugs.json' ? '2001-01-01' : '2001-01-02'));
   assert.deepEqual(older, { data: '2001-01-01', pages: PAGES_REWRITTEN, press: PAGES_REWRITTEN });
@@ -1605,6 +1614,9 @@ test('decision 95: the same-year check where core gives one, the since-January l
     assert.doesNotMatch(svg[0], /\sstyle\s*=|<style|<script|\son[a-z]+\s*=|href|url\(|<image|<foreignObject/i, `${rel}: the chart needs nothing the CSP does not allow`);
     assert.match(svg[0], /^<svg class="weekly-chart" viewBox="0 0 \d+ \d+" role="img" aria-label="[^"]+" focusable="false">/, `${rel}: an image with a text alternative`);
     assert.match(svg[0], /<path d="M[\d. HVM]+" fill="none" stroke="currentColor" stroke-width="2"\/>/, `${rel}: one step path`);
+    // No text in the drawing, which shrinks to a phone's width: its edges are the page's own text (decision 99).
+    assert.doesNotMatch(svg[0], /<text/, `${rel}: no text in the chart`);
+    assert.match(html, /<p class="weekly-edge" aria-hidden="true">Highest: \$[\d,.]+<\/p>\n<svg class="weekly-chart"[\s\S]*?<\/svg>\n<p class="weekly-edge" aria-hidden="true">Lowest: \$[\d,.]+<\/p>/, `${rel}: the highest and lowest beside the chart`);
     // One table row per weekly file of the year, in order.
     const trs = table[2].split('\n');
     assert.equal(Number(table[1]), weeks.length, `${rel}: data-weeks`);
@@ -1612,12 +1624,16 @@ test('decision 95: the same-year check where core gives one, the since-January l
     trs.forEach((tr, i) => assert.ok(tr.startsWith(`<tr><th scope="row">${weeks[i]}</th>`), `${rel}: row ${i} is ${weeks[i]}`));
     assert.ok(html.includes(esc(say('static.weekly.note'))), `${rel}: what the chart does not say`);
   }
-  for (const [k, v] of Object.entries(seen)) assert.ok(v > 0, `${k}: ${JSON.stringify(seen)}`);
+  for (const [k, v] of Object.entries(seen)) if (FULL_ENOUGH || (k !== 'since' && k !== 'chart')) assert.ok(v > 0, `${k}: ${JSON.stringify(seen)}`);
 });
 
 test('decision 95: TRESIBA FLEXTOUCH 100 UNIT/ML is Not compared for time, its same-year check about 0.99 times, and a since-January line', (t) => {
   const NAME = 'TRESIBA FLEXTOUCH 100 UNIT/ML';
   if (!stillHere(t, NAME)) return;
+  if (!FULL_ENOUGH || !doc.sources.nadac.history.weeks[0].startsWith('2026-')) {
+    t.diagnostic(`${NAME}'s price moved during 2026; this file's first week is ${doc.sources.nadac.history.weeks[0]}, so its checks did not run`);
+    return;
+  }
   const { rel, html } = pages.get(NAME);
   const s = sum(site.model.byName.get(NAME));
   assert.equal(s.compare.form, 'time_gap', rel);

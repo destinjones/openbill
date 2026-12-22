@@ -24,6 +24,7 @@ import { STATE_INFO } from '../../src/core/provenance.js';
 import { REPO_URL, SITE_URL } from '../../src/core/config.js';
 import { slugify, siteSlugs } from '../../src/core/slug.js';
 import { parseHash, clipText } from '../../src/core/hash.js';
+import { listHash } from '../../src/core/list.js';
 import { helpView, insulinView, INSULIN_LINE } from '../../src/core/help.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -939,6 +940,38 @@ test('FX-09: a name NADAC does not have says so, with the reason and the missing
   }
 });
 
+// BEH-2 (decision 99): the drug's name is an h2 (SITE-03, decision 97), so every heading of its card
+// is under it: a section's heading beside the name's would say the drug ends where its price starts.
+test('headings: the page, then the card’s name, then its sections, one level at a time, on a card, the help, the citations and the list', async ({ page }) => {
+  const headings = (scope) => page.locator(`${scope} :is(h1,h2,h3,h4,h5,h6)`).evaluateAll((els) => els.map((h) => [Number(h.tagName[1]), h.textContent.trim()]));
+  const check = (list, what) => {
+    let last = 2;
+    for (const [level, text] of list) {
+      expect(level, `${what}: "${text}" is under the card's name`).toBeGreaterThan(2);
+      expect(level - last, `${what}: "${text}" skips no level`).toBeLessThanOrEqual(1);
+      last = level;
+    }
+  };
+  const names = [DEFAULT, 'TRESIBA FLEXTOUCH 100 UNIT/ML', 'OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN'].filter((n) => byName.has(n));
+  for (const name of names) {
+    await open(page, PAGE + hashFor(name));
+    await expect(page.locator('#card-title')).toHaveText(name);
+    expect(await page.locator('h1').count()).toBe(1);
+    const all = await headings('#card');
+    expect(all[0], 'the name heads its card').toEqual([2, name]);
+    expect(all.length).toBeGreaterThan(4);
+    check(all.slice(1), name);
+    // As a screen reader is given them.
+    await expect(page.getByRole('heading', { level: 3, name: say('n2.heading') })).toHaveCount(1);
+  }
+  const list = [DEFAULT, 'ELIQUIS 5 MG TABLET'].filter((n) => byName.has(n)).map((name) => ({ name, qty: null }));
+  await page.goto(PAGE + listHash(list));
+  await expect(page.locator('.list-rows > li')).toHaveCount(list.length);
+  const listed = (await headings('#card')).filter(([level]) => level > 2);
+  check(listed, 'My list');
+  expect(listed.filter(([level]) => level === 3).map(([, t]) => t)).toEqual(expect.arrayContaining(list.map((e) => e.name)));
+});
+
 // N7 (decision 92): what Part D spent under a name, even where NADAC has no price.
 test('N7: REVLIMID has no NADAC product, and the screen says what Part D spent under the name, gross, and that it is not your price', async ({ page }) => {
   const screen = searchScreen(index, 'revlimid', { today: TODAY });
@@ -947,10 +980,11 @@ test('N7: REVLIMID has no NADAC product, and the screen says what Part D spent u
   await page.locator('#q').fill('REVLIMID');
   await expect(page.locator('#search-status')).toContainText(screen.lines[0].text);
   const lines = page.locator('.search .search-total');
-  await expect(lines).toHaveCount(3);
-  await expect(lines.nth(0)).toHaveText(`Medicare Part D total cost in 2024, under the name Revlimid: ${screen.total.amount} (filed). ${NOT_YOUR_PRICE}`);
-  await expect(lines.nth(1)).toHaveText('All strengths and forms under the name Revlimid. Gross, before rebates. Includes what patients paid.');
-  await expect(lines.nth(2)).toHaveText(screen.lines.find((l) => l.key === 'search.total.source').text);
+  // CMS flags no outlier under this name, so there is no line about one (decision 99).
+  await expect(lines).toHaveCount(screen.total.outlier ? 4 : 3);
+  await expect(lines.nth(0)).toHaveText(`Medicare Part D total cost in ${screen.total.pd_year}, under the name Revlimid: ${screen.total.amount} (filed). ${NOT_YOUR_PRICE}`);
+  await expect(lines.nth(1)).toHaveText(say('search.total.note', { name: 'Revlimid', pd_year: screen.total.pd_year }));
+  await expect(lines.last()).toHaveText(screen.lines.find((l) => l.key === 'search.total.source').text);
   await expect(page.locator('#results button.result')).toHaveCount(0);
   // The generic name is not the brand: no total.
   await page.locator('#q').fill('lenalidomide');
@@ -964,15 +998,18 @@ test('N7: a card shows the name\'s Part D total after its own figures, with or w
   const withoutFigure = products.find((p) => partDTotal(p.rows, doc.part_d_totals) && summary(p).reference.missing);
   test.skip(!withFigure || !withoutFigure, 'no card of each kind in this data (decision 55)');
   await open(page, PAGE);
-  for (const name of [withFigure, withoutFigure.name]) {
+  // And one whose average per unit CMS flags as an outlier: the total's own note says so (decision 99).
+  const flagged = products.find((p) => (partDTotal(p.rows, doc.part_d_totals) || {}).outlier);
+  for (const name of [withFigure, withoutFigure.name, ...(flagged ? [flagged.name] : [])]) {
     const t = partDTotal(byName.get(name).rows, doc.part_d_totals);
     await page.goto(PAGE + hashFor(name));
     await expect(page.locator('#card-title')).toHaveText(name);
     const sec = page.locator('#figures .fig-total');
     await expect(sec).toHaveCount(1);
     await expect(sec.locator('[data-figure="partd-total"]')).toHaveText(t.amount);
-    await expect(sec.locator('h2')).toHaveText(t.label);
-    await expect(sec).toContainText(`All strengths and forms under the name ${t.name}. Gross, before rebates. Includes what patients paid.`);
+    await expect(sec.locator('h3')).toHaveText(t.label);
+    expect(t.lines).toHaveLength(t.outlier ? 2 : 1);
+    for (const l of t.lines) await expect(sec).toContainText(l.text);
     await expect(sec.locator('.not-yours')).toHaveText(NOT_YOURS);
     await expect(sec.locator('.prov')).toContainText(t.record.source_file);
     // Never a multiple, never per unit.
@@ -1093,7 +1130,7 @@ test('help paying (decision 79): closed after the figures, a 44px summary, the r
   await expect(help.locator('.help-route')).toHaveCount(v.routes.length);
   for (const r of v.routes) {
     const sec = help.locator(`.help-route[data-route="${r.id}"]`);
-    await expect(sec.locator('h3')).toHaveText(r.name);
+    await expect(sec.locator('h4')).toHaveText(r.name);
     for (const l of r.lines) await expect(sec).toContainText(l);
     for (const n of r.notes) await expect(sec).toContainText(n);
     if (r.table) {
@@ -2009,6 +2046,48 @@ for (const [zone, instant, day] of [
   });
 }
 
+// The year turns with last year's NADAC file still the newest (decision 99): the Medicare block follows
+// the calendar, and what follows the files keeps the files' own year. The since-January heading said
+// "this year" on 2 January 2027, over prices of 2026.
+test('the turn of the year, 31 December and 2 January: each day’s negotiated price or Part D figure, the file’s own year on the since-January line, and the ages of the files', async ({ page }) => {
+  const names = ['ELIQUIS 5 MG TABLET', 'OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN', DEFAULT].filter((n) => byName.has(n));
+  const asOf = doc.sources.nadac.as_of_date;
+  const year = Number(asOf.slice(0, 4));
+  let moved = 0;
+  let seen = null;
+  for (const day of [`${year}-12-31`, `${year + 1}-01-02`]) {
+    for (const name of names) {
+      const p = byName.get(name);
+      const s = summarizeProduct(p.rows, defaultQuantity(p).qty, { ...coreOpts(), date: day });
+      // Within a day this is one page following links, and so is the first card of the new day: a tab
+      // left open past midnight reads the day again with the next address.
+      await page.clock.setFixedTime(new Date(`${day}T12:00:00Z`));
+      if (!seen) seen = await open(page, PAGE + hashFor(name), { today: day });
+      else await page.goto(PAGE + hashFor(name));
+      await expect(page.locator('#card-title')).toHaveText(name);
+      await expect(page.locator('.fig-medicare .fig-label')).toHaveText(s.reference.label);
+      await expect(page.locator('[data-figure="medicare"]')).toHaveText(formatMoney(s.reference.pack.min.value));
+      const since = page.locator('#figures .fig-since');
+      await expect(since).toHaveCount(s.since_january ? 1 : 0);
+      if (s.since_january) {
+        await expect(since.locator('.fig-label')).toHaveText(`Average invoice price, ${year}`);
+        await expect(since.locator('.since-line')).toContainText(s.since_january.text);
+      }
+      const sameYear = s.same_year && !s.same_year.missing && s.reference.kind === 'part_d';
+      if (sameYear) await expect(page.locator('[data-figure="same-year"]').first()).toContainText(s.same_year.text);
+      else await expect(page.locator('[data-figure="same-year"]')).toHaveCount(0);
+      const age = freshness(doc.sources.nadac, SOURCE_INFO.nadac, day);
+      await expect(page.locator('#after')).toContainText(age.message);
+      expect(age.message).toContain(`${Math.round((Date.parse(day) - Date.parse(asOf)) / 86_400_000)} days old`);
+      for (const w of [await page.locator('#figures').innerText(), await page.locator('#after').innerText()]) expect(w, `${name} on ${day}`).not.toMatch(/\b(this|last|next) year\b/i);
+      const other = summarizeProduct(p.rows, defaultQuantity(p).qty, { ...coreOpts(), date: day.endsWith('12-31') ? `${year + 1}-01-02` : `${year}-12-31` });
+      if (other.reference.label !== s.reference.label) moved += 1;
+    }
+  }
+  await seen.check();
+  expect(moved > 0 || !names.some((n) => byName.get(n).rows.some((r) => r.mfp)), 'the turn changes a Medicare block').toBe(true);
+});
+
 // Stage 2 review, behaviour F-A: "How to read a card" says what the spec's chip.* slots say (it used
 // the stage 1 summaries), it explains "your number" too, and every chip on the card points at its
 // entry with aria-describedby.
@@ -2336,7 +2415,7 @@ test('What to ask: on every card, open, with the core’s questions; copy puts t
   const ask = page.locator('#ask');
   await expect(ask).toBeVisible();
   expect(await ask.evaluate((el) => Boolean(el.closest('details')))).toBe(false);
-  await expect(ask.locator('h2')).toHaveText(say('n2.heading'));
+  await expect(ask.locator('h3')).toHaveText(say('n2.heading'));
   await expect(ask.locator('.ask-context')).toHaveText(say('n2.context'));
   await expect(ask.locator('.ask-list li')).toHaveText(a.questions.map((q) => q.text));
   await expect(ask.locator('.ask-note')).toHaveText(say('n2.not_advice'));
@@ -3029,6 +3108,7 @@ test('the home page is titled and headed OpenBill, a named card after its drug',
 });
 
 test('a plain fragment or someone else’s parameter opens the default card, never an error', async ({ page }) => {
+  test.setTimeout(120_000); // a full load of the page for each fragment
   const seen = await open(page, PAGE);
   for (const fragment of NOT_ADDRESSED_TO_US) {
     await load(page, PAGE + fragment);

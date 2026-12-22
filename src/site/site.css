@@ -721,6 +721,7 @@ a:hover {
 .product-list a {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
   padding: 4px 0;
   font-weight: 600;
@@ -795,6 +796,12 @@ a:hover {
 .weekly {
   margin: 8px 0;
   color: var(--ink);
+}
+
+.weekly-edge {
+  margin: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .weekly-chart {
@@ -1129,9 +1136,16 @@ pre.cite-bibtex {
     margin: 2pt 0;
   }
 
-  /* Ten sources since decision 95: set close, the sheet stays on one Letter page. */
+  /* Ten sources since decision 95: in two columns and set close, so a sheet stays on one Letter page
+     (decision 99; set close alone, 1,140 sheets ran onto a second). */
+  body:has(> .print-sheet) .footer-sources {
+    columns: 2;
+    column-gap: 16pt;
+  }
+
   body:has(> .print-sheet) .footer-sources li {
     line-height: 1.25;
+    break-inside: avoid;
   }
 
   body:has(> .print-sheet) .footer-sources a {

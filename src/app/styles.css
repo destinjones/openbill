@@ -76,7 +76,8 @@ body > * {
 h1,
 h2,
 h3,
-h4 {
+h4,
+h5 {
   font-weight: 600;
   line-height: 1.25;
 }
@@ -1254,7 +1255,7 @@ html[data-ready="error"] .try {
   color: var(--ink-2);
 }
 
-.help-route h3 {
+.help-route h4 {
   margin: 20px 0 8px;
   padding-top: 12px;
   font-size: 1rem;
@@ -1349,14 +1350,14 @@ html[data-ready="error"] .try {
   overflow-wrap: anywhere;
 }
 
-.cite-body h3 {
+.cite-body h4 {
   margin: 20px 0 8px;
   padding-top: 12px;
   font-size: 1rem;
   border-top: 1px solid var(--rule);
 }
 
-.cite-body h4 {
+.cite-body h5 {
   margin: 14px 0 4px;
   font-size: 0.9375rem;
 }
@@ -1453,7 +1454,7 @@ pre.cite-bibtex {
   padding: 4px 0 8px;
 }
 
-.panel-body h3 {
+.panel-body h4 {
   margin: 20px 0 8px;
   padding-top: 12px;
   font-size: 1rem;
