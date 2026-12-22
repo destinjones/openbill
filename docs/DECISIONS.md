@@ -5311,6 +5311,22 @@ and at 2027-01-02, still on the file of 2026-12-02, and that found two more faul
 
 *A count.* Decision 91's seven AMOX-CLAV products have 89 NDCs, not 90.
 
+*The load budget (decisions 78 and 96).* `openbill.html` is 1,199,040 bytes gzipped, 1,246 more than
+before this decision, inside decision 96's budget of 1,196,519 plus 5%, which does not move.
+`tools/measure.mjs 5`, served by `tools/serve-gz.mjs`, against the page before stage 4 (da89001), on
+2026-12-22 while other programs kept the machine about half busy. Six pairs of runs of the slow-4G
+phone, medians of five each:
+
+| first card, slow-4G phone | the six runs, in order | the middle |
+|---|---|---|
+| da89001 | 8,569, 8,842, 7,908, 8,702, 8,860, 7,927 ms | 8,636 ms |
+| this build | 8,369, 8,926, 8,368, 9,420, 8,443, 8,124 ms | 8,406 ms |
+
+The busy machine moves one page by over a second, more than the two pages differ. In the quietest pair
+(the last) this build's first card is at 8,124 ms, its longest task 369 ms and its layout shift 0, inside
+the budget's 8,395 ms, 600 ms and 0.1. Three of the six runs were over 8,395 ms, and so were four of da89001's.
+A run on a quiet machine should confirm it.
+
 **Owner calls.**
 1. A name CMS files both plain and starred. Default: no total. Alternatives: show the starred row's,
    which the entry's exact-name rule (decision 92) does not reach; or add the two, which is OpenBill's sum.
