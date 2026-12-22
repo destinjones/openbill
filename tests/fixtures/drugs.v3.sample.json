@@ -2420,6 +2420,7 @@
     "Eliquis": {
       "brand_name": "Eliquis",
       "generic_name": "Apixaban",
+      "outlier": false,
       "spending": {
         "value": 1234567890,
         "kind": "usd",
@@ -2525,6 +2526,7 @@
     "Fixtulin": {
       "brand_name": "Fixtulin",
       "generic_name": "Insulin Fixtulin",
+      "outlier": false,
       "spending": {
         "value": 98765.43,
         "kind": "usd",

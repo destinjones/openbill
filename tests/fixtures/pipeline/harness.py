@@ -431,6 +431,12 @@ out["nadac_year_no_partd"] = ny_run(None, {2024: NADAC_2024})
 out["nadac_year_other_year"] = ny_run(2024, {2024: NADAC_2024.replace("12/25/2024", "01/01/2025")})
 out["nadac_year_no_july"] = ny_run(2024, {2024: "".join(l for l in NADAC_2024.splitlines(keepends=True) if "07/03/2024" not in l and "12/25/2024" not in l)})
 out["nadac_year_mid_week"] = fetch_nadac_year.mid_year_week(["2024-06-26", "2024-07-03", "2024-07-10"], 2024)
+# The same file, but the manifest's mid-year week is not the file's: written again, with nothing downloaded.
+ny_run(2024, {2024: NADAC_2024})
+cachelib.update_entry("nadac_same_year", mid_year_week="2024-07-10")
+downloads.clear()
+r = run(fetch_nadac_year.main, [])
+out["nadac_year_mid_week_repaired"] = {"code": r["code"], "downloads": len(downloads), "mid_year_week": cachelib.load_manifest()["nadac_same_year"]["mid_year_week"]}
 
 # ---------------------------------------------------------------- Part B: which quarter
 
@@ -1048,6 +1054,29 @@ sd_routes()
 routes[f"{SD_API}/search"] = lambda url: (sd_search(url) if "Utilization" in url else json.dumps({"results": [{"identifier": "mdrp1", "title": fetch_sdud.MDRP_TITLE}, {"identifier": "mdrp2", "title": fetch_sdud.MDRP_TITLE}]}).encode())
 out["sdud_refused_two_mdrp"] = sd_run()
 
+# Four quarters found, but a year is missing between the datasets: not four in a row.
+real_count = fetch_sdud._count
+have = {("2026", "2"), ("2026", "1"), ("2024", "4"), ("2024", "3")}
+fetch_sdud._count = lambda ident, cond: int(tuple(v for k, _, v in cond if k != "state") in have)
+out["sdud_year_gap"] = refused(fetch_sdud.newest_quarters, [{"id": "sdud26", "year": 2026}, {"id": "sdud24", "year": 2024}])
+fetch_sdud._count = real_count
+
+# An assembled file its validate() refuses is not kept, and leaves no manifest entry.
+d = new_cache("assembled_refused")
+routes["https://data.medicaid.gov/part.csv"] = b"a,b\n1,2\n"
+
+
+def never_right(path, meta):
+    raise cachelib.FetchError("the assembled file is not what it should be")
+
+
+meta = {"landing_url": "https://data.medicaid.gov/x", "file": "assembled.csv", "download_url": "https://data.medicaid.gov/part.csv", "fingerprint": "1",
+        "parts": [{"url": "https://data.medicaid.gov/part.csv", "label": "part 1"}]}
+out["assembled_refused"] = {"why": refused(cachelib.ensure_assembled, "sdud", meta, lambda got: got[0][1], False, never_right),
+                            "files": sorted(p.name for p in d.iterdir() if p.name != "manifest.json"), "entry": "sdud" in cachelib.load_manifest()}
+out["assembled_kept"] = {"why": refused(cachelib.ensure_assembled, "sdud", meta, lambda got: got[0][1], False, lambda path, meta: None),
+                         "files": sorted(p.name for p in d.iterdir() if p.name != "manifest.json")}
+
 new_cache("sdud_required")
 sd_reset()
 sd_routes()
@@ -1190,6 +1219,67 @@ out["built_totals"] = {
     "eliquis_record": el_t.get("spending"),
     "columns": doc["sources"]["partd"].get("totals_columns"),
     "count": doc["counts"].get("part_d_totals"),
+}
+# Decision 99: the rules that keep a total off a name it does not cover, on made-up Overall rows.
+def pd_csv(brand, generic, **cols):
+    r = dict.fromkeys(text("partd.csv").splitlines()[0].split(","), "")
+    r.update({"Brnd_Name": brand, "Gnrc_Name": generic, "Tot_Mftr": "1", "Mftr_Name": "Overall", "Tot_Spndng_2024": "100", "Tot_Clms_2024": "20",
+              "Avg_Spnd_Per_Dsg_Unt_Wghtd_2024": "2.5", "Outlier_Flag_2024": "0"})
+    r.update(cols)
+    return r
+
+
+PD_SRC = {"landing_url": "https://data.cms.gov/x", "file": "partd.csv", "retrieved_date": "2026-10-17", "as_of_date": "2026-06-25", "period": "2024-01-01/2024-12-31", "data_year": 2024}
+tot, tot_count = build_drugs.part_d_totals([
+    pd_csv("Fixtizo", "Fixtizumab"), pd_csv("Fixtizo", "Fixtizumab/Hyaluronidase"),  # two Overall rows of one name
+    pd_csv("Fixtol", "Fixtolol"), pd_csv("Fixtol*", "Fixtolol"),  # and a name CMS also files with a *
+    pd_csv("Fixtem", "Fixtemab"), pd_csv("Fixtem *", "Fixtemab"),
+    pd_csv("Fixtemp", "Fixtempril", Tot_Spndng_2024=""),
+    pd_csv("Fixta  Pen", "Fixtaglutide", Outlier_Flag_2024="1"),  # two spaces, as CMS writes some names
+    pd_csv("Fixtra", "Fixtramine", Outlier_Flag_2024=""),
+    pd_csv("Fixtory", "Fixtorine"),
+    pd_csv("Fixtory", "Fixtorine", Mftr_Name="Fixture Labs"),
+    pd_csv("Unasked", "Unaskedol"),
+], PD_SRC, 2024, [], dict.fromkeys(["FIXTIZO", "FIXTOL", "FIXTEM", "FIXTEMP", "FIXTA PEN", "FIXTRA", "FIXTORY"], []))
+out["totals_rules"] = {"keys": {k: v["outlier"] for k, v in tot.items()}, "count": tot_count}
+
+
+# Decision 99: the cut-name join (decision 91) on made-up products, straight through PartD.match().
+def fda_rec(generic, brand="", form="TABLET", route="ORAL"):
+    return {"NONPROPRIETARYNAME": generic, "PROPRIETARYNAME": brand, "PROPRIETARYNAMESUFFIX": "", "DOSAGEFORMNAME": form, "ROUTENAME": route, "MARKETINGCATEGORYNAME": "ANDA"}
+
+
+def joined(name, fda, *overall, rate_class="G", otc=False):
+    pd = build_drugs.PartD(PD_SRC, {}, rows=list(overall))
+    e, basis, how, code, about = pd.match({"ndc": "90000000001", "name": name, "otc": otc, "rate_class": rate_class}, fda)
+    return {"to": e and e["row"]["Brnd_Name"], "basis": basis, "how": how, "code": code, "about": about and about["row"]["Brnd_Name"]}
+
+
+TRI = pd_csv("Triamterene-Hydrochlorothiazid", "Triamterene/Hydrochlorothiazid")
+TRI_FDA = fda_rec("Triamterene and Hydrochlorothiazide", "Triamterene and Hydrochlorothiazide")
+MULTI = pd_csv("Fixturol Complete Multi-Action", "Fixturolate")
+MULTI_FDA = fda_rec("Fixturolate", "Fixturol Complete Multi-Actions")
+SALT = pd_csv("Fixtamol Maleate-Dorzolamide H", "Fixtamol Maleate/Dorzolamide")
+out["cut_join"] = {
+    "generic": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, TRI),
+    # 31 characters ending in CMS's *: the cut name and its mark. Only the brand name is cut here.
+    "starred": joined("FIXTUROL COMPLETE MULTI-ACTIONS 5 MG TABLET", MULTI_FDA, {**MULTI, "Brnd_Name": "Fixturol Complete Multi-Action*"}, rate_class="B"),
+    # Two Overall rows of the cut name: which one cannot be said.
+    "two": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, TRI, {**TRI, "Brnd_Name": "Triamterene-Hydrochlorothiazid*"}),
+    # An extended-release product beside a cut row with no release marker.
+    "extended_release": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE ER 37.5-25 MG TB", {**TRI_FDA, "DOSAGEFORMNAME": "TABLET, EXTENDED RELEASE"}, TRI),
+    # The cut row's own generic name is another substance.
+    "other_substance": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, {**TRI, "Gnrc_Name": "Losartan/Hydrochlorothiazide"}),
+    # FDA states another salt than the cut row found through NADAC's name.
+    "other_salt": joined("FIXTAMOL MALEATE-DORZOLAMIDE HCL 1-1% DROPS", fda_rec("Fixtamol Tartrate and Dorzolamide Hydrochloride", form="SOLUTION/ DROPS", route="OPHTHALMIC"), SALT),
+    "same_salt": joined("FIXTAMOL MALEATE-DORZOLAMIDE HCL 1-1% DROPS", fda_rec("Fixtamol Maleate and Dorzolamide Hydrochloride", form="SOLUTION/ DROPS", route="OPHTHALMIC"), SALT),
+    # A trade name's row whose generic name is cut is another product's row.
+    "trade_row": joined("CANDESARTAN-HYDROCHLOROTHIAZID 16-12.5 MG TAB", fda_rec("Candesartan and Hydrochlorothiazide", "Candesartan and Hydrochlorothiazide"),
+                        pd_csv("Fixtacand HCT", "Candesartan/Hydrochlorothiazid")),
+    # A brand joins a cut trade name only, never a row named by the generic; and never when sold without a prescription.
+    "brand": joined("FIXTUROL COMPLETE MULTI-ACTIONS 5 MG TABLET", MULTI_FDA, MULTI, rate_class="B"),
+    "brand_generic_row": joined("TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB", TRI_FDA, TRI, rate_class="B"),
+    "brand_otc": joined("FIXTUROL COMPLETE MULTI-ACTIONS 5 MG TABLET", MULTI_FDA, MULTI, rate_class="B", otc=True),
 }
 out["cut"] = {
     "names": [build_drugs.cut_names({"Brnd_Name": b, "Gnrc_Name": g}) for b, g in (

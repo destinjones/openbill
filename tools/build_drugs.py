@@ -2314,8 +2314,9 @@ SDUD_AMOUNT_RE = re.compile(r"^\d{1,12}(?:\.\d{1,2})?$")
 
 def read_sdud(src: dict, ndcs: set[str]) -> tuple[dict[str, dict], dict]:
     """Per NDC of `ndcs`: units reimbursed in thousandths and the total amount reimbursed in cents
-    (ints, exact), prescriptions, rows and suppressed rows, from the national file fetch_sdud.py
-    assembled; and the file's own counts."""
+    (ints, exact), prescriptions, the units and prescriptions of its fee-for-service rows
+    (Utilization Type FFSU; the rest are managed care's, MCOU), rows and suppressed rows, from the
+    national file fetch_sdud.py assembled; and the file's own counts."""
     quarters = {(int(q[:4]), int(q[5:])) for q in src.get("quarters") or []}
     if len(quarters) != 4:
         sys.exit(f"The sdud manifest entry names {len(quarters)} quarters, not 4. Run tools/fetch_sdud.py.")
@@ -2339,7 +2340,8 @@ def read_sdud(src: dict, ndcs: set[str]) -> tuple[dict[str, dict], dict]:
             suppressed += hidden
             if ndc not in ndcs:
                 continue
-            u = use.setdefault(ndc, {"units_milli": 0, "prescriptions": 0, "paid_cents": 0, "rows": 0, "suppressed_rows": 0})
+            u = use.setdefault(ndc, {"units_milli": 0, "prescriptions": 0, "paid_cents": 0, "ffs_units_milli": 0, "ffs_prescriptions": 0,
+                                     "rows": 0, "suppressed_rows": 0})
             u["rows"] += 1
             if hidden:
                 u["suppressed_rows"] += 1
@@ -2350,6 +2352,11 @@ def read_sdud(src: dict, ndcs: set[str]) -> tuple[dict[str, dict], dict]:
             u["units_milli"] += int(Decimal(c["Units Reimbursed"]) * 1000)
             u["prescriptions"] += int(c["Number of Prescriptions"])
             u["paid_cents"] += int(Decimal(c["Total Amount Reimbursed"]) * 100)
+            if c["Utilization Type"] not in ("FFSU", "MCOU"):
+                sys.exit(f"{src['file']}: NDC {ndc}: unknown Utilization Type {c['Utilization Type']!r}")
+            if c["Utilization Type"] == "FFSU":
+                u["ffs_units_milli"] += int(Decimal(c["Units Reimbursed"]) * 1000)
+                u["ffs_prescriptions"] += int(c["Number of Prescriptions"])
     stats = {"file_rows": rows, "file_suppressed_rows": suppressed, "file_ndcs": len(file_ndcs),
              "file_ndcs_not_in_nadac": len(file_ndcs - ndcs)}
     return use, stats
@@ -2378,7 +2385,9 @@ def medicaid_use_block(u: dict | None, types: list[str], src: dict) -> dict:
     """A row's medicaid_use: the summed units, prescriptions and total amount reimbursed as filed
     records (each only when it is above 0), the NDC's rebate program unit types in the period, and
     its suppressed rows. The amount lets the fill rule check that Medicaid's units are NADAC's
-    (decision 94): dollars for units that are not NADAC's stand far from NADAC's price for them."""
+    (decision 94): dollars for units that are not NADAC's stand far from NADAC's price for them.
+    fee_for_service is [units, prescriptions] of the fee-for-service rows, the rest being managed
+    care's, when there are any: the two may count one NDC's units differently (decision 99)."""
     period = src["period"]
     block: dict = {}
     if u and u["units_milli"] > 0:
@@ -2391,6 +2400,8 @@ def medicaid_use_block(u: dict | None, types: list[str], src: dict) -> dict:
     if u and u["paid_cents"] > 0 and u["prescriptions"] > 0:
         block["reimbursed"] = record(num(Decimal(u["paid_cents"]) / 100), "usd", SDUD_PAID_REASON, src, period_start(period),
                                      period=period, source_key="sdud")
+    if u and u["ffs_prescriptions"] > 0:
+        block["fee_for_service"] = [num(Decimal(u["ffs_units_milli"]) / 1000), u["ffs_prescriptions"]]
     block["unit_types"] = types
     block["suppressed_rows"] = u["suppressed_rows"] if u else 0
     return block
@@ -2561,11 +2572,14 @@ def part_d_totals(csv_rows: list[dict], src: dict, year: int, rows, fda_names: d
     row that is not OTC (identity.proprietary_name) or an FDA prescription proprietary name in
     fda_names, exactly one Overall row of the file carries it as Brnd_Name, and that row files a
     total spending for the data year. Nothing else: no cut name, no name with CMS's * (no FDA name
-    has one), no generic name (decision 92). Each entry: brand_name and generic_name as CMS writes
-    them; the data year's spending, claims, beneficiaries, average per claim and average per
-    beneficiary as filed records, each left out when CMS leaves it blank; and years: [data year,
-    Tot_Spndng, Tot_Clms, Tot_Benes] for each data year in the file, oldest first, None where CMS
-    leaves a cell blank (sources.partd.totals_columns)."""
+    has one), no generic name (decision 92). Nor a name CMS also files with a * ("Potassium
+    Chloride" beside "Potassium Chloride*"): the plain row is then only the part of the name CMS
+    keeps apart, so it is not every strength and form under it (decision 99). Each entry:
+    brand_name and generic_name as CMS writes them; outlier, the data year's Outlier_Flag (True,
+    False, or None when blank); the data year's spending, claims, beneficiaries, average per claim
+    and average per beneficiary as filed records, each left out when CMS leaves it blank; and
+    years: [data year, Tot_Spndng, Tot_Clms, Tot_Benes] for each data year in the file, oldest
+    first, None where CMS leaves a cell blank (sources.partd.totals_columns)."""
     wanted = set(fda_names)
     for r in rows:
         idn = r.get("identity")
@@ -2585,11 +2599,15 @@ def part_d_totals(csv_rows: list[dict], src: dict, year: int, rows, fda_names: d
         if len(rs) != 1:
             count["several_rows"] += 1
             continue
+        if f"{k}*" in overall or f"{k} *" in overall:
+            count["starred_row"] += 1
+            continue
         r = rs[0]
         if positive(r[f"Tot_Spndng_{year}"]) is None:
             count["no_spending"] += 1
             continue
-        e = {"brand_name": r["Brnd_Name"], "generic_name": r["Gnrc_Name"]}
+        e = {"brand_name": r["Brnd_Name"], "generic_name": r["Gnrc_Name"],
+             "outlier": {"1": True, "0": False}.get(r[f"Outlier_Flag_{year}"].strip())}
         for field, (col, kind, per) in TOTALS_COLUMNS.items():
             v = positive(r[f"{col}_{year}"])
             if v is not None:

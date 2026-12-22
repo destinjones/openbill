@@ -56,6 +56,9 @@ const ROW_OPTIONAL = ['generic_nadac', 'mfp', 'nadac_history', 'part_d_unmatched
 const MEDICAID_USE_FIELDS = ['unit_types', 'suppressed_rows'];
 // reimbursed: Total Amount Reimbursed, for the fill rule's check of Medicaid's units against NADAC's dollars (decision 94).
 const MEDICAID_USE_RECORDS = ['units', 'prescriptions', 'reimbursed'];
+// fee_for_service: [units, prescriptions] of the fee-for-service rows, for the fill rule's check that
+// fee-for-service and managed care count a product's units alike (decision 99).
+const MEDICAID_USE_OPTIONAL = [...MEDICAID_USE_RECORDS, 'fee_for_service'];
 const MDRP_UNIT_TYPE_RE = /^[A-Z]{2,3}$/;
 const IDENTITY_FIELDS = ['source', 'package_ndc', 'proprietary_name', 'nonproprietary_name', 'dosage_form', 'route', 'strength', 'labeler', 'package_description'];
 // pharm_classes: FDA's PHARM_CLASSES for the row's FDA product, one entry per class, in FDA's
@@ -88,7 +91,7 @@ const PART_B_ROW_RECORDS = ['bill_units_per_package', 'package_size', 'package_q
 // What Part D spent under a name (schema /5, N7, decision 92), keyed by CMS's Brnd_Name as it writes it.
 // Each record is left out when CMS leaves the cell blank (never 0). years: [data year, Tot_Spndng,
 // Tot_Clms, Tot_Benes] for each data year in the file, oldest first, null where CMS leaves a cell blank.
-const PART_D_TOTAL_FIELDS = ['brand_name', 'generic_name', 'years'];
+const PART_D_TOTAL_FIELDS = ['brand_name', 'generic_name', 'outlier', 'years'];
 const PART_D_TOTAL_RECORDS = Object.freeze({
   spending: ['usd', null, 'Tot_Spndng'],
   claims: ['count', 'claim', 'Tot_Clms'],
@@ -537,7 +540,12 @@ test('rows: every field and type per the contract', () => {
       const m = r.medicaid_use;
       if (!isObj(m)) problems.push(`${at}: medicaid_use must be an object`);
       else {
-        problems.push(...keyProblems(m, MEDICAID_USE_FIELDS, MEDICAID_USE_RECORDS, `${at} medicaid_use`));
+        problems.push(...keyProblems(m, MEDICAID_USE_FIELDS, MEDICAID_USE_OPTIONAL, `${at} medicaid_use`));
+        if (hasOwn(m, 'fee_for_service')) {
+          const f = m.fee_for_service;
+          if (!(Array.isArray(f) && f.length === 2 && f[0] >= 0 && Number.isInteger(f[1]) && f[1] > 0)) problems.push(`${at}: medicaid_use.fee_for_service must be [units, prescriptions], prescriptions above 0`);
+          else if (!hasOwn(m, 'prescriptions') || f[1] > m.prescriptions.value || f[0] > m.units.value) problems.push(`${at}: medicaid_use.fee_for_service is more than the row's sums`);
+        }
         const t = m.unit_types;
         if (!Array.isArray(t) || t.some((x) => typeof x !== 'string' || !MDRP_UNIT_TYPE_RE.test(x)) || JSON.stringify(t) !== JSON.stringify([...new Set(t)].sort())) {
           problems.push(`${at}: medicaid_use.unit_types ${JSON.stringify(t)} must be distinct rebate program unit types, sorted`);
@@ -669,6 +677,8 @@ test('part_d_totals: keyed by CMS\'s exact Brnd_Name, only FDA prescription name
   const fdaNames = new Set(Object.keys(isObj(doc.fda_names) ? doc.fda_names : {}).map(totalsName));
   for (const r of rows) if (!r.otc && isObj(r.identity) && nonEmpty(r.identity.proprietary_name)) fdaNames.add(totalsName(r.identity.proprietary_name));
   const folded = new Map();
+  const byBrand = new Map(Object.values(partDNames).map((n) => [n.brand_name, n.outlier]));
+  let matched = 0;
   for (const [key, e] of Object.entries(partDTotals)) {
     const at = `part_d_totals[${key}]`;
     if (!isObj(e)) {
@@ -679,6 +689,13 @@ test('part_d_totals: keyed by CMS\'s exact Brnd_Name, only FDA prescription name
     if (e.brand_name !== key) problems.push(`${at}: brand_name ${JSON.stringify(e.brand_name)} is not its key`);
     if (!nonEmpty(e.generic_name)) problems.push(`${at}: generic_name must be a non-empty string`);
     if (key.includes('*')) problems.push(`${at}: a name CMS marks with * is no FDA name`);
+    if (!(e.outlier === true || e.outlier === false || e.outlier === null)) problems.push(`${at}: outlier must be true, false or null, got ${JSON.stringify(e.outlier)}`);
+    // Decision 99: beside "<name>*" the plain row is only what CMS keeps apart from it, not the name's total.
+    if (byBrand.has(`${key}*`) || byBrand.has(`${key} *`)) problems.push(`${at}: CMS also files this name with a *`);
+    if (byBrand.has(key)) {
+      matched += 1;
+      if (byBrand.get(key) !== e.outlier) problems.push(`${at}: outlier is not part_d_names'`);
+    }
     if (!fdaNames.has(totalsName(key))) problems.push(`${at}: not an FDA proprietary name of a prescription row or in fda_names`);
     if (folded.has(totalsName(key))) problems.push(`${at}: reads the same as ${folded.get(totalsName(key))}`);
     folded.set(totalsName(key), key);
@@ -704,6 +721,8 @@ test('part_d_totals: keyed by CMS\'s exact Brnd_Name, only FDA prescription name
   }
   assert.ok(Object.keys(partDTotals).length > 0, 'part_d_totals has entries');
   assert.equal(doc.counts.part_d_totals && doc.counts.part_d_totals.names, Object.keys(partDTotals).length, 'counts.part_d_totals.names is the table size');
+  assert.ok(doc.counts.part_d_totals.starred_row > 0, 'names CMS also files with a * are left out and counted');
+  assert.ok(matched > 0 && [...byBrand.keys()].some((n) => n.endsWith('*')), 'some totals names, and some * names, are in part_d_names');
   noProblems(problems, 'part_d_totals');
 });
 
