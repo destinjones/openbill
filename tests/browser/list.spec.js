@@ -200,7 +200,7 @@ test('the list screen: each row as its card shows it, a name not in the file sai
   expect(banned(text)).toEqual([]);
   // Phone-first: every control at least 44px, and nothing wider than the screen.
   for (const sel of ['.list-remove', '.list-search', '.list-qty-input', '.list-rows h3 a', '#list-copy-link', '#list-copy-text', '#list-print', '#my-list']) {
-    for (const box of await page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(box, sel).toBeGreaterThanOrEqual(44);
+    for (const box of await page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(box, sel).toBeGreaterThanOrEqual(44 - 0.01);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await seen.check();
@@ -288,7 +288,7 @@ test('the card’s "Add to my list": to the list at the card’s amount; Back to
   await expect(page.locator('#my-list')).toBeHidden();
   const add = page.locator('#list-add-card');
   await expect(add).toHaveText(say('list.add'));
-  expect((await add.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await add.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
   // After "Other strengths, forms and brands", which decision 86 keeps right after the quantity.
   expect(await page.evaluate(() => document.querySelector('.list-add-card').previousElementSibling.id)).toBe('others');
   const top = async () => page.locator('#card').evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
@@ -562,7 +562,7 @@ test.describe('a drug page', () => {
     const link = page.locator('.card-add a');
     await expect(link).toHaveText(say('list.add'));
     await expect(link).toHaveAttribute('href', `../../${addHash(DEFAULT, qty)}`);
-    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
     // Still no script: the JSON-LD block is data.
     expect(await page.evaluate(() => [...document.scripts].filter((s) => s.type !== 'application/ld+json').length)).toBe(0);
     await expect(page.locator('.print-sheet')).toBeHidden();

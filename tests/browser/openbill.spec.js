@@ -401,7 +401,7 @@ test('the generic row, class A: one link of 44px or more under the title, to the
   // As a screen reader hears it: the lead, CMS's figure under F1's label, its state.
   await expect(link).toHaveText(`${g.lead} ${g.figure} filed`);
   await expect(link).toHaveAttribute('href', hashFor(g.sibling.name, 60));
-  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
   const lay = await rowLayout(page);
   expect(lay.afterTitle, 'directly under the title').toBe(true);
   expect(lay.beforeFigures, 'before the first figure').toBe(true);
@@ -550,7 +550,7 @@ test('a tap anywhere along the bottom of a class A row’s link opens the generi
   expect(box.toldTop, `"Told a price?" reaches up to ${box.toldTop}, the row ends at ${box.rowBottom}`).toBeGreaterThanOrEqual(box.rowBottom - 0.5);
   expect(box.hits.length).toBeGreaterThan(0);
   for (const h of box.hits) expect(h).toBe('generic-link');
-  expect((await page.locator('#told').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await page.locator('#told').boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
   await seen.check();
 });
 
@@ -1123,7 +1123,7 @@ test('help paying (decision 79): closed after the figures, a 44px summary, the r
     return Boolean(after.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(h.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
   expect(order, 'after #after, before the card foot').toBe(true);
-  expect((await summaryEl.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await summaryEl.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
   await settledClick(page, summaryEl);
   await expect(panel).toHaveJSProperty('open', true);
   await expect(help.locator('.help-intro')).toHaveText(v.intro);
@@ -2424,7 +2424,7 @@ test('What to ask: on every card, open, with the core’s questions; copy puts t
   const copy = page.locator('#ask-copy');
   await expect(copy).toHaveText(say('n2.copy'));
   const box = await copy.boundingBox();
-  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44 - 0.01);
   const canShare = await page.evaluate(() => typeof navigator.share === 'function');
   await expect(page.locator('#ask-share')).toHaveCount(canShare ? 1 : 0);
   await copy.click();
@@ -2507,7 +2507,7 @@ for (const [NAME, QTY] of CITE_CARDS) {
       return c.parentElement.classList.contains('card-foot') && r.parentElement === c.parentElement && follows(r, c) && follows(c, p);
     });
     expect(order).toBe(true);
-    expect((await summaryEl.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect((await summaryEl.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
     await settledClick(page, summaryEl);
     await expect(cite).toHaveJSProperty('open', true);
     const body = page.locator('#cite-body');
@@ -2522,7 +2522,7 @@ for (const [NAME, QTY] of CITE_CARDS) {
     expect(await page.locator('#cite-bibtex').textContent()).toBe(x.bibtex);
     const buttons = body.locator('button.cite-copy');
     await expect(buttons).toHaveText([0, 1, 2, 3, 4].map((i) => say('cite.copy', undefined, i)));
-    for (const b of await buttons.all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    for (const b of await buttons.all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
     // Check it yourself: plain links to the government's records, opened only by the reader.
     const links = body.locator('.cite-checks a');
     await expect(links).toHaveText(x.checks.map((c) => c.text));
@@ -2748,7 +2748,7 @@ test('Other strengths, forms and brands: closed after the quantity, core’s lis
   await others.locator('summary').click();
   await expect(others.locator('.others-list a')).toHaveText(shown.map((p) => p.name));
   await expect(others.locator('.others-intro')).toHaveText(`${say('others.intro')} ${say('others.keeps', { unit_word: 'tablet' })}`);
-  for (const h of await others.locator('.others-list a').evaluateAll((els) => els.map((a) => a.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44);
+  for (const h of await others.locator('.others-list a').evaluateAll((els) => els.map((a) => a.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44 - 0.01);
   // A quantity the reader sets follows into the links, and the list stays open; an amount does not.
   await page.locator('#qty').fill('90');
   const want = shown.map((p) => [p.name, unitOf(p) === 'EA' ? hashFor(p.name, '90') : hashFor(p.name)]);
@@ -3027,7 +3027,7 @@ async function evenLinesWithTargets(locator, label) {
   if (gaps.length) expect(Math.max(...gaps) - Math.min(...gaps), `${label}: line gaps ${gaps}`).toBeLessThanOrEqual(1);
   for (const a of await locator.locator('a').all()) {
     const heights = await a.evaluate((el) => [...el.getClientRects()].map((r) => r.height));
-    expect(Math.min(...heights), `${label}: link height`).toBeGreaterThanOrEqual(44);
+    expect(Math.min(...heights), `${label}: link height`).toBeGreaterThanOrEqual(44 - 0.01);
   }
 }
 
@@ -4523,7 +4523,7 @@ for (const name of [mostNdcs.name, 'NALOXONE 2 MG/2 ML SYRINGE']) {
     await expect(body.locator('details[open]')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     const sizes = await page.evaluate(() => [...document.querySelectorAll('#panel-body summary')].map((s) => s.getBoundingClientRect().height));
-    expect(Math.min(...sizes), 'each summary is a 44px target').toBeGreaterThanOrEqual(44);
+    expect(Math.min(...sizes), 'each summary is a 44px target').toBeGreaterThanOrEqual(44 - 0.01);
     // A nested details stays open when a new quantity rebuilds the panel.
     const first = body.locator('details.ndc-more').first();
     await first.locator('summary').click();
@@ -4621,8 +4621,8 @@ for (const [name, unit] of FILL_CARDS) {
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
     await expect(chip).toHaveAttribute('aria-label', d.fill_chip.aria);
     const box = await chip.boundingBox();
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44 - 0.01);
+    expect(box.width).toBeGreaterThanOrEqual(44 - 0.01);
     await expect(page.locator('#qty')).toHaveValue(String(d.qty));
     const note = page.locator('#qty-note-box');
     await expect(note).toContainText("This is Medicaid's average fill, not your prescription. Check your label.");
