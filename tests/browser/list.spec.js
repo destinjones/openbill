@@ -68,8 +68,10 @@ async function open(page, url, { clipboard = false, ready = true } = {}) {
     if (stub) Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => void (window.__copied = t) } });
   }, clipboard);
   await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00Z`));
+  // After the clock: from Playwright 1.65 it puts its own setTimeout over one replaced before it.
+  if (!ready) await holdIndexOnList(page);
   await page.goto(url);
-  // With the search index held back (holdIndexOnList), the list screen is there before the page is ready.
+  // With the search index held back, the list screen is there before the page is ready.
   if (ready) await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   else await expect(page.locator('#list-q')).toBeVisible({ timeout: 30_000 });
   seen.check = async () => {
@@ -394,7 +396,6 @@ test('Copy link and Copy text copy the list’s address and the list in words, t
 test('Enter in the list’s search box before the search is ready adds the drug once it is', async ({ page }) => {
   const NAME = 'ZOLOFT 50 MG TABLET';
   skipIfGone(NAME);
-  await holdIndexOnList(page);
   const seen = await open(page, `${PAGE}#list=`, { ready: false });
   expect(await page.evaluate(() => window.__indexHeld())).toBe(true);
   await expect(page.locator('html')).not.toHaveAttribute('data-ready', 'true');
@@ -415,7 +416,6 @@ test('Enter in the list’s search box before the search is ready adds the drug 
 
 test('the same with more typing after Enter: the Enter is taken back, and the search just runs', async ({ page }) => {
   skipIfGone('ZOLOFT 50 MG TABLET');
-  await holdIndexOnList(page);
   const seen = await open(page, `${PAGE}#list=`, { ready: false });
   expect(await page.evaluate(() => window.__indexHeld())).toBe(true);
   const box = page.locator('#list-q');
