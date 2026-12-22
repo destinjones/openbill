@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 
 import {
   HELP_HOSTS,
@@ -212,14 +212,19 @@ test('stale: a figure whose year has passed, judged on the date passed in (no cl
 // The yearly review (decision 79): the figures roll each January 1, and a data refresh from a later
 // year than the help table was read in fails here until every page is read again and the figures,
 // quotes and HELP_RETRIEVED are updated. Deterministic: it reads the committed data, not a clock.
-test('the yearly review: the help table was read in the year of the data’s NADAC file, or later', () => {
+// The weekly refresh sets OPENBILL_BY_HAND (tests/spotchecks.test.js, decision 99): there the review is
+// written into the pull request instead, whose own run, without the variable, fails here until it is done.
+test('the yearly review: the help table was read in the year of the data’s NADAC file, or later', (t) => {
   const { doc } = readData();
   const dataYear = Number(String(doc.sources.nadac.as_of_date).slice(0, 4));
   const readYear = Number(HELP_RETRIEVED.slice(0, 4));
-  assert.ok(
-    readYear >= dataYear,
-    `The NADAC file is from ${dataYear}, but the help routes were read on ${HELP_RETRIEVED}. Read every page in src/core/help.js again (decision 79), update the figures, the quotes and HELP_RETRIEVED.`,
-  );
+  const say = `The NADAC file is from ${dataYear}, but the help routes were read on ${HELP_RETRIEVED}. Read every page in src/core/help.js again (decision 79), update the figures, the quotes and HELP_RETRIEVED.`;
+  if (process.env.OPENBILL_BY_HAND && readYear < dataYear) {
+    appendFileSync(process.env.OPENBILL_BY_HAND, `## The yearly review of the help table, for a person\n\n${say} The check \`test\` stays red until that is on this branch.\n\n`);
+    t.skip(`for a person: read on ${HELP_RETRIEVED}, the data is from ${dataYear}; written to the refresh's notes`);
+    return;
+  }
+  assert.ok(readYear >= dataYear, say);
 });
 
 // ---------------------------------------------------------------- insulin

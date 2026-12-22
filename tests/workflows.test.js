@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -275,7 +275,9 @@ test('the refresh: least privilege for each job; only push writes contents, only
   assert.equal(refresh.jobs.push.needs, 'refresh');
   assert.equal(refresh.jobs.push.if, "needs.refresh.outputs.changed == 'true'");
   assert.deepEqual(refresh.jobs.propose.needs, ['refresh', 'push']);
-  assert.equal(refresh.jobs.propose.if, "needs.push.outputs.pushed == 'true'");
+  // A branch an earlier run pushed gets to propose too: it asks GitHub for the pull request (decision 99).
+  assert.equal(refresh.jobs.propose.if, "needs.refresh.outputs.changed == 'true'");
+  assert.equal(stepNamed('propose', 'Run CI on the branch').if, "needs.push.outputs.pushed == 'true' || steps.open.outputs.opened == 'true'");
   // The jobs that can write run no package, no fetcher and no test: no command line starts one.
   for (const j of ['push', 'propose']) {
     const commands = steps(j)
@@ -363,7 +365,8 @@ test('propose: a pull request into main from the branch, an issue with the compa
   const open = stepNamed('propose', 'Open a pull request, or an issue with the compare link if GitHub refuses it').run;
   assert.ok(open.includes('if gh pr create --base main --head "${BRANCH}" --title "${title}" --body-file "${body}"; then'));
   assert.ok(open.includes('compare="${SERVER}/${GH_REPO}/compare/main...${BRANCH}?expand=1"'));
-  assert.ok(open.includes('gh issue create --title "${title}: open the pull request by hand" --body-file "${issue}"'));
+  assert.ok(open.includes('by_hand="${title}: open the pull request by hand"'));
+  assert.ok(open.includes('gh issue create --title "${by_hand}" --body-file "${issue}"'));
   assert.equal(stepNamed('propose', 'Run CI on the branch').run.trim(), 'gh workflow run ci.yml --ref "${BRANCH}"');
 });
 
@@ -374,15 +377,74 @@ function runStep(script, stubs, env) {
   for (const f of ['output', 'summary', 'calls']) writeFileSync(join(dir, f), '');
   const r = spawnSync('bash', ['-eo', 'pipefail', 'step.sh'], { cwd: dir, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, 'output'), GITHUB_STEP_SUMMARY: join(dir, 'summary'), CALLS: join(dir, 'calls'), ...env } });
   const read1 = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : undefined);
-  const out = { status: r.status, stderr: r.stderr, stdout: r.stdout, output: read1('output'), calls: read1('calls'), issue: read1('issue-body') };
+  const out = { status: r.status, stderr: r.stderr, stdout: r.stdout, output: read1('output'), calls: read1('calls'), issue: read1('issue-body'), full: read1('full.md') };
   rmSync(dir, { recursive: true, force: true });
   return out;
 }
 
+test('a new quarter: the refresh names the spot checks a person must redo and goes on; the same tests anywhere else fail on them (decision 99)', () => {
+  const VAR = 'OPENBILL_BY_HAND';
+  const tests = steps('refresh').filter((s) => (s.run || '').trim() === 'node --test');
+  assert.deepEqual(tests.map((s) => s.env), [{ [VAR]: '${{ runner.temp }}/refresh-notes/by-hand.md' }]);
+  for (const f of WORKFLOWS) if (f !== 'refresh.yml') assert.ok(!read(`.github/workflows/${f}`).includes(VAR), `${f}: the required check keeps its floors`);
+
+  // The spot-check tests on a small copy of the data: the rows and entries they name, and no more.
+  const dir = mkdtempSync(join(tmpdir(), 'openbill-floors-'));
+  try {
+    for (const d of ['data', 'tests', 'src/core']) mkdirSync(join(dir, d), { recursive: true });
+    for (const f of ['tests/spotchecks.test.js', 'tests/spotchecks.json', 'src/core/dates.js', 'src/core/ndc.js']) writeFileSync(join(dir, f), read(f));
+    writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+    const full = JSON.parse(read('data/drugs.json'));
+    const checks = JSON.parse(read('tests/spotchecks.json'));
+    const small = { sources: full.sources, rows: full.rows.filter((r) => checks.some((e) => e.ndc === r.ndc)) };
+    for (const e of checks) if (e.where !== 'row') (small[e.where] ??= {})[e.key] = full[e.where][e.key];
+    const run = (sources, notes) => {
+      writeFileSync(join(dir, 'data', 'drugs.json'), JSON.stringify({ ...small, sources }));
+      const env = { ...process.env, ...(notes ? { [VAR]: join(dir, notes) } : {}) };
+      if (!notes) delete env[VAR];
+      delete env.NODE_TEST_CONTEXT;
+      const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', join(dir, 'tests', 'spotchecks.test.js')], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
+      return { status: r.status, failed: [...r.stdout.matchAll(/^not ok \d+ - (.*)$/gm)].map((m) => m[1]), notes: notes && existsSync(join(dir, notes)) ? readFileSync(join(dir, notes), 'utf8') : '' };
+    };
+    const newFile = (...ids) => Object.fromEntries(Object.entries(full.sources).map(([id, s]) => [id, ids.includes(id) ? { ...s, source_file: `new-${s.source_file}` } : s]));
+    // Between a rebuild and tools/reverify_spotchecks.py the data's own floors fail; they are not this test's.
+    const before = run(full.sources, 'a.md');
+    assert.equal(before.notes, '', 'no new file: nothing to name');
+    const HANDS = ['asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp'];
+    const quarter = run(newFile(...HANDS), 'b.md');
+    assert.deepEqual([quarter.status, quarter.failed], [before.status, before.failed]);
+    for (const id of HANDS) assert.ok(quarter.notes.includes(`(\`${id}\`), now \`new-${full.sources[id].source_file}\`: 0 of at least `), id);
+    assert.equal(quarter.notes.split('## Spot checks for a person').length, 2, 'one heading');
+    // Without the variable, as in CI on the pull request, the same data fails, once for each source.
+    assert.equal(run(newFile(...HANDS)).failed.length, HANDS.length + before.failed.length);
+    // A source the refresh reads again by itself stops it either way.
+    for (const id of ['nadac', 'partd', 'nadac_same_year']) {
+      const r = run(newFile(id), `${id}.md`);
+      assert.ok(r.failed.some((n) => n.includes(`the ${id} file`)), id);
+      assert.equal(r.notes, '', id);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // The help table's yearly review (decision 79) goes the same way, or no NADAC file of a new year
+  // could reach a pull request.
+  assert.match(read('tests/help.test.js'), /if \(process\.env\.OPENBILL_BY_HAND && readYear < dataYear\) \{\n    appendFileSync\(process\.env\.OPENBILL_BY_HAND, `## The yearly review/);
+  // The two lists are one: what reverify_spotchecks.py can read, and what is named for a person.
+  const readers = [...read('tools/reverify_spotchecks.py').matchAll(/"(\w+)": (?:Nadac|PartD)\(|readers\["(\w+)"\] = /g)].map((m) => m[1] || m[2]);
+  assert.deepEqual(readers, ['nadac', 'partd', 'nadac_same_year']);
+  assert.ok(read('tests/spotchecks.test.js').includes(`READ_BY_API = Object.freeze(['${readers.join("', '")}'])`));
+});
+
+test('every mutant of tools/mutate_pipeline.mjs still names a rule, once (decision 99)', () => {
+  const r = spawnSync(process.execPath, [join(ROOT, 'tools', 'mutate_pipeline.mjs'), '--check'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^(\d+) of \1 mutants still name their rule\.$/m);
+});
+
 test('propose, run with gh stubbed: GitHub refusing the pull request opens the issue with the compare link', { skip: NO_BASH }, () => {
   const script = stepNamed('propose', 'Open a pull request, or an issue with the compare link if GitHub refuses it').run;
-  const env = (dir) => ({ GH_REPO: 'owner/repo', SERVER: 'https://github.com', RUN_URL: 'https://github.com/owner/repo/actions/runs/1', BRANCH: 'data/refresh-2026-12-16', FILE_DATE: '2026-12-16', NOTES: dir });
-  const gh = (pr) => `gh() { echo "gh $*" >> "$CALLS"; if [ "$1 $2" = "pr create" ]; then return ${pr}; fi; if [ "$1 $2" = "issue create" ]; then cp "\${@: -1}" "$RUNNER_TEMP/issue-body"; fi; }`;
+  const env = (dir) => ({ GH_REPO: 'owner/repo', SERVER: 'https://github.com', RUN_URL: 'https://github.com/owner/repo/actions/runs/1', BRANCH: 'data/refresh-2026-12-16', PUSHED: 'true', FILE_DATE: '2026-12-16', NOTES: dir });
+  const gh = (pr, { prs = '', issues = '', list = 0 } = {}) => `gh() { echo "gh $*" >> "$CALLS"; case "$1 $2" in "pr create") return ${pr} ;; "issue create") cp "\${@: -1}" "$RUNNER_TEMP/issue-body" ;; "pr list") printf '%s' '${prs}'; return ${list} ;; "issue list") printf '%s' '${issues}'; return ${list} ;; esac; }`;
   const notes = mkdtempSync(join(tmpdir(), 'openbill-notes-'));
   writeFileSync(join(notes, 'check.md'), 'All checks passed.\n');
   let r = runStep(script, gh(1), env(notes));
@@ -397,6 +459,38 @@ test('propose, run with gh stubbed: GitHub refusing the pull request opens the i
   r = runStep(script, gh(0), env(notes));
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(r.calls, /issue create/);
+  assert.equal(r.output, 'opened=true\n');
+  assert.match(r.calls, /^gh pr list --head data\/refresh-2026-12-16 --state open /m, 'a branch this run pushed: only an open pull request is its own');
+  assert.ok(!r.full.includes('A person has something to finish'), 'nothing for a person this week');
+
+  // The branch was there from an earlier run, whose pull request never opened (decision 99): this one opens it.
+  const there = { ...env(notes), PUSHED: 'false' };
+  r = runStep(script, gh(0), there);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.calls, /^gh pr list --head data\/refresh-2026-12-16 --state all /m);
+  assert.match(r.calls, /^gh pr create /m);
+  assert.equal(r.output, 'opened=true\n');
+  // Its pull request, open or closed, or its issue is there: nothing is opened twice.
+  r = runStep(script, gh(0, { prs: 'https://github.com/owner/repo/pull/7\n' }), there);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.calls, / create /);
+  assert.equal(r.output, '');
+  r = runStep(script, gh(0, { issues: 'Data: the NADAC file of 2026-12-16: open the pull request by hand\n' }), there);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.calls, / create /);
+  r = runStep(script, gh(0, { issues: 'Data: the NADAC file of 2026-12-09: open the pull request by hand\n' }), there);
+  assert.match(r.calls, /^gh pr create /m, "another week's issue is not this one's");
+  // GitHub does not answer: red, and nothing opened on a guess.
+  r = runStep(script, gh(0, { list: 1 }), there);
+  assert.notEqual(r.status, 0);
+  assert.doesNotMatch(r.calls, / create /);
+
+  // A new Part B quarter: the body says what a person has to do, and that `test` is red until then.
+  writeFileSync(join(notes, 'by-hand.md'), '## Spot checks for a person\n\n- Medicare Part B payment limits\n');
+  r = runStep(script, gh(0), env(notes));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.full, /A person has something to finish on this branch before this can merge \(below\)\. The check "test" stays red here until it is done\./);
+  assert.ok(r.full.includes('- Medicare Part B payment limits'));
   // A branch that is not data/refresh-<its date> stops it before gh is called.
   r = runStep(script, gh(0), { ...env(notes), BRANCH: 'main' });
   assert.notEqual(r.status, 0);
@@ -417,6 +511,8 @@ test('push, run with git stubbed: a bad date or an unanswered question stops it;
   r = runStep(script, git(0), env);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.output, /^pushed=false$/m);
+  assert.match(r.output, /^branch=data\/refresh-2026-12-16$/m, 'propose needs its name to look for the pull request');
+  assert.doesNotMatch(r.stdout, /pull request or issue is there/, 'nobody has asked GitHub yet');
   assert.doesNotMatch(r.calls, /git push|git commit/);
   r = runStep(script, git(128), env);
   assert.notEqual(r.status, 0, 'no answer from GitHub stops it, red');

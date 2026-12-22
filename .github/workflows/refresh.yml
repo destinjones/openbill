@@ -7,7 +7,8 @@
 # Three jobs, each with only the permissions it needs. "refresh" runs the fetchers, npm packages and
 # the tests, so it can only read the repository. "push" runs none of that: it puts five named files
 # from refresh's artifact in place, commits them and pushes the one branch. "propose" opens the pull
-# request (or, if GitHub refuses, an issue with the compare link) and starts CI on the branch.
+# request (or, if GitHub refuses, an issue with the compare link) and starts CI on the branch. If an
+# earlier run pushed the branch, propose asks GitHub whether its pull request or issue is there.
 #
 # Settings the owner turns on once (README, "The weekly refresh"): Settings > Actions > General >
 # Workflow permissions > "Allow GitHub Actions to create and approve pull requests". Without it the
@@ -123,7 +124,11 @@ jobs:
         run: python3 tools/check_refresh.py --summary "$RUNNER_TEMP/refresh-notes/check.md"
 
       # Decision 12: the spot checks, read again from the government APIs by another route. The
-      # node tests below hold every source to its floor (at least ten in all).
+      # node tests below hold every source to its floor (at least ten in all). Part B, the negotiated
+      # prices, the state fees and Medicaid utilization have no reader here: when one of those files
+      # is new, the tests name it in by-hand.md for the pull request instead of stopping the run,
+      # and the pull request's own check "test" stays red until a person adds them. The help table's
+      # yearly review (decision 79) goes the same way at the year's first file (decision 99).
       - name: Re-verify the spot checks
         run: python3 tools/reverify_spotchecks.py
 
@@ -134,6 +139,8 @@ jobs:
         run: node build.js --check
 
       - name: Unit, data, spot-check, sync, quality and docs-link tests, with the downloads here
+        env:
+          OPENBILL_BY_HAND: ${{ runner.temp }}/refresh-notes/by-hand.md
         run: node --test
 
       - name: The website builds from this data
@@ -145,7 +152,7 @@ jobs:
       - name: Show the notes on the run
         if: ${{ !cancelled() }}
         run: |
-          for f in refresh.md check.md showcase.md; do
+          for f in refresh.md by-hand.md check.md showcase.md; do
             if [ -f "${RUNNER_TEMP}/refresh-notes/${f}" ]; then cat "${RUNNER_TEMP}/refresh-notes/${f}" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi
           done
 
@@ -238,8 +245,9 @@ jobs:
           found=$?
           set -e
           if [ "${found}" -eq 0 ]; then
-            echo "::notice::${branch} is already on GitHub from an earlier run; nothing was pushed. Its pull request or issue is there."
+            echo "::notice::${branch} is already on GitHub from an earlier run; nothing was pushed. The propose job looks for its pull request or issue."
             echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "branch=${branch}" >> "$GITHUB_OUTPUT"
             exit 0
           elif [ "${found}" -ne 2 ]; then
             echo "could not ask GitHub whether ${branch} exists" >&2
@@ -274,7 +282,7 @@ jobs:
 
   propose:
     needs: [refresh, push]
-    if: needs.push.outputs.pushed == 'true'
+    if: needs.refresh.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -289,12 +297,14 @@ jobs:
           path: ${{ runner.temp }}/refresh-notes
 
       - name: Open a pull request, or an issue with the compare link if GitHub refuses it
+        id: open
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SERVER: ${{ github.server_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           BRANCH: ${{ needs.push.outputs.branch }}
+          PUSHED: ${{ needs.push.outputs.pushed }}
           FILE_DATE: ${{ needs.refresh.outputs.file_date }}
           NOTES: ${{ runner.temp }}/refresh-notes
         run: |
@@ -303,20 +313,41 @@ jobs:
             echo "not a refresh branch: ${BRANCH}" >&2
             exit 1
           fi
+          title="Data: the NADAC file of ${FILE_DATE}"
+          by_hand="${title}: open the pull request by hand"
+          # An earlier run may have pushed the branch and then failed here, so ask GitHub rather than
+          # infer it. A branch this run pushed is new: only an open pull request is its own (one
+          # closed with the old branch is not). A branch that was there keeps what a person decided:
+          # a closed pull request is not opened again. An unanswered question stops the run, red.
+          state=all
+          if [ "${PUSHED}" = "true" ]; then state=open; fi
+          prs=$(gh pr list --head "${BRANCH}" --state "${state}" --limit 10 --json url --jq '.[].url')
+          if [ -n "${prs}" ]; then
+            echo "The pull request of ${BRANCH} is there: ${prs}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          issues=$(gh issue list --state "${state}" --search "\"${by_hand}\" in:title" --limit 50 --json title --jq '.[].title')
+          if printf '%s\n' "${issues}" | grep -Fxq -- "${by_hand}"; then
+            echo "The issue of ${BRANCH} is there: ${by_hand}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           full="${RUNNER_TEMP}/full.md"
           body="${RUNNER_TEMP}/body.md"
           {
-            echo "The weekly refresh found the NADAC file of ${FILE_DATE}, and every check passed: the fetchers with --require-online, build_drugs.py, check_refresh.py, reverify_spotchecks.py, node build.js --check, node --test and the website build ([the run](${RUN_URL}))."
+            echo "The weekly refresh found the NADAC file of ${FILE_DATE}, and its checks passed: the fetchers with --require-online, build_drugs.py, check_refresh.py, reverify_spotchecks.py, node build.js --check, node --test and the website build ([the run](${RUN_URL}))."
             echo
-            echo "Nothing merges this. Before merging: approve the pull request's CI runs if GitHub asks (a pull request opened by a workflow waits for that), re-check the Part B, negotiated-price and fee spot checks by hand at a new quarter, update the README's figures if showcase.mjs says to, and do the hand check (docs/HAND-CHECK.md)."
+            if [ -s "${NOTES}/by-hand.md" ]; then
+              echo "A person has something to finish on this branch before this can merge (below). The check \"test\" stays red here until it is done."
+              echo
+            fi
+            echo "Nothing merges this. Before merging: approve the pull request's CI runs if GitHub asks (a pull request opened by a workflow waits for that), do the spot checks named here, if any, update the README's figures if showcase.mjs says to, and do the hand check (docs/HAND-CHECK.md)."
             echo
-            for f in refresh.md check.md showcase.md; do
+            for f in refresh.md by-hand.md check.md showcase.md; do
               if [ -f "${NOTES}/${f}" ]; then cat "${NOTES}/${f}"; echo; fi
             done
           } > "${full}"
           # GitHub takes a body of up to 65,536 characters.
           head -c 60000 "${full}" > "${body}"
-          title="Data: the NADAC file of ${FILE_DATE}"
           if gh pr create --base main --head "${BRANCH}" --title "${title}" --body-file "${body}"; then
             echo "Opened a pull request from ${BRANCH}." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -327,14 +358,16 @@ jobs:
               echo
               head -c 59000 "${body}"
             } > "${issue}"
-            gh issue create --title "${title}: open the pull request by hand" --body-file "${issue}"
+            gh issue create --title "${by_hand}" --body-file "${issue}"
             echo "Opened an issue with the compare link: ${compare}" >> "$GITHUB_STEP_SUMMARY"
           fi
+          echo "opened=true" >> "$GITHUB_OUTPUT"
 
       # A run started with workflow_dispatch reports on the branch's commit, but GitHub does not
       # count it toward a required check on the pull request (decision 98): the pull request's own
       # CI run, once approved, is the one that does.
       - name: Run CI on the branch
+        if: needs.push.outputs.pushed == 'true' || steps.open.outputs.opened == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

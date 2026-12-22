@@ -71,14 +71,35 @@ test('the showcase paragraph is the slot, and says the Medicare line', () => {
 
 // Decision 73: alt text describes only what the picture shows. The 360×780 screenshot ends at the
 // comparison's figure, above the fee estimate (decision 70), so its alt text does not name the fee
-// estimate, and gives the multiple in words, as a screen reader should hear it.
+// estimate, and gives the multiple in words, as a screen reader should hear it. The multiple is this
+// data's only when the README claims this data's file: until a person updates it for a refresh, the
+// picture and its words are the file before's (decision 55; refresh.yml does not carry the README, so
+// a refresh that moves the showcase must still pass: decision 99).
+function altProblem(readme, f) {
+  const alt = /!\[([^\]]*)\]\(docs\/img\/card-360\.png\)/.exec(readme);
+  if (!alt) return 'the README does not show docs/img/card-360.png';
+  if (/Medicaid|fee/i.test(alt[1])) return `the fee estimate is below the picture's edge: ${alt[1]}`;
+  if (/\d×/.test(alt[1])) return `the multiple is in words, not the hero sign: ${alt[1]}`;
+  if (!/How the two compare: [\d,]+(?:\.\d+)? times, estimated\.$/.test(alt[1])) return `the alt text ends with the comparison: ${alt[1]}`;
+  if (readmeCheck(readme, f).current && !alt[1].endsWith(`How the two compare: ${f.spreadWords}, estimated.`)) return `the picture is of this data's file, whose comparison is ${f.spreadWords}: ${alt[1]}`;
+  return null;
+}
 test('the screenshot’s alt text describes only what the 360×780 picture shows', () => {
-  const alt = /!\[([^\]]*)\]\(docs\/img\/card-360\.png\)/.exec(README);
-  assert.ok(alt, 'the README shows docs/img/card-360.png');
-  assert.ok(!/Medicaid|fee/i.test(alt[1]), `the fee estimate is below the picture's edge: ${alt[1]}`);
-  assert.ok(!alt[1].includes('×,') && !/\d×/.test(alt[1]), 'the multiple is in words, not the hero sign');
-  assert.ok(alt[1].endsWith(`How the two compare: ${F.spreadWords}, estimated.`), alt[1]);
+  assert.equal(altProblem(README, F), null);
   assert.ok(!/Medicaid|fee/i.test(say('readme.screenshot_alt', { n_ndc: F.ndcs })), 'the slot too');
+});
+
+test('a README that still describes the file before passes with that file’s multiple; one that claims this data’s file does not (a refresh opens its pull request before a person updates the README)', () => {
+  const claimed = readmeCheck(README, F).week;
+  // The same README beside the next file's figures, as in refresh.yml's job.
+  const next = { ...F, asOf: '2099-01-07', spreadWords: '99.9 times', spread: '99.9×' };
+  assert.equal(readmeCheck(README, next).current, false);
+  assert.equal(altProblem(README, next), null);
+  // Claiming that file with the old multiple is a mistake, and is caught.
+  const updated = README.split(claimed).join(next.asOf);
+  assert.equal(readmeCheck(updated, next).current, true);
+  assert.match(altProblem(updated, next), /whose comparison is 99\.9 times/);
+  assert.match(altProblem(README.replace(/(How the two compare: [\d.,]+) times, estimated\.\]/, '$1×, estimated.]'), next), /in words/);
 });
 
 // The figures. Until a refresh updates the README it describes the file before, which is true of
