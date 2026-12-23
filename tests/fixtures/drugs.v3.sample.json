@@ -1,6 +1,6 @@
 {
-  "schema": "openbill.drugs/4",
-  "fixture": "Hand-written test data for the core unit tests, not real data. The NDC labeler codes 90001-90012, the drugs Fixtumab and Fixtulin, HCPCS J9990, the labeler names, the pharmacologic classes (identity.pharm_classes, written the way FDA writes them) and every number and date are made up; a value that looks real is fixture data, not a real price, CMS figure or FDA listing. Schema /4 since stage 2 (the file name is kept for the tests that read it): medicaid_dispensing_fees and sources.mfp and sources.medicaid_fees are copies of the real ones in data/drugs.json; the ELIQUIS row's mfp has the real ELIQUIS negotiated prices under a made-up NDC-9.",
+  "schema": "openbill.drugs/5",
+  "fixture": "Hand-written test data for the core unit tests, not real data. The NDC labeler codes 90001-90012, the drugs Fixtumab and Fixtulin, HCPCS J9990, the labeler names, the pharmacologic classes (identity.pharm_classes, written the way FDA writes them) and every number and date are made up; a value that looks real is fixture data, not a real price, CMS figure or FDA listing. Schema /4 since stage 2 and /5 since stage 4 (the file name is kept for the tests that read it): medicaid_dispensing_fees and sources.mfp and sources.medicaid_fees are copies of the real ones in data/drugs.json; the ELIQUIS row's mfp has the real ELIQUIS negotiated prices under a made-up NDC-9. part_d_totals (schema /5) has made-up totals for Eliquis and Fixtulin.",
   "sources": {
     "nadac": {
       "name": "CMS NADAC",
@@ -42,7 +42,8 @@
       "bytes": 0,
       "period": "2024-01-01/2024-12-31",
       "as_of_date": "2026-05-01",
-      "retrieved_date": "2026-10-17"
+      "retrieved_date": "2026-10-17",
+      "totals_columns": ["data year", "Tot_Spndng", "Tot_Clms", "Tot_Benes"]
     },
     "asp_limits": {
       "name": "Medicare Part B",
@@ -112,7 +113,8 @@
     "with_part_d": 6,
     "with_part_b": 5,
     "part_d_names": 6,
-    "part_b_codes": 5
+    "part_b_codes": 5,
+    "part_d_totals": {"names": 2}
   },
   "part_d_names": {
     "Amoxicillin|Amoxicillin": {
@@ -2412,6 +2414,192 @@
       "nadac_basis": "Ingredient cost for legend, non-legend, specialty drugs, long term care pharmacies, and clotting factor is the lower of: NADAC; | No NADAC WAC plus 0% | FUL; | SMAC; | Ingredient Cost submitted; | GAD; | Provider's U&C",
       "page": "32",
       "note": "Claims paid at GAD or U&C do not include the $10.65 fee."
+    }
+  },
+  "part_d_totals": {
+    "Eliquis": {
+      "brand_name": "Eliquis",
+      "generic_name": "Apixaban",
+      "outlier": false,
+      "spending": {
+        "value": 1234567890,
+        "kind": "usd",
+        "state": "filed",
+        "reason": "Part D 2024 total spending under this name (Tot_Spndng_2024): every strength, form, maker and route CMS files under it; gross drug cost, including dispensing fees and what patients paid, before rebates. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "claims": {
+        "value": 2345678,
+        "kind": "count",
+        "state": "filed",
+        "reason": "Part D 2024 claims under this name (Tot_Clms_2024): fills, including refills, of every strength, form and maker. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "per": "claim",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "beneficiaries": {
+        "value": 456789,
+        "kind": "count",
+        "state": "filed",
+        "reason": "Part D 2024 beneficiaries with at least one claim under this name (Tot_Benes_2024), as CMS files it. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "per": "beneficiary",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "per_claim": {
+        "value": 526.31578947,
+        "kind": "usd",
+        "state": "filed",
+        "reason": "Part D 2024 average spending per claim under this name, as CMS files it (Avg_Spnd_Per_Clm_2024): the name's total spending over its claims, every strength and form together; not the cost of any one fill. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "per": "claim",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "per_beneficiary": {
+        "value": 2702.7027027,
+        "kind": "usd",
+        "state": "filed",
+        "reason": "Part D 2024 average spending per beneficiary under this name, as CMS files it (Avg_Spnd_Per_Bene_2024): the name's total spending over its beneficiaries; not what any one person's drug cost. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "per": "beneficiary",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "years": [
+        [
+          2020,
+          801234567.5,
+          1500000,
+          300000
+        ],
+        [
+          2021,
+          912345678,
+          1700000,
+          340000
+        ],
+        [
+          2022,
+          1023456789.25,
+          1900000,
+          380000
+        ],
+        [
+          2023,
+          1123456789,
+          2100000,
+          420000
+        ],
+        [
+          2024,
+          1234567890,
+          2345678,
+          456789
+        ]
+      ]
+    },
+    "Fixtulin": {
+      "brand_name": "Fixtulin",
+      "generic_name": "Insulin Fixtulin",
+      "outlier": false,
+      "spending": {
+        "value": 98765.43,
+        "kind": "usd",
+        "state": "filed",
+        "reason": "Part D 2024 total spending under this name (Tot_Spndng_2024): every strength, form, maker and route CMS files under it; gross drug cost, including dispensing fees and what patients paid, before rebates. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "claims": {
+        "value": 321,
+        "kind": "count",
+        "state": "filed",
+        "reason": "Part D 2024 claims under this name (Tot_Clms_2024): fills, including refills, of every strength, form and maker. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "per": "claim",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "per_claim": {
+        "value": 307.68046729,
+        "kind": "usd",
+        "state": "filed",
+        "reason": "Part D 2024 average spending per claim under this name, as CMS files it (Avg_Spnd_Per_Clm_2024): the name's total spending over its claims, every strength and form together; not the cost of any one fill. Fixture data, not a real figure.",
+        "source_name": "Medicare Part D",
+        "source_url": "https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug",
+        "source_file": "fixture-partd-spending-by-drug-dy2024.csv",
+        "effective_date": "2024-01-01",
+        "retrieved_date": "2026-10-17",
+        "as_of_date": "2026-05-01",
+        "per": "claim",
+        "period": "2024-01-01/2024-12-31"
+      },
+      "years": [
+        [
+          2020,
+          null,
+          null,
+          null
+        ],
+        [
+          2021,
+          null,
+          null,
+          null
+        ],
+        [
+          2022,
+          45678.9,
+          150,
+          null
+        ],
+        [
+          2023,
+          76543.21,
+          250,
+          null
+        ],
+        [
+          2024,
+          98765.43,
+          321,
+          null
+        ]
+      ]
     }
   },
   "rows": [

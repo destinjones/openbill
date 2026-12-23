@@ -22,15 +22,21 @@ release branches and no backports.
   kinds. Any way to run script, load a resource from another origin or send a request despite
   it is a vulnerability.
   - `openbill.html` and `methodology.html` have all their code, fonts and data inlined. Their CSP
-    is built from the sha256 hashes of their own inline script and style:
-    `default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`
+    is built from the sha256 hashes of their own inline script and style. `openbill.html`'s:
+    `default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'`.
+    `worker-src 'self'` and `manifest-src 'self'` let it register the website's own offline helper,
+    `sw.js`, and name its `manifest.webmanifest`, on the website only (decision 90).
+    `methodology.html`'s:
+    `default-src 'none'; script-src 'none'; style-src 'sha256-…'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`
     (`script-src 'none'` on `methodology.html`, which has no script). No `unsafe-inline`, no `eval`.
   - The website's static pages (drug, class and A–Z pages, the press kit, `404.html`) have no
     script that runs, and load their stylesheet and fonts from the same origin:
     `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'`.
     Their JSON-LD block is data, in a `type="application/ld+json"` script the browser never runs.
-- **No third-party requests.** `openbill.html` loads nothing from anywhere, and the static pages
-  load only their own stylesheet, fonts and preview image. The only dependency is the dev-only
+- **No third-party requests.** `openbill.html` loads nothing from anywhere. On the website it
+  registers `sw.js` and names `manifest.webmanifest`, two files of the same site; `sw.js` asks for
+  nothing but the page itself, and keeps only that (decision 90). From a file it asks for nothing
+  at all. The static pages load only their own stylesheet, fonts and preview image. The only dependency is the dev-only
   `@playwright/test`, and the builders use the Python standard library. A page making a request
   to another origin is a vulnerability.
 - **Data integrity.** Each fetcher records the sha256, size and ETag of every download in

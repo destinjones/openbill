@@ -76,7 +76,8 @@ body > * {
 h1,
 h2,
 h3,
-h4 {
+h4,
+h5 {
   font-weight: 600;
   line-height: 1.25;
 }
@@ -146,6 +147,13 @@ pre {
   gap: 4px 14px;
   padding: 8px 0 6px;
   border-bottom: 1px solid var(--rule);
+}
+
+/* The page's h1 holds the stamp (SITE-03, decision 97): it adds no box of its own. */
+.masthead-title {
+  display: flex;
+  margin: 0;
+  font: inherit;
 }
 
 .stamp {
@@ -503,6 +511,7 @@ html[data-ready="error"] .try {
 
 .qty-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -561,6 +570,20 @@ html[data-ready="error"] .try {
   margin: 4px 0 0;
   font-size: 0.75rem;
   color: var(--ink-2);
+}
+
+/* Medicaid's average fill (decision 94): the line under the chips, with its chip and source. */
+.fill-line {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+}
+
+.fill-label {
+  font-weight: 600;
+}
+
+.fill-src .prov {
+  margin: 2px 0 0;
 }
 
 /* "For 30 tablets, our starting number": what amount the figures below are for, and "Told a
@@ -692,6 +715,12 @@ html[data-ready="error"] .try {
   font-size: 1.5rem;
 }
 
+/* A total at Medicaid's average fill (decision 94): an amount the reader did not set, set smaller
+   until they do. Two classes, so the phone and desktop sizes of .amount below do not undo it. */
+.fig-value .amount-fill {
+  font-size: 1.5rem;
+}
+
 .unknown {
   font-size: 1.5rem;
   font-weight: 600;
@@ -750,6 +779,17 @@ html[data-ready="error"] .try {
 
 .notes .prov {
   margin-top: 2px;
+}
+
+/* Medicare Part D's total under the card's name (N7, decision 92): a figure for a whole name, not
+   for this product, so set smaller than the card's own figures. */
+
+.fig-total {
+  border-top: 1px solid var(--rule);
+}
+
+.fig-value .amount-total {
+  font-size: 1.5rem;
 }
 
 /* NADAC + median Medicaid fee (F4): our estimate, set smaller than the two filed figures above it. */
@@ -815,6 +855,32 @@ html[data-ready="error"] .try {
 .caveat {
   margin: 6px 0 0;
   font-size: 0.875rem;
+}
+
+/* The same-year check (N5, decision 95): under the comparison's first line, one paragraph with its
+   chip and "Medicare's price is not your price.", then its source line. */
+.same-year {
+  margin: 6px 0 0;
+}
+
+.same-line {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.same-k {
+  font-weight: 600;
+}
+
+/* The since-January line (N5): two filed NADAC figures, set like a note. */
+.fig-since {
+  border-top: 1px solid var(--rule);
+}
+
+.since-line {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .input-date {
@@ -1189,7 +1255,7 @@ html[data-ready="error"] .try {
   color: var(--ink-2);
 }
 
-.help-route h3 {
+.help-route h4 {
   margin: 20px 0 8px;
   padding-top: 12px;
   font-size: 1rem;
@@ -1284,14 +1350,14 @@ html[data-ready="error"] .try {
   overflow-wrap: anywhere;
 }
 
-.cite-body h3 {
+.cite-body h4 {
   margin: 20px 0 8px;
   padding-top: 12px;
   font-size: 1rem;
   border-top: 1px solid var(--rule);
 }
 
-.cite-body h4 {
+.cite-body h5 {
   margin: 14px 0 4px;
   font-size: 0.9375rem;
 }
@@ -1370,6 +1436,13 @@ pre.cite-bibtex {
   text-decoration: underline;
 }
 
+/* What the report link asks of a reader: an account, and a public issue (W21, decision 97). */
+.report-note {
+  margin: -6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
 .card a {
   display: inline-flex;
   align-items: center;
@@ -1381,7 +1454,7 @@ pre.cite-bibtex {
   padding: 4px 0 8px;
 }
 
-.panel-body h3 {
+.panel-body h4 {
   margin: 20px 0 8px;
   padding-top: 12px;
   font-size: 1rem;
@@ -2008,7 +2081,8 @@ pre.cite-bibtex {
   }
 
   .card-foot .panel,
-  .card-foot .cite {
+  .card-foot .cite,
+  .card-foot .report-note {
     flex: 1 1 100%;
   }
 }
@@ -2052,6 +2126,7 @@ pre.cite-bibtex {
   .search,
   .try,
   .report,
+  .report-note,
   .share,
   .paid,
   .card a.told,

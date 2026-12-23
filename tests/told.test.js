@@ -355,7 +355,8 @@ test('every product: the ladder sorted, gaps last, held only without a usable to
       const L = paidLadder(paid, s, g);
       assert.equal(L.valid, true, `${p.name} ${paid}`);
       if (L.held) {
-        assert.ok(s.quantity.placeholder || s.pack.missing, p.name);
+        // Held on a placeholder, and at Medicaid's average fill (decision 94), as on a placeholder.
+        assert.ok(s.quantity.held || s.pack.missing, p.name);
         assert.equal(L.rows.length, 0);
         held += paid === null ? 1 : 0;
       } else {
@@ -401,6 +402,31 @@ test('every placeholder card: "How the two compare" says to enter the amount onl
   assert.ok(kinds.part_d > 0 && kinds.none > 0, JSON.stringify(kinds));
 });
 
+// N4 (decision 94): a card at Medicaid's average fill holds what a placeholder holds: no multiple,
+// no ladder and no paid difference until the reader taps or types, and says so where an amount would
+// let it compare.
+test('every card at Medicaid’s average fill: nothing compared, no ladder, no paid difference until the reader sets the amount', () => {
+  const kinds = { part_d: 0, part_b: 0, mfp: 0, none: 0 };
+  for (const p of REAL) {
+    const { s, g } = realCard(p);
+    if (s.quantity.start !== 'fill') continue;
+    assert.equal(s.quantity.held, true, p.name);
+    assert.equal(s.quantity.placeholder, false, p.name);
+    const kind = s.compare.kind || 'none';
+    kinds[kind] += 1;
+    assert.equal(s.compare.shown, false, `${p.name}: no multiple`);
+    const has = s.compare.lines.some((l) => l.key === 'qty.fill.held' && l.text === say('qty.fill.held'));
+    if (kind === 'part_d' || kind === 'part_b') {
+      assert.equal(has, true, `${p.name}: ${kind}`);
+      assert.equal(s.compare.form, 'fill', p.name);
+    } else assert.equal(has, false, `${p.name}: ${kind}`);
+    assert.equal(paidLadder(null, s, g).held, true, p.name);
+    assert.equal(paidLadder('12.00', s, g).held, true, p.name);
+    for (const l of s.compare.lines) assert.doesNotMatch(l.text, /this pack/i, p.name);
+  }
+  assert.ok(kinds.part_d > 0 && kinds.none > 0, JSON.stringify(kinds));
+});
+
 test('the quantity carries the amount’s privacy sentence, verbatim (the spec: PAID_PRIVACY extended to the quantity)', () => {
   assert.equal(say('qty.privacy'), PAID_PRIVACY);
   assert.ok(say('paid.hint', { qty_phrase: '30 tablets' }).endsWith(PAID_PRIVACY));
@@ -429,7 +455,7 @@ test('every product: no ladder sentence says "$x to $x", "$0.00" or "<$0.01" (de
   for (const p of REAL) {
     for (const qty of [undefined, 1]) {
       const { s, g } = realCard(p, qty);
-      if (s.pack.missing || s.quantity.placeholder) continue;
+      if (s.pack.missing || s.quantity.held) continue;
       if (!s.pack.same) ranges += 1;
       const ends = s.pack.same ? [] : [formatMoney(s.pack.min.value), formatMoney(s.pack.max.value)].map((x) => x.replace(/[$,<]/g, ''));
       for (const paid of ['0.01', '1.00', '20.00', ...ends.filter((x) => Number(x) >= 0.01)]) {

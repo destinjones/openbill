@@ -6,6 +6,8 @@
 // Not part of `node --test`: run it after changing a fetcher or a rule (decision 55).
 //
 // Usage: node tools/mutate_pipeline.mjs [id ...]
+//        node tools/mutate_pipeline.mjs --check   only that each rule's text is still there, once
+//        (tests/workflows.test.js runs this one: in pipeline.test.js it would notice every mutant itself)
 
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +20,7 @@ const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 // [id, file, the rule's text, what it becomes]
 const MUTANTS = [
   ['P01-newest-quarter', 'fetch_asp.py', 'q = max(started)', 'q = min(started)'],
-  ['P02-newest-nadac-year', 'fetch_nadac.py', 'year, ident = max(candidates)', 'year, ident = min(candidates)'],
+  ['P02-newest-nadac-year', 'fetch_nadac.py', 'year = max(candidates)[0]', 'year = min(candidates)[0]'],
   ['P03-newest-partd-period', 'fetch_partd.py', 'newest = max(f[0] for f in found)', 'newest = min(f[0] for f in found)'],
   ['P04-newest-nadac-week', 'build_drugs.py', 'if latest is None or week > latest:', 'if latest is None or week < latest:'],
   ['P05-etag-compare', 'cachelib.py', 'return now_headers.get("etag") == old.get("etag") and now_headers.get("last_modified") == old.get("last_modified")', 'return True'],
@@ -126,12 +128,53 @@ const MUTANTS = [
   ['F09-user-agent-last', 'cachelib.py', 'headers={**(headers or {}), "User-Agent": USER_AGENT}', 'headers={"User-Agent": USER_AGENT, **(headers or {})}'],
   ['F10-refused-hint-only', 'cachelib.py', 'hint = REFUSED_HINTS.get(key) if re.match(r"HTTP 40[13] ", str(e)) else None', 'hint = REFUSED_HINTS.get(key)'],
   ['F11-pdf-accept', 'cachelib.py', '"medicaid_fees": "application/pdf,*/*;q=0.8",', ''],
+  // Stage 4: the cut-name join (decision 91) and the totals table (decision 92).
+  ['T01-cut-length', 'build_drugs.py', 'CUT_NAME_LEN = 30', 'CUT_NAME_LEN = 29'],
+  ['T02-cut-last-word', 'build_drugs.py', 'and c[:-1] == f[:-1] and f[-1].startswith(c[-1])', 'and c[:-1] == f[:-1]'],
+  ['T03-cut-word-count', 'build_drugs.py', 'return bool(c) and len(c) == len(f) and', 'return bool(c) and'],
+  ['T04-totals-no-otc', 'build_drugs.py', 'if idn and idn.get("proprietary_name") and not r["otc"]:', 'if idn and idn.get("proprietary_name"):'],
+  ['T05-totals-exact-name', 'build_drugs.py', '        if k not in wanted:\n            continue\n', ''],
+  // Decision 99: the rules the stage 4 review found untested.
+  ['T06-totals-several-rows', 'build_drugs.py', '        if len(rs) != 1:\n            count["several_rows"] += 1', '        if len(rs) < 1:\n            count["several_rows"] += 1'],
+  ['T07-totals-no-spending', 'build_drugs.py', '        if positive(r[f"Tot_Spndng_{year}"]) is None:', '        if False:'],
+  ['T08-totals-name-spacing', 'build_drugs.py', '    return " ".join((s or "").split()).upper()', '    return (s or "").upper()'],
+  ['T09-totals-starred-row', 'build_drugs.py', 'if f"{k}*" in overall or f"{k} *" in overall:', 'if False:'],
+  ['C01-generic-cut-of-trade-row', 'build_drugs.py', '                if generic and kind == "generic" and not e["generic"]:\n                    continue\n', ''],
+  ['C02-brand-takes-generic-row', 'build_drugs.py', 'if not generic and (kind != "brand" or e["generic"]):', 'if not generic and kind != "brand":'],
+  ['C03-cut-ignores-release', 'build_drugs.py', '            if e["rel"] != R:\n                continue\n            for kind, cut in e["cut"]:', '            for kind, cut in e["cut"]:'],
+  ['C04-cut-ambiguity-ignored', 'build_drugs.py', '        if len(hits) > 1:\n            return None, "ambiguous_cut_name"', '        if len(hits) > 99:\n            return None, "ambiguous_cut_name"'],
+  ['C05-cut-star-length', 'build_drugs.py', '(len(b) == CUT_NAME_LEN + 1 and b.endswith("*"))', '(False)'],
+  ['C06-cut-brand-otc', 'build_drugs.py', 'if not by_name and "cut_name" in C and row["rate_class"] != "G" and not row["otc"]:', 'if not by_name and "cut_name" in C and row["rate_class"] != "G":'],
+  ['C07-cut-generic-substance', 'build_drugs.py', '                if not same_substance(ref, ingredients(cut["row"]["Gnrc_Name"], True)):', '                if False:'],
+  ['C08-cut-generic-ions', 'build_drugs.py', '                    and not (ing and not ions_agree(ing, cut["g"]))):', '                    ):'],
+  ['Y01-year-mid-week-repaired', 'fetch_nadac_year.py', 'or entry.get("mid_year_week") != mid)', ')'],
+  ['Y02-sdud-year-gap', 'fetch_sdud.py', '(b["year"] * 4 + b["quarter"]) - (a["year"] * 4 + a["quarter"]) != 1', '(b["year"] * 4 + b["quarter"]) - (a["year"] * 4 + a["quarter"]) > 99'],
+  ['Y03-assembled-check', 'cachelib.py', '        if validate is not None:\n            try:\n                validate(part_path, meta)', '        if False:\n            try:\n                validate(part_path, meta)'],
+  ['Y04-fee-for-service', 'build_drugs.py', 'if c["Utilization Type"] == "FFSU":', 'if True:'],
 ];
+
+const lines = (s) => s.replace(/\r\n/g, '\n');
+if (process.argv.includes('--check')) {
+  // Only that every rule's text is still in its file, once: a mutant whose text a change moved tests
+  // nothing. tests/workflows.test.js runs this, so node --test says so (decision 99).
+  const ids = new Set();
+  let wrong = 0;
+  for (const [id, file, from, to] of MUTANTS) {
+    const n = lines(readFileSync(path.join(ROOT, 'tools', file), 'utf8')).split(from).length - 1;
+    const why = ids.has(id) ? 'two mutants have this name' : n !== 1 ? `the rule's text is ${n} times in tools/${file}, not once` : from === to ? 'it changes nothing' : '';
+    ids.add(id);
+    if (why) {
+      console.log(`${id}: ${why}`);
+      wrong += 1;
+    }
+  }
+  console.log(`${MUTANTS.length - wrong} of ${MUTANTS.length} mutants still name their rule.`);
+  process.exit(wrong ? 1 : 0);
+}
 
 const only = process.argv.slice(2);
 const chosen = only.length ? MUTANTS.filter((m) => only.includes(m[0])) : MUTANTS;
 const work = mkdtempSync(path.join(tmpdir(), 'openbill-mutants-'));
-const lines = (s) => s.replace(/\r\n/g, '\n');
 let survivors = 0;
 let missing = 0;
 let lastCrash = false; // the harness stopped, rather than an assertion noticing: a weaker kill

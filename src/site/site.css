@@ -337,6 +337,15 @@ a:hover {
   font-size: 1.5rem;
 }
 
+/* Medicare Part D's total under the name (N7, decision 92): a figure for a whole name, set smaller. */
+.fig-total {
+  border-top: 1px solid var(--rule);
+}
+
+.fig-value .amount-total {
+  font-size: 1.5rem;
+}
+
 .unknown {
   font-size: 1.5rem;
   font-weight: 600;
@@ -403,6 +412,30 @@ a:hover {
 .caveat {
   margin: 6px 0 0;
   font-size: 0.875rem;
+}
+
+/* The same-year check and the since-January line (N5, decision 95), as the app's card sets them. */
+.same-year {
+  margin: 6px 0 0;
+}
+
+.same-line {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.same-k {
+  font-weight: 600;
+}
+
+.fig-since {
+  border-top: 1px solid var(--rule);
+}
+
+.since-line {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .fresh {
@@ -638,6 +671,26 @@ a:hover {
   font-size: 0.875rem;
 }
 
+/* ---- The row under a drug page's card (J18, decision 97) ---- */
+
+.jump ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.875rem;
+}
+
 /* ---- Lists ---- */
 
 .ndc-list,
@@ -668,6 +721,7 @@ a:hover {
 .product-list a {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
   padding: 4px 0;
   font-weight: 600;
@@ -728,6 +782,39 @@ a:hover {
 .compare .num {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+/* N7: the name's Part D totals by year. */
+.totals caption {
+  margin: 0 0 4px;
+  text-align: left;
+  font-weight: 600;
+}
+
+/* N5 (decision 95): the year's weekly NADAC for one NDC, a step chart drawn in currentColor, then
+   every week in a table. */
+.weekly {
+  margin: 8px 0;
+  color: var(--ink);
+}
+
+.weekly-edge {
+  margin: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.weekly-chart {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  height: auto;
+}
+
+.weekly-table caption {
+  margin: 0 0 4px;
+  text-align: left;
+  font-weight: 600;
 }
 
 .compare td.num {
@@ -992,6 +1079,16 @@ pre.cite-bibtex {
 }
 
 @media print {
+  /* On paper the links that only move around the site are left off: the skip link, the trail, the
+     letters, the row under the card and the footer's links (FX-17, decision 97). */
+  .skip,
+  .crumbs,
+  .letters,
+  .jump,
+  .footer-links {
+    display: none;
+  }
+
   /* Paper is white whatever the screen's scheme: without this, a phone in dark mode prints the dark
      scheme's near-white ink on white paper (decision 89, BLL-1). The light scheme's values, after
      the dark block in the cascade. */
@@ -1037,6 +1134,18 @@ pre.cite-bibtex {
   body:has(> .print-sheet) .site-footer p,
   body:has(> .print-sheet) .footer-sources li {
     margin: 2pt 0;
+  }
+
+  /* Ten sources since decision 95: in two columns and set close, so a sheet stays on one Letter page
+     (decision 99; set close alone, 1,140 sheets ran onto a second). */
+  body:has(> .print-sheet) .footer-sources {
+    columns: 2;
+    column-gap: 16pt;
+  }
+
+  body:has(> .print-sheet) .footer-sources li {
+    line-height: 1.25;
+    break-inside: avoid;
   }
 
   body:has(> .print-sheet) .footer-sources a {

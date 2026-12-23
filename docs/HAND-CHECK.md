@@ -19,8 +19,9 @@ check is that the PDF says the same. The card values come from `summarizeProduct
 
 Built from: NADAC file of 2026-12-02, FDA NDC Directory of 2026-12-02, Medicare Part D data
 year 2024, Medicare Part B October 2026 quarter, Medicare's negotiated price file of 2026-11-25,
-and CMS's state Medicaid reimbursement table for the quarter ending September 2026 (posted
-2026-10-22). If a file you download has a different sha256 from the one below, the publisher has
+CMS's state Medicaid reimbursement table for the quarter ending September 2026 (posted
+2026-10-22), and State Drug Utilization Data's national rows for 2025 Q3 to 2026 Q2 with the
+rebate program's unit types (both read 2026-12-09). If a file you download has a different sha256 from the one below, the publisher has
 replaced it. Your numbers can then differ: that is a data refresh, not a mistake.
 
 ## The files
@@ -33,6 +34,8 @@ replaced it. Your numbers can then differ: that is a data refresh, not a mistake
 | `october-2026-ndc-hcpcs-crosswalk-final.zip` | <https://www.cms.gov/files/zip/october-2026-ndc-hcpcs-crosswalk-final.zip>, same page | `e6bbf7c61e6d` | open the member `section 508 version of October 2026 ASP NDC-HCPCS Crosswalk 091126.csv`; the column headings are on row 9 |
 | `ndctext.zip` | <https://www.accessdata.fda.gov/cder/ndctext.zip>, listed on the [FDA NDC Directory page](https://www.fda.gov/drugs/drug-approvals-and-databases/national-drug-code-directory) | `b5084b5b4fda` | `package.txt` and `product.txt`, tab-separated; FDA replaces the file daily, so expect small differences |
 | `cms_negotiation_program_selected_drug_list_and_maximum_fair_price_data_file_20261125.zip` (60 KB; `tools/cache/` calls it `selected-drug-list-mfp-data-file-20261125.zip`) | <https://www.cms.gov/files/zip/selected-drug-list-mfp-data-file.zip>, listed on [Selected Drugs and Negotiated Prices](https://www.cms.gov/initiatives/medicare-prescription-drug-affordability/overview/medicare-drug-price-negotiation-program/selected-drugs-negotiated-prices). The address does not change from file to file, so it gives you CMS's newest one: check the sha256 | `70b90c5daa3e` | open the member `CMS_Negotiation_Program_Selected_Drug_List_and_Maximum_Fair_Price_Data_File_20261125.csv` (736 rows); keep the NDC columns as text |
+| `sdud-national-2025q3-2026q2.csv` (27.7 MB) | assembled by `tools/fetch_sdud.py` from the datastores of [State Drug Utilization Data 2025](https://data.medicaid.gov/dataset/158a1baa-5506-400a-8ec3-97756f0b0536) and [2026](https://data.medicaid.gov/dataset/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3), State `XX` only; or ask either datastore for one NDC ([below](#stage-4-medicaids-average-fill)) | `6b5fcc1536d5` | any spreadsheet; 319,800 rows; keep the NDC column as text |
+| `mdrp-unit-types-2025q1-2026q3.csv` (7.5 MB) | assembled by `tools/fetch_sdud.py` from [Drug Products in the Medicaid Drug Rebate Program](https://data.medicaid.gov/dataset/0ad65fe5-3ad3-5d79-a3f9-7893ded7963a) (NDC, Year, Quarter, Unit Type) | `e96f69c9cf3c` | any spreadsheet; 331,263 rows; keep the NDC column as text |
 | `medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf` (536 KB) | <https://www.medicaid.gov/medicaid-prescription-reimbursement-quarter-ending-sep-2026.pdf>, listed on [State Prescription Drug Resources](https://www.medicaid.gov/medicaid/prescription-drugs/state-prescription-drug-resources) | `37228fa0e1ae` | any PDF reader; 32 pages, one block of rows per state |
 
 To check a file's sha256: `Get-FileHash <file>` in PowerShell, `shasum -a 256 <file>` on macOS,
@@ -377,6 +380,184 @@ price. The expected values are OpenBill's transcription,
 
 A tiered state (14 of them) counts its lowest standard tier. On the highest tiers the median is
 $10.755, which the card's panel gives as "$10.76 (exactly $10.755)".
+
+## Stage 4: a name CMS cut, and Part D's total under a name
+
+Two checks for stage 4 ([decision 91](DECISIONS.md#91-part-d-names-cms-cut-at-30-characters) and
+[decision 92](DECISIONS.md#92-owner-call-what-part-d-spent-under-a-name-n7)), read the same way
+from the raw files, on 2026-12-09.
+
+### TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB (a Part D name CMS cut at 30 characters)
+
+**The card:** 12 NDCs, quantity 30. Average invoice price **$2.91** (30 × $0.09694 per tablet).
+Medicare Part D gross cost, 2024 **$3.66**, `filed` (30 × $0.12205 per tablet). How the two
+compare: **1.3×**. Before decision 91 the card had no Medicare figure and said "We found no row
+under this name in Medicare Part D's 2024 file." It shows no Part D total: FDA's proprietary name,
+"Triamterene and Hydrochlorothiazide", is not a name CMS files.
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| NDC count | NADAC, `TRIAMTERENE-HYDROCHLOROTHIAZIDE 37.5-25 MG TB`, 12/02/2026 | 12 lines, all `0.09694`, `EA`, `11/18/2026`, Explanation Code `1`, OTC `N`, Classification `G` | ☐ | |
+| the cut name | Part D, Mftr_Name `Overall`, any Brnd_Name starting "Triamterene" (line 13265 of the CSV) | two rows: `Triamterene` and `Triamterene-Hydrochlorothiazid` (30 characters; Gnrc_Name `Triamterene/Hydrochlorothiazid`, also 30) | ☐ | |
+| Part D average | that row | Avg_Spnd_Per_Dsg_Unt_Wghtd_2024 `0.1220538304`; Tot_Clms_2024 `2790633`; Outlier_Flag_2024 `0`; Tot_Mftr `10` | ☐ | |
+| the makers | the 10 maker rows under it | Zydus, Viona, Sandoz, Marlex, Lannett, Chartwell, Bluepoint, Apotex, Advagen, Actavis/Teva | ☐ | |
+| FDA's names | FDA `package.txt` → `product.txt` for the 12 NDCs | 11 have a package record: "Triamterene and Hydrochlorothiazide" (Zydus writes it in lower case), TABLET, ORAL, HUMAN PRESCRIPTION DRUG; labelers Actavis, Apotex, BluePoint, American Health Packaging, Zydus, Advagen | ☐ | |
+| arithmetic | | 30 × 0.09694 = 2.9082 → $2.91; 30 × 0.1220538304 = 3.6616… → $3.66; 0.1220538304 ÷ 0.09694 = 1.259 → 1.3× | ☐ | |
+
+### OZEMPIC 1 MG/DOSE (4 MG/3 ML) PEN, and a search for REVLIMID (Part D's total under a name)
+
+**The card:** after its own figures, "Medicare Part D total cost, 2024" **$12,970,296,347**,
+`filed`, "Medicare's price is not your price.", "All strengths and forms under the name Ozempic.
+Gross, before rebates. Includes what patients paid." It is never per pen and never compared.
+**The search** for REVLIMID, which NADAC does not list: "Medicare Part D total cost in 2024, under
+the name Revlimid: $4,179,511,486.30 (filed). Medicare's price is not your price."
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| one row | Part D, Brnd_Name `Ozempic`, Mftr_Name `Overall` (line 10106) | exactly one Overall row; Gnrc_Name `Semaglutide`; Tot_Mftr `1` | ☐ | |
+| the total | that row | Tot_Spndng_2024 `12970296347`; Tot_Clms_2024 `10417182`; Tot_Benes_2024 `1952637`; Avg_Spnd_Per_Clm_2024 `1245.0868524`; Avg_Spnd_Per_Bene_2024 `6642.451386` | ☐ | |
+| the five years (drug page) | same row, Tot_Spndng_2020 to _2023 | `1455812267.1`, `2621694348.3`, `4628160643.4`, `9194048435.1` | ☐ | |
+| the other names | Part D, Gnrc_Name `Semaglutide` | `Ozempic`, `Rybelsus` and `Wegovy`, each its own row: Ozempic's total is not theirs | ☐ | |
+| FDA's name | FDA `0169-4130-13` → `product.txt` | PROPRIETARYNAME `Ozempic`, HUMAN PRESCRIPTION DRUG | ☐ | |
+| REVLIMID | Part D, Brnd_Name `Revlimid`, Mftr_Name `Overall` (line 11456) | one row; Gnrc_Name `Lenalidomide`; Tot_Spndng_2024 `4179511486.3` | ☐ | |
+| not in NADAC | NADAC, 12/02/2026 | no description starts with REVLIMID or LENALIDOMIDE | ☐ | |
+| not the generic | Part D | `Lenalidomide` is a row of its own: the search for "lenalidomide" shows no total | ☐ | |
+| arithmetic | | none: the totals are shown as CMS files them, to the cent where CMS gives cents | ☐ | |
+
+## Stage 4: Medicaid's average fill
+
+[Decision 94](DECISIONS.md#94-owner-call-medicaids-average-fill-n4): a card that is not an oral
+tablet or capsule, with no one package amount, starts at Medicaid's average fill, the units state
+Medicaid programs reimbursed for the product divided by its prescriptions. Four products, read on
+2026-12-09 from the cached files and again from the live datastore (they agreed to the last
+digit). For each NDC, add up the rows of 2025 Q3, 2025 Q4, 2026 Q1 and 2026 Q2 whose State is `XX`,
+both Utilization Types (`FFSU`, `MCOU`); a row with Suppression Used `true` has no numbers and adds
+nothing. To ask the datastore for one NDC:
+`https://data.medicaid.gov/api/1/datastore/query/2957a7f9-9a15-453e-9afd-3bbdcbac8fd3/0?conditions[0][property]=ndc&conditions[0][value]=66993001968&conditions[1][property]=state&conditions[1][value]=XX`
+(the 2026 dataset; `158a1baa-5506-400a-8ec3-97756f0b0536` for 2025).
+
+### ALBUTEROL HFA 90 MCG INHALER (starts at the fill, grams)
+
+**The card:** the chip "11.6 g, average Medicaid fill", pressed; "This is Medicaid's average fill,
+not your prescription. Check your label."; "For 11.6 grams, Medicaid's average fill". Average
+invoice price (NADAC) **$17.34 – $24.26** (11.6 × $1.49523 to $2.09106 per gram), Medicare Part D
+gross cost, 2024 **$27.69** (11.6 × $2.38734 per gram), and How the two compare "Not compared":
+nothing is compared until the reader taps or types an amount.
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| one NDC's rows | SDUD, NDC `66993001968`, State `XX`, the four quarters | 8 rows, none suppressed; Units Reimbursed add to `57304165.293`, Number of Prescriptions to `2897461`, Total Amount Reimbursed to `124310490.51` (spot checks `sdud-albuterol-hfa-90-inhaler-66993001968-*`) | ☐ | |
+| its unit | rebate program file, NDC `66993001968`, 2025 Q3 to 2026 Q2 | Unit Type `GM` in each quarter, NADAC's unit | ☐ | |
+| the product | the same sums for the card's 12 NDCs | 11 have rows; `69238129101` is counted in `EA` (3,142 prescriptions) and left out; the other 10 add to `123706027.862` g over `10618864` prescriptions | ☐ | |
+| arithmetic | | 123,706,027.862 ÷ 10,618,864 = 11.6496… → 11.6 g; 11.6 × 1.49523 = 17.3447 → $17.34; 11.6 × 2.09106 = 24.2563 → $24.26 | ☐ | |
+| the checks | FDA `package.txt` | every package is 200 actuations, not grams, so there is no floor; the amount reimbursed is 1.45 times NADAC's price for the same units, inside a quarter to 20 times | ☐ | |
+
+### AMOXICILLIN 400 MG/5 ML SUSP (starts at the fill, mL; no Medicare figure)
+
+**The card:** the chip "159.1 mL, average Medicaid fill"; NADAC **$5.34 – $7.24** (159.1 × $0.03354
+to $0.04551 per mL); no Medicare figure (Part D files Amoxicillin in two units).
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| one NDC's rows | SDUD, NDC `00143988701` | 8 rows, none suppressed; units `230091396.978`, prescriptions `1330997`, amount `15460871.41` | ☐ | |
+| its unit | rebate program file | `ML` in each quarter | ☐ | |
+| the product | all 18 NDCs | all `ML`; units `804278366.725` over `5054108` prescriptions | ☐ | |
+| FDA's packages | `package.txt` | 50, 75 and 100 mL bottles: the floor is 25 mL and the ceiling 1,000 mL | ☐ | |
+| arithmetic | | 804,278,366.725 ÷ 5,054,108 = 159.1336… → 159.1 mL; 159.1 × 0.03354 = 5.3362 → $5.34; 159.1 × 0.04551 = 7.2406 → $7.24 | ☐ | |
+
+### DICLOFENAC SODIUM 1% GEL (starts at the fill, grams; over the counter)
+
+**The card:** the chip "131.8 g, average Medicaid fill"; NADAC **$10.60 – $14.84** (131.8 × $0.08043
+to $0.11262 per gram); no Medicare figure (sold without a prescription).
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| one NDC's rows | SDUD, NDC `43598097710` | 8 rows, none suppressed; units `151362142.347`, prescriptions `1175942`, amount `21017224.11` | ☐ | |
+| its unit | rebate program file | `GM` in each quarter | ☐ | |
+| the product | all 10 NDCs | all `GM`; units `401778528.217` over `3048998` prescriptions | ☐ | |
+| FDA's packages | `package.txt` | 50 g and 100 g tubes: the floor is 25 g and the ceiling 1,000 g | ☐ | |
+| arithmetic | | 401,778,528.217 ÷ 3,048,998 = 131.7740… → 131.8 g; 131.8 × 0.08043 = 10.6007 → $10.60; 131.8 × 0.11262 = 14.8433 → $14.84 | ☐ | |
+
+### FLUTICASONE PROP 50 MCG SPRAY (no fill: two units)
+
+**The card:** a placeholder at 1, "Medicaid's average fill: We don't know yet. NADAC prices this
+product's NDCs in different units, so there is no one fill to show."
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| NADAC's units | NADAC, `FLUTICASONE PROP 50 MCG SPRAY`, 12/02/2026 | 12 lines: 6 priced per `GM` ($0.43889), 6 per `ML` ($0.67357 to $0.91125) | ☐ | |
+| one NDC's rows | SDUD, NDC `60505082901` | 8 rows; units `74535406.436`, prescriptions `4670196`, amount `68671875.6`; Unit Type `GM` | ☐ | |
+| why no fill | | grams and millilitres cannot be added up, so there is no one fill, whatever the rows say | ☐ | |
+
+### ATORVASTATIN 20 MG TABLET (an oral tablet: the fill on a line)
+
+The card keeps 30 / 60 / 90 and says, under the chips, "Medicaid's average fill for this product:
+52.0 tablets", `derived`: 194,775,804.497 tablets over 3,746,284 prescriptions, = 51.99…, from the
+56 of its 65 NDCs with prescriptions (60 have rows, every one `TAB`; 4 have every row suppressed).
+The quantity stays 30.
+
+## Stage 4: price over time
+
+[Decision 95](DECISIONS.md#95-owner-call-price-over-time-the-same-year-check-and-the-since-january-line-n5):
+a Part D card in the plain, extreme or time-gap form adds the same-year check, Part D's average per
+unit for 2024 over the product's NADAC in the weekly file of 2024-07-03 of NADAC's own 2024 file;
+and a card whose NADAC moved by a quarter or more in the file's year adds the since-January line. Read on
+2026-12-09 from the cached 2024 file
+(`nadac-national-average-drug-acquisition-cost-12-25-2024.csv`, sha256 `f9ed76c6c404…`) with
+Python's csv module, not the builder (spot checks `same-year-*`). In that file, keep the rows whose
+As of Date is `07/03/2024`; within one NDC and week, the row with the latest Effective Date counts.
+To ask the datastore for one NDC:
+`https://data.medicaid.gov/api/1/datastore/query/99315a95-37ac-4eee-946a-3c523b4c481e/0?conditions[0][property]=ndc&conditions[0][value]=00169266015&conditions[1][property]=as_of_date&conditions[1][value]=2024-07-03`
+(`tools/reverify_spotchecks.py` asks it the same way).
+
+### TRESIBA FLEXTOUCH 100 UNIT/ML (time gap: not compared, the same-year check about 0.99 times)
+
+**The card:** How the two compare "Not compared" with the time line (decision 26 and owner call 4),
+then "Same year: 2024 Part D $32.08457 per mL over NADAC $32.53955 per mL in the file of
+2024-07-03 = 0.99 times", `estimated`, and "Medicare's price is not your price." in the same
+paragraph. Under the estimate: "Since 2026-01-07: $487.79 to $135.50 for 1 package (15 mL)",
+`filed`.
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| NADAC, mid-2024 | NADAC 2024, NDC `00169266015`, As of Date `07/03/2024` | one row: NADAC Per Unit `32.53955`, Effective Date `06/19/2024`, Pricing Unit `ML` (spot check `same-year-tresiba-flextouch-100`) | ☐ | |
+| Part D, 2024 | Part D 2024, `Tresiba Flextouch U-100` / `Insulin Degludec`, Overall | Avg Spnd Per Dsg Unt Wghtd `32.08456827`, per mL | ☐ | |
+| arithmetic | | 32.08456827 ÷ 32.53955 = 0.98602 → "0.99 times" | ☐ | |
+| since January | NADAC 2026, NDC `00169266015`, As of Dates `01/07/2026` and `12/02/2026` | `32.51903` (effective `12/17/2025`) and `9.03322` (effective `11/18/2026`); 15 × 32.51903 = 487.785 → $487.79; 15 × 9.03322 = 135.498 → $135.50 | ☐ | |
+
+### ARIPIPRAZOLE 10 MG TABLET × 30 (the showcase: 12.5× today, 13.0 times in the same year)
+
+**The card:** 12.5× as before; under its first line "Same year: 2024 Part D $1.54994 per tablet over
+NADAC $0.11928 per tablet in the file of 2024-07-03 = 13.0 times". No lead: the two multiples
+tell the same story. After the estimate: "Since 2026-01-07: $3.53 to $3.71 for 30 tablets",
+and "29 of this product's 31 NDCs were in the file of 2026-01-07; the first figure is theirs."
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| NADAC, mid-2024 | NADAC 2024, the card's 31 NDCs, As of Date `07/03/2024` | 26 of them priced per `EA`, every one at `0.11928` (Effective Date `06/19/2024`); the lower middle, the 13th by value then NDC, is `43598096730` (spot check `same-year-aripiprazole-10-tab`) | ☐ | |
+| Part D, 2024 | Part D 2024, `Aripiprazole` / `Aripiprazole`, Overall | `1.5499353611` per tablet | ☐ | |
+| arithmetic | | 1.5499353611 ÷ 0.11928 = 12.994 → "13.0 times" | ☐ | |
+| since January | NADAC 2026, `01/07/2026` and `12/02/2026` | the 29 NDCs in the first file all at `0.11763`; today `0.12366`: 30 × 0.11763 = 3.5289 → $3.53; 30 × 0.12366 = 3.7098 → $3.71 | ☐ | |
+
+### ACITRETIN 10 MG CAPSULE × 30 ("Most of this gap is time.")
+
+**The card:** 2.6× today. The comparison leads with "Most of this gap is time.", then its first line,
+then "Same year: 2024 Part D $7.46341 per capsule over NADAC $4.70809 per capsule in the file of
+2024-07-03 = 1.6 times". Since January: $108.22 to $86.78 for 30 capsules.
+
+| what | where | expect | ☐ | notes |
+|---|---|---|---|---|
+| the lead | | 2.6 ÷ 1.585 = 1.64, more than 1.25; the natural log of 1.585, 0.46, is under half that of 2.6, 0.48, at both ends of the card's multiple |\|ln 1.585\| = 0.46 ≤ \|ln 2.6\| ÷ 2 = 0.48 at both ends of the card's multiple | ☐ | |
+| NADAC, mid-2024 | NADAC 2024, the card's 5 NDCs | 4 priced; the lower middle `4.70809` | ☐ | |
+| arithmetic | | 7.4634127782 ÷ 4.70809 = 1.5852 → "1.6 times" | ☐ | |
+
+### METFORMIN HCL 500 MG TABLET (the data only)
+
+Its card is not compared, as Part D's average does not fit the name's products (decision 66), so it
+shows no same-year check (owner call
+95-1). The data still carries each NDC's mid-2024 NADAC: 45 of its 57 NDCs are in the 2024-07-03
+file; the lower middle, `62135068090`, is `0.01520` per `EA`, effective `06/19/2024` (spot check
+`same-year-metformin-500-tab`).
 
 ## What did not agree
 

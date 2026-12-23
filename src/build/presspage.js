@@ -415,7 +415,7 @@ ${pictures(f)}
 </section>
 <section class="prose" aria-labelledby="h-contact">
 <h2 id="h-contact">Contact</h2>
-<p>Questions and interview requests go through GitHub issues: ${link(`${REPO_URL}/issues`, `${repoHost}/issues`, ' rel="noopener"')}. Anyone can read them, so leave out anything private.</p>
+<p>Questions and interview requests go through GitHub issues, on a form for them: ${link(`${REPO_URL}/issues/new?template=question.yml`, 'ask a question or request an interview', ' rel="noopener"')}. It needs a free GitHub account, and anyone can read what you write, so leave out anything private. OpenBill gives no email address or phone number. Earlier questions and answers: ${link(`${REPO_URL}/issues`, `${repoHost}/issues`, ' rel="noopener"')}.</p>
 <p>A number you think is wrong: “Wrong? Tell us” on its card or drug page opens an issue with the product, the figure and its source file filled in. A security problem: report it privately, as ${link(`${REPO_URL}/blob/main/SECURITY.md`, 'SECURITY.md', ' rel="noopener"')} explains.</p>
 </section>
 <section class="prose" aria-labelledby="h-honesty">

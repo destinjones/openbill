@@ -14,6 +14,10 @@
 //   help/index.html               help paying for a drug: official routes only
 //                                 (src/build/helppage.js, decision 79)
 //   assets/site.css, assets/fonts/  shared by the static pages
+//   sw.js                         the page's offline helper (src/site/sw.js), registered by the
+//                                 page on the website only (J21, decision 90)
+//   manifest.webmanifest          the web app manifest (webManifest()), named by the page once
+//                                 sw.js is registered
 //   sitemap.xml                   every page, lastmod from git
 //
 // Static pages are built on deploy and never committed. The output is deterministic: the same
@@ -43,15 +47,18 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
 
-import { buildModel, renderDrugPage, renderClassPage, renderLetterPage, renderNotFoundPage, renderOgHtml, sitemapXml, linkedAnchors, ogImagePath, SHOWCASE, OG_WIDTH, OG_HEIGHT, SITEMAP_CLASS_MIN, PAGES_REWRITTEN } from '../src/build/drugpage.js';
+import { buildModel, renderDrugPage, renderClassPage, renderLetterPage, renderAzIndexPage, renderClassIndexPage, renderNotFoundPage, renderOgHtml, sitemapXml, linkedAnchors, ogImagePath, SHOWCASE, OG_WIDTH, OG_HEIGHT, SITEMAP_CLASS_MIN, PAGES_REWRITTEN } from '../src/build/drugpage.js';
 import { renderPressPage, renderWordmarkHtml, citationDois, PRESS_PATH, PRESS_SHOTS, PRESS_WORDMARKS, WORDMARK } from '../src/build/presspage.js';
 import { renderHelpPage } from '../src/build/helppage.js';
 import { slugify, siteSlugs } from '../src/core/slug.js';
+import { APP_NAME, OFFLINE_WORKER, MANIFEST_FILE, SITE_URL } from '../src/core/config.js';
+import { VERIFICATION, verificationFiles, robotsTxt } from '../src/build/discovery.js';
+import { say } from '../src/core/words.js';
 import { quantizePng } from './png.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const FONT_DIR = 'src/app/fonts';
+export const FONT_DIR = 'src/app/fonts';
 
 /** Written into every site this tool builds; prepareOut() empties a non-empty folder only if it has it. */
 export const MARKER = '.openbill-site';
@@ -74,6 +81,32 @@ const LFS_POINTER = 'version https://git-lfs.github.com/spec/';
 // The latin subset's unicode-range, as build.js writes it for these files.
 const LATIN_RANGE =
   'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
+
+/**
+ * The web app manifest (J21, decision 90): the page's name and words (app.meta, which carries
+ * "Medicare's price is not your price."), opened at the site's root. `display` is "browser" (owner
+ * call): the reader's card lives in the address, after the #, and a browser window keeps the address
+ * bar, its sharing and its Back. No icon: the page's favicon is an SVG inside the page (decision 97),
+ * not an icon file a manifest can name, so a home-screen shortcut shows the browser's own (decision
+ * 90, owner call 5). The light scheme's paper is the background. Deterministic.
+ * @returns {string} JSON text
+ */
+export function webManifest() {
+  const manifest = {
+    name: APP_NAME,
+    short_name: APP_NAME,
+    description: say('app.meta'),
+    lang: 'en',
+    dir: 'ltr',
+    start_url: './',
+    scope: './',
+    display: 'browser',
+    background_color: '#fbfaf6',
+    theme_color: '#fbfaf6',
+  };
+  return `${JSON.stringify(manifest, null, 2)}
+`;
+}
 
 // ---------------------------------------------------------------- inputs
 
@@ -121,7 +154,7 @@ export function slugCollisions(names) {
   return [...bySlug.entries()].filter(([, list]) => list.length > 1).map(([s, list]) => [s, list.sort()]);
 }
 
-function fontFiles() {
+export function fontFiles() {
   return fs
     .readdirSync(path.join(ROOT, FONT_DIR))
     .filter((f) => f.endsWith('.woff2'))
@@ -388,7 +421,7 @@ export async function buildSite(opts) {
 
   // The app first: the drug pages' citations name its build.
   const app = readPage(pagesDir, 'openbill.html');
-  const model = buildModel(doc, { dataDate: dates.data, buildId: appBuildId(app) });
+  const model = buildModel(doc, { dataDate: dates.data, pagesDate: dates.pages, buildId: appBuildId(app) });
   const tModel = performance.now();
 
   let chosen;
@@ -422,6 +455,9 @@ export async function buildSite(opts) {
   ];
   writeFile(dir, 'index.html', app);
   writeFile(dir, 'openbill.html', app);
+  // The page's offline helper and its manifest, at the site's root, where the page asks for them.
+  writeFile(dir, OFFLINE_WORKER, fs.readFileSync(path.join(ROOT, 'src/site/sw.js')));
+  writeFile(dir, MANIFEST_FILE, webManifest());
   writeFile(dir, 'methodology.html', methodology);
   writeFile(dir, 'data/drugs.json', dataBytes);
   writeFile(dir, 'assets/site.css', fs.readFileSync(path.join(ROOT, 'src/site/site.css')));
@@ -452,6 +488,11 @@ export async function buildSite(opts) {
     sitemap.push({ path: r.path, lastmod: dates.pages });
     written.letter += 1;
   }
+  // The two indexes, drugs/ and class/ (SITE-16, decision 97).
+  for (const r of [renderAzIndexPage(model), renderClassIndexPage(model)]) {
+    writeFile(dir, r.file, r.html);
+    sitemap.push({ path: r.path, lastmod: dates.pages });
+  }
   writeFile(dir, '404.html', renderNotFoundPage(model).html);
   // The press kit, after the class and A–Z pages, which have worked out every product's figures.
   const press = renderPressPage(model, showcase, { dois: citationDois(fs.readFileSync(path.join(ROOT, 'CITATION.cff'), 'utf8')) });
@@ -462,6 +503,12 @@ export async function buildSite(opts) {
   writeFile(dir, help.file, help.html);
   sitemap.push({ path: help.path, lastmod: dates.pages });
   writeFile(dir, 'sitemap.xml', sitemapXml(sitemap));
+  // Discovery (SITE-02, decision 97): robots.txt only where a crawler reads it, at the host's root;
+  // the verification files only for the tokens the owner has set in src/build/discovery.js.
+  const robots = robotsTxt(SITE_URL);
+  if (robots.atRoot) writeFile(dir, 'robots.txt', robots.text);
+  const verification = verificationFiles(VERIFICATION);
+  for (const v of verification) writeFile(dir, v.file, v.text);
   const tPages = performance.now();
 
   let images = null;
@@ -499,6 +546,7 @@ export async function buildSite(opts) {
     sizes,
     notes,
     dates,
+    discovery: { robots: robots.atRoot ? 'robots.txt' : null, verification: verification.map((v) => v.file) },
     anchorsMissing: missing,
     timing: { model: tModel - t0, pages: tPages - tModel, total: performance.now() - t0 },
     model,
@@ -523,6 +571,7 @@ function report(r, log) {
   log(`  files: ${n(r.files)}, ${mb(r.bytes)} in all`);
   for (const [k, v] of Object.entries(r.sizes).sort((a, b) => b[1] - a[1])) log(`    ${k.padEnd(18)} ${mb(v).padStart(9)}  (${n(v)} bytes)`);
   log(`  dates: data changed ${r.dates.data} (last commit touching data/drugs.json); sitemap lastmod ${r.dates.pages} (the later of that and PAGES_REWRITTEN, ${PAGES_REWRITTEN}), press ${r.dates.press}`);
+  log(`  discovery: ${r.discovery.robots ? 'robots.txt written' : `no robots.txt (a crawler reads it only at the host's root; node tools/site.mjs --robots prints the one for ${new URL(SITE_URL).host})`}; verification files: ${r.discovery.verification.length ? r.discovery.verification.join(', ') : 'none (no token set in src/build/discovery.js)'}`);
   for (const note of r.notes) log(`  NOTE ${note}`);
   if (r.anchorsMissing.length) log(`  WARNING methodology.html has no ${r.anchorsMissing.map((a) => `#${a}`).join(', ')} (run node build.js)`);
   log(`  time: model ${(r.timing.model / 1000).toFixed(1)} s, pages ${(r.timing.pages / 1000).toFixed(1)} s, total ${(r.timing.total / 1000).toFixed(1)} s`);
@@ -554,7 +603,9 @@ export function parseArgs(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    await buildSite(parseArgs(process.argv.slice(2)));
+    // --robots alone: print the robots.txt the host's user site should carry (SITE-02, decision 97).
+    if (process.argv.length === 3 && process.argv[2] === '--robots') process.stdout.write(robotsTxt(SITE_URL).text);
+    else await buildSite(parseArgs(process.argv.slice(2)));
   } catch (e) {
     console.error(`site.mjs: ${e.message}`);
     process.exitCode = 1;

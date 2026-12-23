@@ -19,7 +19,7 @@ import { formatNdc, isNdc11 } from './ndc.js';
 import { isIsoDate, parsePeriod } from './dates.js';
 import { hashFor, clipText } from './hash.js';
 import { safeHref } from './esc.js';
-import { partDName } from './rules.js';
+import { partDName, multipleNumber } from './rules.js';
 import { nadacFileDate } from './counter.js';
 import { NADAC_DATASETS, PARTD_API_DATASETS } from './sources.js';
 import { CITATION, SITE_URL } from './config.js';
@@ -142,10 +142,13 @@ function stateOf(min, max, fallback) {
   return min && max && min.state === max.state ? min.state : fallback;
 }
 
-/** "30 tablets" for the card's quantity, or null when it has no total (no pack, or a placeholder). */
+/**
+ * "30 tablets" for the card's quantity, or null when it has no total (no pack, or a quantity the
+ * reader has not set yet: a placeholder, or Medicaid's average fill, decision 94).
+ */
 function qtyText(s) {
   const q = s.quantity;
-  if (!q || q.placeholder || isMissing(s.pack) || !s.unit_words || !Number.isFinite(Number(q.qty))) return null;
+  if (!q || q.held || isMissing(s.pack) || !s.unit_words || !Number.isFinite(Number(q.qty))) return null;
   return qtyWords('rule30', Number(q.qty), s.unit_words).qty_phrase;
 }
 
@@ -382,7 +385,7 @@ function checkLinks(s, nf, m) {
 export function datedLink(s) {
   const asOf = nadacFileDate(s);
   const q = s.quantity;
-  const qty = q && !q.placeholder && Number.isFinite(Number(q.qty)) ? String(q.qty) : '';
+  const qty = q && !q.held && Number.isFinite(Number(q.qty)) ? String(q.qty) : '';
   return `${SITE_URL}${hashFor(s.name, qty, '', '', isIsoDate(asOf) ? asOf : '')}`;
 }
 
@@ -403,6 +406,34 @@ export function citeNumber(s, opts = {}) {
   else if (s.reference && typeof s.reference.reason === 'string' && s.reference.reason) quote.push(line('reference.reason', s.reference.reason));
   const cq = compareQuote(s);
   if (cq) quote.push(cq);
+  // N5 (decision 95): the same-year multiple where the card shows it, after its lead when the card
+  // leads with it; a bare number, never "×". Not on the extreme form: its sentence says OpenBill
+  // gives no multiple to cite, and what makes that gap doubtful (units, strengths averaged under one
+  // name) is in the same-year figure too (decision 99). The card shows it beside that caution.
+  const sy = s.compare && s.compare.form === 'extreme' ? null : s.same_year;
+  if (sy && !sy.missing) {
+    if (s.compare && s.compare.lead) quote.push(line('cite.quote.same_year.lead', say('cite.quote.same_year.lead')));
+    quote.push(
+      line(
+        'cite.quote.same_year',
+        say('cite.quote.same_year', {
+          pd_year: sy.pd_year,
+          unit_word: s.unit_words.word,
+          pd_unit: formatUnitPrice(sy.partd.value),
+          multiple: multipleNumber(sy.record.value),
+          mid_week: sy.mid_week,
+          nadac_unit: formatUnitPrice(sy.nadac.value),
+        }),
+      ),
+    );
+  }
+  // N7 (decision 92): the name's Part D total, as a sentence with its state and the line that it is
+  // not your price; never an amount for the quantity, never in a multiple.
+  const t = s.partd_total;
+  if (t && t.record && isIsoDate(t.record.as_of_date)) {
+    quote.push(line('cite.quote.partd_total', say('cite.quote.partd_total', { pd_year: t.pd_year, name: t.name, amount: t.amount, state: t.record.state, pd_asof: t.record.as_of_date })));
+    if (t.outlier) quote.push(line('note.partd.total.outlier', say('note.partd.total.outlier', { pd_year: t.pd_year })));
+  }
 
   const can = [line('cite.can.nadac', say('cite.can.nadac', { nadac_asof: nf.asOf, name: s.name, unit_amount: nf.unitAmount })), line('note.nadac.full', say('note.nadac.full'))];
   if (m) can.push(medicareCan(m, s));

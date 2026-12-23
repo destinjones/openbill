@@ -412,6 +412,26 @@ test('genericOption: every filed value must fit the sibling’s span, and every 
   assert.ok(cmpNatural('A1B', 'A01B2') < 0, 'fewer parts first, where the text alone would put it after');
 });
 
+// SITE-21 (decision 97): NADAC writes thousands with a comma. "1,000" read as 1 then ",000" put
+// ACETAMINOPHEN 1,000 MG before ACETAMINOPHEN 500 MG, and CREON 3,000 among the 3s.
+test('cmpNatural reads a number written with thousands commas as one number', () => {
+  const order = (xs) => [...xs].sort(cmpNatural);
+  assert.deepEqual(order(['AMINOCAPROIC ACID 1,000 MG TAB', 'AMINOCAPROIC ACID 500 MG TABLET']), ['AMINOCAPROIC ACID 500 MG TABLET', 'AMINOCAPROIC ACID 1,000 MG TAB']);
+  assert.deepEqual(order(['CREON DR 36,000 UNIT CAPSULE', 'CREON DR 3,000 UNIT CAPSULE', 'CREON DR 12,000 UNIT CAPSULE', 'CREON DR 6,000 UNIT CAPSULE']), [
+    'CREON DR 3,000 UNIT CAPSULE',
+    'CREON DR 6,000 UNIT CAPSULE',
+    'CREON DR 12,000 UNIT CAPSULE',
+    'CREON DR 36,000 UNIT CAPSULE',
+  ]);
+  assert.ok(cmpNatural('CHORIONIC GONAD 10,000 UNIT VL', 'CHORIONIC GONAD 5,000 UNIT VL') > 0);
+  assert.ok(cmpNatural('AMOX-CLAV ER 1,000-62.5 MG TAB', 'AMOX-CLAV 875-125 MG TABLET') > 0, 'the text before the number decides first');
+  // Equal by value, written two ways: the exact text decides, so the order never depends on input order.
+  assert.ok(cmpNatural('X 1,000 MG', 'X 1000 MG') < 0 && cmpNatural('X 1000 MG', 'X 1,000 MG') > 0);
+  // A comma that is not a thousands separator stays text: "1,5" is 1, a comma, then 5.
+  assert.ok(cmpNatural('A 1,5 B', 'A 1 B') > 0);
+  assert.ok(cmpNatural('A 2 MG', 'A 1,000 MG') < 0);
+});
+
 // Review: a value that breaks the record contract (a hostile source_url, say) threw, and the card
 // fell back to "That link could not be opened". It is never a figure; the valid ones still are.
 test('genericOnFile: an invalid value is left out, and with none valid the row claims nothing', () => {

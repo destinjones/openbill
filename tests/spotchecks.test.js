@@ -9,10 +9,16 @@
 // NADAC and Part D through their APIs; Part B has no API, so a person does those at the new quarter.
 // Schema /4 adds two more without an API: Medicare's negotiated price file (a person reads the new
 // zip's CSV) and CMS's state reimbursement PDF (a new quarter needs a new transcription anyway).
+//
+// OPENBILL_BY_HAND=<file> is set by the weekly refresh alone (.github/workflows/refresh.yml,
+// decision 99). There, an unmet floor of a source with no API reader is written to that file, which goes
+// into the pull request, and skipped; without it the refresh of a new quarter could never open the pull
+// request its text asks a person to finish. The pull request's own run has no such variable, so its
+// required check `test` fails until the person has added the entries.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { isIsoDate } from '../src/core/dates.js';
 import { isNdc11 } from '../src/core/ndc.js';
 
@@ -21,8 +27,15 @@ const checks = JSON.parse(readFileSync(new URL('./spotchecks.json', import.meta.
 
 const MIN_APPLYING = 10;
 // A total alone passed with no NADAC check at all, on the source that moves every week (INFRA-06).
-const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3 });
-const WHERE = ['row', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees'];
+// sdud and mdrp (decision 94): the fill's inputs for four products, units, prescriptions and amount
+// reimbursed, and the rebate program's unit types.
+// nadac_same_year (decision 95): the same-year check's NADAC, in the mid-year weekly file of Part D's year.
+const MIN_PER_SOURCE = Object.freeze({ nadac: 5, partd: 5, asp_limits: 3, asp_crosswalk: 2, mfp: 3, medicaid_fees: 3, sdud: 8, mdrp: 2, nadac_same_year: 3 });
+/** The sources tools/reverify_spotchecks.py reads again by itself; a person does the others. */
+const READ_BY_API = Object.freeze(['nadac', 'partd', 'nadac_same_year']);
+const BY_HAND_NOTES = process.env.OPENBILL_BY_HAND || '';
+let namedByHand = 0;
+const WHERE = ['row', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'part_d_totals'];
 const FIELDS = ['id', 'where', 'ndc', 'key', 'path', 'value', 'source_file', 'verified_via', 'verified_on', 'note'];
 
 const hasOwn = (o, k) => o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
@@ -131,15 +144,24 @@ test(`at least ${MIN_APPLYING} spot checks apply to the source files data/drugs.
 });
 
 for (const [source, floor] of Object.entries(MIN_PER_SOURCE)) {
-  test(`at least ${floor} spot checks apply to the ${source} file data/drugs.json was built from`, () => {
+  test(`at least ${floor} spot checks apply to the ${source} file data/drugs.json was built from`, (t) => {
     const file = doc.sources[source].source_file;
     const applying = checks.filter((e) => e.source_file === file && applies(e));
     const how =
-      source === 'nadac' || source === 'partd'
+      READ_BY_API.includes(source)
         ? 'Run python tools/reverify_spotchecks.py, which reads each fact from the government API and rewrites it'
         : source === 'mfp' || source === 'medicaid_fees'
           ? 'This source has no API: a person re-verifies them against the new file (docs/DATA_SOURCES.md)'
+          : source === 'sdud' || source === 'mdrp'
+            ? 'tools/reverify_spotchecks.py has no reader for it: a person re-reads them through the datastore API of data.medicaid.gov, as verified_via shows (docs/HAND-CHECK.md)'
           : 'This source has no API: a person re-verifies them against the new file (docs/HAND-CHECK.md)';
+    if (BY_HAND_NOTES && applying.length < floor && !READ_BY_API.includes(source)) {
+      const head = namedByHand === 0 ? '## Spot checks for a person\n\nThese sources have a new file and no API reader. Add the entries to `tests/spotchecks.json` on this branch (docs/HAND-CHECK.md); the check `test` stays red until they are there.\n\n' : '';
+      namedByHand += 1;
+      appendFileSync(BY_HAND_NOTES, `${head}- ${doc.sources[source].name} (\`${source}\`), now \`${file}\`: ${applying.length} of at least ${floor} entries are for this file. ${how}.\n`);
+      t.skip(`for a person: ${applying.length} of ${floor} apply to ${file}; written to the refresh's notes`);
+      return;
+    }
     assert.ok(applying.length >= floor, `Only ${applying.length} spot checks are pinned to ${file}; at least ${floor} must be. ${how} (docs/DECISIONS.md, decisions 12 and 55).`);
   });
 }

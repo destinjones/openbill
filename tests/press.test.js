@@ -20,7 +20,7 @@ import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultip
 import { HONESTY, NOT_YOUR_PRICE, say } from '../src/core/words.js';
 import { formatMoney, formatCount } from '../src/core/money.js';
 import { esc } from '../src/core/esc.js';
-import { SITE_URL, REPO_URL } from '../src/core/config.js';
+import { SITE_URL, REPO_URL, FAVICON } from '../src/core/config.js';
 import { showcaseFigures, readmeCheck, showcaseSummary } from '../tools/showcase.mjs';
 
 const { doc } = readData();
@@ -291,6 +291,11 @@ test('the DOIs are CITATION.cff’s, each linked at doi.org', () => {
 
 test('contact through GitHub issues; the five honesty lines verbatim', () => {
   assert.ok(html.includes(`<a href="${REPO_URL}/issues" rel="noopener">`), 'issues link');
+  // SITE-13 (decision 97): blank issues are off, so "go through GitHub issues" needs a form to go
+  // through: question.yml. No address is invented.
+  assert.ok(html.includes(`<a href="${REPO_URL}/issues/new?template=question.yml" rel="noopener">`), 'the question form');
+  assert.ok(textOf(html).includes('It needs a free GitHub account, and anyone can read what you write'));
+  assert.doesNotMatch(html, /mailto:|tel:|@[a-z0-9-]+\.[a-z]{2,}/i, 'no address or phone number');
   assert.ok(html.includes(`<a href="${REPO_URL}/blob/main/SECURITY.md" rel="noopener">`), 'security goes privately');
   const text = textOf(html);
   for (const h of HONESTY) assert.ok(text.includes(h.text), `honesty line ${h.id}`);
@@ -338,7 +343,7 @@ test('every link on the press page resolves in the built site, or is a picture t
   let n = 0;
   for (const href of urls(html)) {
     n += 1;
-    if (href === 'data:,') continue;
+    if (href === FAVICON) continue; // the site's icon, inline (SITE-03, decision 97)
     if (/^https:\/\//.test(href)) {
       assert.doesNotThrow(() => new URL(href), href);
       continue;

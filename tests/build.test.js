@@ -30,11 +30,15 @@ import {
   OG_IMAGE,
   socialMeta,
   showcaseDescription,
+  pageDoc,
+  pageFills,
+  pageTimes,
 } from '../build.js';
 import { unpackDrugs, linkRows } from '../src/core/pack.js';
-import { RULES, summarizeProduct, partDNameContext } from '../src/core/rules.js';
+import { groupProducts } from '../src/core/search.js';
+import { RULES, summarizeProduct, partDNameContext, defaultQuantity, medicaidFill } from '../src/core/rules.js';
 import { formatMoney } from '../src/core/money.js';
-import { SITE_URL } from '../src/core/config.js';
+import { SITE_URL, FAVICON } from '../src/core/config.js';
 import { say } from '../src/core/words.js';
 
 const root = new URL('../', import.meta.url);
@@ -108,7 +112,14 @@ test('every page has a CSP meta whose hashes match its own inline script and sty
     assert.ok(csp, `${rel} has a CSP meta tag`);
     assert.ok(html.indexOf('http-equiv="Content-Security-Policy"') < html.indexOf('<style'), `${rel}: the CSP comes before the style`);
     const d = directives(csp);
-    assert.deepEqual(Object.keys(d), ['default-src', 'script-src', 'style-src', 'font-src', 'img-src', 'base-uri', 'form-action']);
+    // openbill.html also names the website's service worker and manifest, its own files only (decision 90).
+    const app = rel === 'openbill.html';
+    assert.deepEqual(Object.keys(d), ['default-src', 'script-src', 'style-src', 'font-src', 'img-src', ...(app ? ['worker-src', 'manifest-src'] : []), 'base-uri', 'form-action']);
+    if (app) {
+      assert.deepEqual(d['worker-src'], ["'self'"]);
+      assert.deepEqual(d['manifest-src'], ["'self'"]);
+    }
+    assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(csp), `${rel}: no unsafe-inline, unsafe-eval or wildcard`);
     assert.deepEqual(d['default-src'], ["'none'"]);
     assert.deepEqual(d['font-src'], ['data:']);
     assert.deepEqual(d['img-src'], ['data:']);
@@ -119,7 +130,7 @@ test('every page has a CSP meta whose hashes match its own inline script and sty
     assert.equal(styles.length, 1, `${rel} has one inline style`);
     assert.deepEqual(d['style-src'], styles.map(hash), `${rel}: style-src hash matches the inline style`);
     assert.deepEqual(d['script-src'], scripts.length ? scripts.map(hash) : ["'none'"], `${rel}: script-src matches the inline scripts`);
-    assert.equal(csp, cspFor(scripts, styles));
+    assert.equal(csp, cspFor(scripts, styles, { offline: app }));
   }
   assert.equal(inlineScripts(built.files['openbill.html']).length, 1, 'openbill.html runs one inline script');
   assert.equal(inlineScripts(built.files['methodology.html']).length, 0, 'methodology.html runs no script');
@@ -136,7 +147,9 @@ test('no external scripts, styles or fonts; no style= attributes, inline handler
       for (const m of css.matchAll(/url\(\s*['"]?([^'")\s]+)/g)) assert.match(m[1], /^data:/, `${rel}: CSS url() must be data:, got ${m[1].slice(0, 40)}`);
     }
     const icons = [...html.matchAll(/<link[^>]*rel="icon"[^>]*href="([^"]*)"/g)].map((m) => m[1]);
-    for (const h of icons) assert.match(h, /^data:/);
+    // The site's icon is inline (SITE-03, decision 97): one, and a data: URI, so it asks the network for nothing.
+    assert.deepEqual(icons, [FAVICON], `${rel}: the site's icon`);
+    assert.match(FAVICON, /^data:image\/svg\+xml,[A-Za-z0-9%._~!*()-]+$/, 'an SVG data: URI with nothing to escape in an attribute');
     const markup = withoutScriptsAndStyles(html);
     assert.doesNotMatch(markup, /\sstyle\s*=/i, `${rel}: no style= attributes`);
     assert.doesNotMatch(markup, /<[^>]+\son[a-z]+\s*=/i, `${rel}: no inline event handlers`);
@@ -151,7 +164,10 @@ test('no external scripts, styles or fonts; no style= attributes, inline handler
   assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie|caches\.open|console\.(log|info|debug|warn|error)\s*\(/, 'the bundle stores and logs nothing');
 });
 
-test('the inline data unpacks to exactly data/drugs.json', () => {
+// Schema /5 (decision 92): the page carries data/drugs.json less the part_d_totals entries no card
+// and no search screen shows, and each kept entry as its spending record alone (pageDoc()). The rest
+// of the doc is byte for byte the data file's.
+test('the inline data unpacks to exactly pageDoc(data/drugs.json)', () => {
   const html = built.files['openbill.html'];
   const m = /<script type="application\/json" id="openbill-data">([\s\S]*?)<\/script>/.exec(html);
   assert.ok(m, 'openbill.html has the openbill-data block');
@@ -164,10 +180,91 @@ test('the inline data unpacks to exactly data/drugs.json', () => {
   const text = zlib.inflateRawSync(Buffer.from(desc.data, 'base64'));
   assert.equal(text.length, desc.json_bytes);
   assert.equal(crypto.createHash('sha256').update(text).digest('hex'), desc.sha256);
-  const doc = JSON.parse(read('data/drugs.json'));
+  const full = JSON.parse(read('data/drugs.json'));
+  const doc = pageDoc(full);
   const back = unpackDrugs(JSON.parse(text.toString('utf8')));
-  assert.deepStrictEqual(back, doc);
-  assert.equal(JSON.stringify(back), JSON.stringify(doc), 'same key order');
+  // Compare as text first: a deep diff of two 80 MB docs runs out of memory before it can report.
+  assert.ok(JSON.stringify(back) === JSON.stringify(doc), 'the inline data is pageDoc(data/drugs.json), same key order');
+  const { part_d_totals: kept, rows: backRows, ...rest } = back;
+  const { part_d_totals: all, rows: fullRows, ...fullRest } = full;
+  // N5 (decision 95): sources.nadac_same_year gains page_blocks, so a product without a block shows
+  // no same-year check rather than a reason it does not have; nothing else in sources changes.
+  assert.equal(rest.sources.nadac_same_year.page_blocks, true);
+  const { page_blocks: _pb, ...sameYearSource } = rest.sources.nadac_same_year;
+  rest.sources = { ...rest.sources, nadac_same_year: sameYearSource };
+  assert.ok(JSON.stringify(rest) === JSON.stringify(fullRest), 'everything but part_d_totals, the rows and the page_blocks marker is as in the data file');
+  assert.ok(Object.keys(kept).length > 0 && Object.keys(kept).length < Object.keys(all).length, 'the page keeps some totals, not all');
+  // outlier only where CMS flags the name's average (decision 99): the card says so beside the total.
+  for (const [k, e] of Object.entries(kept)) assert.ok(JSON.stringify(e) === JSON.stringify({ spending: all[k].spending, ...(all[k].outlier === true ? { outlier: true } : {}) }), k);
+  // N4 (decision 94): each row is the data file's without medicaid_use; a product's lowest NDC adds
+  // medicaid_fill when its card shows Medicaid's average fill or says why it has none. N5 (decision
+  // 95): without nadac_same_year and nadac_history.weekly either; the lowest NDC adds same_year and
+  // since_january as pageTimes() gives them.
+  const products = groupProducts(linkRows(full));
+  const fills = pageFills(products);
+  const times = pageTimes(products, full);
+  assert.equal(backRows.length, fullRows.length);
+  let withFill = 0;
+  const withTime = { same_year: 0, since_january: 0 };
+  for (let i = 0; i < fullRows.length; i += 1) {
+    const r = Object.fromEntries(Object.entries(fullRows[i]).filter(([k]) => k !== 'medicaid_use' && k !== 'nadac_same_year'));
+    if (r.nadac_history) r.nadac_history = Object.fromEntries(Object.entries(r.nadac_history).filter(([k]) => k !== 'weekly'));
+    const { medicaid_fill: fill, same_year: sameYear, since_january: since, ...b } = backRows[i];
+    assert.ok(JSON.stringify(b) === JSON.stringify(r), `${r.ndc}: as in the data file, less medicaid_use, nadac_same_year and the weekly runs`);
+    for (const k of ['medicaid_use', 'nadac_same_year']) assert.ok(!(k in backRows[i]), `${r.ndc}: ${k}`);
+    assert.ok(!backRows[i].nadac_history || !('weekly' in backRows[i].nadac_history), `${r.ndc}: weekly`);
+    assert.ok(JSON.stringify(fill) === JSON.stringify(fills.get(r.ndc)), r.ndc);
+    const t = times.get(r.ndc) || {};
+    assert.ok(JSON.stringify(sameYear) === JSON.stringify(t.same_year), `${r.ndc}: same_year`);
+    assert.ok(JSON.stringify(since) === JSON.stringify(t.since_january), `${r.ndc}: since_january`);
+    if (fill !== undefined) withFill += 1;
+    if (sameYear !== undefined) withTime.same_year += 1;
+    if (since !== undefined) withTime.since_january += 1;
+  }
+  assert.equal(withFill, fills.size);
+  assert.ok(withFill > 4000, `${withFill} products carry a fill or its reason`);
+  assert.equal(withTime.same_year + withTime.since_january, [...times.values()].reduce((n, t) => n + Boolean(t.same_year) + Boolean(t.since_january), 0));
+  assert.ok(withTime.same_year > 1500, JSON.stringify(withTime));
+  // NADAC's yearly file starts again in January: 0 lines from one week, 1,005 from 2026's 48 (decision 99).
+  if (full.sources.nadac.history.weeks.length >= 30) assert.ok(withTime.since_january > 500, JSON.stringify(withTime));
+});
+
+// N4 (decision 94): the page's medicaid_fill gives each card the very fill the full data gives it:
+// the same value, state, reason and inputs, or the same "We don't know yet" and why.
+test('every product: Medicaid’s average fill from the page’s data equals the one from data/drugs.json', () => {
+  const full = JSON.parse(read('data/drugs.json'));
+  const page = pageDoc(full);
+  const byName = (doc) => new Map(groupProducts(linkRows(doc)).map((p) => [p.name, p]));
+  const a = byName(full);
+  const b = byName(page);
+  assert.equal(a.size, b.size);
+  const tally = { start: 0, info: 0, missing: 0 };
+  for (const [name, p] of a) {
+    const q = b.get(name);
+    const da = defaultQuantity(p);
+    const db = defaultQuantity(q);
+    assert.equal(db.start, da.start, name);
+    assert.equal(db.qty, da.qty, name);
+    assert.equal(db.fill_use, da.fill_use, name);
+    if (!da.fill) {
+      assert.equal(db.fill, da.fill, name);
+      continue;
+    }
+    const oralSolid = Boolean(da.form && da.form.oral_solid);
+    const fa = medicaidFill(p.rows, { oralSolid });
+    const fb = medicaidFill(q.rows, { oralSolid });
+    if (fa.missing) {
+      tally.missing += 1;
+      assert.ok(fb.missing, name);
+      assert.equal(fb.reason, fa.reason, name);
+      assert.equal(fb.code, fa.code, name);
+      continue;
+    }
+    tally[da.fill_use] += 1;
+    assert.deepEqual(fb, fa, name);
+    assert.deepEqual(db.fill, da.fill, name);
+  }
+  assert.ok(tally.start > 900 && tally.info > 3000 && tally.missing > 300, JSON.stringify(tally));
 });
 
 test('the build block carries the build id, the source dates, the default card and the Try list', () => {
@@ -273,7 +370,7 @@ test('both pages carry a canonical URL and link-preview tags; og:description is 
   // The required line sits mid-sentence in build.showcase_text, so it ends with ";" there, not ".".
   assert.ok(desc.includes("Medicare's price is not your price;"), 'a summary that shows the Medicare figure says it is not your price');
   // SEO-2: both pages link the static A–Z index in their HTML, so crawlers can reach the drug pages.
-  for (const rel of Object.keys(pages)) assert.ok(built.files[rel].includes(`href="${SITE_URL}drugs/a/"`), `${rel}: a static link to the A–Z index`);
+  for (const rel of Object.keys(pages)) assert.ok(built.files[rel].includes(`href="${SITE_URL}drugs/"`), `${rel}: a static link to the A–Z index`);
   // Owner decision 2026-10-18: the estimate is never called a cash price.
   for (const rel of Object.keys(pages)) assert.doesNotMatch(built.files[rel].slice(0, built.files[rel].indexOf('</head>')), /cash price/i);
   assert.throws(() => socialMeta({ title: 't', description: 'd', url: 'http://example.com/' }), /https/);
@@ -504,7 +601,8 @@ test('the bundler refuses imports outside the entry folder and a bundle that fai
 });
 
 // Decision 84: the card uses siblings() and genericOption() from src/core/related.js, which also
-// holds the drug pages' class tables; the page carries only what the card reaches.
+// holds the drug pages' class tables; the page carries only what the card reaches. Decision 94: the
+// card reaches genericOption() through cardGeneric().
 test('a pruned module keeps only the declarations its importers reach', () => {
   const reader = (map) => (rel) => {
     if (!(rel in map)) throw new Error('no such file');
@@ -580,9 +678,9 @@ test('a pruned module keeps only the declarations its importers reach', () => {
   const from = page.indexOf('// ---- src/core/related.js');
   const rel = page.slice(from, page.indexOf('\n// ---- src/', from + 1));
   // SIBLING_LIMIT is kept since the card lists other strengths up to it (J17, decision 86).
-  for (const kept of ['function siblings(', 'function genericOption(', 'function exactGenericSiblings(', 'function cmpNatural(', 'const SIBLING_LIMIT']) assert.ok(rel.includes(kept), kept);
+  for (const kept of ['function siblings(', 'function genericOption(', 'function cardGeneric(', 'function exactGenericSiblings(', 'function cmpNatural(', 'const SIBLING_LIMIT']) assert.ok(rel.includes(kept), kept);
   for (const gone of ['function classStanding(', 'function related(', 'function classIndex(', 'function partDClaims(']) assert.ok(!rel.includes(gone), gone);
-  assert.match(rel, /return \{ cmpNatural, epcName, siblings, SIBLING_LIMIT, exactGenericSiblings, genericOption \};/);
+  assert.match(rel, /return \{ cmpNatural, epcName, siblings, SIBLING_LIMIT, exactGenericSiblings, genericOption, cardGeneric \};/);
 });
 
 // Decision 53: one lookbehind stopped the whole page from parsing in Safari below 16.4, which then
@@ -601,12 +699,12 @@ test('the bundle refuses a regular expression lookbehind', () => {
 // Decision 53: what the page says before, and instead of, the script drawing a card.
 test('the static card has a way out that needs no script, and the search box is not disabled', () => {
   const html = built.files['openbill.html'];
-  const az = `${SITE_URL}drugs/a/`;
+  const az = `${SITE_URL}drugs/`;
   const static_ = withoutScriptsAndStyles(html);
   const card = /<article id="card"[^>]*>([\s\S]*?)<\/article>/.exec(static_);
   assert.ok(card, 'the card is in the page');
   assert.match(card[0], /^<article id="card" class="card card-pending" aria-labelledby="card-title">/, 'aria-busy comes from the script, so it cannot stick');
-  assert.match(card[1], /<h1 id="card-title"[^>]*tabindex="-1"/, 'aria-labelledby points at a heading from the start');
+  assert.match(card[1], /<h2 id="card-title"[^>]*tabindex="-1"/, "aria-labelledby points at a heading from the start: an h2 under the stamp's h1 (SITE-03, decision 97)");
   assert.match(card[1], new RegExp(`card-loading-script">Loading[^<]*<a href="${az}">`), 'the loading line links the plain pages');
   assert.match(card[1], new RegExp(`<noscript><p class="card-loading">[^<]*<a href="${az}">`), 'so does the no-script line');
   assert.doesNotMatch(card[1], /data\/drugs\.json/, 'never the 38 MB file');

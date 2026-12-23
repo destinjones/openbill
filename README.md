@@ -100,11 +100,14 @@ in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 Visit [https://destinjones.github.io/openbill/](https://destinjones.github.io/openbill/), or download
 [openbill.html](openbill.html) and open it in a browser. It works from a `file://` URL, offline,
-and makes no network requests. Its data is inlined compressed, unpacked by the browser's
+and makes no network requests. On the website, a browser that has opened the page once keeps a copy
+of it and opens that copy when there is no network; with a network it always loads what the website
+serves, so you get the newest data. The copy shows its own file dates, like any copy. Only the page is
+kept, never anything you type ([decision 90](docs/DECISIONS.md#90-stage-3s-open-issues-and-a-copy-of-the-page-for-offline-use)). Its data is inlined compressed, unpacked by the browser's
 own `DecompressionStream` and checked against the sha256 the build recorded, so it needs Chrome or Edge 103+, Firefox 113+ or Safari 16.4+; an
 older browser gets a plain message saying it cannot unpack the data, and no figures.
 
-`openbill.html` is an ordinary file, but the data it is built from, `data/drugs.json` (~76 MB),
+`openbill.html` is an ordinary file, but the data it is built from, `data/drugs.json` (~139 MB),
 is stored with [Git LFS](https://git-lfs.com) so each weekly refresh doesn't add a full copy to
 the repository's history. Install Git LFS before you clone, or run `git lfs install && git lfs pull`
 afterwards; without it the file is a small pointer and `node build.js` and the tests say so.
@@ -140,6 +143,31 @@ tested result ([decision 33](docs/DECISIONS.md#33-the-page-checks-the-inline-dat
 at the top of this page; the deploy records it from each build, so it is never committed. `node tools/site.mjs --out ../openbill-site --limit 20` builds a
 small copy of the website, with drug pages for the first 20 products and the showcase; see
 [CONTRIBUTING.md](CONTRIBUTING.md#the-website).
+
+The website's pages are listed at [drugs/](https://destinjones.github.io/openbill/drugs/) (A to Z)
+and [class/](https://destinjones.github.io/openbill/class/) (by FDA drug class), and in its
+[sitemap](https://destinjones.github.io/openbill/sitemap.xml).
+
+### The weekly refresh
+
+[`.github/workflows/refresh.yml`](.github/workflows/refresh.yml) runs the commands above, and every
+check, on GitHub every Wednesday at 15:17 UTC, after CMS posts the week's NADAC file. When there is a
+new file and every check passes, it pushes the branch `data/refresh-<file date>` and opens a pull
+request for a person to check and merge. It never pushes to `main` and never merges
+([decision 98](docs/DECISIONS.md#98-owner-call-a-weekly-refresh-that-proposes-a-pull-request-and-never-merges)).
+
+- **Run it by hand:** Actions > Refresh data > Run workflow, on `main`; or
+  `gh workflow run refresh.yml --ref main`.
+- **Let it open the pull request:** the repository's owner turns on Settings > Actions > General >
+  Workflow permissions > "Allow GitHub Actions to create and approve pull requests". Until then it
+  opens an issue with a link to open the pull request by hand.
+- **What it leaves to a person:** the pull request names it, such as the spot checks of a source with
+  no API at a new quarter. Its check `test` stays red until that is on the branch.
+- **Its pull request's checks:** GitHub holds the CI runs of a pull request a workflow opened until
+  someone with write access selects "Approve workflows to run" on it. Those runs are the ones that
+  count as the required checks.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#the-weekly-refresh) says what else a refresh needs from a person.
 
 To check the numbers by hand against the government files, use
 [docs/HAND-CHECK.md](docs/HAND-CHECK.md): ten products, where each figure is in each raw file,

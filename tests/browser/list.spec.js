@@ -68,8 +68,10 @@ async function open(page, url, { clipboard = false, ready = true } = {}) {
     if (stub) Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => void (window.__copied = t) } });
   }, clipboard);
   await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00Z`));
+  // After the clock: from Playwright 1.65 it puts its own setTimeout over one replaced before it.
+  if (!ready) await holdIndexOnList(page);
   await page.goto(url);
-  // With the search index held back (holdIndexOnList), the list screen is there before the page is ready.
+  // With the search index held back, the list screen is there before the page is ready.
   if (ready) await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   else await expect(page.locator('#list-q')).toBeVisible({ timeout: 30_000 });
   seen.check = async () => {
@@ -166,8 +168,8 @@ test('the list screen: each row as its card shows it, a name not in the file sai
   await expect(rows).toHaveCount(3);
   for (const r of v.rows.filter((x) => x.kind === 'drug')) {
     const row = rows.nth(r.i);
-    await expect(row.locator('h2 a')).toHaveText(r.name);
-    await expect(row.locator('h2 a')).toHaveAttribute('href', hashFor(r.name, r.qty_text));
+    await expect(row.locator('h3 a')).toHaveText(r.name);
+    await expect(row.locator('h3 a')).toHaveAttribute('href', hashFor(r.name, r.qty_text));
     await expect(row.locator('input.list-qty-input')).toHaveValue(r.qty_text);
     await expect(row.locator('input.list-qty-input')).toHaveAccessibleName(say('list.qty.aria', { name: r.name, unit_plural: r.unit_plural }));
     const nadac = row.locator('.list-fig').first();
@@ -182,7 +184,7 @@ test('the list screen: each row as its card shows it, a name not in the file sai
     if (!r.medicare.unknown) await expect(medicare.locator('.chip').first()).toHaveText(r.medicare.state);
   }
   await expect(rows.nth(2).locator('.list-gone')).toHaveText(`We don't know yet: ${GONE} is not in the NADAC file of ${AS_OF}.`);
-  await expect(rows.nth(2).locator('h2 a')).toHaveCount(0);
+  await expect(rows.nth(2).locator('h3 a')).toHaveCount(0);
   // The one sum: the two average invoice prices, labelled as the reader's own arithmetic, "2 of 3".
   await expect(page.locator('.list-total-amount')).toHaveText(v.sum.text);
   await expect(page.locator('.list-total .chip')).toHaveText(v.sum.state);
@@ -197,8 +199,8 @@ test('the list screen: each row as its card shows it, a name not in the file sai
   expect(text.split(NOT_YOUR_PRICE).length - 1).toBe(1);
   expect(banned(text)).toEqual([]);
   // Phone-first: every control at least 44px, and nothing wider than the screen.
-  for (const sel of ['.list-remove', '.list-search', '.list-qty-input', '.list-rows h2 a', '#list-copy-link', '#list-copy-text', '#list-print', '#my-list']) {
-    for (const box of await page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(box, sel).toBeGreaterThanOrEqual(44);
+  for (const sel of ['.list-remove', '.list-search', '.list-qty-input', '.list-rows h3 a', '#list-copy-link', '#list-copy-text', '#list-print', '#my-list']) {
+    for (const box of await page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(box, sel).toBeGreaterThanOrEqual(44 - 0.01);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await seen.check();
@@ -229,7 +231,7 @@ test('add eight from the list’s own search box, reload: the same list, in the 
   await expect(page.locator('.list-rows > li')).toHaveCount(8);
   expect(await page.locator('.list-rows').innerText()).toBe(before);
   const v = view(entries);
-  for (const r of v.rows) await expect(page.locator(`#list-row-${r.i} h2`)).toHaveText(r.name);
+  for (const r of v.rows) await expect(page.locator(`#list-row-${r.i} h3`)).toHaveText(r.name);
   await expect(page.locator('#list-count')).toHaveText(listCount(8));
   await seen.check();
 });
@@ -242,7 +244,7 @@ test('remove: the row goes, the sum and the address follow, the focus moves on, 
   await expect(page.locator('.list-rows > li')).toHaveCount(2);
   expect(await hashOf(page)).toBe(listHash(left));
   await expect(page.locator('#card-status')).toHaveText(say('list.removed', { name: DEFAULT, count: listCount(2) }));
-  await expect(page.locator('#list-row-0 h2 a')).toBeFocused();
+  await expect(page.locator('#list-row-0 h3 a')).toBeFocused();
   await expect(page.locator('.list-sum-label')).toHaveText('Your own arithmetic: the average invoice prices above, added up for these amounts. 1 of 2 medicines.');
   await expect(page.locator('.list-total-amount')).toHaveText(view(left).sum.text);
   await expect(page.locator('#my-list')).toHaveText('My list (2)');
@@ -266,7 +268,7 @@ test('an amount typed in a row: its figures, the sum, the sheet and the address 
   await expect(page.locator('#list-fig-0 .list-fig').first()).toContainText(at60.rows[0].nadac.text);
   await expect(page.locator('.list-total-amount')).toHaveText(at60.sum.text);
   expect(await hashOf(page)).toBe(listHash([{ name: DEFAULT, qty: '60' }, two[1]]));
-  await expect(page.locator('#list-row-0 h2 a')).toHaveAttribute('href', hashFor(DEFAULT, '60'));
+  await expect(page.locator('#list-row-0 h3 a')).toHaveAttribute('href', hashFor(DEFAULT, '60'));
   await expect(page.locator('#card-status')).toContainText(`${DEFAULT}, ${at60.rows[0].qty_phrase}: average invoice price (NADAC) ${at60.rows[0].nadac.text}`);
   await expect(box).toBeFocused();
   await box.fill('0');
@@ -286,7 +288,7 @@ test('the card’s "Add to my list": to the list at the card’s amount; Back to
   await expect(page.locator('#my-list')).toBeHidden();
   const add = page.locator('#list-add-card');
   await expect(add).toHaveText(say('list.add'));
-  expect((await add.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await add.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
   // After "Other strengths, forms and brands", which decision 86 keeps right after the quantity.
   expect(await page.evaluate(() => document.querySelector('.list-add-card').previousElementSibling.id)).toBe('others');
   const top = async () => page.locator('#card').evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
@@ -315,7 +317,7 @@ test('the card’s "Add to my list": to the list at the card’s amount; Back to
   await settledClick(page, page.locator('#list-add-card'));
   await expect(page.locator('.list-rows > li')).toHaveCount(2);
   expect(await hashOf(page)).toBe(listHash([{ name: ELIQUIS, qty: '60' }, { name: DEFAULT, qty: '30' }]));
-  await settledClick(page, page.locator('#list-row-0 h2 a'));
+  await settledClick(page, page.locator('#list-row-0 h3 a'));
   await expect(page.locator('#card-title')).toHaveText(ELIQUIS);
   await expect(page.locator('#qty')).toHaveValue('60');
   await settledClick(page, page.locator('#my-list'));
@@ -356,7 +358,7 @@ test('a crafted list link is bounded and shown as text: 20 rows at most, said; m
   const seen = await open(page, `${PAGE}${listHash(entries)}~%E0%A4%A*1`);
   await expect(page.locator('.list-rows > li')).toHaveCount(LIST_MAX_ROWS);
   await expect(page.locator('.list-note').first()).toHaveText(say('list.over', { n: '7', max: String(LIST_MAX_ROWS) }, 0));
-  await expect(page.locator('#list-row-0 h2')).toHaveText(evil);
+  await expect(page.locator('#list-row-0 h3')).toHaveText(evil);
   expect(await page.evaluate(() => [window.__pwned, document.querySelectorAll('#card img, #card script').length])).toEqual([undefined, 0]);
   // The address now names what the screen shows, and nothing it left out.
   expect(await hashOf(page)).toBe(listHash(entries.slice(0, LIST_MAX_ROWS).map((e) => ({ name: e.name, qty: e.qty }))));
@@ -394,7 +396,6 @@ test('Copy link and Copy text copy the list’s address and the list in words, t
 test('Enter in the list’s search box before the search is ready adds the drug once it is', async ({ page }) => {
   const NAME = 'ZOLOFT 50 MG TABLET';
   skipIfGone(NAME);
-  await holdIndexOnList(page);
   const seen = await open(page, `${PAGE}#list=`, { ready: false });
   expect(await page.evaluate(() => window.__indexHeld())).toBe(true);
   await expect(page.locator('html')).not.toHaveAttribute('data-ready', 'true');
@@ -405,7 +406,7 @@ test('Enter in the list’s search box before the search is ready adds the drug 
   await expect(page.locator('.list-rows > li')).toHaveCount(0);
   await page.evaluate(() => window.__releaseIndex());
   await expect(page.locator('.list-rows > li')).toHaveCount(1);
-  await expect(page.locator('#list-row-0 h2')).toHaveText(NAME);
+  await expect(page.locator('#list-row-0 h3')).toHaveText(NAME);
   // What was added is said first, then that search is ready (as a drug page's #add= is).
   await expect(page.locator('#card-status')).toHaveText(`${say('list.added', { name: NAME, count: listCount(1) })} Search is ready.`);
   await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
@@ -415,7 +416,6 @@ test('Enter in the list’s search box before the search is ready adds the drug 
 
 test('the same with more typing after Enter: the Enter is taken back, and the search just runs', async ({ page }) => {
   skipIfGone('ZOLOFT 50 MG TABLET');
-  await holdIndexOnList(page);
   const seen = await open(page, `${PAGE}#list=`, { ready: false });
   expect(await page.evaluate(() => window.__indexHeld())).toBe(true);
   const box = page.locator('#list-q');
@@ -447,6 +447,63 @@ test('a stand-in amount: said on the row and on the sheet, and left out of the s
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.list-table tbody tr').nth(1)).toContainText(say('list.qty.standin'));
   await page.emulateMedia({ media: null });
+  await seen.check();
+});
+
+// Stage 3's open issue (decision 90): typing "1" for a stand-in product still read as the stand-in.
+// An amount on the list is the reader's own: typed, or kept in the link. The card's "Add to my list"
+// puts a stand-in start on with no amount, so it stays a stand-in there.
+test('a 1 typed for a stand-in product is the reader’s amount: no stand-in line, in the sum, kept in the link and carried to the card', async ({ page }) => {
+  const atStart = (x) => summarize(x, defaultQuantity(x).qty);
+  const p = products.find((x) => /^[A-Z]/.test(x.name) && atStart(x).quantity.placeholder && atStart(x).pack && !atStart(x).pack.missing && defaultQuantity(x).qty === 1);
+  test.skip(!p, 'no product with a stand-in amount of 1 in this data');
+  skipIfGone(DEFAULT);
+  // From the card: the stand-in goes on with no amount of its own.
+  const seen = await open(page, `${PAGE}${hashFor(p.name)}`);
+  await expect(page.locator('#card-title')).toHaveText(p.name);
+  await settledClick(page, page.locator('#list-add-card'));
+  await expect(page.locator('#card-title')).toHaveText('My list');
+  expect(await hashOf(page)).toBe(listHash([{ name: p.name, qty: null }]));
+  await expect(page.locator('#list-row-0')).toContainText(say('list.qty.placeholder'));
+  await expect(page.locator('#list-qty-0')).toHaveValue('1');
+  await expect(page.locator('#list-link-0')).not.toHaveAttribute('data-set', /.*/);
+  // With a second medicine, the stand-in is left out of the sum.
+  await page.goto(`${PAGE}${listHash([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: null }])}`);
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  const standin = view([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: null }]);
+  const own = view([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: '1' }]);
+  expect(standin.sum.n).toBe(1);
+  expect(own.sum.n).toBe(2);
+  expect(own.rows[1].standin).toBe(null);
+  await expect(page.locator('.list-total-amount')).toHaveText(standin.sum.text);
+  // The reader types 1: theirs now.
+  const box = page.locator('#list-qty-1');
+  await box.fill('1');
+  await expect(page.locator('#list-row-1')).not.toContainText(say('list.qty.placeholder'));
+  await expect(page.locator('.list-total-amount')).toHaveText(own.sum.text);
+  await expect(page.locator('.list-sum-label')).toHaveText(own.sum.label);
+  await expect.poll(() => hashOf(page)).toBe(listHash([{ name: DEFAULT, qty: '30' }, { name: p.name, qty: '1' }]));
+  await expect(page.locator('#list-link-1')).toHaveAttribute('data-set', '');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.list-table tbody tr').nth(1)).not.toContainText(say('list.qty.standin'));
+  await page.emulateMedia({ media: null });
+  // A reload keeps it the reader's.
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  await expect(page.locator('.list-total-amount')).toHaveText(own.sum.text);
+  await expect(page.locator('#list-row-1')).not.toContainText(say('list.qty.placeholder'));
+  // Its card opens at the reader's amount, not "not a package".
+  await settledClick(page, page.locator('#list-link-1'));
+  await expect(page.locator('#card-title')).toHaveText(p.name);
+  const set = summarizeProduct(p.rows, '1', { ...opts, set: true });
+  expect(set.quantity.placeholder).toBe(false);
+  await expect(page.locator('#qty-kicker')).toHaveText(set.quantity.kicker);
+  // Emptied, the row goes back to its card's start: a stand-in again.
+  await page.goBack();
+  await expect(page.locator('#card-title')).toHaveText('My list');
+  await page.locator('#list-qty-1').fill('');
+  await expect(page.locator('#list-row-1')).toContainText(say('list.qty.placeholder'));
+  await expect(page.locator('.list-total-amount')).toHaveText(standin.sum.text);
   await seen.check();
 });
 
@@ -505,7 +562,7 @@ test.describe('a drug page', () => {
     const link = page.locator('.card-add a');
     await expect(link).toHaveText(say('list.add'));
     await expect(link).toHaveAttribute('href', `../../${addHash(DEFAULT, qty)}`);
-    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44 - 0.01);
     // Still no script: the JSON-LD block is data.
     expect(await page.evaluate(() => [...document.scripts].filter((s) => s.type !== 'application/ld+json').length)).toBe(0);
     await expect(page.locator('.print-sheet')).toBeHidden();

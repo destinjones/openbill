@@ -200,6 +200,21 @@ export function formatMoney(dollars) {
 }
 
 /**
+ * Format a total a source files in dollars as it files it (N7, decision 92): whole dollars when the
+ * value is whole, else to cents as formatMoney() does. CMS writes Part D's Tot_Spndng to 11
+ * significant digits, so a total over a billion dollars is filed to the dollar ("12970296347" is
+ * "$12,970,296,347", not "$12,970,296,347.00", which would claim cents the file does not have);
+ * "4179511486.3" is "$4,179,511,486.30".
+ * @param {number} dollars
+ * @returns {string}
+ */
+export function formatFiledTotal(dollars) {
+  requireFinite(dollars, 'formatFiledTotal');
+  const text = formatMoney(dollars);
+  return Number.isInteger(dollars) ? text.replace(/\.00$/, '') : text;
+}
+
+/**
  * Format a per-unit price exactly to the source's precision, up to 5 decimals (rounded
  * half-up beyond that), trailing zeros trimmed, at least 2 decimals, thousands separators:
  * "$0.01451", "$0.0788", "$5.52114", "$29,874.448", "$1.00". A positive price too small

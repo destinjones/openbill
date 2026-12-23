@@ -20,9 +20,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # The browser checks are 945 tests on two workers, about 23 minutes on their own (stage 2's
-    # first run stopped at 20 minutes with every test so far passing). 50 leaves room for growth.
-    timeout-minutes: 50
+    # The browser checks are 1,505 tests on two workers, about 37 minutes on their own (stage 4,
+    # 2026-12: the whole job took 42.5 of the 50 minutes it had). 75 leaves room for growth.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

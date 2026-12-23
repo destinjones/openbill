@@ -125,9 +125,10 @@ pipelineTest('build_drugs: explanation code 4 is carried forward, and only it', 
 pipelineTest('build_drugs: records carry full provenance; figures come from the right file, column and join', () => {
   assert.deepEqual(o.build_ok_exit.code, 0, o.build_ok_exit.err);
   // Schema /4 (decision 57): /3 plus row.mfp, mfp_without_nadac and medicaid_dispensing_fees; the
-  // stage 2 data work, in the same bump, adds the fda_names table before the rows (FX-09).
-  assert.equal(o.built.schema, 'openbill.drugs/4');
-  assert.deepEqual(o.built.keys, ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'rows']);
+  // stage 2 data work, in the same bump, adds the fda_names table before the rows (FX-09). Schema /5
+  // (decision 92) adds part_d_totals after it, before the rows.
+  assert.equal(o.built.schema, 'openbill.drugs/5');
+  assert.deepEqual(o.built.keys, ['schema', 'sources', 'counts', 'part_d_names', 'part_b_codes', 'mfp_without_nadac', 'medicaid_dispensing_fees', 'fda_names', 'part_d_totals', 'rows']);
   assert.equal(o.built.rows, 7);
   assert.equal(o.built.weeks, 2);
   assert.equal(o.built.eliquis_state, 'filed');
@@ -179,7 +180,7 @@ pipelineTest('build_drugs: the weekly history, the join\'s own reasons, the make
   // one (Metformin Hydrochloride and Ondansetron do not; Humulin R is an OTC record).
   assert.deepEqual(s.fda_names, { ELIQUIS: ['apixaban'] });
   assert.deepEqual(s.join_change_keys, ['unit_count_in_data_year', 'rx_forms_by_substance', 'exact_generic_name', 'trade_name_release_marker',
-    'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record', 'all']);
+    'trade_name_substance_prefix', 'presentation_words', 'otc_needs_fda_record', 'cut_name', 'all']);
   assert.deepEqual(s.join_changes, { gained: 0, gained_names: 0, lost: 0, lost_names: 0, rows_before: 3, rows_after: 3 });
   // D18: partd.csv's Overall rows by 2024 claims, each joined by one fixture row.
   assert.deepEqual(s.top_by_claims, [
@@ -187,6 +188,56 @@ pipelineTest('build_drugs: the weekly history, the join\'s own reasons, the make
     ['Metformin HCl|Metformin HCl', 23000000, 190000000, 1, {}],
     ['Humulin R|Insulin Regular, Human', 207421, 50000000, 1, {}],
   ]);
+});
+
+pipelineTest('build_drugs: part_d_totals holds the exact FDA prescription names, as filed, with five years at most (decision 92)', () => {
+  const t = o.built_totals;
+  // partd.csv's Overall rows: Eliquis is FDA's ELIQUIS; Metformin HCl is not FDA's 'Metformin
+  // Hydrochloride' letter for letter; Humulin R is an OTC record. Only Eliquis has a total.
+  assert.deepEqual(t.keys, ['Eliquis']);
+  assert.deepEqual(t.eliquis, { spending: 21000000000, claims: 23500000, beneficiaries: 4200000, per_claim: 893.6, per_beneficiary: 5000 });
+  assert.deepEqual(t.eliquis_per, { spending: null, claims: 'claim', beneficiaries: 'beneficiary', per_claim: 'claim', per_beneficiary: 'beneficiary' });
+  assert.deepEqual(t.eliquis_years, [[2023, 18273451967, 21195452, 3927848], [2024, 21000000000, 23500000, 4200000]], 'every data year in the file, oldest first');
+  assert.equal(t.eliquis_record.state, 'filed');
+  assert.equal(t.eliquis_record.period, '2024-01-01/2024-12-31');
+  assert.match(t.eliquis_record.reason, /Tot_Spndng_2024/);
+  assert.deepEqual(t.columns, ['data year', 'Tot_Spndng', 'Tot_Clms', 'Tot_Benes']);
+  assert.deepEqual(t.count, { names: 1 });
+});
+
+pipelineTest('build_drugs: a name with two Overall rows, a row CMS starred, or no filed spending has no total; the outlier flag is kept as filed (decision 99)', () => {
+  const r = o.totals_rules;
+  // CMS writes 'Fixta  Pen' with two spaces; FDA writes one. The key stays CMS's.
+  assert.deepEqual(r.keys, { 'Fixta  Pen': true, Fixtory: false, Fixtra: null }, 'true and false as CMS flagged them, null where it filed no flag');
+  assert.deepEqual(r.count, { names: 3, several_rows: 1, starred_row: 2, no_spending: 1 });
+});
+
+pipelineTest('build_drugs: the cut-name join refuses two rows, another release form, another substance or salt, a generic row for a brand, and an OTC brand (decisions 91 and 99)', () => {
+  const j = o.cut_join;
+  const refused = (code, about = null) => ({ to: null, basis: '', how: '', code, about });
+  assert.deepEqual(j.generic, { to: 'Triamterene-Hydrochlorothiazid', basis: 'generic', how: 'cut_name', code: '', about: null });
+  assert.equal(j.starred.to, 'Fixturol Complete Multi-Action*', "31 characters ending in CMS's * is a cut name too");
+  assert.deepEqual(j.two, refused('ambiguous_cut_name'));
+  assert.deepEqual(j.extended_release, refused('no_generic_name'), 'the cut row is not extended-release');
+  assert.deepEqual(j.other_substance, refused('generic_name_disagrees', 'Triamterene-Hydrochlorothiazid'));
+  assert.equal(j.same_salt.to, 'Fixtamol Maleate-Dorzolamide H');
+  assert.deepEqual(j.other_salt, refused('no_generic_name'), 'FDA states another salt');
+  assert.deepEqual(j.trade_row, refused('no_generic_name'), "a trade name's row whose generic name is cut");
+  assert.deepEqual(j.brand, { to: 'Fixturol Complete Multi-Action', basis: 'brand', how: 'cut_name', code: '', about: null });
+  assert.deepEqual(j.brand_generic_row, refused('no_brand_name'));
+  assert.deepEqual(j.brand_otc, refused('otc_no_exact_name'));
+});
+
+pipelineTest('build_drugs: a name CMS cut at 30 characters is the full name with its last word shortened, word for word (decision 91)', () => {
+  const c = o.cut;
+  assert.deepEqual(c.names, [
+    [['brand', 'Triamterene-Hydrochlorothiazid'], ['generic', 'Triamterene/Hydrochlorothiazid']],
+    [],
+    [['brand', 'Amoxicillin-Clavulanate Potas*']],
+    [],
+  ], '30 characters, or 31 ending in *; a shorter name is whole');
+  assert.deepEqual(c.prefix, [true, true, false, false, false, false, false], 'a whole word left out, another word, another substance count, or no name at all is not a cut');
+  assert.deepEqual(c.nadac_words, ['TRIAMTERENE-HYDROCHLOROTHIAZIDE', 'BUTALBITAL-ACETAMINOPHEN-CAFFEINE', 'AMOXICILLIN-CLAV']);
 });
 
 pipelineTest('build_drugs stops, and writes nothing, when the manifest, the quarters, the hashes or the reject share are wrong', () => {
@@ -322,12 +373,15 @@ pipelineTest('fetch_all: the summary names what was not refreshed; only --requir
   assert.match(o.fetch_all_failed.out, /FAILED \(exit 4\)/);
   assert.equal(o.fetch_all_offline.code, 0);
   assert.deepEqual(o.fetch_all_offline.flags, ['--offline']);
-  // Six fetchers, in the refresh order: the four of /3, then negotiated prices and the state fee table.
+  // Seven fetchers, in the refresh order: the four of /3, then negotiated prices, the state fee
+  // table and, since N4 (decision 94), State Drug Utilization Data with the rebate program's units.
   assert.deepEqual(
     [...o.fetch_all_plain.out.matchAll(/^=== (\S+)$/gm)].map((m) => m[1]),
-    ['fetch_nadac.py', 'fetch_fda_ndc.py', 'fetch_partd.py', 'fetch_asp.py', 'fetch_mfp.py', 'fetch_medicaid_fees.py', 'summary'],
+    // N5 (decision 95): fetch_nadac_year.py reads Part D's data year, so it runs after fetch_partd.py.
+    ['fetch_nadac.py', 'fetch_fda_ndc.py', 'fetch_partd.py', 'fetch_nadac_year.py', 'fetch_asp.py', 'fetch_mfp.py', 'fetch_medicaid_fees.py', 'fetch_sdud.py', 'summary'],
   );
   assert.match(o.fetch_all_plain.out, /fetch_medicaid_fees\.py\s+ok/);
+  assert.match(o.fetch_all_plain.out, /fetch_sdud\.py\s+ok/);
 });
 
 // ---------------------------------------------------------------- Medicare negotiated prices (F3)
@@ -727,4 +781,231 @@ pipelineTest('reverify_spotchecks: a disagreement or an unreadable API writes no
     assert.equal(o[name].written, false, name);
     assert.match(o[name].err, /nothing was written/, name);
   }
+});
+
+// ---------------------------------------------------------------- State Drug Utilization Data (N4, decision 94)
+
+const SDUD_QUARTERS = ['2025Q3', '2025Q4', '2026Q1', '2026Q2'];
+
+pipelineTest('fetch_sdud: the newest four quarters of national rows, found through the metastore, one file with one header; the rebate program units beside it', () => {
+  const r = o.sdud_ok;
+  assert.equal(r.code, 0, r.err);
+  // 2026 Q3 and Q4 have no rows yet, so the window ends at 2026 Q2 and reaches back into 2025's dataset.
+  assert.deepEqual(r.sdud.quarters, SDUD_QUARTERS);
+  assert.equal(r.sdud.file, 'sdud-national-2025q3-2026q2.csv');
+  assert.equal(r.sdud.period, '2025-07-01/2026-06-30');
+  assert.equal(r.sdud.as_of_date, '2026-11-24', 'the newest modified date of the datasets used');
+  assert.equal(r.sdud.landing_url, 'https://data.medicaid.gov/dataset/sdud26', 'the newest dataset, never the look-alike title');
+  assert.deepEqual(r.sdud.datasets.map((d) => d.id), ['sdud25', 'sdud26']);
+  assert.deepEqual(o.sdud_file, { header: true, rows: 9, first_quarter: ['2025', '3'], last_quarter: ['2026', '2'] });
+  assert.equal(r.mdrp.file, 'mdrp-unit-types-2025q1-2026q3.csv', 'from the oldest SDUD year, to the newest quarter the distribution names');
+  assert.equal(r.mdrp.newest_quarter, '2026Q3');
+  assert.equal(r.mdrp.dataset_id, 'mdrp1', 'the dataset titled exactly, not its archive');
+  assert.equal(r.mdrp.period, null);
+  assert.equal(r.downloads, 5, 'four quarters and the unit types');
+  assert.deepEqual(r.files, ['mdrp-unit-types-2025q1-2026q3.csv', 'sdud-national-2025q3-2026q2.csv']);
+});
+
+pipelineTest('fetch_sdud: unchanged datasets are not downloaded again; a new modified date or a new quarter is', () => {
+  assert.equal(o.sdud_unchanged.code, 0);
+  assert.equal(o.sdud_unchanged.downloads, 0);
+  assert.match(o.sdud_unchanged.out, /unchanged/);
+  assert.equal(o.sdud_modified.code, 0);
+  assert.equal(o.sdud_modified.downloads, 4, 'the four quarters again; the unit types are unchanged');
+  assert.equal(o.sdud_modified.sdud.as_of_date, '2026-12-01');
+  assert.equal(o.sdud_offline.code, 0);
+  assert.equal(o.sdud_offline.downloads, 4, 'offline asks nothing');
+  assert.match(o.sdud_offline.out, /offline; using cached copy/);
+  assert.equal(o.sdud_next.code, 0);
+  assert.deepEqual(o.sdud_next.sdud.quarters, ['2025Q4', '2026Q1', '2026Q2', '2026Q3']);
+  assert.equal(o.sdud_next.sdud.file, 'sdud-national-2025q4-2026q3.csv');
+  assert.equal(o.sdud_next.sdud.period, '2025-10-01/2026-09-30');
+});
+
+pipelineTest('fetch_sdud: a gap, a short download, another state, unreadable numbers or amounts and a suppressed row with numbers are refused, and nothing is kept', () => {
+  const cases = {
+    gap: /2026 Q1 has no national rows, but a later quarter has/,
+    short: /1 rows downloaded, the datastore counted 2/,
+    state: /a row for State 'CA'/,
+    numbers: /units '12\.5x'/,
+    suppressed_numbers: /00378718505 is suppressed but has numbers/,
+    amount: /00003089421: Total Amount Reimbursed '32,000\.00'/,
+  };
+  for (const [k, re] of Object.entries(cases)) {
+    const r = o[`sdud_refused_${k}`];
+    assert.equal(r.code, 4, k);
+    assert.match(r.err, re, k);
+    assert.deepEqual(r.files, [], `${k}: nothing kept`);
+    assert.equal(r.sdud.file, null, `${k}: no manifest entry`);
+  }
+  // Four quarters found, with a year missing between two datasets.
+  assert.match(o.sdud_year_gap, /not in a row: \[\(2024, 3\), \(2024, 4\), \(2026, 1\), \(2026, 2\)\]/);
+});
+
+pipelineTest('cachelib.ensure_assembled: a file its own check refuses is not kept and gets no manifest entry', () => {
+  assert.match(o.assembled_refused.why, /not what it should be\. The new file was not kept; the cached copy and the manifest are as they were\./);
+  assert.deepEqual([o.assembled_refused.files, o.assembled_refused.entry], [[], false]);
+  assert.deepEqual(o.assembled_kept, { why: null, files: ['assembled.csv'] }, 'the same file, its check passed');
+});
+
+pipelineTest('fetch_sdud: the rebate program file must be one dataset, read cleanly, covering every quarter the utilization file uses', () => {
+  assert.equal(o.sdud_refused_two_mdrp.code, 4);
+  assert.match(o.sdud_refused_two_mdrp.err, /expected one 'Drug Products in the Medicaid Drug Rebate Program' dataset, found 2/);
+  assert.equal(o.sdud_refused_mdrp_unit.code, 4);
+  assert.match(o.sdud_refused_mdrp_unit.err, /an unexpected row \['00409000925', '2025', '1', 'each'\]/);
+  assert.equal(o.sdud_refused_mdrp_unit.mdrp.file, null);
+  assert.equal(o.sdud_refused_mdrp_missing_quarter.code, 4);
+  assert.match(o.sdud_refused_mdrp_missing_quarter.err, /no unit types for 2025Q3/);
+});
+
+pipelineTest('fetch_sdud --require-online: a fallback to the cache says NOT REFRESHED for both files, and fails only when required', () => {
+  assert.deepEqual([o.sdud_required.online, o.sdud_required.plain, o.sdud_required.code], [0, 0, 5]);
+  assert.match(o.sdud_required.err, /NOT REFRESHED: mdrp, sdud/);
+});
+
+pipelineTest('build_drugs: medicaid_use sums each NDC\'s national units, prescriptions and amount reimbursed over the four quarters, as filed records with the rebate program unit types', () => {
+  const b = o.built_sdud;
+  const u = b.eliquis.units;
+  // 6000 + 24000.5 + 3000 + 1500.25 units and 100 + 400 + 50 + 25 prescriptions; 2025 Q4 was suppressed.
+  assert.equal(u.value, 34500.75);
+  assert.deepEqual([u.kind, u.state, u.per, u.period, u.effective_date, u.source_file, u.as_of_date], ['quantity', 'filed', 'TAB', '2025-07-01/2026-06-30', '2025-07-01', 'sdud-national-2025q3-2026q2.csv', '2026-11-24']);
+  assert.equal(b.eliquis.prescriptions.value, 575);
+  assert.deepEqual([b.eliquis.prescriptions.kind, b.eliquis.prescriptions.per], ['count', 'prescription']);
+  assert.deepEqual(b.eliquis.unit_types, ['TAB']);
+  assert.equal(b.eliquis.suppressed_rows, 1);
+  // Decision 94: the total amount reimbursed, $32,000 + $128,000 + $16,000 + $8,000, for the fill
+  // rule's check of Medicaid's units against NADAC's dollars.
+  const paid = b.eliquis.reimbursed;
+  assert.deepEqual([paid.value, paid.kind, paid.state, paid.per, paid.period, paid.effective_date], [184000, 'usd', 'filed', undefined, '2025-07-01/2026-06-30', '2025-07-01']);
+  assert.equal(b.ondansetron.reimbursed.value, 30);
+  // Its unit type in the period only: the EA of 2025 Q1 is before it.
+  assert.deepEqual([b.ondansetron.units.value, b.ondansetron.units.per, b.ondansetron.prescriptions.value, b.ondansetron.unit_types], [40, 'ML', 20, ['ML']]);
+  // Every row suppressed: no numbers at all, never a zero.
+  assert.deepEqual(b.metformin, { unit_types: ['TAB'], suppressed_rows: 2 });
+  // Fee-for-service's own units and prescriptions (Utilization Type FFSU), the rest being managed care's.
+  assert.deepEqual(b.eliquis.fee_for_service, [6000, 100]);
+  assert.deepEqual(b.ondansetron.fee_for_service, [40, 20]);
+  assert.equal('fee_for_service' in b.metformin, false, 'every row suppressed: no split to give');
+  assert.equal(b.not_in_file, false);
+  assert.deepEqual(b.counts, { rows: 3, rows_with_prescriptions: 2, rows_all_suppressed: 1, rows_by_unit_types: { 1: 3 }, file_rows: 9, file_suppressed_rows: 3, file_ndcs: 4, file_ndcs_not_in_nadac: 1 });
+  assert.deepEqual(b.sdud, { name: 'CMS State Drug Utilization Data', source_file: 'sdud-national-2025q3-2026q2.csv', period: '2025-07-01/2026-06-30', as_of_date: '2026-11-24', quarters: SDUD_QUARTERS });
+  assert.deepEqual(b.mdrp, { name: 'CMS Medicaid Drug Rebate Program product data', source_file: 'mdrp-unit-types-2025q1-2026q3.csv', period: null, newest_quarter: '2026Q3', dataset_id: 'mdrp1' });
+});
+
+pipelineTest('build_drugs: a State Drug Utilization Data file that is not four quarters of national rows stops the build', () => {
+  assert.equal(o.build_sdud_three_quarters.code, 1);
+  assert.match(o.build_sdud_three_quarters.err, /names 3 quarters, not 4/);
+  assert.equal(o.build_sdud_other_state.code, 1);
+  assert.match(o.build_sdud_other_state.err, /a row outside the national rows/);
+});
+
+// ---------------------------------------------------------------- N5 (decision 95): price over time
+
+pipelineTest("fetch_nadac_year: NADAC's own file of Part D's data year, with its mid-year weekly file; a new Part D year takes the new year's file", () => {
+  const ok = o.nadac_year_ok;
+  assert.equal(ok.code, 0, ok.err);
+  assert.deepEqual(ok.entry, {
+    file: 'nadac-fixture-d2024.csv',
+    year: 2024,
+    dataset_id: 'd2024',
+    as_of_date: '2024-12-25',
+    weeks_in_file: 3,
+    mid_year_week: '2024-07-03',
+    title: "NADAC (National Average Drug Acquisition Cost) 2024 (the year of Part D's data)",
+  });
+  assert.match(ok.out, /mid-year file {3}2024-07-03 {2}\(the first weekly file on or after 2024-07-01\)/);
+  // The year rollover: Part D's data year 2025 takes NADAC's 2025 file, not 2024's or the newest.
+  const next = o.nadac_year_rollover;
+  assert.equal(next.code, 0, next.err);
+  assert.equal(next.entry.year, 2025);
+  assert.equal(next.entry.dataset_id, 'd2025');
+  assert.equal(next.entry.mid_year_week, '2025-07-03');
+  assert.equal(o.nadac_year_mid_week, '2024-07-03');
+  // The manifest's own mid-year week is wrong and nothing else is: put right, with nothing downloaded.
+  assert.deepEqual(o.nadac_year_mid_week_repaired, { code: 0, downloads: 0, mid_year_week: '2024-07-03' });
+});
+
+pipelineTest('fetch_nadac_year: no Part D year, no dataset for it, a week of another year or no week after 1 July is refused, and nothing is kept', () => {
+  assert.equal(o.nadac_year_no_partd.code, 4);
+  assert.match(o.nadac_year_no_partd.err, /no Part D data year; run tools\/fetch_partd\.py first/);
+  assert.equal(o.nadac_year_missing_year.code, 4);
+  assert.match(o.nadac_year_missing_year.err, /no NADAC dataset for 2022 found; the years found are \[2023, 2024, 2025, 2026\]/);
+  assert.equal(o.nadac_year_other_year.code, 4);
+  assert.match(o.nadac_year_other_year.err, /weekly files from 2024-01-03 to 2025-01-01, expected 2024 only/);
+  assert.equal(o.nadac_year_no_july.code, 4);
+  assert.match(o.nadac_year_no_july.err, /no weekly file on or after 2024-07-01/);
+  for (const k of ['nadac_year_no_partd', 'nadac_year_missing_year', 'nadac_year_other_year', 'nadac_year_no_july']) assert.equal(o[k].entry.file, null, `${k}: nothing in the manifest`);
+});
+
+pipelineTest("build_drugs: nadac_same_year is each row's own filed NADAC in the mid-year weekly file of Part D's year, in today's unit; the stand-in measure is worked out from the file", () => {
+  const y = o.built_same_year;
+  // nadac_2024.csv: ELIQUIS at 4.80000, 5.10000 (effective 06/19/2024) and 5.10000 in the files of
+  // 01/03, 07/03 and 12/25/2024.
+  assert.deepEqual(y.eliquis, {
+    value: 5.1,
+    kind: 'usd',
+    state: 'filed',
+    reason: "Read from NADAC's 2024 file: this NDC's NADAC in its weekly file of 2024-07-03, dollars per EA.",
+    source_name: 'CMS NADAC',
+    source_url: 'https://data.medicaid.gov/dataset/d2024',
+    source_file: 'nadac-fixture-12-25-2024.csv',
+    effective_date: '2024-06-19',
+    retrieved_date: '2026-10-17',
+    as_of_date: '2024-07-03',
+    per: 'EA',
+  });
+  assert.deepEqual(y.humulin, { value: 4.4, per: 'ML', effective_date: '2024-06-19', as_of_date: '2024-07-03', state: 'filed', source_file: 'nadac-fixture-12-25-2024.csv' });
+  assert.equal(y.ondansetron_other_unit, false, 'priced per EA in 2024 and per ML today: no same-year figure');
+  assert.equal(y.not_in_file, false);
+  assert.deepEqual(y.counts, { rows: 3, rows_other_unit: 1 });
+  // |mid − mean| ÷ mean over the three NDCs in every weekly file: ELIQUIS |5.1 − 5.0| ÷ 5.0 = 2%,
+  // METFORMIN |0.018 − 0.018| = 0%, HUMULIN |4.4 − 4.1333| ÷ 4.1333 = 6.45%: median 2, nearest-rank
+  // 90th percentile 6.5.
+  assert.deepEqual(y.source, {
+    name: 'CMS NADAC',
+    source_file: 'nadac-fixture-12-25-2024.csv',
+    data_year: 2024,
+    weeks_in_file: 3,
+    first_week: '2024-01-03',
+    last_week: '2024-12-25',
+    mid_year_week: '2024-07-03',
+    ndcs_in_mid_year_week: 4,
+    stand_in: { ndcs: 3, median_pct: 2, p90_pct: 6.5 },
+    as_of_date: '2024-12-25',
+  });
+  // Every weekly file of the current year as runs [first week, last week, value, effective date].
+  assert.deepEqual(y.weekly, [[0, 0, 5, '2026-09-16'], [1, 1, 5.52114, '2026-09-23']]);
+  assert.deepEqual(y.weekly_columns, ['first week index', 'last week index', 'NADAC per unit', 'effective date']);
+});
+
+pipelineTest("build_drugs: a same-year file of another year than Part D's, or another mid-year week than the manifest's, stops the build (the year rollover)", () => {
+  const a = o.build_same_year_other_year;
+  assert.equal(a.code, 1);
+  assert.equal(a.wrote, false);
+  assert.match(a.err, /weekly files from 2025-01-03 to 2025-12-25, not all of 2024, Part D's data year\. Re-run tools\/fetch_nadac_year\.py\./);
+  const b = o.build_same_year_mid_week;
+  assert.equal(b.code, 1);
+  assert.equal(b.wrote, false);
+  assert.match(b.err, /the mid-year NADAC file of 2024 is 2024-07-03; the file's is 2024-07-10/);
+});
+
+pipelineTest("reverify_spotchecks: a same-year entry is read from NADAC's dataset of Part D's year at its mid-year week; data without that source leaves it to a person (decision 95)", () => {
+  assert.equal(o.reverify_same_year_source_of, 'nadac_same_year');
+  const r = o.reverify_same_year;
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.written, true);
+  const e = r.checks.sy;
+  assert.equal(e.value, 5.1);
+  assert.equal(e.source_file, 'nadac-national-average-drug-acquisition-cost-12-31-2025.csv');
+  assert.equal(e.verified_on, '2026-11-06');
+  assert.match(e.verified_via, /datastore\/query\/d2025\/0\?conditions\[0\]\[property\]=ndc&conditions\[0\]\[value\]=00003089421&conditions\[1\]\[property\]=as_of_date&conditions\[1\]\[value\]=2025-07-02/);
+  assert.match(e.note, /As of Date 2025-07-02, the mid-year week of nadac-national-average-drug-acquisition-cost-12-31-2025\.csv/);
+  assert.ok(r.asked.every((u) => !u.includes('fbb83258')), 'never the current NADAC dataset');
+  const d = o.reverify_same_year_disagrees;
+  assert.equal(d.code, 1);
+  assert.equal(d.written, false);
+  const n = o.reverify_same_year_no_source;
+  assert.equal(n.code, 0, n.err);
+  assert.equal(n.written, false);
+  assert.match(n.out, /No API, for a person \(docs\/HAND-CHECK\.md\): 1\n {2}sy/);
 });

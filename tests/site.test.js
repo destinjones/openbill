@@ -11,22 +11,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, appBuildId, ROOT, MARKER } from '../tools/site.mjs';
+import { buildSite, readData, slugCollisions, missingAnchors, parseArgs, prepareOut, siteDates, gitLastmod, appBuildId, webManifest, ROOT, MARKER } from '../tools/site.mjs';
 import { SITE_CSP, PAGES_REWRITTEN, SHOWCASE, METHODOLOGY_ANCHORS, SITEMAP_CLASS_MIN, TITLE_TARGET, TITLE_GENERIC_MAX, META_MAX, OG_IMAGE_TYPE, NDC_OPEN_LIMIT, sitemapXml, letterOf, renderOgHtml, renderDrugPage, ogImagePath, linkedAnchors, provTexts, appHash, addHash } from '../src/build/drugpage.js';
 import { pageShingles, measure, summarize } from '../src/build/uniqueness.js';
 import { siteSlugs, slugify } from '../src/core/slug.js';
 import { linkRows } from '../src/core/pack.js';
 import { groupProducts } from '../src/core/search.js';
-import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, paidLadder } from '../src/core/rules.js';
+import { summarizeProduct, defaultQuantity, partDNameContext, formatSpreadMultiple, paidLadder, productWeeklyMove, SINCE_JANUARY_FACTOR } from '../src/core/rules.js';
 import { HONESTY, EXTREME_HEADLINE, NOT_YOUR_PRICE, say, strongParts } from '../src/core/words.js';
 import { citeNumber } from '../src/core/cite.js';
 import { listView } from '../src/core/list.js';
 import { parseHash } from '../src/core/hash.js';
 import { formatMoney, formatUnitPrice } from '../src/core/money.js';
-import { siblings, classStanding, SIBLING_LIMIT, genericOption } from '../src/core/related.js';
+import { siblings, classStanding, SIBLING_LIMIT, genericOption, cmpNatural } from '../src/core/related.js';
 import { esc } from '../src/core/esc.js';
-import { SITE_URL } from '../src/core/config.js';
+import { SITE_URL, OFFLINE_WORKER, MANIFEST_FILE, FAVICON } from '../src/core/config.js';
 import { isInsulin, insulinView, INSULIN_LINE } from '../src/core/help.js';
+import { ldProblems } from './schemaorg.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, 'fixtures', 'drugs.v3.sample.json');
@@ -39,8 +40,10 @@ const products = groupProducts(rows);
 const context = partDNameContext(rows);
 const summaries = new Map();
 function sum(p) {
-  // The options drugFacts() (src/build/drugpage.js) gives it: the fee table for F4 (mcd-25), and the sources.
-  if (!summaries.has(p.name)) summaries.set(p.name, summarizeProduct(p.rows, defaultQuantity(p).qty, { partDContext: context, fees: doc.medicaid_dispensing_fees, sources: doc.sources }));
+  // The options drugFacts() (src/build/drugpage.js) gives it: the fee table for F4 (mcd-25), and the
+  // sources; and a static page keeps its start, never Medicaid's average fill, which it shows as a
+  // second total (decision 94), so fill: false and fillStart: false.
+  if (!summaries.has(p.name)) summaries.set(p.name, summarizeProduct(p.rows, defaultQuantity(p, { fill: false }).qty, { partDContext: context, fees: doc.medicaid_dispensing_fees, sources: doc.sources, fillStart: false }));
   return summaries.get(p.name);
 }
 
@@ -122,6 +125,8 @@ const PINNED = {
   'ALL DAY RELIEF 220 MG CAPLET': 'SEO-7: the NADAC name lacks the generic name',
   'PNV-SELECT TABLET': 'SEO-7: a twenty-ingredient generic name stays out of the title',
   'MOUNJARO 5 MG/0.5 ML PEN': 'decision 79: a GIP agonist is not an insulin and has no insulin line',
+  // Decision 95: the price moved too much to compare, the same-year check about 0.99 times, a since-January line.
+  'TRESIBA FLEXTOUCH 100 UNIT/ML': 'decision 95: Not compared for time, the same-year check, since January',
   // Decision 84: the generic row's class B, and a class C page whose sibling FDA's names match is
   // not named. ABILIFY and GRALISE above hold class A, ELIQUIS and BASAGLAR class C.
   'ADVAIR 250-50 DISKUS': 'decision 84: class B, CMS’s figure for a generic with no link',
@@ -134,11 +139,26 @@ for (const [, list] of collisions) for (const n of list) add(n, 'shares a slug w
 // A product already in the sample covers a form when it has it (ELIQUIS 5 MG TABLET a negotiated
 // price, AVONEX a placeholder start); otherwise the first product not picked yet joins.
 const byName = new Map(products.map((p) => [p.name, p]));
+// NADAC's yearly file starts again in January with one week, so a price that has moved since January,
+// or too much to compare, may not be in the data for months. Those forms are needed on a real page only
+// once the file holds 30 weeks; tests/time.test.js and tests/rules.test.js cover them on fixtures (decision 99).
+const FULL_ENOUGH = doc.sources.nadac.history.weeks.length >= 30;
+const NEEDS_WEEKS = new Set();
+const needsWeeks = (why) => {
+  NEEDS_WEEKS.add(why);
+  return why;
+};
 const FORMS = [
   ['one Part D average across the name, not compared (FX-05)', (p, s) => s.compare.form === 'name_wide'],
-  ['the NADAC price moved too much to compare (FX-04)', (p, s) => s.compare.form === 'time_gap'],
+  [needsWeeks('the NADAC price moved too much to compare (FX-04)'), (p, s) => s.compare.form === 'time_gap'],
   ['a Medicare negotiated price, not compared', (p, s) => s.compare.form === 'mfp'],
   ['a placeholder start: not compared, F4 held (FX-01)', (p, s) => s.compare.form === 'placeholder' && s.medicaid_fee.held],
+  // Decision 95: price over time.
+  ['the same-year check (decision 95)', (p, s) => !miss(s.same_year)],
+  ['the same-year check, "We don\'t know yet" (decision 95)', (p, s) => Boolean(s.same_year) && miss(s.same_year)],
+  ['the same-year check leads the comparison (decision 95)', (p, s) => Boolean(s.compare.lead)],
+  [needsWeeks('a since-January line (decision 95)'), (p, s) => Boolean(s.since_january)],
+  [needsWeeks('every week of the year, drawn and listed (decision 95)'), (p) => productWeeklyMove(p.rows, doc.sources.nadac.history.weeks.length) >= SINCE_JANUARY_FACTOR],
 ];
 for (const [why, pred] of FORMS) {
   let found = [...sample.keys()].find((name) => pred(byName.get(name), sum(byName.get(name))));
@@ -147,7 +167,7 @@ for (const [why, pred] of FORMS) {
     if (p) found = p.name;
   }
   if (found) add(found, why);
-  else uncovered.push(why);
+  else if (FULL_ENOUGH || !NEEDS_WEEKS.has(why)) uncovered.push(why);
 }
 
 let tmp;
@@ -258,7 +278,7 @@ const knownClassSlugs = () => new Set(site.model.classSlugs.values());
 
 /** A link resolves to a file in the built site, or is a well-formed link to a page of the full site. */
 function checkLink(fromRel, href) {
-  if (href === 'data:,') return; // <link rel="icon" href="data:,">: no favicon request
+  if (href === FAVICON) return; // <link rel="icon">: the site's icon, inline (SITE-03, decision 97)
   // The help page's phone numbers (decision 79): a US number or the 711 relay, nothing else.
   if (href.startsWith('tel:')) {
     assert.equal(fromRel, 'help/index.html', `${fromRel}: a phone link off the help page`);
@@ -284,10 +304,26 @@ function checkLink(fromRel, href) {
 
 // ---------------------------------------------------------------- tests
 
+// J21 (decision 90): the page's offline helper and its manifest, at the site's root, where the page
+// asks for them; the app itself is still the built page, byte for byte.
+test('the site has sw.js and manifest.webmanifest at its root, and the app byte for byte', () => {
+  const at = (rel) => fs.readFileSync(path.join(site.out, rel));
+  assert.ok(at(OFFLINE_WORKER).equals(fs.readFileSync(path.join(ROOT, 'src/site/sw.js'))), 'sw.js is src/site/sw.js');
+  assert.equal(at(MANIFEST_FILE).toString('utf8'), webManifest());
+  const app = fs.readFileSync(path.join(ROOT, 'openbill.html'));
+  for (const rel of ['index.html', 'openbill.html']) assert.ok(at(rel).equals(app), `${rel} is openbill.html`);
+  // The page names the worker and the manifest by the same names, and its CSP allows them from the site only.
+  const html = app.toString('utf8');
+  assert.match(html, /worker-src &#39;self&#39;; manifest-src &#39;self&#39;/);
+  assert.ok(html.includes(`'${OFFLINE_WORKER}'`) || html.includes(`"${OFFLINE_WORKER}"`), 'the page names sw.js');
+  assert.ok(html.includes(`'${MANIFEST_FILE}'`) || html.includes(`"${MANIFEST_FILE}"`), 'the page names the manifest');
+});
+
 test('the sample covers every case', () => {
   assert.deepEqual(uncovered, [], `no product in data/drugs.json for: ${uncovered.join(', ')}`);
-  // 62 since decision 84 pinned two pages for the generic row (60 before).
-  assert.ok(sample.size >= 35 && sample.size <= 62, `sample has ${sample.size} products`);
+  // 62 since decision 84 pinned two pages for the generic row (60 before); 64 since decision 95
+  // pinned TRESIBA FLEXTOUCH 100 UNIT/ML and its forms may add one.
+  assert.ok(sample.size >= 35 && sample.size <= 64, `sample has ${sample.size} products`);
   assert.equal(site.pages.drug, sample.size);
 });
 
@@ -408,7 +444,10 @@ test('every figure: the number core computes, its state chip, and a source line 
     // How the two compare (s.compare): a multiple only on the plain and extreme forms, always
     // estimated, heard as words; every other form says "Not compared" and why, with no multiple.
     const c = s.compare;
-    const sp = figureSection(html, 'spread');
+    // The same-year check sits inside this section with its own chip and source line (decision 95);
+    // it is checked on its own below, so the comparison's own value is read without it.
+    const spAll = figureSection(html, 'spread');
+    const sp = spAll.replace(/<div class="same-year"[\s\S]*?<\/div>\n/, '');
     assert.ok(sp.includes(`<h2 id="fig-sp" class="fig-label">${esc(say('static.h2.compare'))}</h2>`), `${rel}: the comparison's label`);
     assert.equal(figure(html, 'spread'), c.hero, `${rel}: the comparison's value`);
     if (c.shown) {
@@ -430,6 +469,7 @@ test('every figure: the number core computes, its state chip, and a source line 
       assert.ok(c.lines.length >= 1, `${rel}: it says why it is not compared`);
     }
     if (c.form === 'extreme') assert.equal(c.headline, EXTREME_HEADLINE, `${rel}: the extreme-gap headline`);
+    if (!c.headline && c.lead) assert.ok(sp.includes(`<p class="spread-sentence spread-headline" data-line="${c.lead.key}">${esc(c.lead.text)}</p>`), `${rel}: the same-year lead`);
     if (c.headline) assert.ok(sp.includes(`<p class="spread-sentence spread-headline">${esc(c.headline)}</p>`), `${rel}: the headline`);
     // Every line is core's, with its key, in core's order.
     let at = -1;
@@ -613,17 +653,19 @@ test('every drug page: "Use this number" is core’s citeNumber() as plain text 
 
 // N3 (decision 88): a plain 44px "Add to my list" link to the app with #add=<name>&qty=<n>, and the
 // page on paper: a one-medicine sheet outside <main>, the row the list prints, with the two blank
-// columns. The page runs no script for either.
+// columns. The page runs no script for either. Decision 90: an amount on a list is the reader's,
+// so a stand-in start goes with no amount (#add=<name>), and the sheet calls it a stand-in.
 test('every drug page: "Add to my list" links to the app with the page’s drug and amount, and prints a sheet with blank columns', () => {
   let medicare = 0;
+  let standins = 0;
   const cols = ['Medicine', 'Amount', 'Average invoice price (NADAC)', 'Medicare figure', 'Cash price they quote', "My plan's copay"];
   for (const [name, { rel, html }] of pages) {
     const f = site.model.facts.get(name);
-    const href = `../../${addHash(name, f.qty)}`;
+    const href = `../../${addHash(name, f.placeholder ? null : f.qty)}`;
     assert.ok(html.includes(`<p class="card-cta card-add"><a href="${esc(href)}" class="button">${esc(say('list.add'))}</a></p>`), `${rel}: the link`);
-    // The app reads it as this drug at this amount.
+    // The app reads it as this drug at this amount, or, for a stand-in, at its card's start.
     const h = parseHash(href.slice('../../'.length));
-    assert.deepEqual({ ...h }, { kind: 'add', add: name, qty: String(f.qty) }, rel);
+    assert.deepEqual({ ...h }, { kind: 'add', add: name, qty: f.placeholder ? null : String(f.qty) }, rel);
     const end = html.indexOf('</main>');
     const at = html.indexOf('<div class="print-sheet">');
     assert.ok(end > 0 && at > end && at < html.indexOf('<footer class="site-footer">'), `${rel}: the sheet, after <main>`);
@@ -631,8 +673,13 @@ test('every drug page: "Add to my list" links to the app with the page’s drug 
     assert.doesNotMatch(sheet, /<script|<form|<input|\son[a-z]+\s*=/i, rel);
     assert.deepEqual([...sheet.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((m) => m[1]), cols.map((c) => esc(c)), `${rel}: the columns`);
     assert.equal((sheet.match(/<td class="list-blank"><\/td>/g) || []).length, 2, `${rel}: two blank columns`);
-    const v = listView([{ name, qty: String(f.qty) }], { find: () => f.product, summarize: () => f.s, asOf: doc.sources.nadac.as_of_date, buildId: site.model.buildId });
+    const v = listView([{ name, qty: f.placeholder ? null : String(f.qty) }], { find: () => f.product, summarize: () => f.s, asOf: doc.sources.nadac.as_of_date, buildId: site.model.buildId });
     const r = v.rows[0];
+    assert.equal(Boolean(r.standin), Boolean(f.placeholder && r.nadac.total), `${rel}: a stand-in amount is said to be one`);
+    if (r.standin) {
+      standins += 1;
+      assert.ok(sheet.includes(esc(say('list.qty.standin'))), `${rel}: the sheet says the amount is a stand-in`);
+    }
     assert.ok(sheet.includes(`<th scope="row">${esc(name)}</th>`), rel);
     assert.ok(sheet.includes(`<span class="mono">${esc(r.nadac.text)}</span> <span class="chip chip-${r.nadac.state}">`), `${rel}: the average invoice price`);
     assert.ok(sheet.includes(esc(r.medicare.label)) && sheet.includes(esc(r.medicare.text)), `${rel}: Medicare's figure`);
@@ -643,6 +690,7 @@ test('every drug page: "Add to my list" links to the app with the page’s drug 
     assert.deepEqual(bannedIn(textOf(sheet)), [], rel);
   }
   assert.ok(medicare > 0, `${medicare} sheets with a Medicare figure`);
+  assert.ok(standins > 0, `${standins} sheets at a stand-in amount`);
   // On paper only: hidden on screen, shown in print in place of the page's prose.
   const css = fs.readFileSync(path.join(site.out, 'assets', 'site.css'), 'utf8');
   assert.match(css, /\.print-sheet \{\s*display: none;/);
@@ -650,6 +698,8 @@ test('every drug page: "Add to my list" links to the app with the page’s drug 
   assert.match(print, /\.print-sheet \{\s*display: block;/);
   assert.match(print, /main > :not\(\.page-title\)/);
   assert.match(print, /@page list-sheet \{\s*size: letter;/);
+  // FX-17 (decision 97): on paper, every static page leaves off the links that only move around the site.
+  assert.match(print, /^\s*\.skip,\s*\.crumbs,\s*\.letters,\s*\.jump,\s*\.footer-links \{\s*display: none;/m);
 });
 
 // N2 (decision 85): the card's ladder without the reader's row, core's rows in core's order, and a
@@ -878,13 +928,28 @@ const MEDICARE_SHOWN = /\$[\d,]+\.\d+(?: per [a-z ()]+)? (?:filed|published|deri
 function renderEveryPage() {
   if (!everyPage) {
     everyPage = site.model.products.map((p) => {
-      const { html } = renderDrugPage(site.model, p);
+      const { html, description, facts } = renderDrugPage(site.model, p);
       const body = textOf(html.slice(html.indexOf('<body>')));
-      return { name: p.name, shingles: pageShingles(html), medicare: MEDICARE_SHOWN.test(body), notYours: body.includes(NOT_YOUR_PRICE), sibling: /<h2 id="h-siblings">/.test(html) };
+      return { name: p.name, shingles: pageShingles(html), medicare: MEDICARE_SHOWN.test(body), notYours: body.includes(NOT_YOUR_PRICE), sibling: /<h2 id="h-siblings">/.test(html), description, ownMedicare: !facts.medicare.missing };
     });
   }
   return everyPage;
 }
+
+// SITE-06 (stage 2, PR #11; checked on every page in decision 97): the audit found the required line
+// past character 160 of all 3,255 descriptions that carried a Medicare figure, where a search result
+// cuts it. Every page whose own product has a Medicare figure says it within the first 160.
+test('every drug page with a Medicare figure says Medicare’s price is not your price within the first 160 characters of its description', () => {
+  const all = renderEveryPage();
+  const own = all.filter((x) => x.ownMedicare);
+  assert.ok(own.length > 3000, `${own.length} pages have their own Medicare figure`);
+  const late = own.filter((x) => {
+    const at = [...x.description].join('').indexOf(NOT_YOUR_PRICE);
+    return at < 0 || [...x.description.slice(0, at + NOT_YOUR_PRICE.length)].length > 160;
+  });
+  assert.deepEqual(late.map((x) => `${x.name}: ${x.description}`).slice(0, 5), [], `${late.length} descriptions without the line in their first 160 characters`);
+  assert.deepEqual(all.filter((x) => [...x.description].length > META_MAX).map((x) => x.name).slice(0, 5), [], `no description over ${META_MAX}`);
+});
 
 // Review C3: 991 pages (976 by the review's pattern) whose own product has no Medicare figure
 // showed a sibling's in the "Other strengths, forms and brands" table, and only their <head> said
@@ -911,25 +976,45 @@ test('unique prose: every drug page, rendered from the real data, clears the flo
   assert.ok(r.specific.p10 >= 95, `10th percentile page-specific words ${r.specific.p10}`);
 });
 
-test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPage when it has questions; its numbers equal the page’s', () => {
+// SITE-04 (decision 97, amending 42): schema.org's Drug has no cost property, so the page is a
+// WebPage whose mainEntity is the Drug and which mentions the DrugCost items; the shape is checked
+// type by type and property by property (tests/schemaorg.js).
+test('every drug page: JSON-LD parses; WebPage about the Drug, mentioning DrugCost, BreadcrumbList, FAQPage when it has questions; its numbers equal the page’s', () => {
   for (const [name, { rel, html }] of pages) {
     const ld = JSON.parse(jsonLd(html)[0][2]);
     assert.equal(ld['@context'], 'https://schema.org');
+    assert.deepEqual(ldProblems(ld), [], `${rel}: JSON-LD shape`);
     const types = ld['@graph'].map((x) => x['@type']);
     const hasFaq = html.includes('id="h-faq"');
-    assert.deepEqual(types, hasFaq ? ['BreadcrumbList', 'Drug', 'FAQPage'] : ['BreadcrumbList', 'Drug'], rel);
-    const [crumbs, drug, faq = { mainEntity: [] }] = ld['@graph'];
+    assert.deepEqual(types, hasFaq ? ['WebPage', 'BreadcrumbList', 'Drug', 'FAQPage'] : ['WebPage', 'BreadcrumbList', 'Drug'], rel);
+    const [webPage, crumbs, drug, faq = { mainEntity: [] }] = ld['@graph'];
     const slug = site.model.slugs.get(name);
-    assert.equal(crumbs.itemListElement.at(-1).item, `${SITE_URL}drug/${slug}/`);
+    const canonical = `${SITE_URL}drug/${slug}/`;
+    assert.equal(webPage['@id'], canonical);
+    assert.equal(webPage.url, canonical);
+    assert.equal(webPage.name, unesc(/<title>([^<]*)<\/title>/.exec(html)[1]), `${rel}: the WebPage's name is the page's title`);
+    assert.equal(webPage.description, meta(html, 'name', 'description'), `${rel}: and its description the page's`);
+    assert.deepEqual(webPage.mainEntity, { '@id': `${canonical}#drug` });
+    assert.equal(drug['@id'], `${canonical}#drug`);
+    assert.deepEqual(webPage.breadcrumb, { '@id': crumbs['@id'] });
+    assert.equal(webPage.isPartOf.url, SITE_URL);
+    assert.equal(webPage.dateModified, site.dates.pages, `${rel}: dateModified is the sitemap's lastmod`);
+    assert.ok(html.includes(`Page updated ${site.dates.pages}.`), `${rel}: and the page says it`);
+    assert.ok(!('cost' in drug), `${rel}: no Drug.cost, which schema.org does not have`);
+    assert.equal(crumbs.itemListElement.at(-1).item, canonical);
     assert.equal(crumbs.itemListElement[1].item, `${SITE_URL}drugs/${letterOf(name)}/`);
     assert.equal(drug.name, name);
     const text = textOf(html.slice(html.indexOf('<body>')));
     const s = sum(site.model.byName.get(name));
-    assert.ok(Array.isArray(drug.cost) && drug.cost.length >= 1, `${rel}: DrugCost entries`);
-    for (const c of drug.cost) {
+    const costs = webPage.mentions;
+    assert.ok(Array.isArray(costs) && costs.length >= 1, `${rel}: DrugCost entries`);
+    for (const c of costs) {
       assert.equal(c['@type'], 'DrugCost');
       assert.equal(c.costCurrency, 'USD');
       assert.ok(typeof c.costOrigin === 'string' && c.costOrigin.length > 20, `${rel}: costOrigin`);
+      // SITE-24: every figure's origin names the file it was read from and the day it was retrieved.
+      assert.match(c.costOrigin, /\.(csv|xlsx?|zip|json|txt)\b.*retrieved \d{4}-\d{2}-\d{2}/, `${rel}: costOrigin names its file and retrieved date: ${c.costOrigin}`);
+      if (c.costCategory !== undefined) assert.equal(c.costCategory, 'https://schema.org/ReimbursementCap', `${rel}: a Medicare limit is a reimbursement cap`);
       assert.ok(!/Offer|PriceSpecification/.test(JSON.stringify(c)), `${rel}: not an offer`);
       const n = c.costPerUnit;
       assert.ok(typeof n === 'number' || n === '<$0.01', `${rel}: costPerUnit ${n}`);
@@ -938,12 +1023,12 @@ test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPa
     const nadacMin = Number(formatUnitPrice(s.nadac_by_unit[0].range.min.value).slice(1).replace(/,/g, ''));
     // jsonld.nadac: CMS NADAC, its file by date, the price's effective date and its state.
     const nadacRec = s.nadac_by_unit[0].range.min;
-    const nadacOrigin = say('jsonld.nadac', { file_date: nadacRec.as_of_date || nadacRec.effective_date, eff: nadacRec.effective_date, state: nadacRec.state });
-    assert.ok(drug.cost.some((c) => c.costPerUnit === nadacMin && c.costOrigin.endsWith(nadacOrigin)), `${rel}: NADAC cost names its file: ${nadacOrigin}`);
-    if (!miss(s.pack)) assert.ok(drug.cost.some((c) => formatMoney(c.costPerUnit) === formatMoney(s.pack.min.value)), `${rel}: pack total in JSON-LD`);
+    const nadacOrigin = say('jsonld.nadac', { file_date: nadacRec.as_of_date || nadacRec.effective_date, eff: nadacRec.effective_date, state: nadacRec.state, source_file: nadacRec.source_file, retrieved: nadacRec.retrieved_date });
+    assert.ok(costs.some((c) => c.costPerUnit === nadacMin && c.costOrigin.endsWith(nadacOrigin)), `${rel}: NADAC cost names its file: ${nadacOrigin}`);
+    if (!miss(s.pack)) assert.ok(costs.some((c) => formatMoney(c.costPerUnit) === formatMoney(s.pack.min.value)), `${rel}: pack total in JSON-LD`);
     if (!miss(s.reference)) {
       const refMin = Number(formatUnitPrice(s.reference.range.min.value, s.reference.kind === 'mfp' ? 6 : undefined).slice(1).replace(/,/g, ''));
-      const c = drug.cost.find((x) => x.costPerUnit === refMin && /Medicare/.test(x.costOrigin));
+      const c = costs.find((x) => x.costPerUnit === refMin && /Medicare/.test(x.costOrigin));
       assert.ok(c, `${rel}: Medicare cost`);
       // Its period as its own slot words it: Part D's data year (jsonld.partd), Part B's quarter,
       // a negotiated price's dates in force.
@@ -951,7 +1036,7 @@ test('every drug page: JSON-LD parses; BreadcrumbList, Drug with DrugCost, FAQPa
       if (s.reference.kind === 'part_d') assert.ok(c.costOrigin.startsWith(`Medicare Part D gross cost per unit, ${pr.slice(0, 4)}, `), `${rel}: Part D cost carries its year`);
       else if (s.reference.kind === 'mfp' && pr) assert.ok(c.costOrigin.includes(pr.replace('/', ' to ')), `${rel}: Medicare cost carries its period`);
       assert.ok(c.costOrigin.includes(NOT_YOUR_PRICE.replace(/\.$/, '')), `${rel}: Medicare cost says it is not your price`);
-    } else assert.ok(!drug.cost.some((c) => /Medicare/.test(c.costOrigin)), `${rel}: no Medicare cost when unknown`);
+    } else assert.ok(!costs.some((c) => /Medicare/.test(c.costOrigin)), `${rel}: no Medicare cost when unknown`);
     assert.equal(faq.mainEntity.length > 0, hasFaq, `${rel}: FAQ`);
     const dds = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((m) => [unesc(m[1]), unesc(m[2])]);
     assert.deepEqual(
@@ -968,7 +1053,11 @@ test('every static page’s footer says who runs OpenBill (W20, SITE-17)', () =>
   const all = [];
   for (const { rel, html } of pages.values()) all.push([rel, html]);
   for (const dir of ['class', 'drugs']) {
-    for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
+    // Each class and letter page, and the folder's own index (SITE-16, decision 97).
+    for (const ent of fs.readdirSync(path.join(site.out, dir))) {
+      const rel = ent === 'index.html' ? `${dir}/index.html` : `${dir}/${ent}/index.html`;
+      all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
+    }
   }
   for (const rel of ['help/index.html', 'press/index.html']) {
     if (fs.existsSync(path.join(site.out, rel))) all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
@@ -986,7 +1075,11 @@ test('every link on every page resolves in the built site or is a well-formed li
   const all = [];
   for (const { rel, html } of pages.values()) all.push([rel, html]);
   for (const dir of ['class', 'drugs']) {
-    for (const ent of fs.readdirSync(path.join(site.out, dir))) all.push([`${dir}/${ent}/index.html`, fs.readFileSync(path.join(site.out, dir, ent, 'index.html'), 'utf8')]);
+    // Each class and letter page, and the folder's own index (SITE-16, decision 97).
+    for (const ent of fs.readdirSync(path.join(site.out, dir))) {
+      const rel = ent === 'index.html' ? `${dir}/index.html` : `${dir}/${ent}/index.html`;
+      all.push([rel, fs.readFileSync(path.join(site.out, rel), 'utf8')]);
+    }
   }
   all.push(['help/index.html', fs.readFileSync(path.join(site.out, 'help', 'index.html'), 'utf8')]);
   let n = 0;
@@ -1013,14 +1106,71 @@ test('class and A–Z pages: complete, counted, with CSP and canonical', () => {
     assert.ok(html.includes(`<link rel="canonical" href="${SITE_URL}class/${site.model.classSlugs.get(key)}/">`), rel);
     assert.equal((html.match(/<li><a href="\.\.\/\.\.\/drug\//g) || []).length, list.length, `${rel}: lists every product`);
     assert.match(html, /data-prov="list">Prices per unit: CMS NADAC · /, `${rel}: source line for the prices`);
-    JSON.parse(jsonLd(html)[0][2]);
+    const ld = JSON.parse(jsonLd(html)[0][2]);
+    assert.deepEqual(ldProblems(ld), [], `${rel}: JSON-LD shape`);
+    assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['CollectionPage', 'BreadcrumbList', 'DrugClass'], rel);
+    assert.deepEqual(ld['@graph'][2].drug.map((d) => d.name), list.map((p) => p.name).sort(cmpNatural), `${rel}: the class's products, in reading order`);
   }
   for (const [letter, list] of site.model.letters) {
     const html = fs.readFileSync(path.join(site.out, 'drugs', letter, 'index.html'), 'utf8');
     assert.equal((html.match(/<li><a href="\.\.\/\.\.\/drug\//g) || []).length, list.length, `drugs/${letter}`);
+    const ld = JSON.parse(jsonLd(html)[0][2]);
+    assert.deepEqual(ldProblems(ld), [], `drugs/${letter}: JSON-LD shape`);
+    assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['CollectionPage', 'BreadcrumbList'], `drugs/${letter}`);
+    // SITE-21: names in reading order, numbers by value ("… 500 MG" before "… 1,000 MG").
+    const shown = [...html.matchAll(/<li><a href="\.\.\/\.\.\/drug\/[^"]*">([^<]*)<\/a>/g)].map((m) => unesc(m[1]));
+    assert.deepEqual(shown, [...shown].sort(cmpNatural), `drugs/${letter}: in reading order`);
     listed += list.length;
   }
   assert.equal(listed, site.model.products.length, 'the A–Z pages list every product once');
+});
+
+// SITE-16 (decision 97): /drugs/ and /class/ were 404s; the links to "every drug A–Z" opened the A page.
+test('the two indexes: drugs/ lists every letter and class/ every class, with counts, titles and JSON-LD', () => {
+  const az = fs.readFileSync(path.join(site.out, 'drugs', 'index.html'), 'utf8');
+  const cl = fs.readFileSync(path.join(site.out, 'class', 'index.html'), 'utf8');
+  for (const [rel, html, n] of [['drugs/index.html', az, site.model.letters.size], ['class/index.html', cl, site.model.classes.size]]) {
+    assert.equal(meta(html, 'http-equiv', 'Content-Security-Policy'), SITE_CSP, rel);
+    const title = unesc(/<title>([^<]*)<\/title>/.exec(html)[1]);
+    assert.ok([...title].length <= TITLE_TARGET && title.endsWith(' | OpenBill'), `${rel}: title ${title}`);
+    const description = meta(html, 'name', 'description');
+    assert.ok([...description].length <= META_MAX && description.endsWith(NOT_YOUR_PRICE), `${rel}: description ${description}`);
+    const ld = JSON.parse(jsonLd(html)[0][2]);
+    assert.deepEqual(ldProblems(ld), [], `${rel}: JSON-LD shape`);
+    assert.deepEqual(ld['@graph'].map((x) => x['@type']), ['CollectionPage', 'BreadcrumbList'], rel);
+    const items = [...html.matchAll(/<li><a href="([^"]+)">([^<]*)<\/a> <span class="item-meta">([\d,]+) products?<\/span><\/li>/g)];
+    assert.equal(items.length, n, `${rel}: one line for each`);
+    for (const [, href] of items) checkLink(rel, href);
+    assert.ok(html.includes('<a href="../">Search all drugs</a>'), `${rel}: the way to the search`);
+  }
+  const counts = [...az.matchAll(/<li><a href="([^"/]+)\/">[^<]*<\/a> <span class="item-meta">([\d,]+) products?<\/span>/g)].map((m) => [m[1], Number(m[2].replace(/,/g, ''))]);
+  assert.deepEqual(counts, site.model.letterOrder.map((l) => [l, site.model.letters.get(l).length]), 'drugs/: each letter with its count, in order');
+  assert.equal(counts.reduce((a, [, k]) => a + k, 0), site.model.products.length);
+  assert.ok(az.includes(`<p class="lede">${esc(say('index.az.lede', { n_az: site.model.products.length.toLocaleString('en-US'), k_az: renderEveryPage().filter((x) => x.ownMedicare).length.toLocaleString('en-US'), nadac_asof: doc.sources.nadac.as_of_date }))}</p>`), 'drugs/: its counts are the data’s');
+  // Every A–Z and class page's trail goes through its index; every footer links both.
+  const letter = fs.readFileSync(path.join(site.out, 'drugs', 'a', 'index.html'), 'utf8');
+  assert.ok(letter.includes('<li><a href="../../drugs/">Drugs A–Z</a></li><li aria-current="page">A</li>'), 'drugs/a/: the trail');
+  for (const html of [az, cl, letter, pages.get(SHOWCASE.drug).html]) {
+    assert.match(html, /<ul class="footer-links">[\s\S]*<a href="(\.\.\/)+drugs\/">Drugs A–Z<\/a>[\s\S]*<a href="(\.\.\/)+class\/">Drug classes<\/a>/);
+  }
+});
+
+// J18 (decision 97): a page reached from a search result had no way on but the stamp.
+test('every drug page: a row under the card links its main sections and the search of every drug', () => {
+  for (const [name, { rel, html }] of pages) {
+    const nav = /<nav class="jump" aria-label="On this page"><ul>([\s\S]*?)<\/ul><\/nav>/.exec(html);
+    assert.ok(nav, `${rel}: the row`);
+    // After the card and its questions, which follow the card directly (N2).
+    assert.ok(html.indexOf(nav[0]) > html.indexOf('aria-labelledby="h-ask"') && html.indexOf('aria-labelledby="h-ask"') > 0, `${rel}: after the card and its questions`);
+    const links = [...nav[1].matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], unesc(m[2])]);
+    assert.deepEqual(links.at(-1), ['../../', say('index.search')], `${rel}: last, the search`);
+    for (const [href, text] of links.slice(0, -1)) {
+      const id = href.slice(1);
+      assert.ok(html.includes(`<h2 id="${id}">${esc(text)}</h2>`), `${rel}: ${href} is the heading ${text}`);
+    }
+    for (const id of ['h-what', 'h-pharmacy', 'h-medicare', 'h-f4']) assert.ok(links.some(([h]) => h === `#${id}`), `${rel}: links #${id}`);
+    assert.equal(links.some(([h]) => h === '#h-faq'), html.includes('id="h-faq"'), `${rel}: the questions when there are some (${name})`);
+  }
 });
 
 test('the rest of the site: app pages, data, assets, sitemap', () => {
@@ -1037,9 +1187,16 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
   const listedClasses = [...site.model.classes.values()].filter((l) => l.length >= SITEMAP_CLASS_MIN).length;
   assert.equal(site.pages.class - site.pages.classUnlisted, listedClasses);
   assert.ok(site.pages.classUnlisted > 0, 'some classes are too small to list');
-  // The home page, methodology.html, the press kit (decision 51) and the help page (decision 79),
-  // then the data pages.
-  assert.equal(locs.length, 4 + site.pages.drug + listedClasses + site.pages.letter);
+  // The home page, methodology.html, the press kit (decision 51), the help page (decision 79) and
+  // the two indexes, drugs/ and class/ (SITE-16, decision 97), then the data pages.
+  assert.equal(locs.length, 6 + site.pages.drug + listedClasses + site.pages.letter);
+  for (const loc of ['drugs/', 'class/']) assert.ok(xml.includes(`<loc>${SITE_URL}${loc}</loc><lastmod>${site.dates.pages}</lastmod>`), `the sitemap lists ${loc}`);
+  // SITE-02 (decision 97): the site is a folder of its host, where no crawler reads a robots.txt,
+  // and no verification token is set, so neither is written.
+  assert.equal(site.discovery.robots, null);
+  assert.ok(!fs.existsSync(path.join(site.out, 'robots.txt')), 'no robots.txt inside a project site');
+  assert.deepEqual(site.discovery.verification, []);
+  assert.deepEqual(fs.readdirSync(site.out).filter((f) => /^google.*\.html$|^BingSiteAuth\.xml$/.test(f)), []);
   assert.ok(xml.includes(`<loc>${SITE_URL}help/</loc>`), 'the sitemap lists the help page');
   for (const [key, list] of site.model.classes) {
     const loc = `<loc>${SITE_URL}class/${site.model.classSlugs.get(key)}/</loc>`;
@@ -1049,8 +1206,8 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
   const nf = fs.readFileSync(path.join(site.out, '404.html'), 'utf8');
   assert.equal(meta(nf, 'http-equiv', 'Content-Security-Policy'), SITE_CSP);
   assert.equal(meta(nf, 'name', 'robots'), 'noindex');
-  for (const href of hrefs(nf)) assert.ok(href === 'data:,' || href.startsWith(SITE_URL), `404.html: ${href} is absolute`);
-  assert.ok(nf.includes(`href="${SITE_URL}drugs/a/"`), '404.html links the A–Z index');
+  for (const href of hrefs(nf)) assert.ok(href === FAVICON || href.startsWith(SITE_URL), `404.html: ${href} is absolute`);
+  assert.ok(nf.includes(`href="${SITE_URL}drugs/"`), '404.html links the A–Z index');
   assert.ok(!xml.includes('404.html'));
   // SEC-4: the marker that lets a later build empty this folder.
   assert.ok(fs.existsSync(path.join(site.out, MARKER)));
@@ -1063,14 +1220,14 @@ test('the rest of the site: app pages, data, assets, sitemap', () => {
 test('"Data changed" and lastmod follow the data and PAGES_REWRITTEN, never a code commit', () => {
   const asked = [];
   const code = '2099-01-01';
-  // A data commit later than PAGES_REWRITTEN (2026-12-03 since decision 84), so the data date leads.
-  const at = { 'data/drugs.json': '2026-12-16', 'CITATION.cff': '2026-01-01' };
+  // A data commit later than PAGES_REWRITTEN (2026-12-22 since decision 99), so the data date leads.
+  const at = { 'data/drugs.json': '2026-12-30', 'CITATION.cff': '2026-01-01' };
   const dates = siteDates((rel) => {
     asked.push(rel);
     return at[rel] ?? code;
   });
   assert.deepEqual(asked.sort(), ['CITATION.cff', 'data/drugs.json'], 'no code path is asked for its date');
-  assert.deepEqual(dates, { data: '2026-12-16', pages: '2026-12-16', press: '2026-12-16' });
+  assert.deepEqual(dates, { data: '2026-12-30', pages: '2026-12-30', press: '2026-12-30' });
   // A person's rewrite of the pages moves lastmod, and not "Data changed".
   const older = siteDates((rel) => (rel === 'data/drugs.json' ? '2001-01-01' : '2001-01-02'));
   assert.deepEqual(older, { data: '2001-01-01', pages: PAGES_REWRITTEN, press: PAGES_REWRITTEN });
@@ -1279,7 +1436,7 @@ test('phase 2 review regressions: honest counter questions, Part D wording, quan
   }
   // H4: the Part D DrugCost says it is a name-level average, not this NDC's price.
   const ld = JSON.parse(jsonLd(page(SHOWCASE.drug))[0][2]);
-  const pd = ld['@graph'][1].cost.filter((c) => /Medicare Part D/.test(c.costOrigin));
+  const pd = ld['@graph'][0].mentions.filter((c) => /Medicare Part D/.test(c.costOrigin));
   assert.ok(pd.length >= 1);
   for (const c of pd) assert.match(c.costOrigin, /across every strength and form sold under “Aripiprazole”, before rebates, not specific to these NDCs; Medicare's price is not your price/);
 });
@@ -1365,6 +1522,20 @@ test('every sampled page: its preview card opens with the same quantity line as 
   assert.ok(perUnit >= 1, 'the sample has a product priced in different units');
 });
 
+// SITE-22 (decision 97): the site's card, shared by the home page, the lists, the press kit and the
+// help page, showed the showcase's prices; it shows what OpenBill is and no drug's figures.
+test('the site’s own preview card shows no drug and no figure', () => {
+  const card = renderOgHtml(site.model, site.model.byName.get(SHOWCASE.drug), { css: '.og{}', site: true });
+  const text = textOf(card.slice(card.indexOf('<body>')));
+  assert.doesNotMatch(text, /\$|\d\.\d|×/, `no price or multiple: ${text}`);
+  assert.ok(!text.includes(SHOWCASE.drug), 'no drug name');
+  assert.ok(text.includes(say('og.site_head')));
+  assert.ok(text.includes(NOT_YOUR_PRICE));
+  assert.ok(text.includes(`NADAC file of ${doc.sources.nadac.as_of_date}`));
+  assert.ok(text.includes(`${site.model.products.length.toLocaleString('en-US')} drug products`));
+  assert.doesNotMatch(card, /<script|\son[a-z]+=/i);
+});
+
 test('the preview cards render with no script able to run and no request allowed (SEC-6)', () => {
   const html = renderOgHtml(site.model, site.model.byName.get(SHOWCASE.drug), { css: '.og{}' });
   assert.doesNotMatch(html, /<script|\son[a-z]+=/i);
@@ -1388,4 +1559,89 @@ test('sitemapXml and the command line', () => {
   assert.deepEqual(parseArgs(['--out', 'x', '--limit', '3', '--no-og', '--only', 'A']), { out: 'x', limit: 3, og: false, only: ['A'] });
   assert.throws(() => parseArgs(['--limit', '3']), /usage/);
   assert.throws(() => parseArgs(['--out', 'x', '--bogus']), /unknown option/);
+});
+
+// ---------------------------------------------------------------- decision 95: price over time
+
+const CAUSE_WORDS = /\b(because|due to|caused|owing|thanks to|result of|led to|after|shortage|competition|launch|patent|discontinu\w*)\b/i;
+
+test('decision 95: the same-year check where core gives one, the since-January line, and every week drawn and listed', () => {
+  const weeks = doc.sources.nadac.history.weeks;
+  const seen = { shown: 0, missing: 0, lead: 0, since: 0, chart: 0 };
+  for (const [name, { rel, html }] of pages) {
+    const p = site.model.byName.get(name);
+    const s = sum(p);
+    // The same-year check: its sentence, its chip and the required line in one paragraph, its source.
+    const y = s.same_year;
+    const block = /<div class="same-year" data-same="(shown|missing)">([\s\S]*?)<\/div>\n/.exec(html);
+    if (!y) assert.equal(block, null, `${rel}: no same-year check`);
+    else if (miss(y)) {
+      seen.missing += 1;
+      assert.equal(block[1], 'missing', rel);
+      assert.ok(block[2].includes(`<span class="unknown">${esc(UNKNOWN)}</span>`) && block[2].includes(`>${esc(y.reason)}</p>`), `${rel}: "We don't know yet" and why`);
+      assert.doesNotMatch(block[2], /chip|data-prov/, `${rel}: no figure, no chip, no source`);
+    } else {
+      seen.shown += 1;
+      assert.equal(block[1], 'shown', rel);
+      assert.ok(block[2].includes(`<p class="same-line"><span data-figure="same-year">${esc(y.text)}</span> <span class="chip chip-estimated">`), `${rel}: the sentence and its estimated chip`);
+      assert.ok(block[2].includes(`<strong class="same-not-yours">${esc(NOT_YOUR_PRICE)}</strong></p>`), `${rel}: Medicare's price is not your price, in the same paragraph`);
+      assert.match(block[2], /<p class="prov mono" data-prov="same-year">OpenBill calculation · [^<]+ \+ nadac-[^<]+-2024\.csv · Part D 2024-01-01 to 2024-12-31 [^<]+ · NADAC eff\. 2024-\d\d-\d\d \(file of 2024-07-03, retrieved [^<]+\)<\/p>/, `${rel}: the source line names both files and the mid-year week`);
+      assert.doesNotMatch(y.text, /×/, `${rel}: "times", never ×`);
+      assert.match(y.text, / times$/, rel);
+      if (s.compare.lead) seen.lead += 1;
+    }
+    // The since-January line: filed, two NADAC figures, no cause.
+    const t = s.since_january;
+    const since = figureSection(html, 'since-january');
+    if (!t) assert.equal(since, null, `${rel}: no since-January line`);
+    else {
+      seen.since += 1;
+      assert.ok(since.includes(`data-figure="since-january">${esc(t.text)} <span class="chip chip-filed">`), `${rel}: the line and its filed chip`);
+      assert.ok(since.includes(esc(t.note)), `${rel}: what it does not say`);
+      assert.match(t.text, /^Since 20\d\d-01-\d\d: \$/, `${rel}: ${t.text}`);
+      assert.equal((since.match(/data-prov="since-january"/g) || []).length, 2, `${rel}: both figures' source lines`);
+      assert.doesNotMatch([t.text, t.note, t.ndcs_line || ''].join(' '), CAUSE_WORDS, `${rel}: no cause words`);
+    }
+    // Every weekly file of the year, drawn and listed, on a product whose weekly NADAC moved enough.
+    const moved = productWeeklyMove(p.rows, weeks.length) >= SINCE_JANUARY_FACTOR;
+    const svg = /<svg class="weekly-chart"[\s\S]*?<\/svg>/.exec(html);
+    const table = /<table class="compare weekly-table" data-weeks="(\d+)">[\s\S]*?<tbody>\n([\s\S]*?)\n<\/tbody>/.exec(html);
+    assert.equal(Boolean(svg), moved, `${rel}: a chart only where the price moved ${SINCE_JANUARY_FACTOR} times`);
+    assert.equal(Boolean(table), moved, `${rel}: a table with the chart`);
+    if (!moved) continue;
+    seen.chart += 1;
+    // The chart passes the page's CSP as it is: presentation attributes, no style, script, link or URL.
+    assert.doesNotMatch(svg[0], /\sstyle\s*=|<style|<script|\son[a-z]+\s*=|href|url\(|<image|<foreignObject/i, `${rel}: the chart needs nothing the CSP does not allow`);
+    assert.match(svg[0], /^<svg class="weekly-chart" viewBox="0 0 \d+ \d+" role="img" aria-label="[^"]+" focusable="false">/, `${rel}: an image with a text alternative`);
+    assert.match(svg[0], /<path d="M[\d. HVM]+" fill="none" stroke="currentColor" stroke-width="2"\/>/, `${rel}: one step path`);
+    // No text in the drawing, which shrinks to a phone's width: its edges are the page's own text (decision 99).
+    assert.doesNotMatch(svg[0], /<text/, `${rel}: no text in the chart`);
+    assert.match(html, /<p class="weekly-edge" aria-hidden="true">Highest: \$[\d,.]+<\/p>\n<svg class="weekly-chart"[\s\S]*?<\/svg>\n<p class="weekly-edge" aria-hidden="true">Lowest: \$[\d,.]+<\/p>/, `${rel}: the highest and lowest beside the chart`);
+    // One table row per weekly file of the year, in order.
+    const trs = table[2].split('\n');
+    assert.equal(Number(table[1]), weeks.length, `${rel}: data-weeks`);
+    assert.equal(trs.length, weeks.length, `${rel}: one row per weekly file`);
+    trs.forEach((tr, i) => assert.ok(tr.startsWith(`<tr><th scope="row">${weeks[i]}</th>`), `${rel}: row ${i} is ${weeks[i]}`));
+    assert.ok(html.includes(esc(say('static.weekly.note'))), `${rel}: what the chart does not say`);
+  }
+  for (const [k, v] of Object.entries(seen)) if (FULL_ENOUGH || (k !== 'since' && k !== 'chart')) assert.ok(v > 0, `${k}: ${JSON.stringify(seen)}`);
+});
+
+test('decision 95: TRESIBA FLEXTOUCH 100 UNIT/ML is Not compared for time, its same-year check about 0.99 times, and a since-January line', (t) => {
+  const NAME = 'TRESIBA FLEXTOUCH 100 UNIT/ML';
+  if (!stillHere(t, NAME)) return;
+  if (!FULL_ENOUGH || !doc.sources.nadac.history.weeks[0].startsWith('2026-')) {
+    t.diagnostic(`${NAME}'s price moved during 2026; this file's first week is ${doc.sources.nadac.history.weeks[0]}, so its checks did not run`);
+    return;
+  }
+  const { rel, html } = pages.get(NAME);
+  const s = sum(site.model.byName.get(NAME));
+  assert.equal(s.compare.form, 'time_gap', rel);
+  assert.equal(s.compare.hero, 'Not compared');
+  assert.ok(Math.abs(s.same_year.record.value - 0.99) < 0.02, `${s.same_year.record.value}`);
+  assert.match(s.same_year.text, /^Same year: 2024 Part D \$[\d.]+ per mL over NADAC \$[\d.]+ per mL in the file of 2024-07-03 = 0\.9\d times$/);
+  assert.ok(html.includes(esc(s.same_year.text)), rel);
+  // The time line stays: the comparison's own reason it is not made.
+  assert.ok(s.compare.lines.some((l) => l.key.startsWith('compare.time')), JSON.stringify(s.compare.lines.map((l) => l.key)));
+  assert.match(s.since_january.text, /^Since 2026-01-07: \$[\d,.]+ to \$[\d,.]+ for /);
 });

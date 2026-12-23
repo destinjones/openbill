@@ -7,8 +7,9 @@ const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/drugs.v3.sample.json
 const viaJson = (x) => JSON.parse(JSON.stringify(x));
 const roundTrip = (doc) => unpackDrugs(viaJson(packDrugs(doc)));
 
-test('pack round trip: the fixture (schema /4), tables included', () => {
-  assert.equal(FIXTURE.schema, 'openbill.drugs/4');
+test('pack round trip: the fixture (schema /5), tables included', () => {
+  // Schema /5 (decision 92) adds part_d_totals, a third table packed like the other two.
+  assert.equal(FIXTURE.schema, 'openbill.drugs/5');
   const back = roundTrip(FIXTURE);
   assert.deepStrictEqual(back, FIXTURE);
   assert.equal(JSON.stringify(back), JSON.stringify(FIXTURE), 'same key order, byte for byte');
@@ -16,13 +17,15 @@ test('pack round trip: the fixture (schema /4), tables included', () => {
   const p = packDrugs(FIXTURE);
   assert.deepEqual(
     p.tables.map((t) => t.key),
-    ['part_d_names', 'part_b_codes'],
-    'both tables are packed column by column, not stored as is',
+    ['part_d_names', 'part_b_codes', 'part_d_totals'],
+    'the three tables are packed column by column, not stored as is',
   );
   assert.equal(p.head.part_d_names, undefined);
   assert.equal(p.head.part_b_codes, undefined);
+  assert.equal(p.head.part_d_totals, undefined);
   assert.deepEqual(p.tables[0].keys, Object.keys(FIXTURE.part_d_names));
-  assert.deepEqual([...TABLE_KEYS], ['part_d_names', 'part_b_codes']);
+  assert.deepEqual(p.tables[2].keys, Object.keys(FIXTURE.part_d_totals));
+  assert.deepEqual([...TABLE_KEYS], ['part_d_names', 'part_b_codes', 'part_d_totals']);
 });
 
 test('pack: format version and determinism', () => {
@@ -207,7 +210,8 @@ test('createUnpacker rebuilds the doc a slice at a time, the same as unpackDrugs
   // page reading the data as it arrives gives them, the unpacker goes as far as it has them.
   const big = bigDoc(5000);
   const { chunks, ...header } = viaJson(packDrugs(big));
-  assert.equal(chunks.length, Math.ceil((5000 + Object.keys(big.part_d_names || {}).length + Object.keys(big.part_b_codes || {}).length) / CHUNK_ITEMS));
+  const tableItems = TABLE_KEYS.reduce((n, k) => n + Object.keys(big[k] || {}).length, 0);
+  assert.equal(chunks.length, Math.ceil((5000 + tableItems) / CHUNK_ITEMS));
   const u = createUnpacker({ ...header, chunks: [] });
   assert.equal(u.step(10), false, 'nothing to do before the first chunk');
   for (const c of chunks) {
@@ -271,7 +275,7 @@ test('pack is small: under 35% of the full JSON', () => {
   assert.equal(linkRows(doc).length, 10000);
 });
 
-test('pack round trip on data/drugs.json (schema openbill.drugs/4)', (t) => {
+test('pack round trip on data/drugs.json (schema openbill.drugs/5)', (t) => {
   const path = new URL('../data/drugs.json', import.meta.url);
   if (!existsSync(path)) {
     t.skip('data/drugs.json does not exist yet');
@@ -401,9 +405,9 @@ test("linkRows passes a row's route_from, route, product_ndc and inner_of throug
 });
 
 test('linkRows refuses a wrong schema and dangling keys', () => {
-  // Schema /4 since stage 2 (row.mfp, the state fee table): a /3 doc is refused like any other.
-  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/3' }), /reads schema openbill\.drugs\/4/);
-  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/2' }), /reads schema openbill\.drugs\/4/);
+  // Schema /5 since stage 4 (part_d_totals, decision 92): a /4 doc is refused like any other.
+  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/4' }), /reads schema openbill\.drugs\/5/);
+  assert.throws(() => linkRows({ ...FIXTURE, schema: 'openbill.drugs/3' }), /reads schema openbill\.drugs\/5/);
   assert.throws(() => linkRows(null), /rows array/);
   const d = viaJson(FIXTURE);
   d.rows.find((r) => r.ndc === SAMPLE.ndc).part_d.key = 'Nope|Nope';

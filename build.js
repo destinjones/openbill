@@ -15,9 +15,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { packDrugs, packedText, linkRows } from './src/core/pack.js';
 import { esc, safeHref } from './src/core/esc.js';
-import { REPO_URL, APP_NAME, SITE_URL } from './src/core/config.js';
+import { REPO_URL, APP_NAME, SITE_URL, FAVICON } from './src/core/config.js';
 import { STATE_INFO, PRICE_STATES } from './src/core/provenance.js';
-import { RULES, summarizeProduct, partDNameContext } from './src/core/rules.js';
+import { RULES, summarizeProduct, partDNameContext, partDTotal, defaultQuantity, medicaidFillInputs, sameYearNadac, sinceJanuaryFirst, SAME_YEAR_FORMS } from './src/core/rules.js';
+import { groupProducts, buildIndex, searchTables, searchScreen } from './src/core/search.js';
+import { totalUnderName } from './src/core/totals.js';
 import { say, SLOTS, fill as fillSlot, HONESTY } from './src/core/words.js';
 import { formatMoney, formatCount } from './src/core/money.js';
 import { hashFor } from './src/core/hash.js';
@@ -1238,13 +1240,18 @@ function sha256Base64(text) {
 
 /**
  * The CSP for a page with these inline scripts and styles: each allowed by its own sha256 hash.
+ * With `offline` (openbill.html only, decision 90), the page may also register the website's own
+ * service worker and name its manifest: `worker-src 'self'; manifest-src 'self'`, files of the same
+ * site and nothing else. No other directive changes, and no page gets 'unsafe-inline'.
  * @param {string[]} scripts
  * @param {string[]} styles
+ * @param {{ offline?: boolean }} [opts]
  * @returns {string}
  */
-export function cspFor(scripts, styles) {
+export function cspFor(scripts, styles, { offline = false } = {}) {
   const list = (xs) => (xs.length ? xs.map((x) => `'sha256-${sha256Base64(x)}'`).join(' ') : "'none'");
-  return `default-src 'none'; script-src ${list(scripts)}; style-src ${list(styles)}; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`;
+  const own = offline ? "; worker-src 'self'; manifest-src 'self'" : '';
+  return `default-src 'none'; script-src ${list(scripts)}; style-src ${list(styles)}; font-src data:; img-src data:${own}; base-uri 'none'; form-action 'none'`;
 }
 
 function jsonForScript(value) {
@@ -1297,7 +1304,7 @@ function periodText(p) {
 }
 
 function sourceLines(doc) {
-  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees'];
+  const order = ['nadac', 'fda_ndc', 'partd', 'asp_limits', 'asp_crosswalk', 'mfp', 'medicaid_fees', 'sdud', 'mdrp', 'nadac_same_year'];
   const ids = [...order.filter((k) => doc.sources[k]), ...Object.keys(doc.sources).filter((k) => !order.includes(k)).sort()];
   return ids
     .map((id) => {
@@ -1328,7 +1335,7 @@ ${sourceLines(doc)}
 <li><a href="${home ? 'methodology.html' : 'openbill.html'}">${home ? 'Methodology' : 'Back to OpenBill'}</a></li>
 ${home ? '' : '<li><a href="methodology.html">Methodology</a></li>\n'}<li><a href="${esc(REPO_URL)}" rel="noopener">Source code on GitHub</a></li>
 <li><a href="data/drugs.json">data/drugs.json</a></li>
-<li><a href="${esc(`${SITE_URL}drugs/a/`)}">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
+<li><a href="${esc(`${SITE_URL}drugs/`)}">Browse every drug A–Z</a> <span class="mono">(on the website)</span></li>
 <li><a href="${esc(`${SITE_URL}help/`)}">Help paying for a drug</a> <span class="mono">(on the website)</span></li>
 </ul>
 <p class="mono build-line">build ${esc(buildId)}</p>
@@ -1374,8 +1381,11 @@ ${items}
  */
 function stampHtml(doc, buildId, { home }) {
   const nadac = doc.sources.nadac;
+  const stamp = `<a class="stamp" href="${home ? '#' : 'openbill.html'}" aria-label="${esc(APP_NAME)} drug price receipt, home"><span class="stamp-name">${esc(APP_NAME)}</span> <span class="stamp-sub">drug price receipt</span></a>`;
+  // On the page itself the stamp is the page's one h1, and each card's title an h2: the home page's
+  // heading is OpenBill, not the example drug (SITE-03, decision 97). methodology.html has its own h1.
   return `<header class="masthead">
-<a class="stamp" href="${home ? '#' : 'openbill.html'}" aria-label="${esc(APP_NAME)} drug price receipt, home"><span class="stamp-name">${esc(APP_NAME)}</span><span class="stamp-sub">drug price receipt</span></a>
+${home ? `<h1 class="masthead-title">${stamp}</h1>` : stamp}
 <p class="mono masthead-line">${esc(say('fresh.masthead', { nadac_asof: nadac.as_of_date }))}</p>
 </header>`;
 }
@@ -1385,8 +1395,8 @@ function stampHtml(doc, buildId, { home }) {
  * reader ever gets: scripts turned off or blocked, or a browser that cannot parse the bundle.
  */
 function cardLoadingHtml(doc) {
-  const az = esc(`${SITE_URL}drugs/a/`);
-  return `<header class="card-head"><h1 id="card-title" class="card-title" tabindex="-1">Drug prices</h1></header>
+  const az = esc(`${SITE_URL}drugs/`);
+  return `<header class="card-head"><h2 id="card-title" class="card-title" tabindex="-1">Drug prices</h2></header>
 <p class="card-loading card-loading-script">${esc(say('fresh.loading', { nadac_asof: doc.sources.nadac.as_of_date }))} Or <a href="${az}">browse every drug as a plain page</a>.</p>
 <noscript><p class="card-loading">The search and the cards here need JavaScript, which is turned off. Every drug also has a plain page that needs none: <a href="${az}">browse every drug A–Z</a> on the website.</p></noscript>`;
 }
@@ -1405,6 +1415,140 @@ function sourceDates(doc) {
       as_of_date: s.as_of_date === undefined ? null : s.as_of_date,
       retrieved_date: s.retrieved_date,
     };
+  }
+  return out;
+}
+
+/**
+ * The doc the page carries (decision 92): data/drugs.json with part_d_totals cut to what the page
+ * shows. An entry stays when a card shows it (partDTotal() of the product's rows) or the search
+ * shows it for a name NADAC does not have (searchScreen()'s total for the name), and it keeps only
+ * its spending record, with `outlier: true` when CMS flags the name (decision 99). Claims, beneficiaries, the per-claim and per-beneficiary averages and the
+ * five years are for the static drug pages, which read data/drugs.json itself. Every other key is
+ * the doc's own, in its order. A doc without the table is returned as it is.
+ *
+ * The rows lose medicaid_use (decision 94): its per-NDC sums are for the static pages. Instead the
+ * lowest NDC of a product whose card uses Medicaid's average fill (it starts there, or it is an oral
+ * solid with the fill's line) carries medicaid_fill, the fill's two summed records as
+ * medicaidFillInputs() makes them from the full rows; a product that stays a placeholder although it
+ * has data carries why there is no fill ({ missing, code, reason }), for its details panel. The card
+ * reads these where the first card reads its rows, so nothing else is decoded for them.
+ *
+ * N5 (decision 95): the rows lose nadac_same_year and nadac_history.weekly too, the weekly values
+ * being for the static pages' chart and table (pageTimes()). The lowest NDC of a product whose card
+ * can show the same-year check carries same_year, and of one whose card has a since-January line,
+ * since_january; sources.nadac_same_year gains page_blocks: true, so a product without a block
+ * shows no same-year check on the page rather than a reason it does not have.
+ * @param {object} doc
+ * @returns {object}
+ */
+export function pageDoc(doc) {
+  const totals = doc && doc.part_d_totals;
+  if (!totals || typeof totals !== 'object' || Array.isArray(totals)) return doc;
+  const keep = new Set();
+  const products = groupProducts(linkRows(doc));
+  const fills = pageFills(products);
+  const times = pageTimes(products, doc);
+  for (const p of products) {
+    const t = partDTotal(p.rows, totals);
+    if (t) keep.add(t.key);
+  }
+  const index = buildIndex(products, searchTables(doc));
+  for (const name of Object.keys(doc.fda_names || {}).sort()) {
+    if (!totalUnderName(totals, name)) continue;
+    const screen = searchScreen(index, name);
+    if (screen.total) keep.add(screen.total.key);
+  }
+  const out = {};
+  for (const k of Object.keys(doc)) {
+    if (k === 'part_d_totals') out[k] = Object.fromEntries(Object.keys(totals).filter((n) => keep.has(n)).map((n) => [n, { spending: totals[n].spending, ...(totals[n].outlier === true ? { outlier: true } : {}) }]));
+    else if (k === 'rows') out[k] = doc.rows.map((r) => pageRow(r, fills.get(r.ndc), times.get(r.ndc)));
+    else if (k === 'sources' && doc.sources && doc.sources.nadac_same_year) out[k] = { ...doc.sources, nadac_same_year: { ...doc.sources.nadac_same_year, page_blocks: true } };
+    else out[k] = doc[k];
+  }
+  return out;
+}
+
+// The row keys the page leaves out: Medicaid's per-NDC sums (decision 94) and the same-year NADAC (decision 95).
+const PAGE_DROPS = new Set(['medicaid_use', 'nadac_same_year']);
+
+/**
+ * A row as the page carries it: without medicaid_use, nadac_same_year and nadac_history.weekly, with
+ * the product's medicaid_fill, same_year and since_january on its lowest NDC.
+ */
+function pageRow(r, fillBlock, timeBlock) {
+  const weekly = r && r.nadac_history && typeof r.nadac_history === 'object' && 'weekly' in r.nadac_history;
+  if (!r || typeof r !== 'object' || (!Object.keys(r).some((k) => PAGE_DROPS.has(k)) && !weekly && !fillBlock && !timeBlock)) return r;
+  const o = {};
+  for (const k of Object.keys(r)) {
+    if (PAGE_DROPS.has(k)) continue;
+    o[k] = k === 'nadac_history' && weekly ? Object.fromEntries(Object.entries(r.nadac_history).filter(([h]) => h !== 'weekly')) : r[k];
+  }
+  if (fillBlock) o.medicaid_fill = fillBlock;
+  if (timeBlock && timeBlock.same_year) o.same_year = timeBlock.same_year;
+  if (timeBlock && timeBlock.since_january) o.since_january = timeBlock.since_january;
+  return o;
+}
+
+/**
+ * NDC → { same_year?, since_january? } (decision 95), on the lowest NDC of each product that needs
+ * one. same_year goes to a product whose card, at a quantity the reader set, shows the same-year
+ * check (a Part D card in the forms SAME_YEAR_FORMS) or shows a negotiated price, which a later date
+ * may end: sameYearNadac()'s value, effective date and NDC count, or { ndcs: 0 } when it is 'none'.
+ * The page rebuilds the record from sources.nadac_same_year. since_january goes to a product with a
+ * sinceJanuaryFirst() value whose NDCs all have one other NADAC today. Each holds what the page
+ * cannot work out: a value, its date and how many NDCs it stands for.
+ * @param {{ rows: object[] }[]} products groupProducts() of the full doc
+ * @param {object} doc the full doc
+ * @returns {Map<string, object>}
+ */
+export function pageTimes(products, doc) {
+  const out = new Map();
+  const sources = doc.sources;
+  const bare = (x) => ({ value: x.record.value, effective_date: x.record.effective_date, ndcs: x.ndcs });
+  let context = null;
+  for (const p of products) {
+    const rows = [...p.rows].sort((a, b) => (a.ndc < b.ndc ? -1 : a.ndc > b.ndc ? 1 : 0));
+    const block = {};
+    const n = rows.some((r) => r.part_d) ? sameYearNadac(rows, sources) : null;
+    if (n && (!n.missing || n.code === 'none')) {
+      if (!context) context = partDNameContext(linkRows(doc));
+      // The largest quantity the card takes, set by the reader: never held, never under a cent.
+      const form = summarizeProduct(rows, 9999, { partDContext: context, sources, set: true }).compare.form;
+      if (SAME_YEAR_FORMS.has(form) || form === 'mfp') block.same_year = n.missing ? { ndcs: 0 } : bare(n);
+    }
+    const f = sinceJanuaryFirst(rows, sources);
+    const today = new Set(rows.map((r) => r.nadac && r.nadac.value));
+    if (f && today.size === 1 && !today.has(f.record.value)) block.since_january = bare(f);
+    if (block.same_year || block.since_january) out.set(rows[0].ndc, block);
+  }
+  return out;
+}
+
+/**
+ * NDC → medicaid_fill (decision 94), for each product whose card shows Medicaid's average fill (an
+ * oral tablet or capsule, or a placeholder that starts at it) or says why it has none: the two summed
+ * records without their reasons, or { missing, code, reason }. A product with no block reads as
+ * 'no_data' on the page (medicaidFillInputs), so that code needs none.
+ * @param {{ rows: object[] }[]} products groupProducts() of the full doc
+ * @returns {Map<string, object>}
+ */
+export function pageFills(products) {
+  const out = new Map();
+  for (const p of products) {
+    if (!p.rows.some((r) => r.medicaid_use)) continue;
+    const rows = [...p.rows].sort((a, b) => (a.ndc < b.ndc ? -1 : a.ndc > b.ndc ? 1 : 0));
+    const f = defaultQuantity(rows).fill;
+    if (!f) continue;
+    if (!f.missing) {
+      const x = medicaidFillInputs(rows);
+      // The two reasons say only how many NDCs were summed; the page writes them again from ndcs
+      // and of (medicaidFillInputs), so they are left out here.
+      const bare = (rec) => Object.fromEntries(Object.entries(rec).filter(([k]) => k !== 'reason'));
+      out.set(rows[0].ndc, { units: bare(x.units), prescriptions: bare(x.prescriptions), ndcs: x.ndcs, of: x.of });
+    } else if (f.code !== 'no_data') {
+      out.set(rows[0].ndc, { missing: true, code: f.code, reason: f.reason });
+    }
   }
   return out;
 }
@@ -1449,7 +1593,7 @@ function shell({ title, description, bodyHtml, css, script, tail = '', social = 
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-${social ? `${social}\n` : ''}<link rel="icon" href="data:,">
+${social ? `${social}\n` : ''}<link rel="icon" href="${esc(FAVICON)}">
 <style>${css}</style>
 </head>
 <body>
@@ -1553,7 +1697,7 @@ export function buildAll() {
   if (/<\/style/i.test(css)) throw new Error('styles.css contains "</style"');
   const { code: bundled, modules } = bundle();
   const code = pageScript(bundled);
-  const { descriptor } = encodeData(doc);
+  const { descriptor } = encodeData(pageDoc(doc));
 
   const buildInfo = {
     build_id: buildId,
@@ -1570,10 +1714,11 @@ export function buildAll() {
   const page = fill(
     template,
     {
-      CSP: esc(cspFor([code], [css])),
+      CSP: esc(cspFor([code], [css], { offline: true })),
       STYLE: css,
       TITLE: esc(pageTitle),
       DESCRIPTION: esc(say('app.meta')),
+      FAVICON: esc(FAVICON),
       SOCIAL: socialMeta({ title: pageTitle, description: showcaseDescription(doc), url: SITE_URL }),
       MASTHEAD: stampHtml(doc, buildId, { home: true }),
       CARD_LOADING: cardLoadingHtml(doc),

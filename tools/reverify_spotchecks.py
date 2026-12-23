@@ -7,6 +7,7 @@ old file stop applying. For each of those this tool reads the value from the pub
 different route from the CSV the pipeline parsed, and compares it with what data/drugs.json holds:
 
   nadac           data.medicaid.gov datastore, by NDC and the data's as-of date
+  nadac_same_year the same, in NADAC's dataset of Part D's data year, by NDC and its mid-year week
   partd           data.cms.gov data API, every page, the row of that brand, generic and Mftr_Name "Overall"
 
 If every value agrees, each entry is rewritten: its value, source file, how it was verified, and
@@ -61,7 +62,12 @@ PARTD_MAX_PAGES = 20
 
 # Entry path -> the API's field for it.
 NADAC_FIELDS = {"nadac.value": "nadac_per_unit", "nadac.effective_date": "effective_date", "nadac.per": "pricing_unit"}
+# N5 (decision 95): a row's NADAC in the mid-year weekly file of NADAC's file of Part D's data year.
+SAME_YEAR_FIELDS = {"nadac_same_year.value": "nadac_per_unit", "nadac_same_year.effective_date": "effective_date", "nadac_same_year.per": "pricing_unit"}
 PARTD_FIELDS = {"avg_per_unit.value": "Avg_Spnd_Per_Dsg_Unt_Wghtd_{y}", "claims.value": "Tot_Clms_{y}"}
+# part_d_totals (N7, decision 92), keyed by Brnd_Name alone: the entry's generic_name finds the row.
+PARTD_TOTAL_FIELDS = {"spending.value": "Tot_Spndng_{y}", "claims.value": "Tot_Clms_{y}", "beneficiaries.value": "Tot_Benes_{y}",
+                      "per_claim.value": "Avg_Spnd_Per_Clm_{y}", "per_beneficiary.value": "Avg_Spnd_Per_Bene_{y}"}
 
 
 def read_api(url: str, timeout: int = 120):
@@ -79,7 +85,7 @@ def read_api(url: str, timeout: int = 120):
 
 def source_of(e: dict) -> str:
     """Which source in data/drugs.json an entry's fact comes from."""
-    if e["where"] == "part_d_names" or e["path"].startswith("part_d."):
+    if e["where"] in ("part_d_names", "part_d_totals") or e["path"].startswith("part_d."):
         return "partd"
     if e["where"] == "mfp_without_nadac" or e["path"].startswith("mfp."):
         return "mfp"
@@ -89,6 +95,14 @@ def source_of(e: dict) -> str:
         return "asp_limits"
     if e["path"].startswith("part_b."):
         return "asp_crosswalk"
+    # Decision 94: State Drug Utilization Data's sums, and the rebate program's unit types. Neither
+    # has a reader here, so a new quarter's facts are checked by a person (by_hand).
+    if e["path"].startswith("medicaid_use.unit_types"):
+        return "mdrp"
+    if e["path"].startswith("medicaid_use."):
+        return "sdud"
+    if e["path"].startswith("nadac_same_year."):
+        return "nadac_same_year"
     return "nadac"
 
 
@@ -113,13 +127,16 @@ def same(api, value) -> bool:
 
 
 class Nadac:
-    """data.medicaid.gov's datastore, for the dataset and week data/drugs.json was built from."""
+    """data.medicaid.gov's datastore, for the dataset and week data/drugs.json was built from. For the
+    same-year file (decision 95) the week is the file's mid-year week, not its newest."""
 
-    def __init__(self, source: dict):
+    def __init__(self, source: dict, week: str | None = None, fields: dict | None = None):
         self.dataset = source["source_url"].rstrip("/").rsplit("/", 1)[-1]
-        self.as_of = source["as_of_date"]
+        self.as_of = week or source["as_of_date"]
         self.file = source["source_file"]
         self.title = source.get("title") or "NADAC"
+        self.fields = fields or NADAC_FIELDS
+        self.which = "the mid-year week of" if week else "the week"
 
     def url(self, ndc: str) -> str:
         return (f"{NADAC_API}/{self.dataset}/0?conditions[0][property]=ndc&conditions[0][value]={ndc}"
@@ -135,12 +152,12 @@ class Nadac:
         # the recipe names the result it took, so a reader looks at the same one.
         i = max(range(len(results)), key=lambda k: str(results[k].get("effective_date") or ""))
         r = results[i]
-        field = NADAC_FIELDS[e["path"]]
+        field = self.fields[e["path"]]
         return {
             "value": r[field],
             "via": f'curl -g "{url}" -> results[{i}]: ndc_description "{r["ndc_description"]}", nadac_per_unit "{r["nadac_per_unit"]}", '
                    f'pricing_unit "{r["pricing_unit"]}", effective_date "{r["effective_date"]}", explanation_code "{r["explanation_code"]}", as_of_date "{r["as_of_date"]}"',
-            "note": f'{r["ndc_description"]}. Read from the data.medicaid.gov datastore API for dataset {self.dataset} ({self.title}), As of Date {self.as_of}, the week {self.file} is built from.',
+            "note": f'{r["ndc_description"]}. Read from the data.medicaid.gov datastore API for dataset {self.dataset} ({self.title}), As of Date {self.as_of}, {self.which} {self.file} is built from.',
         }
 
 
@@ -189,12 +206,19 @@ class PartD:
             self.table = table
         return self.table
 
-    def read(self, e: dict) -> dict | None:
-        hit = self.overall_rows().get(e["key"])
+    def read(self, e: dict, doc: dict | None = None) -> dict | None:
+        key, fields = e["key"], PARTD_FIELDS
+        if e["where"] == "part_d_totals":
+            # The table is keyed by Brnd_Name; the row is "Brnd_Name|Gnrc_Name" as the entry writes it.
+            entry = ((doc or {}).get("part_d_totals") or {}).get(key)
+            if not entry:
+                return None
+            key, fields = f'{entry["brand_name"]}|{entry["generic_name"]}', PARTD_TOTAL_FIELDS
+        hit = self.overall_rows().get(key)
         if hit is None:
             return None
         r, url = hit
-        field = PARTD_FIELDS[e["path"]].format(y=self.year)
+        field = fields[e["path"]].format(y=self.year)
         return {
             "value": r[field],
             "via": f'curl -g "{url}" -> row Brnd_Name "{r["Brnd_Name"]}", Gnrc_Name "{r["Gnrc_Name"]}", Mftr_Name "Overall": {field} "{r[field]}"',
@@ -207,19 +231,29 @@ def reverify(doc: dict, checks: list[dict], today: str, every: bool = False) -> 
     rows = {r["ndc"]: r for r in doc["rows"]}
     sources = doc["sources"]
     readers = {"nadac": Nadac(sources["nadac"]), "partd": PartD(sources["partd"])}
+    if "nadac_same_year" in sources:
+        sy = sources["nadac_same_year"]
+        readers["nadac_same_year"] = Nadac(sy, sy["mid_year_week"], SAME_YEAR_FIELDS)
     out, done, gone, disagree, by_hand = [], [], [], [], []
     for e in checks:
         src = source_of(e)
+        if src not in sources:
+            # A source this data does not have (a same-year entry on data built before decision 95).
+            by_hand.append(e["id"])
+            out.append(e)
+            continue
         current = sources[src]["source_file"]
         if e["source_file"] == current and not every:
             out.append(e)
             continue
-        fields = NADAC_FIELDS if src == "nadac" else PARTD_FIELDS if src == "partd" and e["where"] == "part_d_names" else None
+        fields = (NADAC_FIELDS if src == "nadac" else SAME_YEAR_FIELDS if src == "nadac_same_year" and src in readers
+                  else PARTD_FIELDS if src == "partd" and e["where"] == "part_d_names"
+                  else PARTD_TOTAL_FIELDS if src == "partd" and e["where"] == "part_d_totals" else None)
         if fields is None or e["path"] not in fields:
             by_hand.append(e["id"])
             out.append(e)
             continue
-        got = readers[src].read(e)
+        got = readers[src].read(e, doc) if src == "partd" else readers[src].read(e)
         if got is None:
             gone.append(e["id"])
             out.append(e)

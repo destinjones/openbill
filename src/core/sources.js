@@ -124,6 +124,49 @@ export const SOURCE_INFO = Object.freeze({
     // facts: mcd-14, mcd-16, mcd-18
     measures: say('method.source.fees.measures'),
   }),
+  // N4 (decision 94): Medicaid's average fill, from the national rows of the newest four quarters.
+  sdud: Object.freeze({
+    id: 'sdud',
+    label: 'CMS State Drug Utilization Data',
+    publisher: 'Centers for Medicare & Medicaid Services, on data.medicaid.gov',
+    cadence: 'quarterly',
+    // CMS posts a quarter about five months after it ends (2026 Q2, ended 2026-06-30, was posted
+    // on 2026-11-24: 147 days) and the next one about a quarter later: 150 + 92 days.
+    stale_after_days: 242,
+    age_from: 'period_end',
+    stale_note:
+      'CMS posts each quarter of State Drug Utilization Data about five months after the quarter ends, and the next quarter about three months after that. So the newest four quarters should end no more than about 242 days ago; older than that, a newer quarter should exist.',
+    // facts: sdud-01, sdud-02
+    measures: say('method.source.sdud.measures'),
+  }),
+  mdrp: Object.freeze({
+    id: 'mdrp',
+    label: 'CMS Medicaid Drug Rebate Program product data',
+    publisher: 'Centers for Medicare & Medicaid Services, on data.medicaid.gov',
+    cadence: 'quarterly',
+    stale_after_days: 183,
+    age_from: 'as_of_date',
+    stale_note:
+      'CMS updates the rebate program product file each quarter. It only supplies the unit each NDC is counted in, which rarely changes, so it is shown as stale only after two quarters (183 days).',
+    // facts: sdud-03
+    measures: say('method.source.mdrp.measures'),
+  }),
+  // N5 (decision 95): NADAC's own file of Part D's data year, for the same-year check. It is as old
+  // as Part D's data year and is replaced with it, so its age counts from its last weekly file, the
+  // end of that year, with Part D's limit. No card shows a freshness chip for it: the check is about
+  // a past year by design (owner call 95-6).
+  nadac_same_year: Object.freeze({
+    id: 'nadac_same_year',
+    label: "CMS NADAC, Part D's data year",
+    publisher: 'Centers for Medicare & Medicaid Services, on data.medicaid.gov',
+    cadence: 'annual',
+    stale_after_days: 913,
+    age_from: 'as_of_date',
+    stale_note:
+      "This is NADAC's file of the year Part D's figures cover, read for the same-year check. It is replaced when Part D's next data year is published, about a year after this one, so it counts as stale when Part D's figure would: about 2.5 years (913 days) after its last weekly file.",
+    // facts: nadac-34
+    measures: say('method.source.nadac_same_year.measures'),
+  }),
 });
 
 /**

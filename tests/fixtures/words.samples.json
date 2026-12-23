@@ -360,6 +360,10 @@
   },
   {
    "unit_word": "mL"
+  },
+  {
+   "qty": "11.6",
+   "unit_plural": "grams"
   }
  ],
  "qty.reason.rule30": {},
@@ -608,6 +612,7 @@
  },
  "search.absent.scope": {},
  "search.absent.report": {},
+ "report.note": {},
  "search.mfp_no_nadac": {
   "name": "IMBRUVICA",
   "mfp_year": "2026"
@@ -806,6 +811,8 @@
  "class.h2.list": {},
  "jsonld.nadac": {
   "file_date": "2026-11-04",
+  "source_file": "nadac-national-average-drug-acquisition-cost-11-04-2026.csv",
+  "retrieved": "2026-11-05",
   "eff": "####-##-##",
   "state": "filed"
  },
@@ -813,6 +820,27 @@
   "pd_year": "2024",
   "partd_names": "Aripiprazole"
  },
+ "index.az.title": {
+  "n_az": "5,950"
+ },
+ "index.az.lede": {
+  "n_az": "5,950",
+  "nadac_asof": "2026-12-02",
+  "k_az": "3,458"
+ },
+ "index.class.title": {
+  "n_classes": "1,024"
+ },
+ "index.class.meta": {
+  "n_classes": "1,024",
+  "nadac_asof": "2026-12-02"
+ },
+ "index.class.lede": {
+  "nadac_asof": "2026-12-02",
+  "n_unclassed": "1,234"
+ },
+ "index.class.link": {},
+ "index.search": {},
  "class.title": {
   "class_name": "Atypical Antipsychotic",
   "n_class": "##"
@@ -855,6 +883,11 @@
  "og.alt.medicare_unknown": {},
  "og.page_alt": {},
  "og.image_alt_site": {},
+ "og.site_head": {},
+ "og.site_sub": {
+  "n_products": "5,950",
+  "nadac_asof": "2026-12-02"
+ },
  "og.site": {},
  "og.week": {
   "nadac_asof": "2026-11-04"
@@ -1520,5 +1553,226 @@
  "method.rule.list.formula": {},
  "method.rule.list": {},
  "list.qty.placeholder": {},
- "list.qty.standin": {}
+ "list.qty.standin": {},
+ "label.partd.total": {
+  "pd_year": "2024"
+ },
+ "note.partd.total": {
+  "name": "Dexamethasone Sodium Phosphate",
+  "pd_year": "2024"
+ },
+ "note.partd.total.outlier": {
+  "pd_year": "2024"
+ },
+ "search.total": {
+  "pd_year": "2024",
+  "name": "Dexamethasone Sodium Phosphate",
+  "amount": "$12,970,296,347.30",
+  "state": "filed"
+ },
+ "search.total.note": {
+  "name": "Dexamethasone Sodium Phosphate",
+  "pd_year": "2024"
+ },
+ "search.total.outlier": {
+  "pd_year": "2024"
+ },
+ "search.total.source": {
+  "file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+  "pd_year": "2024",
+  "pd_asof": "2026-06-25"
+ },
+ "static.total.caption": {
+  "name": "Dexamethasone Sodium Phosphate"
+ },
+ "static.th.year": {},
+ "static.th.total": {},
+ "static.th.claims": {},
+ "static.th.benes": {},
+ "static.td.blank": {},
+ "static.total.note": {},
+ "static.total.source": {
+  "file": "DSD_PTD_RY26_P04_V10_DY24_BGM.csv",
+  "pd_asof": "2026-06-25",
+  "retrieved": "2026-10-18"
+ },
+ "method.partd_total": {},
+ "cite.quote.partd_total": {
+  "pd_year": "2024",
+  "name": "Dexamethasone Sodium Phosphate",
+  "amount": "$12,970,296,347.30",
+  "state": "filed",
+  "pd_asof": "2026-06-25"
+ },
+ "qty.kicker.fill": {
+  "qty": "12.3",
+  "unit_plural": "suppositories"
+ },
+ "qty.chip.fill": {
+  "amount": "4,099.7 mL"
+ },
+ "qty.chip.fill.aria": {
+  "amount_spelled": "4,099.7 milliliters"
+ },
+ "qty.reason.fill": {},
+ "qty.fill.held": {},
+ "qty.fill.info": {
+  "amount": "581.2 capsules"
+ },
+ "static.fill.label": {
+  "amount": "4,099.7 mL"
+ },
+ "qty.fill.label": {},
+ "fill.missing.no_data": {},
+ "fill.missing.few": {},
+ "fill.missing.under_tenth": {
+  "unit": "mL"
+ },
+ "fill.missing.mixed_units": {},
+ "fill.missing.suppressed": {},
+ "fill.missing.units_disagree": {
+  "unit": "EA"
+ },
+ "fill.missing.below_package": {
+  "fill": "35.9 mL",
+  "smallest": "118.0 mL"
+ },
+ "fill.missing.above_ceiling": {
+  "fill": "5,210.4 mL",
+  "times": "10",
+  "largest": "480.0 mL"
+ },
+ "fill.missing.above_units": {
+  "fill": "1,204.0 each",
+  "cap": "1,000.0 each"
+ },
+ "fill.missing.dollars_low": {},
+ "fill.missing.dollars_high": {},
+ "fill.missing.types": {
+  "factor": "3"
+ },
+ "method.qty.fill": {},
+ "method.rule.fill.title": {},
+ "method.rule.fill.summary": {},
+ "method.rule.fill.formula": {},
+ "method.rule.fill.description": {},
+ "method.source.sdud.measures": {},
+ "method.source.mdrp.measures": {},
+ "method.source.sdud": {},
+ "list.qty.fill": {
+  "state": "derived"
+ },
+ "list.qty.fill.long": {
+  "state": "derived"
+ },
+ "list.source.sdud": {
+  "start": "2025-07-01",
+  "end": "2026-06-30",
+  "file": "sdud-national-2025q3-2026q2.csv",
+  "asof": "2026-11-24",
+  "retrieved": "2026-12-09"
+ },
+ "same.lead": {},
+ "same.sentence": {
+  "pd_year": "2024",
+  "pd_unit": "$32.08457",
+  "unit_word": "mL",
+  "nadac_unit": "$32.53955",
+  "mid_week": "2024-07-03",
+  "multiple": "0.99"
+ },
+ "same.prefix": {},
+ "same.stand_in": {
+  "pd_year": "2024",
+  "weeks": "52",
+  "ndcs": "19,799",
+  "median": "5.3",
+  "p90": "14.3"
+ },
+ "same.missing.none": {
+  "pd_year": "2024",
+  "mid_week": "2024-07-03",
+  "unit_word": "tablet"
+ },
+ "same.missing.mixed_units": {},
+ "same.missing.several": {},
+ "same.missing.other_year": {
+  "pd_year": "2025",
+  "nadac_year": "2024"
+ },
+ "since.label": {
+  "year": "2026"
+ },
+ "since.line": {
+  "first_date": "2026-01-07",
+  "from": "$487.79",
+  "to": "$135.50",
+  "qty_phrase": "1 package (15 mL)"
+ },
+ "since.line.unit": {
+  "first_date": "2026-01-07",
+  "from": "$32.51903",
+  "to": "$9.03322",
+  "unit_word": "mL"
+ },
+ "since.note": {
+  "first_date": "2026-01-07",
+  "now_date": "2026-12-02"
+ },
+ "since.ndcs": {
+  "n": "29",
+  "of": "31",
+  "first_date": "2026-01-07"
+ },
+ "method.rule.same_year": {},
+ "method.rule.since_january": {},
+ "method.source.nadac_same_year": {
+  "pd_year": "2024",
+  "weeks": "52",
+  "first_week": "2024-01-03",
+  "last_week": "2024-12-25",
+  "mid_week": "2024-07-03",
+  "ndcs": "19,799",
+  "median": "5.3",
+  "p90": "14.3"
+ },
+ "method.source.nadac_same_year.measures": {},
+ "static.weekly.caption": {
+  "unit_word": "mL",
+  "ndc": "0169-2550-15",
+  "year": "2026"
+ },
+ "static.th.week": {},
+ "static.th.week_nadac": {},
+ "static.th.week_eff": {},
+ "static.td.not_listed": {},
+ "static.weekly.chart": {
+  "unit_word": "mL",
+  "ndc": "0169-2550-15",
+  "year": "2026",
+  "lo": "$9.02986",
+  "hi": "$32.51903"
+ },
+ "static.weekly.hi": {
+  "price": "$32.51903"
+ },
+ "static.weekly.lo": {
+  "price": "$9.02986"
+ },
+ "static.weekly.note": {},
+ "static.weekly.source": {
+  "file": "nadac-national-average-drug-acquisition-cost-12-02-2026.csv",
+  "retrieved": "2026-12-02"
+ },
+ "panel.group.same_year": {},
+ "panel.group.since": {},
+ "cite.quote.same_year": {
+  "pd_year": "2024",
+  "unit_word": "mL",
+  "pd_unit": "$32.08457",
+  "multiple": "0.99",
+  "mid_week": "2024-07-03",
+  "nadac_unit": "$32.53955"
+ },
+ "cite.quote.same_year.lead": {}
 }

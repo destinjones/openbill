@@ -13,15 +13,15 @@
 // figures are never added up, since a total of them would read like a bill, and nothing is
 // multiplied out to a year.
 
-import { say, NOT_YOUR_PRICE, HONESTY, qtyWords, unitWords } from './words.js';
+import { say, NOT_YOUR_PRICE, HONESTY, qtyWords, unitWords, fillNumber } from './words.js';
 import { cleanName, nameKey, clipText, hashFor, QUERY_MAX_CHARS } from './hash.js';
 import { formatMoney, formatCount, sumDecimal, QTY_MAX_CHARS } from './money.js';
 import { deriveRecord, STATE_INFO } from './provenance.js';
-import { RULES, freshness, rangesByUnit, inputDates, unitRangeWords, unitGroupsWords } from './rules.js';
+import { RULES, freshness, rangesByUnit, inputDates, unitRangeWords, unitGroupsWords, fillInputRecords } from './rules.js';
 import { SOURCE_INFO } from './sources.js';
 import { SITE_URL } from './config.js';
 import { nadacFileDate } from './counter.js';
-import { isIsoDate } from './dates.js';
+import { isIsoDate, parsePeriod } from './dates.js';
 
 /** The most medicines a list holds. A link with more keeps the first ones and says so. */
 export const LIST_MAX_ROWS = 20;
@@ -293,6 +293,13 @@ function medicareOf(s, today) {
   return freeze({ unknown: false, kind: ref.kind, label, text, state: ref.range.state, quarter, fresh: freshOf(s, REF_SOURCES[ref.kind], today), records: freeze(ref.range.records) });
 }
 
+/** A stand-in amount's words, for the row, the sheet and the copied text, and the records behind it. */
+function standinOf(q, start) {
+  if (q.placeholder) return freeze({ ...line('list.qty.standin', say('list.qty.standin')), long: say('list.qty.placeholder'), records: freeze([]) });
+  const state = stateWord(start.fill.state);
+  return freeze({ ...line('list.qty.fill', say('list.qty.fill', { state })), long: say('list.qty.fill.long', { state }), records: fillInputRecords(start.fill) });
+}
+
 function stateWord(state) {
   return STATE_INFO[state] ? STATE_INFO[state].label : String(state);
 }
@@ -329,6 +336,12 @@ function sourceLines(rows, asOf) {
     else if (kind === 'mfp') tryLine('cite.source.mfp', { ...common, eff: datesOf(recs, 'effective_date') });
     else tryLine('cite.source.partb', { ...common, quarter: rs[0].medicare.quarter });
   }
+  // Medicaid's average fill is an amount, not a price, but it is a figure on the list all the same.
+  const fills = rows.flatMap((r) => (r.standin ? r.standin.records : []));
+  if (fills.length) {
+    const p = parsePeriod(fills[0].period);
+    tryLine('list.source.sdud', { start: p && p.start, end: p && p.end, file: filesOf(fills), asof: datesOf(fills, 'as_of_date'), retrieved: datesOf(fills, 'retrieved_date') });
+  }
   return freeze(out);
 }
 
@@ -344,14 +357,21 @@ function sourceLines(rows, asOf) {
  * quarter, and state; or "We don't know yet"). A row at a stand-in amount (its card's placeholder
  * quantity: a 1 nothing on a package backs) keeps its figures, as its card does, and carries
  * `standin` (list.qty.standin), which the printed sheet and the copied text put after its amount.
+ * A row at Medicaid's average fill (decision 94) is held the same way, with list.qty.fill, which
+ * says the amount is derived; the sources then name the file it was worked out from (decision 99).
+ * `standin.long` is the screen's sentence, and `standin.records` the filed records the amount
+ * itself comes from (none for a placeholder).
+ * Only a row with no amount of its own is at a stand-in: an amount in the entry is the reader's,
+ * typed in its box or kept in the list's link, even a 1 that equals the stand-in (decision 90).
  * `sum` is listTotal() of the rows with a total for an amount that is not a stand-in, with the
  * spec's label ("N of M medicines"): a stand-in total is held back from it as the card holds back
  * every figure built on one (decision 63, decision 89). Medicare's figures are never added up.
  *
  * @param {readonly { name: string, qty: string|null }[]} entries the list as resolveList() leaves it
  * @param {{ find: Function, summarize: Function, asOf: string, today?: string, buildId?: string }} opts
- *   find(name) → product or null; summarize(product, qty) → summarizeProduct() of the product at qty
- *   (undefined: no quantity); asOf: the NADAC file's date; today: for the freshness chips
+ *   find(name) → product or null; summarize(product, qty, set) → summarizeProduct() of the product
+ *   at qty (undefined: no quantity), with set true for the reader's own amount, as the card's
+ *   opts.set; asOf: the NADAC file's date; today: for the freshness chips
  * @returns {Readonly<object>}
  */
 export function listView(entries, opts) {
@@ -361,23 +381,27 @@ export function listView(entries, opts) {
     if (!product) {
       return freeze({ kind: 'gone', i, name: e.name, qty: e.qty, line: line('list.gone', say('list.gone', { name: clipText(e.name), nadac_asof: asOf })) });
     }
-    const start = e.qty === null || e.qty === undefined ? summarize(product, undefined).default_quantity.qty : null;
-    const qty = e.qty === null || e.qty === undefined ? (start === null || start === undefined ? '' : String(start)) : e.qty;
-    const s = summarize(product, qty === '' ? undefined : qty);
+    const own = e.qty !== null && e.qty !== undefined;
+    const start = own ? null : summarize(product, undefined).default_quantity.qty;
+    const qty = own ? e.qty : start === null || start === undefined ? '' : String(start);
+    const s = summarize(product, qty === '' ? undefined : qty, own);
     const q = s.quantity;
     const words = s.unit ? s.unit_words : null;
     const nadac = nadacOf(s, asOf, today);
-    const placeholder = Boolean(q.placeholder);
+    // At Medicaid's average fill (decision 94) a row is at a stand-in too: the reader did not set it.
+    const placeholder = !own && Boolean(q.held);
+    const standin = placeholder && nadac.total ? standinOf(q, s.default_quantity) : null;
     return freeze({
       kind: 'drug',
       i,
       name: product.name,
       qty: e.qty,
       qty_text: qty,
-      qty_phrase: words && Number.isFinite(q.qty) ? qtyWords('rule30', q.qty, words).qty_phrase : null,
+      // At Medicaid's average fill, its one decimal as the card's chip shows it ("12.0 grams").
+      qty_phrase: words && Number.isFinite(q.qty) ? (placeholder && q.start === 'fill' ? `${fillNumber(q.qty)} ${words.plural}` : qtyWords('rule30', q.qty, words).qty_phrase) : null,
       unit_plural: words ? words.plural : s.units.map((u) => unitWords(u).plural).join(' or '),
       placeholder,
-      standin: placeholder && nadac.total ? line('list.qty.standin', say('list.qty.standin')) : null,
+      standin,
       href: hashFor(product.name, q.qty === null ? '' : String(q.qty)),
       nadac,
       medicare: medicareOf(s, today),

@@ -1,7 +1,8 @@
 """Shared download cache for the tools/fetch_*.py scripts. Standard library only.
 
 Every source lives in tools/cache/ with one entry in tools/cache/manifest.json, keyed by source
-id (nadac, fda_ndc, partd, asp_limits, asp_crosswalk, mfp, medicaid_fees). An entry records:
+id (nadac, fda_ndc, partd, asp_limits, asp_crosswalk, mfp, medicaid_fees, sdud, mdrp). An entry
+records:
 
   landing_url, download_url, file, sha256, bytes, etag, last_modified,
   retrieved_at, retrieved_date, checked_at,
@@ -9,7 +10,10 @@ id (nadac, fda_ndc, partd, asp_limits, asp_crosswalk, mfp, medicaid_fees). An en
 
 Rules every fetcher follows through this module:
   * Unchanged on the server (same URL and the same ETag / Last-Modified as recorded) means the
-    file is not downloaded again.
+    file is not downloaded again. A file assembled from several datastore queries (ensure_assembled:
+    the State Drug Utilization Data quarters, the rebate program's unit types), whose server sends
+    neither header, is unchanged when the datasets' own modified dates and the parts are as
+    recorded (the entry's "fingerprint").
   * Every run verifies the cached bytes against the recorded sha256 and refuses to go on if
     they differ.
   * --offline never touches the network; a network failure (no connection, DNS, a timeout)
@@ -75,12 +79,19 @@ ALLOWED_HOSTS = frozenset({
 # 2026-11-08 the negotiated-price zip 44 KB and the Medicaid reimbursement PDF 0.5 MB.
 DOWNLOAD_LIMITS = {
     "nadac": 1 << 30,
+    # The NADAC yearly file of Part D's data year (N5): 130 MB for 2024 on 2026-12-09.
+    "nadac_same_year": 1 << 30,
     "fda_ndc": 256 << 20,
     "partd": 256 << 20,
     "asp_limits": 64 << 20,
     "asp_crosswalk": 64 << 20,
     "mfp": 16 << 20,
     "medicaid_fees": 32 << 20,
+    # Assembled files (ensure_assembled): the cap is per part and for the whole file. On 2026-12-09
+    # a quarter of national State Drug Utilization Data rows was 7 MB and the rebate program's NDC
+    # unit types from 2025 on 23 MB.
+    "sdud": 256 << 20,
+    "mdrp": 256 << 20,
 }
 DEFAULT_DOWNLOAD_LIMIT = 1 << 30
 # An Accept header for a source whose server wants one. The User-Agent is always USER_AGENT: a
@@ -466,6 +477,87 @@ def ensure(key: str, meta: dict, force: bool = False, validate=None) -> tuple[di
     return entry, happened
 
 
+def ensure_assembled(key: str, meta: dict, assemble, force: bool = False, validate=None) -> tuple[dict, str]:
+    """Bring source `key` up to date with one file assembled from several downloads.
+
+    meta holds landing_url, file, download_url (the first part's URL), "parts" (a list of
+    {"url", "label"}) and "fingerprint", a string that changes whenever the server's data may have
+    (the datasets' modified dates and the parts). The datastore's downloads carry neither an ETag
+    nor a Last-Modified that means anything, so the fingerprint stands in for them: the same file
+    name, the same fingerprint and a cached copy that verifies mean nothing is downloaded.
+
+    assemble([(part, bytes), ...]) -> bytes builds the file from the downloaded parts and raises
+    FetchError on a part that is not what it should be. validate(path, meta), as for ensure(),
+    checks the assembled file before it replaces anything. Returns (entry, what happened).
+    """
+    for need in ("download_url", "file", "landing_url", "parts", "fingerprint"):
+        if not meta.get(need):
+            raise FetchError(f"{key}: metadata is missing {need}")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    safe_cache_name(key, meta["file"])
+    for part in meta["parts"]:
+        check_url(part["url"])
+    old = load_manifest().get(key)
+    now = utc_now().isoformat()
+    if old is not None and not force and old.get("file") == meta["file"] and old.get("fingerprint") == meta["fingerprint"]:
+        verify(old)
+        entry = {**old, **meta, "checked_at": now}
+        save_entry(key, entry)
+        return entry, "unchanged on server (the datasets' modified dates and the parts are as recorded); cached copy verified, not re-downloaded"
+
+    limit = DOWNLOAD_LIMITS.get(key, DEFAULT_DOWNLOAD_LIMIT)
+    got = []
+    for part in meta["parts"]:
+        print(f"Downloading {part['label']}: {part['url']}", flush=True)
+        got.append((part, get_bytes(part["url"], timeout=600, accept="text/csv", limit=limit)))
+    try:
+        data = assemble(got)
+    except SHAPE_ERRORS as e:
+        raise FetchError(f"{meta['file']}: a part is not readable as expected ({type(e).__name__}: {e}). Nothing was kept; the cached copy and the manifest are as they were.") from None
+    if not isinstance(data, bytes) or not data:
+        raise FetchError(f"{meta['file']}: the assembled file is empty")
+    if len(data) > limit:
+        raise FetchError(f"{meta['file']}: the assembled file passed the {limit:,}-byte limit")
+    dest = CACHE / meta["file"]
+    part_path = dest.with_name(dest.name + ".part")
+    try:
+        part_path.write_bytes(data)
+        if validate is not None:
+            try:
+                validate(part_path, meta)
+            except FetchError as e:
+                raise FetchError(f"{e}. The new file was not kept; the cached copy and the manifest are as they were.") from None
+            except SHAPE_ERRORS as e:
+                raise FetchError(f"{meta['file']} is not readable as expected ({type(e).__name__}: {e}). The new file was not kept; the cached copy and the manifest are as they were.") from None
+    except BaseException:
+        part_path.unlink(missing_ok=True)
+        raise
+    os.replace(part_path, dest)
+    digest = hashlib.sha256(data).hexdigest()
+    if old and digest == old.get("sha256"):
+        happened = "re-downloaded; bytes identical to the cached copy"
+        retrieved_at = old["retrieved_at"]
+    else:
+        happened = "new file assembled from the downloaded parts"
+        retrieved_at = now
+    entry = {
+        **meta,
+        "etag": None,
+        "last_modified": None,
+        "sha256": digest,
+        "bytes": len(data),
+        "retrieved_at": retrieved_at,
+        "retrieved_date": retrieved_at[:10],
+        "checked_at": now,
+    }
+    for f in ENTRY_FIELDS:
+        entry.setdefault(f, None)
+    save_entry(key, entry)
+    if old and old.get("file") and old["file"] != meta["file"]:
+        _drop_superseded(old["file"])
+    return entry, happened
+
+
 def _drop_superseded(name: str) -> None:
     """Remove a cached file no manifest entry points at any more."""
     if any(e.get("file") == name for e in load_manifest().values()):
@@ -515,11 +607,12 @@ def _resolved(resolve):
         raise FetchError(f"the source's response is not the shape expected ({type(e).__name__}: {e}); last URL read: {_last_url or 'none'}") from None
 
 
-def run_source(key: str, label: str, resolve, offline: bool, force: bool, validate=None) -> tuple[dict | None, str, int]:
+def run_source(key: str, label: str, resolve, offline: bool, force: bool, validate=None, assemble=None) -> tuple[dict | None, str, int]:
     """Common fetch flow: resolve metadata online, ensure the file, or fall back to the cache.
 
     resolve() -> meta dict (network). validate(path, meta) checks a new download before it is
-    kept (see ensure). Returns (entry, happened, exit code). Exit codes: 0 ok, 2 nothing cached
+    kept (see ensure). With assemble, the file is built from meta["parts"] (ensure_assembled).
+    Returns (entry, happened, exit code). Exit codes: 0 ok, 2 nothing cached
     and no network, 3 hash mismatch, 4 source not as expected (an HTTP error status, a refused
     URL, file name or size, a response or new file of the wrong shape, or a local file error).
     A fallback to the cache is exit 0 here and is recorded in FELL_BACK; see finish().
@@ -527,7 +620,8 @@ def run_source(key: str, label: str, resolve, offline: bool, force: bool, valida
     entry, happened = None, None
     if not offline:
         try:
-            entry, happened = ensure(key, _resolved(resolve), force, validate)
+            meta = _resolved(resolve)
+            entry, happened = ensure_assembled(key, meta, assemble, force, validate) if assemble else ensure(key, meta, force, validate)
         except HashMismatch as e:
             print(f"{label}: HASH CHECK FAILED: {e}. Refusing to proceed; re-run with --force to fetch it again.", file=sys.stderr)
             return None, "", 3
